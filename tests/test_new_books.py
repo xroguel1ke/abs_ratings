@@ -100,3 +100,15 @@ def test_hardcover_year_plausible():
     assert p(1937, [1937, 1937, 1954])  # The Hobbit
     assert p(2017, [2017, 2020, 2020])  # a light novel: Japanese original, English editions later
     assert p(2023, [2023]) and p(2023, [])
+
+
+def test_hardcover_year_from_editions():
+    f = A.hc_editions_first_year
+    assert f(1956, [1951] * 39 + [1956, 1962, 1962, 2008]) == 1951  # Prince Caspian: release_year after 39 editions of 1951
+    assert f(1952, [1954] * 45 + [1995, 2005]) is None  # The Horse and His Boy: only later editions (hc_year_plausible's case)
+    assert f(1937, [1954, 1954, 1954]) is None  # The Fellowship of the Ring: the same
+    assert f(1951, [1952] * 31 + [2000]) is None  # The Voyage of the Dawn Treader: within a year - kept
+    assert f(1953, [1951, 1953, 1953, 1953, 2000]) is None  # The Silver Chair: one stray early edition
+    assert f(2006, [2006, 2022, 2022, 2022]) is None  # HWFM 7: later editions are hc_year_plausible's case
+    assert f(1937, [1937, 1937, 1954]) is None and f(2023, []) is None and f(None, [1950] * 5) is None
+    assert f(2010, [2001, 2001, 2010, 2010]) is None  # fewer than 3 early editions: no proof

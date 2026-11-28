@@ -3752,6 +3752,18 @@ def hc_year_plausible(year, edition_years):
     later = [y for y in edition_years if y > int(year) + 1]
     return near > 0 and not (near == 1 and len(edition_years) >= 2 and later and min(later) - int(year) > 5)
 
+def hc_editions_first_year(year, edition_years, min_eds=3):
+    """Hardcover's release_year can be LATER than the book's editions (import check 2026-11-29: 'Prince Caspian' = 1956 with 39 editions
+    dated 1951): a book is never first released after its editions. Returns the earliest year that at least min_eds editions carry when
+    it lies more than a year before release_year, else None. Editions only LATER than release_year are hc_year_plausible's case (a
+    translation's editions can all be later than the original)."""
+    if not edition_years or not str(year).isdigit(): return None
+    year = int(year); ys = [y for y in edition_years if 1400 < y]
+    for y0 in sorted(set(ys)):
+        if y0 >= year - 1: return None
+        if sum(1 for y in ys if y == y0) >= min_eds: return y0
+    return None
+
 def hc_year_language_ok(hc_data, year, book_lang):
     """An English book's first-release year must come from an edition that is not only a translation (audit 2026-11-28, 'The Crown
     Tower': Hardcover's 2011 = one Polish paperback dated 2011-01-01, every English edition 2013). Asked only when ONE edition carries
@@ -6875,6 +6887,9 @@ def process_queue(work_queue, history, failed, recheck):
                         # user 2026-11-15: publishedYear = the book's first release (Hardcover, cross-checked against Audible), not the audiobook's;
                         # never later than Audible's release of this recording
                         hy_ = hc_data.get('year'); ay_ = parse_release_year(((aud_data or {}).get('meta_raw') or {}).get('releaseDate'))
+                        if lib_ok_ and (hy_e_ := hc_editions_first_year(hy_, hc_data.get('edition_years'))):
+                            logging.info(f"        ℹ️ Hardcover's first release {hy_} does not fit its editions: {hy_e_} taken ({sum(1 for y in hc_data.get('edition_years') or [] if y == hy_e_)} editions)")
+                            hy_ = hy_e_
                         # check after the first real run 2026-11-15: a title search can land on another book that lists this title as an
                         # alternative ('Dragonsblood' -> Dragon's Kin 2003, 'Bog Standard Isekai: Scarred' -> 'Scarred' 2007): the year is only
                         # taken from an ASIN / ISBN match or a close title (translations keep their year)

@@ -391,7 +391,9 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   - Check of the first big real run 2026-11-15: Hardcover's release_year can come from ONE wrongly merged edition (HWFWM 7 = 2006,
     Fellowship = 1937) or from another book found by an alternative title (Dragonsblood -> Dragon's Kin): the year is only taken from
     an ASIN/ISBN match or a close title AND when hc_year_plausible (an edition within a year, not a lone edition > 5 years before the
-    rest). Case-only author variants ('XKarnation'/'Xkarnation') are merged by renaming the ABS author entry (per-book writes were
+    rest). Import check 2026-11-29 (F41): a release_year LATER than >= 3 editions of an earlier year (Prince Caspian 1956, 39 editions
+    1951) gives way to that earliest edition year (hc_editions_first_year, gated by lib_ok_); editions only later than release_year
+    stay hc_year_plausible's case (translations). Case-only author variants ('XKarnation'/'Xkarnation') are merged by renaming the ABS author entry (per-book writes were
     repeated every run). Role credits with an em dash ('— Translator', '— Other') count as roles.
   - Loop 2026-11-15 part 3: review kinds 'nested' (book folders inside a book folder) and 'too_long' (audio > 1.5x Audible, > 60 min);
     genre synonyms -> one name (_GENRE_SYN, Audible's names; 'adult'/'Amazon' go), also per book (no ping-pong); a series set in the
