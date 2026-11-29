@@ -6997,7 +6997,10 @@ def process_queue(work_queue, history, failed, recheck):
                                 # audit 2026-11-28 ('Guns': its single chapter was rewritten in every run - Audible lists one chapter too)
                                 new_chs, why_c = None, "Audible lists a single chapter too"
                             if new_chs and poor == 'only numbered chapters without names' and all(RE_GENERIC_CH.match(c['title'] or '') for c in new_chs) \
-                                    and not __import__('chapter_audio').coarse_parts(abs_chs, len(new_chs), abs_dur):  # 1-h file parts: Audible's finer list
+                                    and not __import__('chapter_audio').coarse_parts(abs_chs, len(new_chs), abs_dur) \
+                                    and not (len(new_chs) > len(abs_chs) and all(min(abs(float(o_.get('start') or 0) - float(n_['start'])) for n_ in new_chs) <= 3
+                                                                                 for o_ in abs_chs)):  # 1-h file parts: Audible's finer list
+                                # (loop 2026-11-29, Tanya 2: 13 marks = 13 of Audible's 16 starts, numbering shifted: the finer list wins)
                                 new_chs, why_c = None, "Audible's chapters have no names either"  # 'Chapter 1' for 'Chapter 1': nothing gained
                             if new_chs and (same_chapters(new_chs, abs_chs, tol=3.0) or (
                                     same_chapters(new_chs, abs_chs, tol=30.0) and str((journal_last(key, 'chapters') or {}).get('source') or '') == 'chapter_check')):

@@ -592,3 +592,7 @@ def test_names_only_never_names_two_marks_after_one_chapter():
     import chapter_audio as CA
     src = open(CA.__file__, encoding='utf-8').read()
     assert "if len(set(idx_)) < len(idx_):" in src and "the file's own marks are not one per chapter" in src
+
+
+def test_own_numbered_marks_that_are_a_subset_of_audibles_take_the_finer_list():
+    assert "and not (len(new_chs) > len(abs_chs) and all(min(abs(float(o_.get('start') or 0) - float(n_['start'])) for n_ in new_chs) <= 3" in SRC
