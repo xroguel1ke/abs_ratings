@@ -5080,7 +5080,7 @@ def journal_last(key, field):
                         _UNDONE_VAL.setdefault((e.get('key'), e['field']), set()).add(listing_value(e['field'], e.get('new')))
                     if e.get('field') == 'description':  # did our last description write carry a rating block? (block_lost)
                         _BLOCK_KEYS[e.get('key')] = 'Infos' in str(e.get('new') or '') and 'undo' not in str(e.get('source') or '')
-                    if e.get('field') not in REAPPLY_FIELDS + ('asin', 'genres'): continue  # genres: who decided them last (audit 2026-11-28)
+                    if e.get('field') not in REAPPLY_FIELDS + ('asin', 'genres', 'chapters'): continue  # genres / chapters: who decided them last (F59)
                     if 'undo' in str(e.get('source') or ''): _JOURNAL_LAST.pop((e.get('key'), e['field']), None); continue
                     _JOURNAL_LAST[(e.get('key'), e['field'])] = e
             except OSError: pass

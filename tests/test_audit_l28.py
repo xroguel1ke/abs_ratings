@@ -294,7 +294,7 @@ def test_single_chapter_is_not_rewritten_with_a_single_chapter():
 
 
 def test_no_ping_pong_between_book_step_and_series_task():
-    assert "if e.get('field') not in REAPPLY_FIELDS + ('asin', 'genres'): continue" in SRC
+    assert "if e.get('field') not in REAPPLY_FIELDS + ('asin', 'genres', 'chapters'): continue" in SRC
     assert "Genres kept: set by the series task" in SRC and "str(lg_.get('source') or '') == 'genre_series'" in SRC
     assert "str(id_year) if id_year and not (cur_y_ and int(cur_y_.group(1)) <= int(id_year)) else None" in SRC
 
@@ -570,3 +570,11 @@ def test_chapter_check_list_of_the_same_chapters_is_not_overwritten():
     assert "same_chapters(new_chs, abs_chs, tol=30.0) and str((journal_last(key, 'chapters') or {}).get('source') or '') == 'chapter_check')" in SRC
     import chapter_audio as CA
     assert "if sil is None and CACHE_ONLY: return None" in open(CA.__file__, encoding='utf-8').read()
+
+
+def test_journal_last_knows_who_wrote_the_chapters(tmp_path, monkeypatch):
+    import json as _j
+    f = tmp_path / 'changes.jsonl'
+    f.write_text(_j.dumps({'run': 'r', 'ts': '2026-11-29T01:57:00+00:00', 'item': 'i', 'key': 'L_i', 'field': 'chapters', 'old': [], 'new': [], 'source': 'chapter_check'}) + '\n')
+    monkeypatch.setattr(A, 'CHANGES_FILE', str(f)); monkeypatch.setattr(A, '_JOURNAL_LAST', {})
+    assert (A.journal_last('L_i', 'chapters') or {}).get('source') == 'chapter_check'
