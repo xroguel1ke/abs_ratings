@@ -3860,16 +3860,20 @@ def hc_year_plausible(year, edition_years):
     later = [y for y in edition_years if y > int(year) + 1]
     return near > 0 and not (near == 1 and len(edition_years) >= 2 and later and min(later) - int(year) > 5)
 
-def hc_plausible_year(year, edition_years, aud_year):
-    """The year for a book whose Hardcover release_year is implausible (hc_year_plausible False): the earliest year that >= 2 editions
-    share, not after Audible's release of this recording; else Audible's release year when it is >= 5 years after the stray one. Or None."""
+def hc_plausible_year(year, edition_years, aud_year, min_eds=10, share=0.8):
+    """The year for a book whose Hardcover release_year is implausible (hc_year_plausible False) AND whose editions agree: one year (and
+    the next) carries >= min_eds editions and >= share of all dated ones, the stray year at most one (The Traitor 1998: 10 of 11 = 2023;
+    The Evening and the Morning 1999: 33 of 34 = 2020). Loop 2026-11-29: a looser first version would have moved 'How Do You Live?'
+    1937 -> 2021 (4 recent editions, the 1937 original listed once) and Heir to the Empire 1991 -> 2011 - old books and translations
+    have few listed editions; without such a clear majority nothing changes. Never after Audible's release. Or None."""
     try: year = int(year); ay = int(aud_year) if aud_year else None
     except (TypeError, ValueError): return None
-    ys = [y for y in edition_years or [] if 1400 < y and (not ay or y <= ay)]
-    two = sorted(y for y in set(ys) if ys.count(y) >= 2)
-    if any(abs(y - year) <= 1 for y in two): return None  # editions confirm the year
-    if two: return two[0]
-    return ay if ay and ay - year >= 5 else None
+    ys = [y for y in edition_years or [] if 1400 < y]
+    if not ys or sum(1 for y in ys if abs(y - year) <= 1) > 1: return None
+    best = max(sorted(set(ys)), key=lambda y0: sum(1 for y in ys if y0 <= y <= y0 + 1))
+    n_ = sum(1 for y in ys if best <= y <= best + 1)
+    if n_ < min_eds or n_ < share * len(ys) or (ay and best > ay): return None
+    return best
 
 def hc_editions_first_year(year, edition_years, min_eds=3):
     """Hardcover's release_year can be LATER than the book's editions (import check 2026-11-29: 'Prince Caspian' = 1956 with 39 editions
@@ -3880,7 +3884,9 @@ def hc_editions_first_year(year, edition_years, min_eds=3):
     year = int(year); ys = [y for y in edition_years if 1400 < y]
     for y0 in sorted(set(ys)):
         if y0 >= year - 1: return None
-        if sum(1 for y in ys if y == y0) >= min_eds: return y0
+        # (loop 2026-11-29: Grave Peril 2001 with 12 editions, 3 wrongly dated 1995; The Druid of Shannara 1991: 12, 3 x 1982 - the earlier
+        # year needs MORE editions than Hardcover's own year: Prince Caspian 25 x 1951 vs 1 x 1956, Metro 2034 23 x 2009 vs 3 x 2012)
+        if sum(1 for y in ys if y == y0) >= min_eds and sum(1 for y in ys if y == y0) > sum(1 for y in ys if abs(y - year) <= 1): return y0
     return None
 
 def hc_year_language_ok(hc_data, year, book_lang):

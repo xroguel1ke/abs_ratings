@@ -536,11 +536,14 @@ def test_publisher_entity_series_title_and_standalone_pseudo_series():
 
 def test_implausible_hardcover_year_in_abs_is_repaired():
     f = A.hc_plausible_year
-    assert f(1998, [2023, 2023, 2023, 2024], 2023) == 2023          # The Traitor
-    assert f(1990, [1990, 2023], 2023) == 2023                       # Skull Road: one stray edition -> Audible's release
-    assert f(2016, [2016, 2024], 2024) == 2024                       # BuyMort: Closing Time
-    assert f(1954, [1954, 1954, 1955], 2012) is None                 # the editions agree with it (no stray year)
-    assert f(2020, [2021], 2022) is None                             # 2 years: no repair
+    assert f(1998, [2023] * 10 + [2024], 2023) == 2023                # The Traitor
+    assert f(1999, [1999] + [2020] * 33, 2020) == 2020               # The Evening and the Morning
+    assert f(1937, [1937, 2021, 2021, 2021, 2021, 2022, 2022, 2023, 2023], 2021) is None   # How Do You Live?: the original stays
+    assert f(1991, [2004], 2011) is None and f(1990, [1990, 2023], 2023) is None           # too few editions: no repair
+    assert f(1954, [1954, 1954, 1955], 2012) is None                 # the editions agree with it
+    g = A.hc_editions_first_year
+    assert g(1956, [1951] * 25 + [1956, 1962]) == 1951 and g(2012, [2009] * 23 + [2012] * 3) == 2009
+    assert g(2001, [1995] * 3 + [2001] * 12) is None and g(1991, [1982] * 3 + [1991] * 12) is None   # Grave Peril, Druid of Shannara
     assert "(Hardcover's {hy_} fits none of its editions)" in SRC and "search_match_score(title, hc_data.get('title') or '', None) >= 0.85" in SRC
 
 
