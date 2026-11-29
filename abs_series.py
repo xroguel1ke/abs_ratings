@@ -534,7 +534,7 @@ def record_merge(ctx, kind, lib, target, members, target_books, target_info=None
 
 # ================= AUTHORS =================
 
-def find_author_fixes(records, decisions=None, links=None, role_names=()):
+def find_author_fixes(records, decisions=None, links=None, role_names=(), initials=False):
     """Spelling variants of the same author ('R. A. Salvatore' / 'R.A. Salvatore'): a spelling with accents wins over the same name
     without them, otherwise the spelling used by more books (tie: alphabetical). Returns ({variant: canonical}, counts, review list).
     Uncertain pairs ('J. Smith' / 'John Smith') go to the review list; your decisions win."""
@@ -572,6 +572,28 @@ def find_author_fixes(records, decisions=None, links=None, role_names=()):
             if author_key(n) != author_key(canon) and n not in fixes and decisions.get(merge_id('author', '', n, canon), {}).get('action') not in ('keep', 'undone'):
                 fixes[n] = canon
                 logging.info(f"   Same Audible author record ({asin}): '{n}' -> '{canon}'")
+    # Proof 3 (loop 2026-11-29: 'Michael T Anderle' on 7 and 'Michael Anderle' on 4 Animus books - all co-written, so Proof 1 never saw
+    # one Audible author record): two spellings that differ only by a middle initial AND appear in the same series are one person ->
+    # the spelling of more books. Never with a role name.
+    if initials:
+        mid_ = lambda k: ' '.join(w for i, w in enumerate(k.split()) if not (len(w) == 1 and 0 < i < len(k.split()) - 1))
+        ser_ = defaultdict(set)
+        for r in records:
+            for a in r['authors']:
+                for x in r.get('series') or []: ser_[author_key(a)].add(str((x or {}).get('name') or '').strip().lower())
+        roles_ = {author_key(x) for x in role_names or ()}
+        by_mid = defaultdict(list)
+        for k in count:
+            if len(k.split()) >= 2: by_mid[mid_(k)].append(k)
+        for m_, ks in by_mid.items():
+            if len(ks) < 2 or any(k in roles_ for k in ks): continue
+            big = max(ks, key=lambda k: (sum(count[k].values()), k))
+            canon = max(count[big], key=count[big].get)
+            for k in ks:
+                if k == big or not (ser_[k] & ser_[big]) - {''}: continue
+                for sp in count[k]:
+                    if sp not in fixes and decisions.get(merge_id('author', '', sp, canon), {}).get('action') not in ('keep', 'undone'):
+                        fixes[sp] = canon; logging.info(f"   Middle initial, same series: '{sp}' -> '{canon}'")
     # Proof 2: author in another script (e.g. Japanese) <-> Latin-script author: only if both have a book with the IDENTICAL title and a shared narrator
     # (the same work credited under two spellings). Sharing a series is NOT enough (series can have several real authors).
     by_author = defaultdict(list)
@@ -2072,7 +2094,8 @@ def run(ctx):
     write_series_index(ctx, records, merges if ctx['merge'] else [])
     fixes, author_review = {}, []
     if ctx.get('author_normalize'):
-        fixes, count, author_review = find_author_fixes(records, ctx['decisions'], ctx.get('author_links'), ctx.get('role_names') or ())
+        fixes, count, author_review = find_author_fixes(records, ctx['decisions'], ctx.get('author_links'), ctx.get('role_names') or (),
+                                                        initials=bool(ctx.get('new_rules_library')))
         logging.info(f"   Author spelling variants: {len(fixes)} (review: {len(author_review)})")
         authors_changed = apply_author_fixes(ctx, records, fixes, count)
     if ctx.get('remove_role_credits'):

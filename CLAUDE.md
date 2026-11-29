@@ -147,6 +147,8 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F62: numbered own marks that are all at Audible's chapter starts, Audible listing more: Audible's finer list even with generic names
   (Tanya 2: 13 of 16, the numbering was shifted).
   F63: a Hardcover hit that the cross-check names 'other number of the same series' (author ✓) is another book - no review entry.
+  F64: author spellings that differ only by a middle initial and share a series are one person (find_author_fixes Proof 3, new rules
+  only): 'Michael Anderle' -> 'Michael T Anderle' (Animus, all co-written - Proof 1 never saw one Audible author record).
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
   know the role, the library simulation would have removed Rhett C. Bruno (Dead Acre) and Joe Hill (Road Rage) as well as Tsukasa Kiryu.

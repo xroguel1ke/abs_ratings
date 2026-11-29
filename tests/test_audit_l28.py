@@ -600,3 +600,13 @@ def test_own_numbered_marks_that_are_a_subset_of_audibles_take_the_finer_list():
 
 def test_hardcover_hit_of_another_number_of_the_series_is_no_review_question():
     assert "or bool(m_cc and m_cc.group(2) == '✓' and 'other number of the same series' in cc_why)" in SRC
+
+
+def test_middle_initial_variant_in_the_same_series_is_one_author():
+    import abs_series as S
+    rec = lambda t, a, sn: {'title': t, 'authors': a, 'series': [{'name': sn, 'sequence': '1'}], 'narrators': []}
+    recs = [rec(f'A{i}', ['Joshua Anderle', 'Michael T Anderle'], 'Animus') for i in range(3)] + [rec('B', ['Michael Anderle', 'Joshua Anderle'], 'Animus'),
+            rec('C', ['Michael R. Miller'], 'Songs'), rec('D', ['Michael Miller'], 'Other')]
+    fixes, _, _ = S.find_author_fixes(recs, initials=True)
+    assert fixes == {'Michael Anderle': 'Michael T Anderle'}           # not the Millers: no shared series
+    assert S.find_author_fixes(recs)[0] == {}                           # off without the new rules
