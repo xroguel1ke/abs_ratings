@@ -229,7 +229,7 @@ def test_first_release_year_only_from_a_translation_is_not_taken(monkeypatch):
     assert A.hc_year_language_ok(hc, 2011, 'German') is True and len(calls) == 1  # translations keep the original's year
     assert A.hc_year_language_ok({'id': 1, 'edition_years': [2011, 2011, 2013]}, 2011, 'English') is True  # two editions: no question
     monkeypatch.setattr(A, 'hc_query', lambda q, v=None: None)
-    assert A.hc_year_language_ok(hc, 2011, 'English') is True  # no answer: as before
+    assert A.hc_year_language_ok(hc, 2011, 'English') is False  # no answer: no change (F68, loop 2026-11-29)
     monkeypatch.setattr(A, 'hc_query', lambda q, v=None: {'editions': [{'release_date': '2011-05-01', 'language': {'language': 'English'}}]})
     assert A.hc_year_language_ok(hc, 2011, 'English') is True
 
@@ -626,3 +626,12 @@ def test_subtitle_that_is_only_the_series_name_goes():
 
 def test_self_named_single_book_series_goes():
     assert "removed (named like the book, its only book, Audible lists no series)" in SRC
+
+
+def test_year_from_one_edition_is_not_taken_without_an_answer(monkeypatch):
+    monkeypatch.setattr(A, 'hc_query', lambda *a, **k: None)
+    assert A.hc_year_language_ok({'id': 440072, 'edition_years': [2011, 2013, 2013, 2013]}, 2011, 'English') is False
+    monkeypatch.setattr(A, 'hc_query', lambda *a, **k: {'editions': [{'release_date': '2011-01-01', 'language': {'language': 'Polish'}}]})
+    assert A.hc_year_language_ok({'id': 440072, 'edition_years': [2011, 2013, 2013, 2013]}, 2011, 'English') is False
+    monkeypatch.setattr(A, 'hc_query', lambda *a, **k: {'editions': [{'release_date': '2011-01-01', 'language': {'language': 'English'}}]})
+    assert A.hc_year_language_ok({'id': 440072, 'edition_years': [2011, 2013, 2013, 2013]}, 2011, 'English') is True

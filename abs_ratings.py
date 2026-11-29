@@ -3909,10 +3909,14 @@ def hc_editions_first_year(year, edition_years, min_eds=3):
 def hc_year_language_ok(hc_data, year, book_lang):
     """An English book's first-release year must come from an edition that is not only a translation (audit 2026-11-28, 'The Crown
     Tower': Hardcover's 2011 = one Polish paperback dated 2011-01-01, every English edition 2013). Asked only when ONE edition carries
-    that year (one extra Hardcover request); no answer = as before (the year is taken)."""
+    that year (one extra Hardcover request); no answer = no change (F68)."""
     if book_lang != 'English' or not hc_data or not hc_data.get('id') or not str(year).isdigit(): return True
     if sum(1 for y in hc_data.get('edition_years') or [] if y == int(year)) != 1: return True
     d = hc_query("query($id:Int!){ editions(where:{book_id:{_eq:$id}}, limit:60){ release_date language{ language } } }", {'id': int(hc_data['id'])})
+    if not d or d.get('editions') is None:
+        # loop 2026-11-29 (The Crown Tower 2013 -> 2011 planned again in a full dry run: the edition request got no answer and the year
+        # of the ONE Polish edition was taken): no answer = no change - the next run asks again
+        logging.info(f"        ⏭️ Year {year} not taken now: Hardcover's editions could not be asked (next run)"); return False
     eds = [e for e in ((d or {}).get('editions') or []) if str((e or {}).get('release_date') or '')[:4] == str(year)]
     langs = {str(((e or {}).get('language') or {}).get('language') or '').strip().lower() for e in eds}
     if not eds or '' in langs or 'english' in langs: return True
