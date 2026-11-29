@@ -410,7 +410,7 @@ def test_audiobook_word_at_the_title_end_goes():
 
 def test_series_coauthor_added_for_another_recording():
     assert "SERIES_AUTHORS.setdefault((lib_id, sn_.lower()), set()).update(" in SRC
-    assert "(same_recording(abs_dur, meta.get('narrators'), aud_data) or co_series_)" in SRC
+    assert "(same_recording(abs_dur, meta.get('narrators'), aud_data) or co_series_ or co_close_)" in SRC
     assert "(same_recording(abs_dur, meta.get('narrators'), aud_data) or co_ser_ok(co_))" in SRC
     assert "and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)" in SRC
 
@@ -557,3 +557,7 @@ def test_partial_narrator_list_completed_only_with_the_folder():
     assert "elif lib_ok_ and (k_(meta['narrators']) < k_(aud_narr)) and fn_" in SRC
     assert A.folder_narrators({'relPath': 'Sandy Mitchell/Ciaphas Cain/01 - For the Emperor {Stephen Perring, Penelope Rawlins, Emma Gregory}'}) == \
         ['Stephen Perring', 'Penelope Rawlins', 'Emma Gregory']
+
+
+def test_co_author_with_same_narrator_and_title_within_5_min():
+    assert "or co_series_ or co_close_):" in SRC and "abs(abs_dur - aud_data['runtime_sec']) <= 300" in SRC

@@ -6759,7 +6759,13 @@ def process_queue(work_queue, history, failed, recheck):
                                                         and all(re.sub(r'[^a-z]', '', fold_accents(an).lower()) in ser_auth_ for an in names_)
                                                         and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)
                         co_series_ = co_ser_ok(co_maybe)
-                        if co_maybe and not co_ and 'lock_authors' not in tags and (same_recording(abs_dur, meta.get('narrators'), aud_data) or co_series_):
+                        # loop 2026-11-29 ('Lucifer's Hammer' without Jerry Pournelle: same narrator, 3.5 min off - same_recording wants 2 min):
+                        # authors belong to the book - the same narrator, the title and a runtime within 5 min are enough for a co-author
+                        _nn = lambda xs: {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in (xs or []) if x}
+                        co_close_ = bool(lib_ok_ and abs_dur and aud_data.get('runtime_sec') and abs(abs_dur - aud_data['runtime_sec']) <= 300
+                                         and _nn(meta.get('narrators')) & _nn(aud_data.get('narrators_raw'))
+                                         and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)
+                        if co_maybe and not co_ and 'lock_authors' not in tags and (same_recording(abs_dur, meta.get('narrators'), aud_data) or co_series_ or co_close_):
                             # import 2026-11-28 ('Dragons of Autumn Twilight': Weis only, Audible 'Margaret Weis, Tracy Hickman', file 26 min off):
                             # authors belong to the BOOK - another recording of it still names them when the co-author is already credited on
                             # another book of the same series in the library (Dragons of Spring Dawning)
