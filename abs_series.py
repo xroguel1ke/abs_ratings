@@ -1802,7 +1802,12 @@ def remove_role_credits(ctx, records, known_roles=()):
             # audit 2026-11-28 ('Ellen Datlow - author/editor', the only name of an anthology): the editor IS the book's author - the name
             # without its role suffix (never a book without author)
             keep = list(dict.fromkeys(role_base(a) for a in drop)); drop = [a for a in drop if a not in keep]
-        if not drop or not keep: continue  # never leave a book without author
+        elif keep and r['authors'][0] in drop and EDITOR_ROLE_RE.search(r['authors'][0]) and new_rule_ok(ctx, r):
+            # import check 2026-11-29 ('Unfettered III': 'Shawn Speakman - editor' first, then 7 contributors - the editor went and the
+            # anthology was credited to Lev Grossman): an editor named FIRST is the anthology's main credit - his name stays, first, without
+            # the role suffix ('Unfinished Tales': J. R. R. Tolkien first, 'Christopher Tolkien - editor' second still goes)
+            keep = list(dict.fromkeys([role_base(r['authors'][0])] + keep)); drop = [a for a in drop if a != r['authors'][0]]
+        if keep == r['authors'] or not keep: continue  # never leave a book without author
         if abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'authors': [{'name': a} for a in keep]},
                       {'authors': [{'name': a} for a in r['authors']]}, 'role_credit_removed'):
             changed += 1

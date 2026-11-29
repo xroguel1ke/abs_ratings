@@ -37,6 +37,30 @@ def test_editor_credits_keep_the_editor():
     calls = []
     S.remove_role_credits(_ctx(calls, lib=True), [rec('Best Horror 4', ['Ellen Datlow - author/editor', 'Peter Straub'], now_ms - 90 * 86400000)])
     assert [a['name'] for a in calls[0][1]['authors']] == ['Ellen Datlow', 'Peter Straub']
+    # import check 2026-11-29: an editor named first is the anthology's main credit (Unfettered III); second (Unfinished Tales) he goes
+    calls = []
+    S.remove_role_credits(_ctx(calls, lib=True), [rec('Unfettered III', ['Shawn Speakman - editor', 'Lev Grossman', 'Naomi Novik'], now_ms - 90 * 86400000),
+                                                  rec('Unfinished Tales', ['J. R. R. Tolkien', 'Christopher Tolkien - editor'], now_ms - 90 * 86400000),
+                                                  rec('Unfettered II', ['Shawn Speakman', 'Brandon Sanderson'], now_ms - 90 * 86400000)])
+    got = {t: [a['name'] for a in u['authors']] for t, u in calls}
+    assert got['Unfettered III'] == ['Shawn Speakman', 'Lev Grossman', 'Naomi Novik'] and got['Unfinished Tales'] == ['J. R. R. Tolkien']
+    assert 'Unfettered II' not in got  # nothing to change
+    calls = []
+    S.remove_role_credits(_ctx(calls), [rec('Old Anthology', ['Shawn Speakman - editor', 'Lev Grossman'], now_ms - 90 * 86400000)])
+    assert [a['name'] for a in calls[0][1]['authors']] == ['Lev Grossman']  # library book without NEW_RULES_LIBRARY: as before
+
+
+def test_editor_first_stays_first_and_narrators_are_no_authors():
+    f = A.editor_lead
+    assert f(['Shawn Speakman - editor', 'Brandon Sanderson'], ['Charlaine Harris', 'Brandon Sanderson'], []) == ['Shawn Speakman - editor']
+    assert f(['Shawn Speakman', 'Brandon Sanderson'], ['Brandon Sanderson'], ['Shawn Speakman - editor', 'Brandon Sanderson']) == ['Shawn Speakman']
+    assert f(['Shawn Speakman', 'Brandon Sanderson'], ['Brandon Sanderson'], ['Brandon Sanderson']) == []  # not an editor on Audible
+    assert f(['Margaret Weis'], ['Margaret Weis', 'Tracy Hickman'], ['Margaret Weis', 'Tracy Hickman']) == [] and f([], [], []) == []
+    assert SRC.count("lead_ = editor_lead(") == 2 and SRC.count("new_a = lead_ + [") == 2
+    i = SRC.index("are this book's narrators, not its authors")
+    blk = SRC[SRC.rindex("elif lib_ok_ and a_auth and a_narr and authors and meta.get('narrators')", 0, i):i]
+    assert "set(_nk(meta.get('narrators'))) == set(_nk(a_narr))" in blk and "k_[0] not in set(_nk(a_auth))" in blk
+    assert "set(_nk(a_auth)) <= set(_nk([a_ for a_ in authors if a_ not in nx_]))" in blk and "'lock_authors' not in tags" in blk
 
 
 def test_narrator_role_suffix_and_library_gate():

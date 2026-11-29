@@ -1602,6 +1602,16 @@ def anchor_align(abs_chs, chs, dur, need=0.9):
     hit = sum(1 for x in inner if abs(near(x + off) - (x + off)) <= 2)
     return (off, hit, len(inner)) if hit >= need * len(inner) and abs(off) <= 150 else None
 
+def editor_lead(abs_authors, order_, aud_authors_raw):
+    """Import check 2026-11-29 ('Unfettered II': 'Shawn Speakman - editor' + Brandon Sanderson put IN FRONT - the editor then counted as a
+    role credit behind a real author and went): ABS's first author stays first when the co-author order would move him back and he is the
+    anthology's editor (the ABS name carries the editor suffix, or Audible credits that person as editor). Returns [that author] or []."""
+    from abs_series import EDITOR_ROLE_RE, role_base
+    if not abs_authors or any(match_author([abs_authors[0]], b_) for b_ in order_ or []): return []
+    a0 = abs_authors[0]
+    eds = [role_base(x) for x in aud_authors_raw or [] if isinstance(x, str) and EDITOR_ROLE_RE.search(x)]
+    return [a0] if EDITOR_ROLE_RE.search(a0) or any(match_author([a0], e_) for e_ in eds) else []
+
 def same_chapters(a, b, tol=0.5):
     """Two chapter lists are the same: same count, starts within tol seconds, same titles (whitespace aside)."""
     if not a or not b or len(a) != len(b): return False
@@ -6498,6 +6508,16 @@ def process_queue(work_queue, history, failed, recheck):
                         else:
                             abs_updates['authors'] = [{'name': n} for n in a_auth]
                             log_updates.append(f"Author field held the narrator: authors -> {a_auth}")
+                    elif lib_ok_ and a_auth and a_narr and authors and meta.get('narrators') and 'lock_authors' not in tags \
+                            and set(_nk(meta.get('narrators'))) == set(_nk(a_narr)) \
+                            and (nx_ := [a_ for a_ in authors if (k_ := _nk([a_])) and k_[0] in set(_nk(a_narr)) and k_[0] not in set(_nk(a_auth))]) \
+                            and set(_nk(a_auth)) <= set(_nk([a_ for a_ in authors if a_ not in nx_])):
+                        # import check 2026-11-29 ('Fevered Star': the file's artist tag names Rebecca Roanhorse AND her 5 narrators - 6 authors in
+                        # ABS): ABS's narrators are exactly Audible's for this book, Audible's authors are all there - the narrators that Audible
+                        # does not credit as author go from the author field (an author who narrates is in Audible's authors and stays)
+                        keep_ = [a_ for a_ in authors if a_ not in nx_]
+                        abs_updates['authors'] = [{'name': n} for n in keep_]
+                        log_updates.append(f"Authors: {nx_} are this book's narrators, not its authors (Audible: {a_auth}) -> {keep_}")
                     elif exact_rec and a_auth and authors and 'lock_authors' not in tags and aud_data.get('title_raw') \
                             and (t_auth_ := [a_ for a_ in authors if normalize_title_text(a_) == normalize_title_text(aud_data['title_raw'])]) \
                             and not set(_nk(t_auth_)) & set(_nk(a_auth)) \
@@ -6618,7 +6638,9 @@ def process_queue(work_queue, history, failed, recheck):
                                 and (same_recording(abs_dur, meta.get('narrators'), aud_data) or co_ser_ok(co_)) \
                                 and all(len(a_.split()) >= 2 for a_ in authors):  # Towers of Midnight + Brandon Sanderson (another recording, 2026-11-28)
                             order_ = [a_ for a_ in aud_auth if a_ in co_ or match_author(authors, a_)]
-                            new_a = [next((a_ for a_ in authors if match_author([a_], b_)), b_) for b_ in order_] + [a_ for a_ in authors if not any(match_author([a_], b_) for b_ in order_)]
+                            lead_ = editor_lead(authors, order_, aud_data.get('authors_raw')) if lib_ok_ else []
+                            new_a = lead_ + [next((a_ for a_ in authors if match_author([a_], b_)), b_) for b_ in order_] \
+                                + [a_ for a_ in authors if a_ not in lead_ and not any(match_author([a_], b_) for b_ in order_)]
                             abs_updates['authors'] = [{'name': n_} for n_ in dict.fromkeys(new_a)]
                             log_updates.append(f"Authors: {authors} -> {list(dict.fromkeys(new_a))} (co-author on Audible, writes own books in the library)")
                         ko2_ = lambda n_: ''.join(sorted(re.findall(r'[a-z]+', fold_accents_s(n_).lower())))
@@ -6954,7 +6976,9 @@ def process_queue(work_queue, history, failed, recheck):
                     base_ = [x['name'] for x in (abs_updates.get('authors') or [])] or list(authors)
                     if add_:
                         order_ = [b_ for b_ in co_late[0] if b_ in add_ or match_author(base_, b_)]
-                        new_a = [next((a_ for a_ in base_ if match_author([a_], b_)), b_) for b_ in order_] + [a_ for a_ in base_ if not any(match_author([a_], b_) for b_ in order_)]
+                        lead_ = editor_lead(base_, order_, (aud_data or {}).get('authors_raw')) if lib_ok_ else []
+                        new_a = lead_ + [next((a_ for a_ in base_ if match_author([a_], b_)), b_) for b_ in order_] \
+                            + [a_ for a_ in base_ if a_ not in lead_ and not any(match_author([a_], b_) for b_ in order_)]
                         new_a = list(dict.fromkeys(new_a))
                         if new_a != base_ and abs_update(iid, key, title, {'authors': [{'name': n_} for n_ in new_a]}, {'authors': [{'name': n_} for n_ in base_]}, 'audible_meta'):
                             logging.info(f"        👥 Authors: {base_} -> {new_a} (co-author on Audible for this recording){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
