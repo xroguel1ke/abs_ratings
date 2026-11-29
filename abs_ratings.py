@@ -568,6 +568,8 @@ def folder_name_only(lib, item_data, folder_series, aud_names):
     others = FOLDER_SERIES.get((lib, '/'.join(parts))) or []
     return any(s & auds and fs not in s for s in others)
 
+PSEUDO_SERIES_RE = re.compile(r'(?i)\s*(?:the\s+)?(?:stand[\s-]?alones?|stand[\s-]?alone\s+(?:novels?|books?|stories)|einzelb[äa]nde?|einzelromane?)\s*')
+
 def series_cleanup(lib, item_data, series, aud_series, book_authors, book_variant, verified, book_lang=None):
     """Series that do not belong to the book (user findings 2026-11-08), decided with Audible's list for the SAME book.
     series: current [{'name','sequence'}]; aud_series: Audible's [{'name','sequence'}] (already same edition). Returns (new list, notes)."""
@@ -597,6 +599,11 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
                 fy = fact(y['name'])
                 if y is not add and not y.get('sequence') and not listed(y['name']) and fy.get('folders') == {folder} and not same(y['name'], folder):
                     out.remove(y); notes.append(f"'{y['name']}' removed (unnumbered, Audible does not list it, all its books are in the folder of '{add['name']}')")
+    recent_sc = (time.time() * 1000 - float(item_data.get('addedAt') or 0)) <= NEW_BOOK_DAYS * 86400000
+    for x in list(out):
+        if (NEW_RULES_LIBRARY or recent_sc) and PSEUDO_SERIES_RE.fullmatch(x['name'] or '') and not listed(x['name']):
+            # loop 2026-11-29 (5 Tchaikovsky novels in 'Standalone Novels'): 'standalone' is no series - Audible lists none for them
+            out.remove(x); notes.append(f"'{x['name']}' removed (no series: it only says the book stands alone)")
     for x in list(out):
         n = x['name']
         if x.get('sequence') and map_language(book_lang) == 'English' and clash_seq(lib, n, x['sequence'], book_lang) \
@@ -1520,6 +1527,7 @@ def match_chapters(abs_chs, dur, aud):
         keep = [i for i, st in enumerate(starts) if st < dur - 1 and (i == 0 or st > 0.5)]  # a mark moved before the file start is gone
         return mk([starts[i] for i in keep], [titles[i] for i in keep]), f"the file's chapter marks sit at Audible's chapter starts ({an[1]}/{an[2]}, offset {off:+.1f} s)"
     if dm := drifting_marks(abs_chs, chs, dur): return dm
+    if pm := positional_marks(abs_chs, chs, dur): return pm
     if abs(diff) > 120: return None, f"length differs by {diff:+.0f} s"
     if abs_chs and len(abs_chs) == len(chs) and len(chs) >= 3 and max(float(c.get('end') or 0) for c in abs_chs) <= dur + 2:  # broken marks (past the end) are no anchor
         al = [float(c['end']) - float(c['start']) for c in abs_chs]
@@ -1592,6 +1600,28 @@ def drifting_marks(abs_chs, chs, dur, tol=3.0, max_rate=0.003):
     out = [{'id': i, 'start': float(o.get('start') or 0), 'end': float(own[i + 1].get('start') or 0) if i + 1 < len(own) else float(o.get('end') or dur),
             'title': r[2] or o.get('title')} for i, (o, r) in enumerate(zip(own, real))]
     return out, f"{DRIFT_MARKS_WHY} ({len(own) - 1} inner marks within {res:.1f} s of one line, drift {(b - 1) * 100:+.3f} %): Audible's names on the file's times"
+
+def positional_marks(abs_chs, chs, dur, max_dev=60.0):
+    """Loop 2026-11-29 (Insurgent: 47 marks 'Kapitel N' for Audible's 47 named chapters, up to 23 s off and in no straight line - another
+    master, so neither the pauses nor drifting_marks prove them; Tower Lord '02-44'): the file's own NUMBERED marks pair one by one with
+    Audible's chapters - same count (with or without the credits), each mark within max_dev of Audible's start scaled to the file's
+    length AND nearer to its own Audible chapter than to either neighbour. Audible's names on the file's own times, positions unchanged.
+    (A count that only happens to be equal - Song of Susannah, the Demon Wars books, 300-7000 s off - never pairs.) Returns (chapters, why) or None."""
+    own = sorted(abs_chs or [], key=lambda c: float(c.get('start') or 0))
+    if len(own) < 5 or not chs or not dur or chapters_poor(own, dur) != 'only numbered chapters without names': return None
+    if all(RE_GENERIC_CH.match(c[2] or '') for c in chs): return None
+    total = chs[-1][0] + chs[-1][1]
+    if not total: return None
+    for lst in (chs, [c for c in chs if not RE_CREDITS_CH.match(c[2] or '')]):
+        if len(lst) != len(own): continue
+        t = [c[0] * dur / total for c in lst]
+        dev = [abs(float(o.get('start') or 0) - t[i]) for i, o in enumerate(own)]
+        if max(dev) > max_dev or any(abs(float(o.get('start') or 0) - t[j]) <= dev[i] for i, o in enumerate(own) for j in (i - 1, i + 1) if 0 <= j < len(t)):
+            continue
+        out = [{'id': i, 'start': float(o.get('start') or 0), 'end': float(own[i + 1].get('start') or 0) if i + 1 < len(own) else float(o.get('end') or dur),
+                'title': lst[i][2] or o.get('title')} for i, o in enumerate(own)]
+        return out, f"the file's own {len(own)} numbered marks pair one by one with Audible's chapters (each within {max(dev):.0f} s): Audible's names on the file's times"
+    return None
 
 def anchor_align(abs_chs, chs, dur, need=0.9):
     """The file's own chapter marks sit where Audible's chapters start, up to one constant offset (Audible's intro cut differently):
@@ -5962,6 +5992,13 @@ def process_queue(work_queue, history, failed, recheck):
                         else:
                             abs_updates['title'] = aud_title
                             log_updates.append(f"Title: '{title}' -> '{aud_title}' (the title was only the series name and number)")
+                    elif lib_ok_ and aud_title and 'lock_title' not in tags and re.fullmatch(r'(?i)' + re.escape(aud_title.strip()) + r'\s+series', title.strip()) \
+                            and any(normalize_title_text(x.get('name') or '') == normalize_title_text(title) for x in (meta.get('series') or [])) \
+                            and match_author(authors, ', '.join(aud_data.get('authors_raw') or [])) and not runtime_mismatch(abs_dur, aud_data.get('runtime_sec')):
+                        # loop 2026-11-29 ('Benjamin Ashwood Series' #1 = Audible 'Benjamin Ashwood'): the title was the series' name with 'Series'
+                        # (title_is_series_name cannot see it: 'series' is a noise word of normalize_title_text) - Audible's title
+                        abs_updates['title'] = aud_title
+                        log_updates.append(f"Title: '{title}' -> '{aud_title}' (the title was the series name '... Series')")
                     elif aud_title and 'lock_title' not in tags and title_is_series_name(title, meta.get('series'), aud_title, (aud_data.get('meta_raw') or {}).get('series')) \
                             and match_author(authors, ', '.join(aud_data.get('authors_raw') or [])) and not runtime_mismatch(abs_dur, aud_data.get('runtime_sec')):
                         # 2026-11-26 ('Ends of Magic' #4 = 'Anarchist', file tags held only the series name; runtime 8 min off, so no
@@ -6141,11 +6178,16 @@ def process_queue(work_queue, history, failed, recheck):
                     same_rec_rt = not (abs_dur and aud_data.get('runtime_sec')) or abs(abs_dur - aud_data['runtime_sec']) <= EDITION_FILL_MIN * 60
                     if not same_rec_rt: logging.info(f"        ⏭️ Narrators/publisher/year/abridged not taken: runtime differs by {abs(abs_dur - aud_data['runtime_sec']) // 60:.0f} min (other recording)")
                     new_pub = (md_raw.get('publisher') or {}).get('name') if same_rec_rt else None
+                    # loop 2026-11-29 ('Atmende B&uuml;cher GmbH'): Audible's value can carry HTML entities - written as the text they mean
+                    new_pub = html_lib.unescape(new_pub).strip() if new_pub else new_pub
                     # Publisher and year are only filled when empty (Audible has the audiobook edition's data)
                     if 'lock_publisher' not in tags:
                         if new_pub and not meta.get('publisher'):
                             abs_updates['publisher'] = new_pub
                             log_updates.append(f"Publisher: '{meta.get('publisher')}' -> '{new_pub}'")
+                        elif lib_ok_ and meta.get('publisher') and html_lib.unescape(meta['publisher']) != meta['publisher']:
+                            abs_updates['publisher'] = re.sub(r'\s+', ' ', html_lib.unescape(meta['publisher'])).strip()
+                            log_updates.append(f"Publisher: '{meta['publisher']}' -> '{abs_updates['publisher']}' (HTML entity)")
                         elif lib_ok_ and meta.get('publisher') and meta['publisher'] != meta['publisher'].strip():
                             # audit 2026-11-28: Audible's 'Brilliance Audio ' (trailing space) was written as it came - a second spelling
                             abs_updates['publisher'] = re.sub(r'\s+', ' ', meta['publisher']).strip()

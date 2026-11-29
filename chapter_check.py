@@ -152,6 +152,8 @@ def main():
             new, why = CA.decide(chs0, dur, aud, sil)
             if not new and ('do not line up' in why or 'too few measurable pauses' in why) and (lc := loose(d, chs0, dur, aud, sil, key)):
                 new, why = lc  # 2026-11-26: same master without telling pauses - Audible's chapters as listed (verified recording only)
+            if not new and 'do not line up' in why and (pm := A.positional_marks(chs0, aud[0], dur)):
+                new, why = pm  # loop 2026-11-29 Insurgent: numbered marks that pair one by one with Audible's named chapters
             return job, sil, new, why
         except Exception as e:  # one book must never stop the check of all others
             logging.exception(f"   {title}: chapter check failed")

@@ -508,3 +508,27 @@ def test_publisher_as_author_goes_and_the_editor_with_an_author_note_leads():
 
 def test_incomplete_entry_stays_while_the_file_is_shorter_than_audible():
     assert "and abs_dur < aud_data['runtime_sec'] - 300) else set())" in SRC
+
+
+def test_numbered_marks_pair_one_by_one_with_audibles_named_chapters():
+    # loop 2026-11-29 Insurgent: 'Kapitel N' marks a few s - 23 s off Audible's named chapters, in no straight line
+    aud = [(0, 600, 'Chapter One'), (600, 1200, 'Chapter Two'), (1800, 700, 'Chapter Three'), (2500, 900, 'Chapter Four'),
+           (3400, 800, 'Chapter Five'), (4200, 600, 'Chapter Six')]
+    own = [{'start': s, 'end': e, 'title': f'Kapitel {i + 1}'} for i, (s, e) in enumerate([(0, 590), (590, 1812), (1812, 2480), (2480, 3423), (3423, 4195), (4195, 4800)])]
+    r = A.positional_marks(own, aud, 4800)
+    assert r and [c['title'] for c in r[0]] == [a[2] for a in aud] and [c['start'] for c in r[0]] == [c['start'] for c in own]
+    far = [dict(c, start=c['start'] + (400 if i == 3 else 0)) for i, c in enumerate(own)]
+    assert A.positional_marks(far, aud, 4800) is None                   # a count that only happens to be equal
+    named = [dict(c, title=t) for c, t in zip(own, ['Dawn', 'Ashes', 'The Fall', 'Rivers', 'Night Watch', 'Home'])]
+    assert A.positional_marks(named, aud, 4800) is None                 # the file's own names stay
+    assert "(pm := A.positional_marks(chs0, aud[0], dur))" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chapter_check.py'), encoding='utf-8').read()
+
+
+def test_publisher_entity_series_title_and_standalone_pseudo_series():
+    assert "(HTML entity)" in SRC and "new_pub = html_lib.unescape(new_pub).strip() if new_pub else new_pub" in SRC
+    assert "(the title was the series name '... Series')" in SRC
+    assert A.PSEUDO_SERIES_RE.fullmatch('Standalone Novels') and A.PSEUDO_SERIES_RE.fullmatch('Stand-alone') and A.PSEUDO_SERIES_RE.fullmatch('Einzelband')
+    assert not A.PSEUDO_SERIES_RE.fullmatch('The Stand') and not A.PSEUDO_SERIES_RE.fullmatch('Standalone Complex')
+    out, notes = A.series_cleanup('L', {'relPath': 'Adrian Tchaikovsky/Guns of the Dawn {Emma Newman}', 'addedAt': 0},
+                                  [{'name': 'Standalone Novels', 'sequence': None}], [], ['Adrian Tchaikovsky'], set(), True, 'English')
+    assert out == [] and 'stands alone' in notes[0]
