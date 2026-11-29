@@ -610,3 +610,7 @@ def test_middle_initial_variant_in_the_same_series_is_one_author():
     fixes, _, _ = S.find_author_fixes(recs, initials=True)
     assert fixes == {'Michael Anderle': 'Michael T Anderle'}           # not the Millers: no shared series
     assert S.find_author_fixes(recs)[0] == {}                           # off without the new rules
+
+
+def test_part_numbering_of_the_siblings_wins_over_a_plain_number():
+    assert "(the series' other volumes use Audible's numbering #{sub_.group(1)}.x)" in SRC

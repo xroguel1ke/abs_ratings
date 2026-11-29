@@ -149,6 +149,8 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F63: a Hardcover hit that the cross-check names 'other number of the same series' (author ✓) is another book - no review entry.
   F64: author spellings that differ only by a middle initial and share a series are one person (find_author_fixes Proof 3, new rules
   only): 'Michael Anderle' -> 'Michael T Anderle' (Animus, all co-written - Proof 1 never saw one Audible author record).
+  F65: a plain ABS number (#3) where Audible says #1.3, the number is free and >= 2 other volumes of the series use #1.x: Audible's
+  (Ascendance of a Bookworm P1V3; own reading orders without such siblings stay).
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
   know the role, the library simulation would have removed Rhett C. Bruno (Dead Acre) and Joe Hill (Road Rage) as well as Tsukasa Kiryu.

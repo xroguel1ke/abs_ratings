@@ -6494,6 +6494,14 @@ def process_queue(work_queue, history, failed, recheck):
                                             # Audible agree - the ABS number is no own numbering
                                             logging.info(f"        🔢 Series '{canon}': ABS #{existing['sequence']} -> #{s_seq} (the book folder and Audible agree)")
                                             existing['sequence'] = s_seq
+                                        elif lib_ok_ and ver and (sub_ := re.fullmatch(r'(\d+)\.(\d+)', str(s_seq).strip())) and re.fullmatch(r'\d+', str(existing['sequence']).strip()) \
+                                                and not SEQ_TITLES.get((lib_id, str(existing['name']).strip().lower(), str(s_seq).strip())) \
+                                                and sum(1 for k_ in list(SEQ_TITLES) if isinstance(k_, tuple) and len(k_) == 3 and k_[0] == lib_id
+                                                        and k_[1] == str(existing['name']).strip().lower() and re.fullmatch(re.escape(sub_.group(1)) + r'\.\d+', str(k_[2]))) >= 2:
+                                            # loop 2026-11-29 ('Ascendance of a Bookworm: Part 1, Volume 3' #3, volumes 1 and 2 #1.1 / #1.2 like Audible):
+                                            # the series' other volumes use Audible's part numbering - this one follows (the number is free)
+                                            logging.info(f"        🔢 Series '{canon}': ABS #{existing['sequence']} -> #{s_seq} (the series' other volumes use Audible's numbering #{sub_.group(1)}.x)")
+                                            existing['sequence'] = s_seq
                                         else:
                                             logging.info(f"        ℹ️ Series '{canon}': ABS #{existing['sequence']} vs Audible #{s_seq} (ABS kept)")
                                 elif not base_list and not non_latin_script(canon):
