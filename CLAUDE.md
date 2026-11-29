@@ -119,6 +119,13 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F44: ABS does not keep the author order (a re-added author lands last), so the anthology rule goes by AUDIBLE's order: Audible's
   FIRST credit 'X - editor' = an edited volume, X is its main author (anthology_editor): never learned as role name (discarded from
   role_credits.json), not removed as 'Audible lists X with a role', first in Audible's real authors (co-author order).
+  F48 (user 2026-11-29 'main author first'): ABS orders a book's authors by bookAuthors.createdAt, so a write can never put a later
+  author in front. main_author_first: Audible's FIRST credit (an editor by name; any other role = no main author), spelled the same as
+  exactly one ABS author who is not first -> abs_author_order unlinks the CO-authors and links them again (two PATCHes; the main author
+  is never unlinked; ABS deletes only empty author entries - no ASIN/description/photo - which come back by name), journaled as ONE
+  change. Only lib_ok_, trusted Audible match, no other author write in the run, no lock_authors.
+- **Certainty** (F47, 2026-11-29 Howling Dark 55): a name the book carries in the other field (author <-> narrator swapped in the file
+  tags) counts for author / narrator, a full date ('July 16, 2019') counts as its year. Audible's values are never copied into the score.
 - **Empty authors** (user rule): ABS author objects with 0 books are deleted (REMOVE_EMPTY_AUTHORS), re-checked right before the delete; books are never touched.
 - **lock_series protects the BOOK** (user rule 2026-11-08, was: lock on either side blocks): if all locked books sit in ONE series of a
   merge group, that series becomes the target and only unlocked books move; locked books in two or more series -> review list.

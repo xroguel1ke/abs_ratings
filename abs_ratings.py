@@ -883,16 +883,20 @@ def certainty_score(search_title, authors, narrators, abs_dur, publisher, year, 
     parts = {}
     t = max(search_match_score(search_title, aud['title_raw'], aud.get('subtitle_raw')), title_similarity(clean_title(search_title), clean_title(aud['title_raw'])))
     parts['title'] = round(25 * min(1.0, t))
-    parts['author'] = 20 if match_author(authors, ', '.join(aud.get('authors_raw') or [])) else 0
+    # 2026-11-29 (Howling Dark, 55): the file's tags had author and narrator swapped - the run fixes that, the score counted it as a
+    # mismatch. A name the book carries in the other field is the same evidence: it counts (Audible's values are never copied in - that
+    # would make every score 100)
+    a_str_ = ', '.join(aud.get('authors_raw') or [])
+    parts['author'] = 20 if match_author(authors, a_str_) or (narrators and match_author(list(narrators), a_str_)) else 0
     rt = aud.get('runtime_sec')
     parts['runtime'] = 0 if not (abs_dur and rt) else 20 if abs(abs_dur - rt) <= 120 else 10 if not runtime_mismatch(abs_dur, rt) else 0
     n = lambda xs: {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in (xs or []) if x}
-    parts['narrator'] = 12 if n(narrators) & n(aud.get('narrators_raw')) else 0
+    parts['narrator'] = 12 if (n(narrators) | n(authors)) & n(aud.get('narrators_raw')) else 0
     cand_series = (aud.get('meta_raw') or {}).get('series')
     num = volume_of(aud['title_raw'], aud.get('subtitle_raw')) & extract_volume(search_title) if (volume_of(aud['title_raw'], aud.get('subtitle_raw')) and extract_volume(search_title)) else set()
     parts['number'] = 10 if num or any(an is not None and cn is not None and an == cn for _, an in _series_pairs(abs_series) for _, cn in _series_pairs(cand_series)) else 0
     cp, cy = ((aud.get('meta_raw') or {}).get('publisher') or {}).get('name'), str(parse_release_year((aud.get('meta_raw') or {}).get('releaseDate')) or '')
-    parts['publisher+year'] = 8 if cp and publisher and cy and year and re.sub(r'[^a-z0-9]', '', cp.lower()) == re.sub(r'[^a-z0-9]', '', publisher.lower()) and cy == str(year) else 0
+    parts['publisher+year'] = 8 if cp and publisher and cy and year and re.sub(r'[^a-z0-9]', '', cp.lower()) == re.sub(r'[^a-z0-9]', '', publisher.lower()) and cy == ((m_y := re.search(r'\b(1[5-9]\d\d|20\d\d)\b', str(year))) and m_y.group(1)) else 0  # ('July 16, 2019' is 2019)
     parts['hardcover'] = 5 if hc and hc.get('source') in ('ISBN', 'ASIN') else 0
     score = sum(parts.values())
     if asin_from_search: score -= 5; parts['asin from search'] = -5
@@ -1618,6 +1622,47 @@ def editor_lead(abs_authors, order_, aud_authors_raw):
     a0 = abs_authors[0]
     eds = [role_base(x) for x in aud_authors_raw or [] if isinstance(x, str) and EDITOR_ROLE_RE.search(x)]
     return [a0] if EDITOR_ROLE_RE.search(a0) or any(match_author([a0], e_) for e_ in eds) else []
+
+def main_author_first(abs_authors, aud_authors_raw):
+    """User 2026-11-29: the main author stands first. ABS lists a book's authors in the order they were linked to it (bookAuthors.createdAt),
+    a co-author added later can never be put in front by a write. Main author = Audible's FIRST credit (an editor credit counts by its name,
+    any other role credit - translator, illustrator - means no main author is known). Only when exactly one ABS author is that name
+    (spelled the same) and he is not first already. Returns the new order (him first, the others as they were) or None."""
+    from abs_series import EDITOR_ROLE_RE, ROLE_CREDIT_RE, role_base
+    if not abs_authors or len(abs_authors) < 2: return None
+    a0 = next((x for x in aud_authors_raw or [] if isinstance(x, str) and x.strip()), None)
+    if not a0 or (ROLE_CREDIT_RE.search(a0) and not EDITOR_ROLE_RE.search(a0)): return None
+    k = lambda x: re.sub(r'[^a-z0-9]', '', fold_accents(role_base(x) if EDITOR_ROLE_RE.search(x or '') else (x or '')).lower())
+    hit = [a for a in abs_authors if k(a) and k(a) == k(a0)]
+    if len(hit) != 1 or k(abs_authors[0]) == k(a0): return None
+    return hit + [a for a in abs_authors if a != hit[0]]
+
+def abs_author_order(iid, key, title, cur, new, source):
+    """Writes the author ORDER new (same names as cur): the co-authors are unlinked and linked again, so they come after the main author.
+    The main author himself is never unlinked. ABS deletes an author only when he has no books AND no ASIN, description or photo - such an
+    empty entry comes back by name with the second write. Journaled as ONE change cur -> new (an undo never leaves only the main author)."""
+    if sorted(cur) != sorted(new) or cur == new: return False
+    if listing_value('authors', new) in _UNDONE_VAL.get((key, 'authors'), ()): return False
+    if not DRY_RUN:
+        r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [{'name': new[0]}]}}, timeout=30)
+        if r.status_code != 200:
+            logging.error(f"        ❌ ABS update failed for '{title}' (HTTP {r.status_code}): {r.text[:200]}"); return False
+        for i_ in range(3):
+            try:
+                r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [{'name': n} for n in new]}}, timeout=30)
+                if r.status_code == 200: break
+            except requests.exceptions.RequestException: pass
+            time.sleep(2 * (i_ + 1))
+        else:
+            # the co-authors are off the book: journaled as that change, so the history / undo brings them back
+            logging.error(f"        ❌ '{title}': the co-authors {new[1:]} could not be linked again - undo the 'authors' change in the history")
+            journal_change(iid, key, title, 'authors', [{'name': n} for n in cur], [{'name': new[0]}], source); return False
+    journal_change(iid, key, title, 'authors', [{'name': n} for n in cur], [{'name': n} for n in new], source)
+    if not DRY_RUN:
+        with IO_LOCK:
+            LAST_WRITTEN.setdefault(key, {})['authors'] = {'ours': listing_value('authors', new), 'old': listing_value('authors', cur)}
+            OUR_WRITTEN.add(key)
+    return True
 
 def same_chapters(a, b, tol=0.5):
     """Two chapter lists are the same: same count, starts within tol seconds, same titles (whitespace aside)."""
@@ -5816,6 +5861,7 @@ def process_queue(work_queue, history, failed, recheck):
 
                 ch_done_ = False  # chapters written in this run (the review entry 'no chapters' is then obsolete)
                 ch_checked_ = ch_incomplete_ = False  # chapter/length checks ran / found the file incomplete (2026-11-26: stale 'incomplete' entries)
+                auth_wr_ = False  # the co-author step wrote the authors in this run (the order step then waits for the next run)
                 co_late = None  # co-authors to add once Hardcover had its say on roles (see 'user 2026-11-24' below)
                 if aud_data and aud_data.get('meta_raw') and not skip_meta:
                     md_raw = aud_data['meta_raw']
@@ -6991,7 +7037,13 @@ def process_queue(work_queue, history, failed, recheck):
                             + [a_ for a_ in base_ if a_ not in lead_ and not any(match_author([a_], b_) for b_ in order_)]
                         new_a = list(dict.fromkeys(new_a))
                         if new_a != base_ and abs_update(iid, key, title, {'authors': [{'name': n_} for n_ in new_a]}, {'authors': [{'name': n_} for n_ in base_]}, 'audible_meta'):
+                            auth_wr_ = True
                             logging.info(f"        👥 Authors: {base_} -> {new_a} (co-author on Audible for this recording){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
+                if lib_ok_ and not auth_wr_ and aud_data and aud_data.get('meta_raw') and not skip_meta and not aud_data.get('related_edition') \
+                        and 'authors' not in abs_updates and 'lock_authors' not in tags \
+                        and (ord_ := main_author_first(list(authors), aud_data.get('authors_raw'))) \
+                        and abs_author_order(iid, key, title, list(authors), ord_, 'author_order'):
+                    logging.info(f"        👥 Author order: {list(authors)} -> {ord_} (Audible's first author first){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                 if hc_data and (not aud_data or aud_data.get('related_edition')) and 'lock_asin' not in tags:
                     via = hc_audio_asin(hc_data, abs_dur, authors, hc_targets, meta.get('narrators') or [], lang)
                     if via and via[0] != asin:

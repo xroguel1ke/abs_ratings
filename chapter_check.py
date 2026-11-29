@@ -182,6 +182,7 @@ def main():
                     if moved and A.same_chapters(moved, chs0, tol=3.0):
                         # 564 dry run 2026-11-29 (Catching Fire, Mockingjay, Syl: Catalysis): the old chapters moved by a steady 0-3 s are the
                         # book's list - nothing to write (settled like a write: the replaced file's check is done)
+                        st['ok'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1  # (counted as fine)
                         A.redownload_clear(key); complete(key, dur, aud); settled(key)
                         logging.info(f"{pre}: ℹ️ the chapters moved onto the new file are the book's chapters already (within 3 s): kept"); continue
                     if moved and A.abs_set_chapters(d['id'], key, title, moved, chs0, 'chapter_check'):

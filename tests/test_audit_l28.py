@@ -451,6 +451,49 @@ def test_chapters_moved_by_0_to_3_s_are_not_written_again():
     i = cc.index("moved, mwhy = CA.realign_on_marks(chs0, fch, dur)")
     j = cc.index("if moved and A.abs_set_chapters(d['id'], key, title, moved, chs0, 'chapter_check'):")
     assert "if moved and A.same_chapters(moved, chs0, tol=3.0):" in cc[i:j]
+    assert "st['ok'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1" in cc[i:j]  # counted as fine
     a = [{'start': 0, 'end': 20, 'title': 'Part I'}, {'start': 20, 'end': 900, 'title': 'Chapter 1'}]
     assert A.same_chapters(a, [dict(a[0]), dict(a[1], start=21.26)], tol=3.0)
     assert not A.same_chapters(a, [dict(a[0]), dict(a[1], start=24)], tol=3.0)
+
+
+def test_certainty_counts_swapped_author_and_narrator_and_a_full_date():
+    # 2026-11-29 Howling Dark: file tags author 'Samuel Roukin', narrator 'Christopher Ruocchio' (swapped), year 'July 16, 2019' -> 55
+    aud = {'title_raw': 'Howling Dark', 'authors_raw': ['Christopher Ruocchio'], 'narrators_raw': ['Samuel Roukin'], 'runtime_sec': 100980,
+           'meta_raw': {'publisher': {'name': 'Recorded Books'}, 'releaseDate': '2019-07-16', 'series': [{'name': 'Sun Eater', 'position': '2'}]}}
+    sw, p1 = A.certainty_score('Howling Dark', ['Samuel Roukin'], ['Christopher Ruocchio'], 100980, 'Recorded Books', 'July 16, 2019',
+                               [{'name': 'Sun Eater', 'sequence': '2'}], aud)
+    ok, p2 = A.certainty_score('Howling Dark', ['Christopher Ruocchio'], ['Samuel Roukin'], 100980, 'Recorded Books', '2019',
+                               [{'name': 'Sun Eater', 'sequence': '2'}], aud)
+    assert sw == ok and p1['author'] == 20 and p1['narrator'] == 12 and p1['publisher+year'] == 8
+    no, p3 = A.certainty_score('Howling Dark', ['Someone Else'], ['Another Reader'], 100980, 'Recorded Books', '2018',
+                               [{'name': 'Sun Eater', 'sequence': '2'}], aud)
+    assert p3['author'] == 0 and p3['narrator'] == 0 and p3['publisher+year'] == 0
+
+
+def test_main_author_first_only_for_audibles_first_credit_spelled_the_same():
+    f = A.main_author_first
+    assert f(['JF Brink', 'Thefirstdefier'], ['TheFirstDefier', 'JF Brink']) == ['Thefirstdefier', 'JF Brink']
+    assert f(['Brandon Sanderson', 'Charlaine Harris', 'Shawn Speakman'], ['Shawn Speakman - editor', 'Brandon Sanderson']) == \
+        ['Shawn Speakman', 'Brandon Sanderson', 'Charlaine Harris']
+    assert f(['A B', 'C D'], ['A B', 'C D']) is None                      # first already
+    assert f(['A B', 'C D'], ['Mitz Vah - illustrator', 'C D']) is None   # Audible's first credit is a role: no main author known
+    assert f(['A B', 'C D'], ['E F', 'C D']) is None                      # not an ABS author
+    assert f(['Ann', 'Joanne Ann'], ['Joanne', 'Ann']) is None            # never by a part of a name
+    assert f(['Solo'], ['Solo']) is None and f([], ['X']) is None and f(['A', 'B'], []) is None
+
+
+def test_author_order_is_one_journaled_change_and_never_unlinks_the_main_author(monkeypatch):
+    calls, jr = [], []
+    class R:
+        status_code = 200; text = ''
+    monkeypatch.setattr(A, 'DRY_RUN', False)
+    monkeypatch.setattr(A.abs_session, 'patch', lambda url, json=None, timeout=None: calls.append(json) or R())
+    monkeypatch.setattr(A, 'journal_change', lambda *a: jr.append(a))
+    assert A.abs_author_order('i', 'k', 'T', ['JF Brink', 'Thefirstdefier'], ['Thefirstdefier', 'JF Brink'], 'author_order')
+    assert calls == [{'metadata': {'authors': [{'name': 'Thefirstdefier'}]}},
+                     {'metadata': {'authors': [{'name': 'Thefirstdefier'}, {'name': 'JF Brink'}]}}]
+    assert len(jr) == 1 and jr[0][3] == 'authors' and jr[0][4] == [{'name': 'JF Brink'}, {'name': 'Thefirstdefier'}]
+    calls.clear()
+    assert not A.abs_author_order('i', 'k', 'T', ['A', 'B'], ['A', 'C'], 'author_order') and not calls  # other names: never
+    assert "if lib_ok_ and not auth_wr_ and aud_data and aud_data.get('meta_raw') and not skip_meta and not aud_data.get('related_edition')" in SRC
