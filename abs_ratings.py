@@ -1623,6 +1623,13 @@ def editor_lead(abs_authors, order_, aud_authors_raw):
     eds = [role_base(x) for x in aud_authors_raw or [] if isinstance(x, str) and EDITOR_ROLE_RE.search(x)]
     return [a0] if EDITOR_ROLE_RE.search(a0) or any(match_author([a0], e_) for e_ in eds) else []
 
+def publisher_credit(name, publisher):
+    """An author credit that is the book's publisher: a company name ('Portal Books', '... Press', '... Publishing') spelled like Audible's
+    publisher. A self-publishing author's own name as publisher ('Will Wight') is no company name and never counts."""
+    k = lambda x: re.sub(r'[^a-z0-9]', '', fold_accents(x or '').lower())
+    return bool(name and publisher and k(name) == k(publisher)
+                and re.search(r'(?i)\b(?:books|publishing|publishers?|press|studios?|media|audio|entertainment|productions|publications|llc|inc|ltd)\b', name))
+
 def main_author_first(abs_authors, aud_authors_raw):
     """User 2026-11-29: the main author stands first. ABS lists a book's authors in the order they were linked to it (bookAuthors.createdAt),
     a co-author added later can never be put in front by a write. Main author = Audible's FIRST credit (an editor credit counts by its name,
@@ -1631,6 +1638,8 @@ def main_author_first(abs_authors, aud_authors_raw):
     from abs_series import EDITOR_ROLE_RE, ROLE_CREDIT_RE, role_base
     if not abs_authors or len(abs_authors) < 2: return None
     a0 = next((x for x in aud_authors_raw or [] if isinstance(x, str) and x.strip()), None)
+    from abs_series import AUTHOR_NOTE_RE
+    if a0 and AUTHOR_NOTE_RE.search(a0): a0 = AUTHOR_NOTE_RE.sub('', a0).strip()  # 'Ellen Datlow - author/editor' is an author credit
     if not a0 or (ROLE_CREDIT_RE.search(a0) and not EDITOR_ROLE_RE.search(a0)): return None
     k = lambda x: re.sub(r'[^a-z0-9]', '', fold_accents(role_base(x) if EDITOR_ROLE_RE.search(x or '') else (x or '')).lower())
     hit = [a for a in abs_authors if k(a) and k(a) == k(a0)]
@@ -6587,6 +6596,14 @@ def process_queue(work_queue, history, failed, recheck):
                                                           ''.join(re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in reversed(a_auth))):
                         abs_updates['authors'] = [{'name': n} for n in a_auth]
                         log_updates.append(f"Author '{authors[0]}' is {len(a_auth)} authors glued together: -> {a_auth}")
+                    elif lib_ok_ and len(authors) >= 2 and 'lock_authors' not in tags \
+                            and (px_ := [a_ for a_ in authors if publisher_credit(a_, (md_raw.get('publisher') or {}).get('name'))]) and len(px_) < len(authors):
+                        # loop 2026-11-29 ('Lunatic's Landing', 'Infernal Bones': 'Portal Books' from the file tags - and in Audible's author
+                        # list): the book's PUBLISHER is no author. Only a company name (Books, Press, ...) equal to Audible's publisher; the
+                        # co-author step never adds such a name (co_ / co_maybe), so nothing comes back
+                        keep_ = [a_ for a_ in authors if a_ not in px_]
+                        abs_updates['authors'] = [{'name': n} for n in keep_]
+                        log_updates.append(f"Authors: {px_} is the publisher, not an author -> {keep_}")
 
                     # Narrators / authors: only filled when empty
                     from abs_series import is_role_credit as _irc_n, role_base as _rb_n

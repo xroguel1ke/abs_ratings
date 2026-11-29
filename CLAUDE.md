@@ -124,6 +124,9 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   exactly one ABS author who is not first -> abs_author_order unlinks the CO-authors and links them again (two PATCHes; the main author
   is never unlinked; ABS deletes only empty author entries - no ASIN/description/photo - which come back by name), journaled as ONE
   change. Only lib_ok_, trusted Audible match, no other author write in the run, no lock_authors.
+  An 'X - author/editor' first credit leads by its name (Datlow). F49: an ABS author that is the book's PUBLISHER (a company name -
+  Books/Press/Publishing/... - spelled like Audible's publisher: 'Portal Books') goes when another author remains (publisher_credit);
+  the co-author step never adds such names, so it does not come back. A self-publisher's own name never counts.
 - **Certainty** (F47, 2026-11-29 Howling Dark 55): a name the book carries in the other field (author <-> narrator swapped in the file
   tags) counts for author / narrator, a full date ('July 16, 2019') counts as its year. Audible's values are never copied into the score.
 - **Empty authors** (user rule): ABS author objects with 0 books are deleted (REMOVE_EMPTY_AUTHORS), re-checked right before the delete; books are never touched.

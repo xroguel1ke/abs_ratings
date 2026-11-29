@@ -497,3 +497,10 @@ def test_author_order_is_one_journaled_change_and_never_unlinks_the_main_author(
     calls.clear()
     assert not A.abs_author_order('i', 'k', 'T', ['A', 'B'], ['A', 'C'], 'author_order') and not calls  # other names: never
     assert "if lib_ok_ and not auth_wr_ and aud_data and aud_data.get('meta_raw') and not skip_meta and not aud_data.get('related_edition')" in SRC
+
+
+def test_publisher_as_author_goes_and_the_editor_with_an_author_note_leads():
+    assert A.publisher_credit('Portal Books', 'Portal Books') and not A.publisher_credit('Portal Books', 'Podium Audio')
+    assert not A.publisher_credit('Will Wight', 'Will Wight')  # a self-publisher's own name is an author
+    assert "is the publisher, not an author -> {keep_}" in SRC
+    assert A.main_author_first(['Peter Straub', 'Ellen Datlow'], ['Ellen Datlow - author/editor', 'Peter Straub']) == ['Ellen Datlow', 'Peter Straub']
