@@ -542,3 +542,11 @@ def test_implausible_hardcover_year_in_abs_is_repaired():
     assert f(1954, [1954, 1954, 1955], 2012) is None                 # the editions agree with it (no stray year)
     assert f(2020, [2021], 2022) is None                             # 2 years: no repair
     assert "(Hardcover's {hy_} fits none of its editions)" in SRC and "search_match_score(title, hc_data.get('title') or '', None) >= 0.85" in SRC
+
+
+def test_placeholder_only_genres_take_audibles_non_fiction_categories():
+    import abs_series as S
+    lad = [['Education & Learning', 'Words, Language & Grammar'], ['Education & Learning', 'Writing & Publishing']]
+    g = S.rebuild_genres(['Audiobook'], lad)
+    assert g == ['Education & Learning', 'Words, Language & Grammar', 'Writing & Publishing'] and S.rebuild_genres(g, lad) == g
+    assert S.rebuild_genres(['Fantasy', 'Paranormal'], [['Literature & Fiction', 'Action & Adventure']]) == ['Fantasy', 'Paranormal']

@@ -134,6 +134,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'X Series' -> Audible's title; series 'Standalone (Novels)' / 'Einzelband' (PSEUDO_SERIES_RE) removed when Audible does not list it.
   F53: Hardcover's release_year already in ABS but fitting none of its editions (The Traitor 1998, editions 2023) -> hc_plausible_year
   (earliest year >= 2 editions share, else Audible's release); the HC year is also taken for a title that search_match_score >= 0.85.
+  F54: genres that are only placeholders ('Audiobook', 'General') take Audible's category names when no fiction genre maps (On Writing).
 - **Certainty** (F47, 2026-11-29 Howling Dark 55): a name the book carries in the other field (author <-> narrator swapped in the file
   tags) counts for author / narrator, a full date ('July 16, 2019') counts as its year. Audible's values are never copied into the score.
 - **Empty authors** (user rule): ABS author objects with 0 books are deleted (REMOVE_EMPTY_AUTHORS), re-checked right before the delete; books are never touched.

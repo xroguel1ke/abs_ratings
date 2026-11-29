@@ -871,7 +871,13 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     earlier sources, the series fill or Hardcover). Generic ones (Adventure, Epic ...) only when Audible itself gives them. Themes are
     no genres. Idempotent: rebuild_genres(rebuild_genres(x)) == rebuild_genres(x) (no ping-pong with the series task)."""
     mains, spec, drop = genres_from_audible(ladders, cur, hc)
-    if not mains and not spec: return [g for g in cur or [] if not (isinstance(g, str) and genre_key(g) in set(extra_drop or ()))]
+    if not mains and not spec:
+        # loop 2026-11-29 ('On Writing': genres ['Audiobook'], Audible only non-fiction ladders - Education & Learning > Writing & Publishing):
+        # a book whose genres are only placeholders gets Audible's category names (the ladders' first two steps)
+        if cur and all(isinstance(g, str) and genre_key(g) in ('audiobook', 'audiobooks', 'general', 'unknown', 'horbuch', 'hoerbuch') for g in cur):
+            nf_ = [x for x in dict.fromkeys(n for lad in ladders or [] for n in (lad or [])[:2] if n) if genre_key(x) not in ('audiobook', 'general')]
+            if nf_: return nf_[:gmax]
+        return [g for g in cur or [] if not (isinstance(g, str) and genre_key(g) in set(extra_drop or ()))]
     if extra_drop:  # dropped by the series check (a volume off its series' big genre)
         drop = set(drop) | set(extra_drop)
         mains = [m for m in mains if genre_key(m) not in drop]; spec = [g for g in spec if genre_key(g) not in drop]
