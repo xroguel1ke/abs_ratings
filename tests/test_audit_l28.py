@@ -551,7 +551,7 @@ def test_placeholder_only_genres_take_audibles_non_fiction_categories():
     import abs_series as S
     lad = [['Education & Learning', 'Words, Language & Grammar'], ['Education & Learning', 'Writing & Publishing']]
     g = S.rebuild_genres(['Audiobook'], lad)
-    assert g == ['Education & Learning', 'Words, Language & Grammar', 'Writing & Publishing'] and S.rebuild_genres(g, lad) == g
+    assert g == ['Education & Learning'] and S.rebuild_genres(g, lad) == g   # only names the genre cleanup keeps
     assert S.rebuild_genres(['Fantasy', 'Paranormal'], [['Literature & Fiction', 'Action & Adventure']]) == ['Fantasy', 'Paranormal']
 
 

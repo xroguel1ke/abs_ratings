@@ -875,7 +875,8 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
         # loop 2026-11-29 ('On Writing': genres ['Audiobook'], Audible only non-fiction ladders - Education & Learning > Writing & Publishing):
         # a book whose genres are only placeholders gets Audible's category names (the ladders' first two steps)
         if cur and all(isinstance(g, str) and genre_key(g) in ('audiobook', 'audiobooks', 'general', 'unknown', 'horbuch', 'hoerbuch') for g in cur):
-            nf_ = [x for x in dict.fromkeys(n for lad in ladders or [] for n in (lad or [])[:2] if n) if genre_key(x) not in ('audiobook', 'general')]
+            # (only names the genre cleanup keeps - canonical_genre: 'Writing & Publishing' would go there one scan later)
+            nf_ = [c_ for c_ in dict.fromkeys(canonical_genre(n) for lad in ladders or [] for n in (lad or [])[:2] if n) if c_ and genre_key(c_) not in ('audiobook', 'general')]
             if nf_: return nf_[:gmax]
         return [g for g in cur or [] if not (isinstance(g, str) and genre_key(g) in set(extra_drop or ()))]
     if extra_drop:  # dropped by the series check (a volume off its series' big genre)

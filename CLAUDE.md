@@ -137,7 +137,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F57 (loop 2026-11-29, the full dry run caught F41/F53 before any write): F41's earlier year needs MORE editions than Hardcover's own
   year (Grave Peril 3 x 1995 vs 12 x 2001 stays 2001; Prince Caspian 25 x 1951 vs 1 x 1956 -> 1951); F53 repairs only with a clear
   majority (>= 10 editions and 80 % in one year, the stray year at most once) - How Do You Live? 1937 and Heir to the Empire 1991 stay.
-  F54: genres that are only placeholders ('Audiobook', 'General') take Audible's category names when no fiction genre maps (On Writing).
+  F54: genres that are only placeholders ('Audiobook', 'General') take Audible's category names when no fiction genre maps (On Writing) - only names canonical_genre keeps (F58).
   F55: a partial narrator list is completed with Audible's same recording when the book folder names every missing narrator ('Full Cast'
   is never added). F56: a co-author is also added for the same narrator + title within 5 min (Lucifer's Hammer: Pournelle, 3.5 min).
 - **Certainty** (F47, 2026-11-29 Howling Dark 55): a name the book carries in the other field (author <-> narrator swapped in the file
