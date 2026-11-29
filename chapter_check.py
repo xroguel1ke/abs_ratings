@@ -48,6 +48,13 @@ def classify(abs_chs, dur, aud):
     return 'audio', poor
 
 
+def clear_ok(key, dur, aud):
+    """The chapters fit: the book's redownload entry goes - 'incomplete' only when the file is as long as Audible's edition too (5 min,
+    loop 2026-11-29: a chapter check would have dropped the chain's download order for 10 files 25-150 min short with fitting chapters)."""
+    full = bool(aud and aud[0] and dur and sum(float(c[1]) for c in aud[0]) - dur <= 300)
+    A.redownload_clear(key, None if full else {'chapters'})
+
+
 def complete(key, dur, aud):
     """The file is as long as Audible's edition (at most 5 min shorter, the limit of abs_ratings' 'incomplete' check): an open 'incomplete'
     entry of the review list is obsolete (2026-11-26: books whose file the chain replaced stayed on the list - and in review.json for the chain)."""
@@ -135,7 +142,7 @@ def main():
         if what == 'ok' and changed: what, why = 'audio', f"{CHANGED} ({why})"
         if changed: replaced.add(key)
         if what == 'ok':  # (a file without Audible's bonus excerpt / end credits is no redownload: Witch King, Holly ... 2026-11-26)
-            st['ok'] += 1; A.redownload_clear(key); complete(key, dur, aud); settled(key); continue
+            st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud); settled(key); continue
         todo.append((key, d, title, chs0, dur, aud, why))
     A.rw_json(AUD_CACHE_FILE, cache)
     logging.info(f"{st['ok']} books already have Audible's chapters; {len(todo)} are checked against their audio ({WORKERS} at a time)")
@@ -187,11 +194,11 @@ def main():
                         # 564 dry run 2026-11-29 (Catching Fire, Mockingjay, Syl: Catalysis): the old chapters moved by a steady 0-3 s are the
                         # book's list - nothing to write (settled like a write: the replaced file's check is done)
                         st['ok'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1  # (counted as fine)
-                        A.redownload_clear(key); complete(key, dur, aud); settled(key)
+                        clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
                         logging.info(f"{pre}: ℹ️ the chapters moved onto the new file are the book's chapters already (within 3 s): kept"); continue
                     if moved and A.abs_set_chapters(d['id'], key, title, moved, chs0, 'chapter_check'):
                         st['written'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1
-                        A.redownload_clear(key); complete(key, dur, aud); settled(key)
+                        clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
                         logging.info(f"{pre}: 📑 {'would move' if A.DRY_RUN else 'moved'} the {len(moved)} chapters onto the new file ({mwhy})"); continue
                 if poor == 'chapters run past the end of the file' and ('kept' in why or sh >= 0.6) and abs(tot - dur) <= 300:
                     # the own marks sit at the file's pauses, only the last one ends after the (complete) file: its end is cut to the file's
@@ -199,7 +206,7 @@ def main():
                     cut = [dict(c, end=min(float(c.get('end') or 0), dur)) for c in chs0 if float(c.get('start') or 0) < dur - 1]
                     if A.abs_set_chapters(d['id'], key, title, cut, chs0, 'chapter_check'):
                         st['written'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1
-                        A.redownload_clear(key); complete(key, dur, aud); settled(key)
+                        clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
                         logging.info(f"{pre}: 📑 {'would cut' if A.DRY_RUN else 'cut'} the last chapter at the file's end ({len(cut)} chapters kept, they sit at its pauses)")
                     continue
                 if poor and poor != 'only numbered chapters without names' and 'too few chapters' not in why:  # ('Guns': one chapter is all there is)
@@ -227,7 +234,7 @@ def main():
                 if gone > 0 and miss >= 5:  # Audible's last chapters are not in the file: it lacks its end
                     flag(key, d, 'incomplete', f"Audible's last {gone} chapter(s) are not in the file, about {miss} min shorter than Audible's edition", pre, missing_min=miss)
                     st['redownload'] += 1
-                else: A.redownload_clear(key); complete(key, dur, aud); settled(key)
+                else: clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
     if not A.DRY_RUN and seen:
         cur = A.rw_json(FILES_FILE) or {}; cur.update(seen); A.rw_json(FILES_FILE, cur)
     logging.info('-' * 60)

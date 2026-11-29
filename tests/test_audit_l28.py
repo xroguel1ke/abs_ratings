@@ -635,3 +635,12 @@ def test_year_from_one_edition_is_not_taken_without_an_answer(monkeypatch):
     assert A.hc_year_language_ok({'id': 440072, 'edition_years': [2011, 2013, 2013, 2013]}, 2011, 'English') is False
     monkeypatch.setattr(A, 'hc_query', lambda *a, **k: {'editions': [{'release_date': '2011-01-01', 'language': {'language': 'English'}}]})
     assert A.hc_year_language_ok({'id': 440072, 'edition_years': [2011, 2013, 2013, 2013]}, 2011, 'English') is True
+
+
+def test_chapter_check_keeps_the_incomplete_order_of_a_short_file(monkeypatch):
+    import chapter_check as CC
+    got = []
+    monkeypatch.setattr(CC.A, 'redownload_clear', lambda key, kinds=None: got.append(kinds))
+    CC.clear_ok('k', 3000, ([(0, 2000, 'a'), (2000, 2000, 'b')], 0, 0))   # file 1000 s short
+    CC.clear_ok('k', 3990, ([(0, 2000, 'a'), (2000, 2000, 'b')], 0, 0))   # complete
+    assert got == [{'chapters'}, None]
