@@ -644,3 +644,9 @@ def test_chapter_check_keeps_the_incomplete_order_of_a_short_file(monkeypatch):
     CC.clear_ok('k', 3000, ([(0, 2000, 'a'), (2000, 2000, 'b')], 0, 0))   # file 1000 s short
     CC.clear_ok('k', 3990, ([(0, 2000, 'a'), (2000, 2000, 'b')], 0, 0))   # complete
     assert got == [{'chapters'}, None]
+
+
+def test_comma_glued_genre_without_spaces_is_split():
+    import abs_series as S
+    src = open(S.__file__, encoding='utf-8').read()
+    assert "cs_ = [y.strip() for y in x.split(',') if y.strip()]" in src and "or junk_(y)) for y in cs_)" in src

@@ -1234,11 +1234,15 @@ def normalize_genres(ctx, records):
             # genre loop 2026-11-15: 'Action & Adventure, Dark Fantasy, Fantasy' (one entry) - comma lists of capitalized genres split too
             for x in ps_:
                 cs_ = [y.strip() for y in x.split(', ')] if isinstance(x, str) else [x]
+                if isinstance(x, str) and len(cs_) == 1 and re.search(r'\S,\S', x):
+                    # import check 2026-11-30 ('Blood Bound': 'Audiobooks,fantasy,paranormal' from the file tag - no space after the commas)
+                    cs_ = [y.strip() for y in x.split(',') if y.strip()]
                 # only when every part is a genre of its own in the library ('Movie, TV & Video Game Tie-Ins' is ONE genre) - or a KNOWN
                 # genre / category / theme (user 2026-11-24, 'Syl': 'Dragons & Mythical Creatures, Action & Adventure' from the file tag;
                 # both parts never stay in the library as such - a theme and a synonym - so the glued entry stayed). Never a known whole
                 # name ('Mystery, Thriller & Suspense').
-                parts_ += cs_ if len(cs_) > 1 and genre_key(x) not in known_ and all(y and (cnt.get(y, 0) >= 1 or genre_key(y) in known_) for y in cs_) else [x]
+                junk_ = lambda y: str(y).strip().lower() in ('audiobook', 'audiobooks', 'general', 'unknown', 'books', 'ebook', 'ebooks', 'hörbuch', 'hörbücher')
+                parts_ += cs_ if len(cs_) > 1 and genre_key(x) not in known_ and all(y and (cnt.get(y, 0) >= 1 or genre_key(y) in known_ or junk_(y)) for y in cs_) else [x]
         en_ = str(r.get('language') or '').strip().lower() in ('english', 'eng', 'en')
         r['_themes'] = {t for t in (theme_tag(g) for g in parts_ if isinstance(g, str)) if t}  # -> tags (manage_tags)
         for g in parts_:
