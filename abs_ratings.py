@@ -1602,6 +1602,13 @@ def anchor_align(abs_chs, chs, dur, need=0.9):
     hit = sum(1 for x in inner if abs(near(x + off) - (x + off)) <= 2)
     return (off, hit, len(inner)) if hit >= need * len(inner) and abs(off) <= 150 else None
 
+def anthology_editor(aud_authors_raw):
+    """Import check 2026-11-29 (Unfettered II/III: Audible 'Shawn Speakman - editor, Lev Grossman, ...'): when Audible's FIRST credit is an
+    editor, the product is an edited volume and that editor is its main author. Returns his name without the role suffix, else None."""
+    from abs_series import EDITOR_ROLE_RE, role_base
+    a0 = next((a for a in aud_authors_raw or [] if isinstance(a, str) and a.strip()), None)
+    return role_base(a0) if a0 and EDITOR_ROLE_RE.search(a0) else None
+
 def editor_lead(abs_authors, order_, aud_authors_raw):
     """Import check 2026-11-29 ('Unfettered II': 'Shawn Speakman - editor' + Brandon Sanderson put IN FRONT - the editor then counted as a
     role credit behind a real author and went): ABS's first author stays first when the co-author order would move him back and he is the
@@ -2293,7 +2300,9 @@ def audible_result(p, asin, domain):
            'runtime_sec': int(p.get('runtime_length_min') or 0) * 60}
     if str(p.get('subtitle') or '').strip(): res['subtitle_raw'] = p['subtitle'].strip()  # Audible's values can carry spaces (audit 2026-11-28)
     from abs_series import is_role_credit, role_base
-    ROLE_NAMES.update(role_base(a) for a in res['authors_raw'] if is_role_credit(a))  # learn illustrators/translators for the clean-up
+    ed0_ = anthology_editor(res['authors_raw'])
+    ROLE_NAMES.update(role_base(a) for a in res['authors_raw'] if is_role_credit(a) and role_base(a) != ed0_)  # learn illustrators/translators for the clean-up
+    if ed0_: ROLE_NAMES.discard(ed0_)  # an anthology's editor (Audible's FIRST credit) is its main author, no role name (Unfettered, 2026-11-29)
     rating = p.get('rating') or {}
     def dist(name):
         d = rating.get(name) or {}
@@ -6587,8 +6596,9 @@ def process_queue(work_queue, history, failed, recheck):
                     from abs_series import is_role_credit, author_key as _ak
                     _roles = {_ak(n) for n in tuple(ROLE_NAMES)}  # tuple(): atomic copy, another worker may add role names meanwhile
                     from abs_series import role_base as _rb
-                    roles_here = {_ak(_rb(n)) for n in aud_auth if is_role_credit(n)}  # 'Ken Liu - translator' on THIS product
-                    aud_auth = [n for i, n in enumerate(aud_auth) if not is_role_credit(n) and not (i > 0 and _ak(n) in _roles)]  # only real authors
+                    ed0_ = anthology_editor(aud_auth) if lib_ok_ else None  # an anthology's editor named first is its main author (Unfettered)
+                    roles_here = {_ak(_rb(n)) for n in aud_auth if is_role_credit(n)} - ({_ak(ed0_)} if ed0_ else set())  # 'Ken Liu - translator' on THIS product
+                    aud_auth = ([ed0_] if ed0_ else []) + [n for i, n in enumerate(aud_auth) if not is_role_credit(n) and not (i > 0 and _ak(n) in _roles)]  # only real authors
                     if roles_here and authors and 'lock_authors' not in tags and not abs_updates.get('authors'):
                         keep_ = [a_ for a_ in authors if _ak(a_) not in roles_here]
                         if keep_ and len(keep_) < len(authors) and {_ak(a_) for a_ in keep_} & {_ak(n) for n in aud_auth}:

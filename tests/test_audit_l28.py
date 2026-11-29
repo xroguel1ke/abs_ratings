@@ -431,3 +431,15 @@ def test_aligned_chapters_already_there_are_not_written_again(monkeypatch):
     assert i < SRC.index("elif new_chs and abs_set_chapters(iid, key, title, new_chs, abs_chs, 'audible_chapters')") and 'au0_ = None' in SRC[i - 1500:i]
     assert "if new_chs and same_chapters(new_chs, abs_chs, tol=3.0):" in SRC
     assert "if new and A.same_chapters(new, chs0):" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chapter_check.py'), encoding='utf-8').read()
+
+
+def test_anthology_editor_named_first_is_the_main_author():
+    # import check 2026-11-29 (Unfettered II/III): the editor went as 'role credit' in every run
+    f = A.anthology_editor
+    assert f(['Shawn Speakman - editor', 'Lev Grossman']) == 'Shawn Speakman' and f(['Ellen Datlow - editor']) == 'Ellen Datlow'
+    assert f(['J. R. R. Tolkien', 'Christopher Tolkien - editor']) is None and f(['Cixin Liu', 'Ken Liu - translator']) is None
+    assert f([]) is None and f(None) is None and f(['Kurone Mishima - illustrator', 'X']) is None
+    assert "if ed0_: ROLE_NAMES.discard(ed0_)" in SRC and "role_base(a) != ed0_" in SRC
+    i = SRC.index("ed0_ = anthology_editor(aud_auth) if lib_ok_ else None")
+    blk = SRC[i:i + 600]
+    assert "- ({_ak(ed0_)} if ed0_ else set())" in blk and "aud_auth = ([ed0_] if ed0_ else []) + [" in blk
