@@ -574,7 +574,12 @@ def decide(abs_chs, dur, aud, sil):
         # Audible start without a mark must not throw the names away - all but one (or 10 %) of the starts at an own mark are enough
         near_ = sum(1 for s in al['starts'][1:] if any(abs(o - s) <= 3 for o in own))
         if near_ >= (len(al['starts']) - 1) - max(1, (len(al['starts']) - 1) // 10):  # one miss, or 10 %
-            out = [dict(c, title=new[min(range(len(new)), key=lambda k: abs(new[k]['start'] - float(c.get('start') or 0)))]['title']) for c in abs_chs]
+            idx_ = [min(range(len(new)), key=lambda k: abs(new[k]['start'] - float(c.get('start') or 0))) for c in abs_chs]
+            if len(set(idx_)) < len(idx_):
+                # loop 2026-11-29 ('Steel Gods': an extra file mark 16 s into chapter 19 got 'Chapter 19' a second time, Audible's last
+                # chapter had no mark and went): the marks are not one per chapter - Audible's list on the pauses instead
+                return new, why + "; the file's own marks are not one per chapter: Audible's list on the pauses"
+            out = [dict(c, title=new[k]['title']) for c, k in zip(abs_chs, idx_)]
             return [{'id': i, 'start': float(c.get('start') or 0), 'end': float(c.get('end') or 0), 'title': c['title']} for i, c in enumerate(out)], \
                    why + "; names only (the file's own marks are kept)"
     if generic and share < 0.85 and len(new) >= len(abs_chs):

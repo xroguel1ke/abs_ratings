@@ -142,6 +142,8 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   is never added). F56: a co-author is also added for the same narrator + title within 5 min (Lucifer's Hammer: Pournelle, 3.5 min).
   F59: Audible's list within 30 s of a list the CHAPTER CHECK wrote (same chapters) is not written over it (Excalibur ping-pong, 3.3 s);
   CHAPTER_CACHE_ONLY=true: chapter_check reads no audio, only cached pauses (daytime checks).
+  F61: 'names only' (Audible's names on the file's own marks) needs one mark per chapter - two marks nearest one Audible chapter
+  (Steel Gods: an extra mark 16 s into chapter 19 got its name twice) -> Audible's list on the pauses instead.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
   know the role, the library simulation would have removed Rhett C. Bruno (Dead Acre) and Joe Hill (Road Rage) as well as Tsukasa Kiryu.
