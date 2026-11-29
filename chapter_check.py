@@ -164,7 +164,7 @@ def main():
             done += 1
             pre = f"({done}/{len(todo)}) {title} [{len(chs0)} chapters, {why0}]"
             if sil is None: st['unreadable'] += 1; logging.info(f"{pre}: ⚠️ {why}"); continue
-            if new and A.same_chapters(new, chs0):
+            if new and A.same_chapters(new, chs0, tol=3.0):
                 # night run 2026-11-29 (Excalibur, Eulalia!): the aligned list is the book's list already - fine, nothing written
                 st['ok'] += 1; logging.info(f"{pre}: ℹ️ the book's chapters are Audible's on the file's pauses already")
                 A.redownload_clear(key, {'chapters'}); complete(key, dur, aud); settled(key); continue
@@ -179,6 +179,11 @@ def main():
                         fch = [c for f in sorted((d.get('media') or {}).get('audioFiles') or [], key=lambda f: f.get('index') or 0)[:1]
                                for c in f.get('chapters') or []] if len((d.get('media') or {}).get('audioFiles') or []) == 1 else []
                         moved, mwhy = CA.realign_on_marks(chs0, fch, dur)
+                    if moved and A.same_chapters(moved, chs0, tol=3.0):
+                        # 564 dry run 2026-11-29 (Catching Fire, Mockingjay, Syl: Catalysis): the old chapters moved by a steady 0-3 s are the
+                        # book's list - nothing to write (settled like a write: the replaced file's check is done)
+                        A.redownload_clear(key); complete(key, dur, aud); settled(key)
+                        logging.info(f"{pre}: ℹ️ the chapters moved onto the new file are the book's chapters already (within 3 s): kept"); continue
                     if moved and A.abs_set_chapters(d['id'], key, title, moved, chs0, 'chapter_check'):
                         st['written'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1
                         A.redownload_clear(key); complete(key, dur, aud); settled(key)

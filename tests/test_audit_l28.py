@@ -430,7 +430,7 @@ def test_aligned_chapters_already_there_are_not_written_again(monkeypatch):
     i = SRC.index("elif new_chs and au0_ and au0_[1] == SAME_CH_WHY:")
     assert i < SRC.index("elif new_chs and abs_set_chapters(iid, key, title, new_chs, abs_chs, 'audible_chapters')") and 'au0_ = None' in SRC[i - 1500:i]
     assert "if new_chs and same_chapters(new_chs, abs_chs, tol=3.0):" in SRC
-    assert "if new and A.same_chapters(new, chs0):" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chapter_check.py'), encoding='utf-8').read()
+    assert "if new and A.same_chapters(new, chs0, tol=3.0):" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chapter_check.py'), encoding='utf-8').read()
 
 
 def test_anthology_editor_named_first_is_the_main_author():
@@ -443,3 +443,14 @@ def test_anthology_editor_named_first_is_the_main_author():
     i = SRC.index("ed0_ = anthology_editor(aud_auth) if lib_ok_ else None")
     blk = SRC[i:i + 600]
     assert "- ({_ak(ed0_)} if ed0_ else set())" in blk and "aud_auth = ([ed0_] if ed0_ else []) + [" in blk
+
+
+def test_chapters_moved_by_0_to_3_s_are_not_written_again():
+    # 564 dry run 2026-11-29: Catching Fire's old chapters 'moved' by the file's own marks (median +0 s) were the same list
+    cc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chapter_check.py'), encoding='utf-8').read()
+    i = cc.index("moved, mwhy = CA.realign_on_marks(chs0, fch, dur)")
+    j = cc.index("if moved and A.abs_set_chapters(d['id'], key, title, moved, chs0, 'chapter_check'):")
+    assert "if moved and A.same_chapters(moved, chs0, tol=3.0):" in cc[i:j]
+    a = [{'start': 0, 'end': 20, 'title': 'Part I'}, {'start': 20, 'end': 900, 'title': 'Chapter 1'}]
+    assert A.same_chapters(a, [dict(a[0]), dict(a[1], start=21.26)], tol=3.0)
+    assert not A.same_chapters(a, [dict(a[0]), dict(a[1], start=24)], tol=3.0)
