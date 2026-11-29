@@ -153,6 +153,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   (Ascendance of a Bookworm P1V3; own reading orders without such siblings stay).
   F66: a subtitle that is exactly the book's own series name (no number) goes too - clean_series_label_subtitle (Thunderhead 'Arc of a
   Scythe', 23 books); 'A Divine Cities Novel' is no exact name and stays.
+  F67: a book's ONLY series, named like the book, its only book, Audible lists none (verified recording): removed (Piranesi #1, Addie LaRue).
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
   know the role, the library simulation would have removed Rhett C. Bruno (Dead Acre) and Joe Hill (Road Rage) as well as Tsukasa Kiryu.

@@ -622,3 +622,7 @@ def test_subtitle_that_is_only_the_series_name_goes():
     assert S.clean_series_label_subtitle('The Divine Cities', [{'name': 'Divine Cities', 'sequence': '2'}]) == ''
     assert S.clean_series_label_subtitle('A Divine Cities Novel', [{'name': 'The Divine Cities', 'sequence': '2'}]) == 'A Divine Cities Novel'
     assert S.clean_series_label_subtitle('Arc of a Scythe', [{'name': 'Other', 'sequence': '2'}]) == 'Arc of a Scythe'
+
+
+def test_self_named_single_book_series_goes():
+    assert "removed (named like the book, its only book, Audible lists no series)" in SRC
