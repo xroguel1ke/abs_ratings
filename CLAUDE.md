@@ -146,6 +146,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   (Steel Gods: an extra mark 16 s into chapter 19 got its name twice) -> Audible's list on the pauses instead.
   F62: numbered own marks that are all at Audible's chapter starts, Audible listing more: Audible's finer list even with generic names
   (Tanya 2: 13 of 16, the numbering was shifted).
+  F63: a Hardcover hit that the cross-check names 'other number of the same series' (author ✓) is another book - no review entry.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
   know the role, the library simulation would have removed Rhett C. Bruno (Dead Acre) and Joe Hill (Road Rage) as well as Tsukasa Kiryu.

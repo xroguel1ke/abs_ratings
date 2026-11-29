@@ -596,3 +596,7 @@ def test_names_only_never_names_two_marks_after_one_chapter():
 
 def test_own_numbered_marks_that_are_a_subset_of_audibles_take_the_finer_list():
     assert "and not (len(new_chs) > len(abs_chs) and all(min(abs(float(o_.get('start') or 0) - float(n_['start'])) for n_ in new_chs) <= 3" in SRC
+
+
+def test_hardcover_hit_of_another_number_of_the_series_is_no_review_question():
+    assert "or bool(m_cc and m_cc.group(2) == '✓' and 'other number of the same series' in cc_why)" in SRC

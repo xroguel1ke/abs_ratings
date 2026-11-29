@@ -7077,7 +7077,10 @@ def process_queue(work_queue, history, failed, recheck):
                         cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud_data) if hc_data else (True, '')
                     if hc_data and not cc_ok:
                         m_cc = re.search(r'title ([\d.]+), author (\S+)', cc_why)
-                        other_ = bool(m_cc and float(m_cc.group(1)) < 0.5 and m_cc.group(2) == '✓')
+                        other_ = bool(m_cc and float(m_cc.group(1)) < 0.5 and m_cc.group(2) == '✓') \
+                            or bool(m_cc and m_cc.group(2) == '✓' and 'other number of the same series' in cc_why)
+                        # (import check 2026-11-29 'The Remaining: Aftermath': the search landed on #1 'Allegiance' of the same author and
+                        # series - another book for certain, no question for the review list)
                         # user 2026-11-24: a hit with a clearly different title by the same author is ANOTHER book of the author ('The Lost Heir'
                         # for book 2, 'The Blood Mirror' for 'Düsterer Ruhm' - you rejected it): no question, simply no Hardcover rating
                         logging.info(f"        ⚠️ Hardcover '{hc_data.get('title')}' does not look like Audible '{aud_data.get('title_raw')}' ({cc_why}): Hardcover ratings are NOT used"
