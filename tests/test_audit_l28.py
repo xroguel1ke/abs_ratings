@@ -430,7 +430,7 @@ def test_aligned_chapters_already_there_are_not_written_again(monkeypatch):
     i = SRC.index("elif new_chs and au0_ and au0_[1] == SAME_CH_WHY:")
     assert i < SRC.index("elif new_chs and abs_set_chapters(iid, key, title, new_chs, abs_chs, 'audible_chapters')") and 'au0_ = None' in SRC[i - 1500:i]
     assert "if new_chs and same_chapters(new_chs, abs_chs, tol=3.0):" in SRC
-    assert "if new and A.same_chapters(new, chs0, tol=3.0):" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chapter_check.py'), encoding='utf-8').read()
+    assert "if new and A.same_chapters(new, chs0):" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chapter_check.py'), encoding='utf-8').read()
 
 
 def test_anthology_editor_named_first_is_the_main_author():
@@ -504,3 +504,7 @@ def test_publisher_as_author_goes_and_the_editor_with_an_author_note_leads():
     assert not A.publisher_credit('Will Wight', 'Will Wight')  # a self-publisher's own name is an author
     assert "is the publisher, not an author -> {keep_}" in SRC
     assert A.main_author_first(['Peter Straub', 'Ellen Datlow'], ['Ellen Datlow - author/editor', 'Peter Straub']) == ['Ellen Datlow', 'Peter Straub']
+
+
+def test_incomplete_entry_stays_while_the_file_is_shorter_than_audible():
+    assert "and abs_dur < aud_data['runtime_sec'] - 300) else set())" in SRC

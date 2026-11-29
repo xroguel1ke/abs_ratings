@@ -7299,7 +7299,10 @@ def process_queue(work_queue, history, failed, recheck):
                 review_sweep(key, {'asin', 'title', 'series'} | ({'hardcover'} if HARDCOVER_ENABLED and hc_status != 'fresh' else set())
                              | ({'authors'} if aud_data and aud_data.get('meta_raw') and not skip_meta else set())
                              | ({'chapters'} if ch_done_ or len((item_data.get('media') or {}).get('chapters') or []) > 1 else set())
-                             | ({'incomplete'} if ch_checked_ and not ch_incomplete_ else set())
+                             # loop 2026-11-29 (The Last Threshold, Charon's Claw: 110 min shorter than Audible, own chapters fine): the entry
+                             # only goes when the file is as long as Audible's edition too (the 5 min of the check), not because its chapters fit
+                             | ({'incomplete'} if ch_checked_ and not ch_incomplete_ and not ((aud_data or {}).get('runtime_sec') and abs_dur
+                                                                                               and abs_dur < aud_data['runtime_sec'] - 300) else set())
                              | ({'description'} if 'lock_description' not in tags else set()))  # the description step runs for every unlocked book
                 if ch_checked_ and not ch_incomplete_ and (ch_done_ or not chapters_poor((item_data.get('media') or {}).get('chapters') or [], abs_dur)):
                     # 2026-11-26: the file (e.g. replaced by the chain) has fitting chapters now; 'incomplete' only goes when it is as long as Audible's

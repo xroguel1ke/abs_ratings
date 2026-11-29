@@ -164,7 +164,9 @@ def main():
             done += 1
             pre = f"({done}/{len(todo)}) {title} [{len(chs0)} chapters, {why0}]"
             if sil is None: st['unreadable'] += 1; logging.info(f"{pre}: ⚠️ {why}"); continue
-            if new and A.same_chapters(new, chs0, tol=3.0):
+            # (0.5 s, not 3 s - loop 2026-11-29: The Bare Hunt's list 1.3 s off the pauses was kept; a start 1-3 s late cuts the chapter's
+            # first words. Only the 'moved' list below uses 3 s: it moves the old chapters by the file's own marks, which sit at no pause)
+            if new and A.same_chapters(new, chs0):
                 # night run 2026-11-29 (Excalibur, Eulalia!): the aligned list is the book's list already - fine, nothing written
                 st['ok'] += 1; logging.info(f"{pre}: ℹ️ the book's chapters are Audible's on the file's pauses already")
                 A.redownload_clear(key, {'chapters'}); complete(key, dur, aud); settled(key); continue
