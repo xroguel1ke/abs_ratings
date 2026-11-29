@@ -140,6 +140,8 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F54: genres that are only placeholders ('Audiobook', 'General') take Audible's category names when no fiction genre maps (On Writing) - only names canonical_genre keeps (F58).
   F55: a partial narrator list is completed with Audible's same recording when the book folder names every missing narrator ('Full Cast'
   is never added). F56: a co-author is also added for the same narrator + title within 5 min (Lucifer's Hammer: Pournelle, 3.5 min).
+  F59: Audible's list within 30 s of a list the CHAPTER CHECK wrote (same chapters) is not written over it (Excalibur ping-pong, 3.3 s);
+  CHAPTER_CACHE_ONLY=true: chapter_check reads no audio, only cached pauses (daytime checks).
 - **Certainty** (F47, 2026-11-29 Howling Dark 55): a name the book carries in the other field (author <-> narrator swapped in the file
   tags) counts for author / narrator, a full date ('July 16, 2019') counts as its year. Audible's values are never copied into the score.
 - **Empty authors** (user rule): ABS author objects with 0 books are deleted (REMOVE_EMPTY_AUTHORS), re-checked right before the delete; books are never touched.

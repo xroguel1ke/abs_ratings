@@ -6981,7 +6981,10 @@ def process_queue(work_queue, history, failed, recheck):
                             if new_chs and poor == 'only numbered chapters without names' and all(RE_GENERIC_CH.match(c['title'] or '') for c in new_chs) \
                                     and not __import__('chapter_audio').coarse_parts(abs_chs, len(new_chs), abs_dur):  # 1-h file parts: Audible's finer list
                                 new_chs, why_c = None, "Audible's chapters have no names either"  # 'Chapter 1' for 'Chapter 1': nothing gained
-                            if new_chs and same_chapters(new_chs, abs_chs, tol=3.0):
+                            if new_chs and (same_chapters(new_chs, abs_chs, tol=3.0) or (
+                                    same_chapters(new_chs, abs_chs, tol=30.0) and str((journal_last(key, 'chapters') or {}).get('source') or '') == 'chapter_check')):
+                                # (loop 2026-11-29: Excalibur again - the chapter check's list on the pauses is 3.3 s from Audible's intro-shifted
+                                # one, both wrote in turn. The chapter check measured the file: its list of the SAME chapters stays)
                                 # big run 2026-11-28 (Excalibur, Enemy of God, Four Past Midnight: Audible itself lists the 6 file parts): the same
                                 # list was written again on every run - nothing to do. 3 s: the night chapter run 2026-11-29 put them on the file's
                                 # pauses (up to 3 s from Audible's list) - the next run wrote Audible's list as listed again
