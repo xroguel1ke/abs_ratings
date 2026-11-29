@@ -532,3 +532,13 @@ def test_publisher_entity_series_title_and_standalone_pseudo_series():
     out, notes = A.series_cleanup('L', {'relPath': 'Adrian Tchaikovsky/Guns of the Dawn {Emma Newman}', 'addedAt': 0},
                                   [{'name': 'Standalone Novels', 'sequence': None}], [], ['Adrian Tchaikovsky'], set(), True, 'English')
     assert out == [] and 'stands alone' in notes[0]
+
+
+def test_implausible_hardcover_year_in_abs_is_repaired():
+    f = A.hc_plausible_year
+    assert f(1998, [2023, 2023, 2023, 2024], 2023) == 2023          # The Traitor
+    assert f(1990, [1990, 2023], 2023) == 2023                       # Skull Road: one stray edition -> Audible's release
+    assert f(2016, [2016, 2024], 2024) == 2024                       # BuyMort: Closing Time
+    assert f(1954, [1954, 1954, 1955], 2012) is None                 # the editions agree with it (no stray year)
+    assert f(2020, [2021], 2022) is None                             # 2 years: no repair
+    assert "(Hardcover's {hy_} fits none of its editions)" in SRC and "search_match_score(title, hc_data.get('title') or '', None) >= 0.85" in SRC

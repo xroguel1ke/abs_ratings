@@ -127,6 +127,13 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   An 'X - author/editor' first credit leads by its name (Datlow). F49: an ABS author that is the book's PUBLISHER (a company name -
   Books/Press/Publishing/... - spelled like Audible's publisher: 'Portal Books') goes when another author remains (publisher_credit);
   the co-author step never adds such names, so it does not come back. A self-publisher's own name never counts.
+- **Loop 2026-11-29 F51-F53**: positional_marks - numbered own marks ('Kapitel N') that pair one by one with Audible's NAMED chapters
+  (same count, each within 60 s of Audible's scaled start and nearer to its own than to the neighbours) get Audible's names on their
+  own times (match_chapters + chapter_check; Insurgent, Tower Lord - an equal count alone never pairs: Song of Susannah 1600 s off).
+  F52: Audible's publisher HTML-unescaped (and an existing 'B&uuml;cher' repaired); title 'X Series' = Audible's 'X' with the series
+  'X Series' -> Audible's title; series 'Standalone (Novels)' / 'Einzelband' (PSEUDO_SERIES_RE) removed when Audible does not list it.
+  F53: Hardcover's release_year already in ABS but fitting none of its editions (The Traitor 1998, editions 2023) -> hc_plausible_year
+  (earliest year >= 2 editions share, else Audible's release); the HC year is also taken for a title that search_match_score >= 0.85.
 - **Certainty** (F47, 2026-11-29 Howling Dark 55): a name the book carries in the other field (author <-> narrator swapped in the file
   tags) counts for author / narrator, a full date ('July 16, 2019') counts as its year. Audible's values are never copied into the score.
 - **Empty authors** (user rule): ABS author objects with 0 books are deleted (REMOVE_EMPTY_AUTHORS), re-checked right before the delete; books are never touched.

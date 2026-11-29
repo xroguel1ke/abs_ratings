@@ -3860,6 +3860,17 @@ def hc_year_plausible(year, edition_years):
     later = [y for y in edition_years if y > int(year) + 1]
     return near > 0 and not (near == 1 and len(edition_years) >= 2 and later and min(later) - int(year) > 5)
 
+def hc_plausible_year(year, edition_years, aud_year):
+    """The year for a book whose Hardcover release_year is implausible (hc_year_plausible False): the earliest year that >= 2 editions
+    share, not after Audible's release of this recording; else Audible's release year when it is >= 5 years after the stray one. Or None."""
+    try: year = int(year); ay = int(aud_year) if aud_year else None
+    except (TypeError, ValueError): return None
+    ys = [y for y in edition_years or [] if 1400 < y and (not ay or y <= ay)]
+    two = sorted(y for y in set(ys) if ys.count(y) >= 2)
+    if any(abs(y - year) <= 1 for y in two): return None  # editions confirm the year
+    if two: return two[0]
+    return ay if ay and ay - year >= 5 else None
+
 def hc_editions_first_year(year, edition_years, min_eds=3):
     """Hardcover's release_year can be LATER than the book's editions (import check 2026-11-29: 'Prince Caspian' = 1956 with 39 editions
     dated 1951): a book is never first released after its editions. Returns the earliest year that at least min_eds editions carry when
@@ -7040,13 +7051,21 @@ def process_queue(work_queue, history, failed, recheck):
                         # alternative ('Dragonsblood' -> Dragon's Kin 2003, 'Bog Standard Isekai: Scarred' -> 'Scarred' 2007): the year is only
                         # taken from an ASIN / ISBN match or a close title (translations keep their year)
                         hy_ok = hc_data.get('source') in ('ASIN', 'ISBN', 'manual link') or max(title_similarity(title, hc_data.get('title') or ''),
-                                                                                                  title_similarity(aud_data.get('title_raw') or '', hc_data.get('title') or '') if aud_data else 0) >= 0.75
+                                                                                                  title_similarity(aud_data.get('title_raw') or '', hc_data.get('title') or '') if aud_data else 0) >= 0.75 \
+                            or search_match_score(title, hc_data.get('title') or '', None) >= 0.85  # loop 2026-11-29 'Syl: Catalysis' = 'Syl: Catalysis: A Monster ...'
                         if hy_ and hy_ok and str(hy_).isdigit() and 1400 < int(hy_) <= datetime.now().year and (not ay_ or int(hy_) <= int(ay_)) \
                                 and hc_year_plausible(hy_, hc_data.get('edition_years')) \
                                 and str(hy_) != str(meta.get('publishedYear') or '').strip() and 'lock_year' not in tags and not skip_meta \
                                 and hc_year_language_ok(hc_data, hy_, map_language(meta.get('language') or lang)) \
                                 and abs_update(iid, key, title, {'publishedYear': str(hy_)}, meta, 'book_year'):
                             logging.info(f"        📅 Year: '{meta.get('publishedYear')}' -> '{hy_}' (first release of the book, Hardcover){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
+                        elif lib_ok_ and hy_ and hy_ok and str(hy_) == str(meta.get('publishedYear') or '').strip() and 'lock_year' not in tags and not skip_meta \
+                                and not hc_year_plausible(hy_, hc_data.get('edition_years')) \
+                                and (fy_ := hc_plausible_year(hy_, hc_data.get('edition_years'), ay_)) \
+                                and abs_update(iid, key, title, {'publishedYear': str(fy_)}, meta, 'book_year'):
+                            # loop 2026-11-29 (The Traitor 1998, every edition 2023; Skull Road 1990 / BuyMort: Closing Time 2016 from ONE stray
+                            # edition): the year in ABS is Hardcover's implausible one, taken before the edition check - repaired
+                            logging.info(f"        📅 Year: '{hy_}' -> '{fy_}' (Hardcover's {hy_} fits none of its editions){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                 if hc_data and hc_sure_match(hc_data, title, authors):
                     # user 2026-11-16: Hardcover fills EMPTY series / genres when Audible has none (books not on Audible, e.g. 'Malice')
                     hc_aud_ser = bool(aud_data and (aud_data.get('series') or (aud_data.get('meta_raw') or {}).get('series')))
