@@ -6698,6 +6698,17 @@ def process_queue(work_queue, history, failed, recheck):
                             else:
                                 abs_updates['narrators'] = aud_narr
                                 log_updates.append(f"Narrators: {meta['narrators']} -> {aud_narr} (spelling of the same recording's narrator)")
+                        elif lib_ok_ and (k_(meta['narrators']) < k_(aud_narr)) and fn_ \
+                                and (miss_ := [n_ for n_ in aud_narr if not (k_([n_]) & k_(meta['narrators'])) and not re.search(r'(?i)full\s*cast', n_)]) \
+                                and all(k_([n_]) & k_(fn_) for n_ in miss_):
+                            # loop 2026-11-29 ('For the Emperor': ABS only Stephen Perring, Audible's same recording AND the book folder
+                            # '{Stephen Perring, Penelope Rawlins, Emma Gregory}' name all three; 'Sword of Kings' without Bernard Cornwell): the
+                            # missing narrators are added - only people the folder names too ('Full Cast' is never added: library convention)
+                            if 'lock_narrators' in tags: logging.info(f"        🔒 Narrators Update Skipped (Locked): {aud_narr}")
+                            else:
+                                new_n_ = [n_ for n_ in aud_narr if not re.search(r'(?i)full\s*cast', n_)]
+                                abs_updates['narrators'] = new_n_
+                                log_updates.append(f"Narrators: {meta['narrators']} -> {new_n_} (the book folder and Audible's same recording name them all)")
                     if 'lock_narrators' not in tags and not abs_updates.get('narrators') and meta.get('narrators'):
                         # round 4 (2026-11-09): one spelling per narrator - the library's most used one; the same person twice on a book goes
                         new_n = []

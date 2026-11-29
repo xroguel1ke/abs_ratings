@@ -550,3 +550,10 @@ def test_placeholder_only_genres_take_audibles_non_fiction_categories():
     g = S.rebuild_genres(['Audiobook'], lad)
     assert g == ['Education & Learning', 'Words, Language & Grammar', 'Writing & Publishing'] and S.rebuild_genres(g, lad) == g
     assert S.rebuild_genres(['Fantasy', 'Paranormal'], [['Literature & Fiction', 'Action & Adventure']]) == ['Fantasy', 'Paranormal']
+
+
+def test_partial_narrator_list_completed_only_with_the_folder():
+    assert "(the book folder and Audible's same recording name them all)" in SRC
+    assert "elif lib_ok_ and (k_(meta['narrators']) < k_(aud_narr)) and fn_" in SRC
+    assert A.folder_narrators({'relPath': 'Sandy Mitchell/Ciaphas Cain/01 - For the Emperor {Stephen Perring, Penelope Rawlins, Emma Gregory}'}) == \
+        ['Stephen Perring', 'Penelope Rawlins', 'Emma Gregory']
