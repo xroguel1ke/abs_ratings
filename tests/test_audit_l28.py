@@ -578,3 +578,11 @@ def test_journal_last_knows_who_wrote_the_chapters(tmp_path, monkeypatch):
     f.write_text(_j.dumps({'run': 'r', 'ts': '2026-11-29T01:57:00+00:00', 'item': 'i', 'key': 'L_i', 'field': 'chapters', 'old': [], 'new': [], 'source': 'chapter_check'}) + '\n')
     monkeypatch.setattr(A, 'CHANGES_FILE', str(f)); monkeypatch.setattr(A, '_JOURNAL_LAST', {})
     assert (A.journal_last('L_i', 'chapters') or {}).get('source') == 'chapter_check'
+
+
+def test_empty_narrators_from_the_files_read_by_tag():
+    it = lambda c: {'media': {'audioFiles': [{'metaTags': {'tagComment': c}}]}}
+    assert A.tag_narrators(it('Read by George Guidall & Davina Porter')) == ['George Guidall', 'Davina Porter']
+    assert A.tag_narrators(it('Narrated by Scott Brick.')) == ['Scott Brick']
+    assert A.tag_narrators(it('Read by a full cast')) == [] and A.tag_narrators(it('Great book! Read by Tim')) == []
+    assert "(the file's tag 'Read by ...')" in SRC

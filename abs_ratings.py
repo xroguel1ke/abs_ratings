@@ -711,6 +711,18 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
             notes = [t for t in notes if not t.startswith(f"'{y['name']}' #")] + [f"'{y['name']}' #{y['sequence']} not added (the book's series holds that name with the same number)"]
     return out, notes
 
+def tag_narrators(item_data):
+    """Narrators the audio file's comment tag names exactly: 'Read by A & B' / 'Narrated by A, B' (the whole tag, person names only).
+    Or []."""
+    afs = [a for a in ((item_data or {}).get('media') or {}).get('audioFiles') or [] if not a.get('exclude')]
+    if not afs: return []
+    c = str(((afs[0].get('metaTags') or {}).get('tagComment')) or '').strip()
+    m = re.fullmatch(r'(?i)(?:read|narrated|performed)\s+by\s+(.{3,120}?)\.?', c)
+    if not m: return []
+    names = [n.strip() for n in re.split(r'\s*(?:,|&|\band\b|\+)\s*', m.group(1)) if n.strip()]
+    ok = lambda n: 2 <= len(n.split()) <= 4 and not re.search(r'\d|(?i:\b(?:the|of|cast|various|unabridged|edition)\b)', n)
+    return names if names and len(names) <= 6 and all(ok(n) for n in names) else []
+
 def folder_narrators(item_data):
     """Narrators named in the book folder '1 - Fool's Errand - Nick Taylor' / '... - A + B' (the downloader's naming): the folder
     cannot be overwritten by an ABS match, so it is evidence when ABS narrator and ASIN were replaced together."""
@@ -6715,6 +6727,12 @@ def process_queue(work_queue, history, failed, recheck):
                                 new_n_ = [n_ for n_ in aud_narr if not re.search(r'(?i)full\s*cast', n_)]
                                 abs_updates['narrators'] = new_n_
                                 log_updates.append(f"Narrators: {meta['narrators']} -> {new_n_} (the book folder and Audible's same recording name them all)")
+                    if lib_ok_ and 'lock_narrators' not in tags and not abs_updates.get('narrators') and not meta.get('narrators') \
+                            and (tn_ := tag_narrators(item_data)):
+                        # loop 2026-11-29 ('Dune' {George Guidall & Davina Porter}: no narrator in ABS, Audible has only other recordings;
+                        # the file's comment tag says 'Read by George Guidall & Davina Porter'): the file names its readers
+                        abs_updates['narrators'] = tn_
+                        log_updates.append(f"Narrators: -> {tn_} (the file's tag 'Read by ...')")
                     if 'lock_narrators' not in tags and not abs_updates.get('narrators') and meta.get('narrators'):
                         # round 4 (2026-11-09): one spelling per narrator - the library's most used one; the same person twice on a book goes
                         new_n = []
