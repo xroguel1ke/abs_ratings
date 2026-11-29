@@ -614,3 +614,11 @@ def test_middle_initial_variant_in_the_same_series_is_one_author():
 
 def test_part_numbering_of_the_siblings_wins_over_a_plain_number():
     assert "(the series' other volumes use Audible's numbering #{sub_.group(1)}.x)" in SRC
+
+
+def test_subtitle_that_is_only_the_series_name_goes():
+    import abs_series as S
+    assert S.clean_series_label_subtitle('Arc of a Scythe', [{'name': 'Arc of a Scythe', 'sequence': '2'}]) == ''
+    assert S.clean_series_label_subtitle('The Divine Cities', [{'name': 'Divine Cities', 'sequence': '2'}]) == ''
+    assert S.clean_series_label_subtitle('A Divine Cities Novel', [{'name': 'The Divine Cities', 'sequence': '2'}]) == 'A Divine Cities Novel'
+    assert S.clean_series_label_subtitle('Arc of a Scythe', [{'name': 'Other', 'sequence': '2'}]) == 'Arc of a Scythe'
