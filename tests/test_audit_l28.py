@@ -342,7 +342,7 @@ def test_same_chapters_are_not_written_again():
     assert A.same_chapters(a, b)
     assert not A.same_chapters(a, b[:1]) and not A.same_chapters(a, [dict(b[0]), dict(b[1], start=30)])
     assert not A.same_chapters(a, [dict(b[0]), dict(b[1], title='Chapter 1')])
-    assert "if new_chs and same_chapters(new_chs, abs_chs):" in SRC
+    assert "if new_chs and same_chapters(new_chs, abs_chs, tol=3.0):" in SRC
 
 
 def test_no_second_series_that_an_existing_one_holds_with_the_same_number():
@@ -389,3 +389,21 @@ def test_series_coauthor_added_for_another_recording():
     assert "(same_recording(abs_dur, meta.get('narrators'), aud_data) or co_series_)" in SRC
     assert "(same_recording(abs_dur, meta.get('narrators'), aud_data) or co_ser_ok(co_))" in SRC
     assert "and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)" in SRC
+
+
+def test_aligned_chapters_already_there_are_not_written_again(monkeypatch):
+    # night chapter run 2026-11-29 (Excalibur, Eulalia!): Audible's list on the pauses was written again on every run
+    import chapter_audio as CA
+    chs = [{'id': 0, 'start': 0.0, 'end': 100.0, 'title': 'Chapter 1'}, {'id': 1, 'start': 100.0, 'end': 200.0, 'title': 'Chapter 2'}]
+    monkeypatch.setattr(A, 'CHAPTER_AUDIO', True); monkeypatch.setattr(A, 'MATCH_CHAPTERS', True)
+    monkeypatch.setattr(CA, 'available', lambda: True); monkeypatch.setattr(CA, 'book_silences', lambda d, c: [(99.0, 101.0)])
+    monkeypatch.setattr(CA, 'decide', lambda *a: ([dict(c) for c in chs], 'aligned'))
+    writes = []; monkeypatch.setattr(A, 'abs_set_chapters', lambda *a: writes.append(a) or True)
+    assert A.audio_chapters('i', 'k', 't', {}, [dict(c) for c in chs], 200.0, ([], 0, 0)) == (False, A.SAME_CH_WHY) and not writes
+    moved = [dict(chs[0]), dict(chs[1], start=101.5)]
+    assert A.audio_chapters('i', 'k', 't', {}, moved, 200.0, ([], 0, 0))[0] and len(writes) == 1
+    # the caller never writes Audible's raw list over its aligned one, and a list within 3 s is Audible's already
+    i = SRC.index("elif new_chs and au0_ and au0_[1] == SAME_CH_WHY:")
+    assert i < SRC.index("elif new_chs and abs_set_chapters(iid, key, title, new_chs, abs_chs, 'audible_chapters')") and 'au0_ = None' in SRC[i - 1500:i]
+    assert "if new_chs and same_chapters(new_chs, abs_chs, tol=3.0):" in SRC
+    assert "if new and A.same_chapters(new, chs0):" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chapter_check.py'), encoding='utf-8').read()

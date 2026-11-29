@@ -1553,11 +1553,16 @@ def audio_chapters(iid, key, title, item_data, abs_chs, abs_dur, aud_ch, source=
         logging.warning(f"        ⚠️ Pause analysis failed: {type(e).__name__}: {e}"); return False, 'pause analysis failed'
 
     if not new: return False, why
+    if same_chapters(new, abs_chs):
+        # night chapter run 2026-11-29 (Excalibur, Eulalia!, 'How to Break a Dragon's Heart'): Audible's list on the pauses was written
+        # again on every run - the book has it already (no write; callers never write another list for SAME_CH_WHY)
+        return False, SAME_CH_WHY
     if abs_set_chapters(iid, key, title, new, abs_chs, source):
         logging.info(f"        📑 Chapters {'would be ' if DRY_RUN else ''}taken from Audible, aligned on the file's pauses: {len(new)} ({why})")
         return True, why
     return False, 'write failed'
 
+SAME_CH_WHY = "the book's chapters are Audible's on the file's pauses already"  # audio_chapters: nothing written, nothing to write (constant)
 RE_CREDITS_CH = re.compile(r'(?i)^\s*(?:opening|end|closing)\s+credits\s*$')
 DRIFT_MARKS_WHY = "the file's own marks are Audible's chapters"
 
@@ -6805,20 +6810,24 @@ def process_queue(work_queue, history, failed, recheck):
                             if new_chs and poor == 'only numbered chapters without names' and all(RE_GENERIC_CH.match(c['title'] or '') for c in new_chs) \
                                     and not __import__('chapter_audio').coarse_parts(abs_chs, len(new_chs), abs_dur):  # 1-h file parts: Audible's finer list
                                 new_chs, why_c = None, "Audible's chapters have no names either"  # 'Chapter 1' for 'Chapter 1': nothing gained
-                            if new_chs and same_chapters(new_chs, abs_chs):
+                            if new_chs and same_chapters(new_chs, abs_chs, tol=3.0):
                                 # big run 2026-11-28 (Excalibur, Enemy of God, Four Past Midnight: Audible itself lists the 6 file parts): the same
-                                # list was written again on every run - nothing to do
+                                # list was written again on every run - nothing to do. 3 s: the night chapter run 2026-11-29 put them on the file's
+                                # pauses (up to 3 s from Audible's list) - the next run wrote Audible's list as listed again
                                 new_chs, why_c = None, "Audible's chapters are the book's chapters already"
+                            au0_ = None
                             if new_chs and (why_c.startswith('the file has no chapters, length within') or why_c.startswith("the file lacks Audible's")
                                             or why_c.startswith('length matches Audible')) \
                                     and 'lock_chapters' not in tags \
-                                    and audio_chapters(iid, key, title, item_data, abs_chs, abs_dur, aud_ch, verified=cover_verified)[0]:
+                                    and (au0_ := audio_chapters(iid, key, title, item_data, abs_chs, abs_dur, aud_ch, verified=cover_verified))[0]:
                                 # 2026-11-26: Audible's list as it is can be up to a minute off; on the file's pauses it is exact.
                                 # audit 2026-11-28 ('And Another Thing...': the length rule shifted Audible's list by the 5 s intro the file
                                 # seemed to lack, the pauses put it at +8.5 s, 14/14 starts): an intro/outro shift asks the pauses first too
                                 # ('Fairy Tale': 'length matches Audible (-3.2 s)' put chapters up to 10.6 s off, the pauses 34/35): that one too
                                 stats['chapters'] += 1
                                 ch_done_ = True
+                            elif new_chs and au0_ and au0_[1] == SAME_CH_WHY:
+                                logging.info(f"        ℹ️ Chapters kept: {SAME_CH_WHY}")  # never Audible's raw list over its aligned one
                             elif new_chs and abs_set_chapters(iid, key, title, new_chs, abs_chs, 'audible_chapters'):
                                 stats['chapters'] += 1
                                 ch_done_ = True

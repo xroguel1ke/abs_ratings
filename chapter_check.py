@@ -164,6 +164,10 @@ def main():
             done += 1
             pre = f"({done}/{len(todo)}) {title} [{len(chs0)} chapters, {why0}]"
             if sil is None: st['unreadable'] += 1; logging.info(f"{pre}: ⚠️ {why}"); continue
+            if new and A.same_chapters(new, chs0):
+                # night run 2026-11-29 (Excalibur, Eulalia!): the aligned list is the book's list already - fine, nothing written
+                st['ok'] += 1; logging.info(f"{pre}: ℹ️ the book's chapters are Audible's on the file's pauses already")
+                A.redownload_clear(key, {'chapters'}); complete(key, dur, aud); settled(key); continue
             if not new:
                 st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] += 1
                 logging.info(f"{pre}: ℹ️ {why}")
