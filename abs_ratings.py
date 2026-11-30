@@ -1935,6 +1935,7 @@ def clean_title(t): return RE_CLEAN_TITLE.sub('', t).split(':')[0].split(' - ')[
 
 def normalize_title_text(t):
     if not t: return ""
+    t = unicodedata.normalize('NFC', str(t))  # code loop 2026-11-30 (F92): 'Gefa\u0308hrten' (decomposed umlaut, file tags / macOS names) == 'Gefährten'
     t = RE_CLEAN_TITLE.sub(' ', t)
     t = t.lower().replace('_', ' ')  # new-books test 2026-11-16: 'overlord_vol_3' (file name) - '_' is a word character for \w
     t = re.sub(r"[^\w\s]", ' ', t)  # all punctuation (commas, apostrophes, colons ...)

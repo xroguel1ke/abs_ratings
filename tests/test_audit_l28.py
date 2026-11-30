@@ -908,3 +908,11 @@ def test_a_test_run_adds_no_review_entry(monkeypatch):
 def test_none_safe_helpers():
     import abs_ratings as A, abs_series as S
     assert A.extract_volume(None) == set() and S.series_key(None) == ''
+
+
+def test_decomposed_umlauts_compare_equal():
+    import unicodedata as U, abs_ratings as A, abs_series as S
+    for w in ('Die Gefährten', 'Pokémon', 'Der Herr der Ringe: Die Rückkehr des Königs'):
+        n, c = U.normalize('NFD', w), U.normalize('NFC', w)
+        assert A.normalize_title_text(n) == A.normalize_title_text(c) and S.series_key(n) == S.series_key(c)
+        assert A.title_similarity(n, c) >= 1.0
