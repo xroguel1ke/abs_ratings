@@ -840,3 +840,10 @@ def test_subtitle_cleaner_runs_without_audible_data():
     src = open(A.__file__, encoding='utf-8').read()
     assert "(not aud_data or not aud_data.get('meta_raw') or skip_meta) and meta.get('subtitle')" in src
     assert "'subtitle_cleanup'" in src
+
+
+def test_rest_after_a_bracket_label_is_checked_again():
+    from abs_series import clean_series_label_subtitle as c
+    S = [{'name': 'Multiverse Space', 'sequence': '1'}, {'name': 'Dimension Space', 'sequence': '4'}]
+    assert c('Multiverse Space, Book 1 (Dimension Space, Book 4)', S, 'English') == ''
+    assert c('A LitRPG Adventure (Defiance of the Fall, Book 5)', [{'name': 'Defiance of the Fall', 'sequence': '5'}], 'English') == 'A LitRPG Adventure'

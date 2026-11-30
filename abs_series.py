@@ -1504,7 +1504,10 @@ def clean_series_label_subtitle(sub, series, lang=None):
     m = re.match(r'^(.*\S)\s*\(([^()]+)\)\s*$', sub)
     if m and _subtitle_label(m.group(2), series):
         rest = m.group(1).strip(' ,:-')
-        return '' if re.fullmatch(r'(?i)light novel|novel|unabridged|ungek(?:ü|ue)rzt', rest) else rest  # 'Light Novel (Mushoku Tensei, Book 28)'
+        if re.fullmatch(r'(?i)light novel|novel|unabridged|ungek(?:ü|ue)rzt', rest): return ''  # 'Light Novel (Mushoku Tensei, Book 28)'
+        # loop 2026-11-30 (F85): the rest can be a label of the book's own series too ('Multiverse Space, Book 1 (Dimension Space, Book 4)'
+        # on Multiverse Space #1 + Dimension Space #4 left 'Multiverse Space, Book 1') - checked once more
+        return clean_series_label_subtitle(rest, series, lang) if rest != sub else rest
     return sub
 
 
