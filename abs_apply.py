@@ -68,44 +68,47 @@ def main():
     by_item, res = {}, Counter()
     for e in plan: by_item.setdefault(e['item'], []).append(e)
     for iid, changes in by_item.items():
-        r = A.abs_session.get(f"{A.ABS_URL}/api/items/{iid}", params={'expanded': 1})
-        if r.status_code != 200: logging.warning(f"  ⚠️ {changes[0]['title']}: not in ABS any more (HTTP {r.status_code}) - skipped"); res['missing'] += len(changes); continue
-        item = r.json(); meta = (item.get('media') or {}).get('metadata') or {}
-        tags = expand_locks(A.item_tags(item)); key, title = changes[0]['key'], changes[0]['title']
-        updates, old_meta = {}, {}
-        for e in changes:
-            f = e['field']
-            if LOCK.get(f) in tags or 'lock_all' in tags or ('lock_metadata' in tags and f != 'cover'):
-                logging.info(f"  🔒 {title}: {f} locked since the dry run - skipped"); res['locked'] += 1; continue
-            if f == 'cover':
-                has_cover = bool((item.get('media') or {}).get('coverPath'))
-                if e.get('old') is None and has_cover:
-                    logging.info(f"  ⏭️ {title}: cover - ABS has a cover by now - skipped (conflict)"); res['conflict'] += 1; continue
-                if a.apply and A.abs_set_cover(iid, key, title, e['new'], 'applied:' + a.run, replace=has_cover): res['applied'] += 1
-                elif not a.apply: res['would'] += 1
-                continue
-            if f == 'chapters':  # own endpoint (abs_set_chapters): compared and written on their own
-                cur_c = (item.get('media') or {}).get('chapters') or []
-                if norm(f, cur_c) != norm(f, e.get('old')):
-                    logging.info(f"  ⏭️ {title}: chapters changed since the dry run - skipped (conflict)"); res['conflict'] += 1; continue
-                if a.apply and A.abs_set_chapters(iid, key, title, [dict(c, id=i) for i, c in enumerate(e['new'])], cur_c, 'applied:' + a.run): res['applied'] += 1
-                elif not a.apply: res['would'] += 1
-                continue
-            cur = meta.get(f)
-            if f == 'tags': cur = (item.get('media') or {}).get('tags')
-            if f in updates: cur = updates[f]  # the same field twice in one run (book scan, then the library task): the 2nd starts from the 1st
-            if norm(f, cur) != norm(f, e.get('old')):
-                logging.info(f"  ⏭️ {title}: {f} changed since the dry run ({str(cur)[:60]!r} != {str(e.get('old'))[:60]!r}) - skipped (conflict)"); res['conflict'] += 1; continue
-            if f == 'asin' and e.get('new') and (owners.get(e['new'], set()) - {key}):
-                logging.info(f"  ⛔ {title}: ASIN {e['new']} belongs to another book by now - skipped"); res['conflict'] += 1; continue
-            updates[f] = e['new']; old_meta.setdefault(f, cur)  # journal 'old' = the value ABS had before this apply
-        if updates:
-            if a.apply:
-                if A.abs_update(iid, key, title, updates, old_meta, 'applied:' + a.run):
-                    res['applied'] += len(updates); logging.info(f"  💾 {title}: {', '.join(updates)}")
-                else: res['failed'] += len(updates)
-            else:
-                res['would'] += len(updates); logging.info(f"  ✓ {title}: would write {', '.join(updates)}")
+        try:  # code loop 2026-11-30 (F104): one timed-out request stopped the apply - the rest unapplied and last_written.json unsaved
+            r = A.abs_session.get(f"{A.ABS_URL}/api/items/{iid}", params={'expanded': 1})
+            if r.status_code != 200: logging.warning(f"  ⚠️ {changes[0]['title']}: not in ABS any more (HTTP {r.status_code}) - skipped"); res['missing'] += len(changes); continue
+            item = r.json(); meta = (item.get('media') or {}).get('metadata') or {}
+            tags = expand_locks(A.item_tags(item)); key, title = changes[0]['key'], changes[0]['title']
+            updates, old_meta = {}, {}
+            for e in changes:
+                f = e['field']
+                if LOCK.get(f) in tags or 'lock_all' in tags or ('lock_metadata' in tags and f != 'cover'):
+                    logging.info(f"  🔒 {title}: {f} locked since the dry run - skipped"); res['locked'] += 1; continue
+                if f == 'cover':
+                    has_cover = bool((item.get('media') or {}).get('coverPath'))
+                    if e.get('old') is None and has_cover:
+                        logging.info(f"  ⏭️ {title}: cover - ABS has a cover by now - skipped (conflict)"); res['conflict'] += 1; continue
+                    if a.apply and A.abs_set_cover(iid, key, title, e['new'], 'applied:' + a.run, replace=has_cover): res['applied'] += 1
+                    elif not a.apply: res['would'] += 1
+                    continue
+                if f == 'chapters':  # own endpoint (abs_set_chapters): compared and written on their own
+                    cur_c = (item.get('media') or {}).get('chapters') or []
+                    if norm(f, cur_c) != norm(f, e.get('old')):
+                        logging.info(f"  ⏭️ {title}: chapters changed since the dry run - skipped (conflict)"); res['conflict'] += 1; continue
+                    if a.apply and A.abs_set_chapters(iid, key, title, [dict(c, id=i) for i, c in enumerate(e['new'])], cur_c, 'applied:' + a.run): res['applied'] += 1
+                    elif not a.apply: res['would'] += 1
+                    continue
+                cur = meta.get(f)
+                if f == 'tags': cur = (item.get('media') or {}).get('tags')
+                if f in updates: cur = updates[f]  # the same field twice in one run (book scan, then the library task): the 2nd starts from the 1st
+                if norm(f, cur) != norm(f, e.get('old')):
+                    logging.info(f"  ⏭️ {title}: {f} changed since the dry run ({str(cur)[:60]!r} != {str(e.get('old'))[:60]!r}) - skipped (conflict)"); res['conflict'] += 1; continue
+                if f == 'asin' and e.get('new') and (owners.get(e['new'], set()) - {key}):
+                    logging.info(f"  ⛔ {title}: ASIN {e['new']} belongs to another book by now - skipped"); res['conflict'] += 1; continue
+                updates[f] = e['new']; old_meta.setdefault(f, cur)  # journal 'old' = the value ABS had before this apply
+            if updates:
+                if a.apply:
+                    if A.abs_update(iid, key, title, updates, old_meta, 'applied:' + a.run):
+                        res['applied'] += len(updates); logging.info(f"  💾 {title}: {', '.join(updates)}")
+                    else: res['failed'] += len(updates)
+                else:
+                    res['would'] += len(updates); logging.info(f"  ✓ {title}: would write {', '.join(updates)}")
+        except A.requests.exceptions.RequestException as e:
+            res['failed'] += len(changes); logging.warning(f"  ⚠️ {changes[0].get('title')}: not applied ({type(e).__name__}) - apply again later")
     if a.apply and res['applied']: A.rw_json(A.LAST_WRITTEN_FILE, A.LAST_WRITTEN)
     logging.info(f"SUMMARY: {dict(res)}" + (f" | undo: python3 abs_undo.py --run {A.RUN_ID} --apply" if a.apply else ''))
     return 0 if not res['failed'] else 1

@@ -1007,3 +1007,10 @@ def test_rating_passes_skip_a_timed_out_write(monkeypatch):
     import inspect, abs_ratings as A
     for f in (A.remove_ratings_pass, A.rewrite_symbols_pass):
         assert 'except requests.exceptions.RequestException as e:  # F103' in inspect.getsource(f)
+
+
+def test_apply_survives_a_timed_out_book():
+    """F104: abs_apply - one timed-out request stopped the apply; the rest stayed unapplied and last_written.json unsaved."""
+    import inspect, abs_apply as P
+    src = inspect.getsource(P.main)
+    assert 'except A.requests.exceptions.RequestException as e:' in src and "res['failed'] += len(changes)" in src
