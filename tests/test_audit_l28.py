@@ -773,3 +773,12 @@ def test_series_named_like_the_author_is_removed():
     assert out == [] and 'author' in notes[0]
     out, _ = A.series_cleanup('L', item, [{'name': 'The Dark Tower', 'sequence': None}], [], ['Stephen King'], set(), True, 'English')
     assert out == [{'name': 'The Dark Tower', 'sequence': None}]
+
+
+def test_hardcover_title_after_audibles_series_prefix_is_the_same_book():
+    import abs_ratings as A
+    aud = {'title_raw': 'High Druid of Shannara: Straken', 'authors_raw': ['Terry Brooks'], 'meta_raw': {'language': 'english', 'series': []}}
+    ok, why = A.hc_audible_crosscheck({'title': 'Straken', 'authors': ['Terry Brooks'], 'source': 'cache'}, aud)
+    assert ok, why
+    ok, why = A.hc_audible_crosscheck({'title': 'Straken', 'authors': ['Someone Else'], 'source': 'cache'}, aud)
+    assert not ok  # another author: no

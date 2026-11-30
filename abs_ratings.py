@@ -3834,6 +3834,11 @@ def hc_audible_crosscheck(hc, aud):
     why = f"title {t:.2f}, author {'?' if a is None else '✓' if a else '✗'}"
     hw, aw = set(normalize_title_text(hc.get('title') or '').split()), set(normalize_title_text(aud.get('title_raw') or '').split())
     contained = bool(hw and aw and (hw <= aw or aw <= hw) and min(len(hw), len(aw)) >= 2)  # 'Ascendant Insanity' in 'An Outcast in Another World: Ascendant Insanity'
+    # loop 2026-11-30 (F79): Hardcover's title is exactly the part after Audible's series prefix - also ONE word ('Straken' =
+    # 'High Druid of Shannara: Straken'; the rating was dropped as 'another book of the author'). Author / number checks below still apply
+    tail_ = re.split(r'\s*:\s*', aud.get('title_raw') or '')
+    if not contained and len(tail_) >= 2 and normalize_title_text(tail_[-1]) and normalize_title_text(tail_[-1]) == normalize_title_text(hc.get('title') or ''):
+        contained = True
     non_english = str((aud.get('meta_raw') or {}).get('language') or 'english').lower() not in ('english', 'en', 'eng')
     tied = hc.get('source') in ('ISBN', 'ASIN', 'manual link') and non_english  # identifier + non-English edition: a different title is a translation ('Shadow\'s Edge' = 'Am Rande der Schatten')
     # the Hardcover id was cached when an earlier run verified it (translations via edition titles); a German edition keeps its German title
