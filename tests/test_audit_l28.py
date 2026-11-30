@@ -732,3 +732,23 @@ def test_chapter_list_that_stops_before_the_file_end_is_closed():
     assert CC.close_tail(chs, 87624.0, aud) is None  # 2.6 s: rounding, nothing to do
     assert CC.close_tail(chs, 87621.4 + 4000, aud) is None  # > max(5 min, 3 %): chapters_poor's case (marks of another volume)
     assert CC.close_tail([], 100, aud) is None
+
+
+def test_zero_last_credits_chapter_gets_the_tail_and_zero_part_markers_stay():
+    import chapter_check as CC
+    fd = [{'id': 0, 'title': 'Opening Credits', 'start': 0, 'end': 0}, {'id': 1, 'title': 'Prologue', 'start': 0, 'end': 494.26},
+          {'id': 2, 'title': 'End Credits', 'start': 494.26, 'end': 520.0}]
+    assert CC.close_tail(fd, 520.0, ([(0, 1.9, 'Opening Credits'), (1.9, 492.4, 'Prologue'), (494.3, 25.7, 'End Credits')], 0, 0)) is None
+    ld = [{'id': 0, 'title': 'Chapter 43', 'start': 0, 'end': 54305.9}, {'id': 1, 'title': 'End Credits', 'start': 54305.9, 'end': 54305.9}]
+    out = CC.close_tail(ld, 54339.7, ([(0, 54307.1, 'Chapter 43'), (54307.1, 35.5, 'End Credits')], 0, 0))
+    assert len(out) == 2 and out[-1]['end'] == 54339.7 and out[-1]['start'] == 54305.9
+    dw = [{'id': 0, 'title': 'Chapter 87', 'start': 0, 'end': 9000.0}, {'id': 1, 'title': 'Outro - Ending Credits ☕', 'start': 9000.0, 'end': 9000.0}]
+    assert CC.close_tail(dw, 9030.0, ([(0, 9000, 'Chapter 87'), (9000, 31, 'End Credits')], 0, 0))[-1]['end'] == 9030.0
+    pm = [{'id': 0, 'title': 'Fünftes Buch', 'start': 0, 'end': 0}, {'id': 1, 'title': 'Kapitel 1', 'start': 0, 'end': 500.0}]
+    assert CC.close_tail(pm, 500.0, ([(0, 500, 'Kapitel 1')], 0, 0)) is None
+
+
+def test_sub_second_part_markers_stay():
+    import chapter_check as CC
+    chs = [{'id': 0, 'title': 'Part I', 'start': 0, 'end': 0.3}, {'id': 1, 'title': 'Chapter 1', 'start': 0.3, 'end': 1000.0}]
+    assert CC.close_tail(chs, 1000.0, ([(0, 0.3, 'Part I'), (0.3, 999.7, 'Chapter 1')], 0, 0)) is None  # user 2026-11-29: Audible's part markers stay

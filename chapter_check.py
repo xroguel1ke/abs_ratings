@@ -54,11 +54,20 @@ def close_tail(chs, dur, aud=None, min_gap=5.0):
     Any other tail stays as it is (user 2026-11-29: audio after the end credits can be a preview of the next book - Heaven's River,
     American Gods: the file runs 15-25 min past Audible's list). Gaps beyond max(5 min, 3 %) are chapters_poor's case. New list or None."""
     if not chs or not dur: return None
+    a = ((aud or [None])[0]) or []
+    # loop 2026-11-30 (F76): a last chapter of length 0 ('The Last Druid': 'End Credits' 54305.9-54305.9, 34 s after it; Demon in White
+    # 'Outro - Ending Credits') gets the rest of the file when Audible's last chapter (the same name, or both credits) is that long (+-15 s).
+    # Other chapters of length 0 stay: they are part markers ('Part 17', 'Fünftes Buch' - user 2026-11-29)
+    lz = chs[-1]
+    nm_ = lambda x: str(x or '').strip().lower()
+    if a and float(lz.get('end') or 0) - float(lz.get('start') or 0) < 0.001 \
+            and (nm_(lz.get('title')) == nm_(a[-1][2]) or ('credit' in nm_(lz.get('title')) and 'credit' in nm_(a[-1][2]))) \
+            and 0.5 <= float(dur) - float(lz.get('start') or 0) and abs(float(dur) - float(lz.get('start') or 0) - float(a[-1][1])) <= 15:
+        return [dict(c) for c in chs[:-1]] + [dict(lz, end=float(dur))]
     end = max(float(c.get('end') or 0) for c in chs)
     gap = float(dur) - end
     if gap < min_gap or gap > max(300, 0.03 * float(dur)) or float(chs[-1].get('end') or 0) < end: return None
     out = [dict(c) for c in chs]
-    a = ((aud or [None])[0]) or []
     if a and len(a) >= 2 and len(a) == len(chs) + 1 and str(a[-1][2] or '').strip():
         l_last, l_prev = float(a[-1][1]), float(a[-2][1])
         own_prev = end - float(chs[-1].get('start') or 0)
@@ -75,8 +84,9 @@ def fix_tail(d, key, title, chs, dur, aud, pre, st):
     tl = close_tail(chs, dur, aud)
     if not tl or not A.abs_set_chapters(d['id'], key, title, tl, chs, 'chapter_check'): return False
     st['written'] += 1
-    how = f"added Audible's last chapter '{tl[-1]['title']}'"
-    logging.info(f"{pre}: 📑 {'would close' if A.DRY_RUN else 'closed'} the {dur - max(float(c.get('end') or 0) for c in chs):.0f} s at the file's end that sat in no chapter ({how})")
+    how = (f"Audible's last chapter '{tl[-1]['title']}' added" if len(tl) > len(chs) else f"'{tl[-1]['title']}' had length 0")
+    how += f", the {dur - max(float(c.get('end') or 0) for c in chs):.0f} s at the file's end are in it now"
+    logging.info(f"{pre}: 📑 {'would fix' if A.DRY_RUN else 'fixed'} the chapter list ({how})")
     return True
 
 def clear_ok(key, dur, aud):
