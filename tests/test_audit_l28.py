@@ -752,3 +752,15 @@ def test_sub_second_part_markers_stay():
     import chapter_check as CC
     chs = [{'id': 0, 'title': 'Part I', 'start': 0, 'end': 0.3}, {'id': 1, 'title': 'Chapter 1', 'start': 0.3, 'end': 1000.0}]
     assert CC.close_tail(chs, 1000.0, ([(0, 0.3, 'Part I'), (0.3, 999.7, 'Chapter 1')], 0, 0)) is None  # user 2026-11-29: Audible's part markers stay
+
+
+def test_hardcover_year_of_one_stray_edition_loses_to_a_clear_later_majority():
+    import abs_ratings as A
+    f = A.hc_majority_year
+    assert f(1992, [1992] + [1996] * 36 + [2002, 2010, 2010, 2011, 2014, 2017, 2020], 2010) == 1996  # Royal Assassin
+    assert f(2011, [2011, 2013] + [2014] * 18 + [2015], 2014) == 2014  # Dreams of Gods & Monsters: the mode of the window
+    assert f(1987, [1987, 1989, 1989] + [1990] * 35 + [1991, 1995, 1996, 1999, 2007, 2008, 2008, 2008, 2011, 2011], 2008) == 1990
+    assert f(1937, [1937, 2021, 2022, 2023, 2023]) is None  # How Do You Live?: too few editions
+    assert f(1991, [1991] * 5 + [2011] * 15) is None  # Heir to the Empire: the original year has editions of its own
+    assert f(2013, [2013, 2014] + [2015] * 24, 2014) is None  # never after Audible's release
+    assert f(1995, [1995] * 34 + [1996] * 3) is None

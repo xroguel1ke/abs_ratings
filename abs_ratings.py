@@ -3908,6 +3908,26 @@ def hc_plausible_year(year, edition_years, aud_year, min_eds=10, share=0.8):
     if n_ < min_eds or n_ < share * len(ys) or (ay and best > ay): return None
     return best
 
+def hc_majority_year(year, edition_years, aud_year=None, min_eds=10, share=0.6, factor=5):
+    """loop 2026-11-30 (F77): Hardcover's release_year rests on one or two stray editions while a LATER year carries the clear majority
+    (Royal Assassin 1992: 1 edition vs 1996: 36; Illuminae 2013 vs 2015: 26 of 30; The Lost Colony 2001 vs 2006; Children of Hurin 2001
+    vs 2007). hc_year_plausible lets them pass (an edition sits at the year, the next one <= 5 years later). Taken: >= min_eds editions
+    in two years, >= share of all dated ones and >= factor x the editions at Hardcover's year; the year with the most editions of that
+    window (Dreams of Gods & Monsters 2013 x1 / 2014 x18 -> 2014); never after Audible's release. Library simulation: 17 books, all right."""
+    try: year = int(year); ay = int(aud_year) if aud_year else None
+    except (TypeError, ValueError): return None
+    ys = [y for y in edition_years or [] if 1400 < y]
+    if not ys: return None
+    c0 = sum(1 for y in ys if abs(y - year) <= 1)
+    if c0 > 2: return None
+    win = lambda y0: sum(1 for y in ys if y0 <= y <= y0 + 1)
+    best = max(sorted(set(y for y in ys if y > year + 1)) or [None], key=lambda y0: win(y0) if y0 else -1)
+    if best is None: return None
+    nb = win(best)
+    if nb < min_eds or nb < share * len(ys) or nb < factor * c0: return None
+    fy = max((best, best + 1), key=lambda y0: (sum(1 for y in ys if y == y0), -y0))
+    return None if (ay and fy > ay) else fy
+
 def hc_editions_first_year(year, edition_years, min_eds=3):
     """Hardcover's release_year can be LATER than the book's editions (import check 2026-11-29: 'Prince Caspian' = 1956 with 39 editions
     dated 1951): a book is never first released after its editions. Returns the earliest year that at least min_eds editions carry when
@@ -7172,6 +7192,10 @@ def process_queue(work_queue, history, failed, recheck):
                         if lib_ok_ and (hy_e_ := hc_editions_first_year(hy_, hc_data.get('edition_years'))):
                             logging.info(f"        ℹ️ Hardcover's first release {hy_} does not fit its editions: {hy_e_} taken ({sum(1 for y in hc_data.get('edition_years') or [] if y == hy_e_)} editions)")
                             hy_ = hy_e_
+                        elif lib_ok_ and (hy_m_ := hc_majority_year(hy_, hc_data.get('edition_years'), ay_)):
+                            logging.info(f"        ℹ️ Hardcover's first release {hy_} rests on {sum(1 for y in hc_data.get('edition_years') or [] if abs(y - int(hy_)) <= 1)} edition(s), "
+                                         f"{sum(1 for y in hc_data.get('edition_years') or [] if hy_m_ - 1 <= y <= hy_m_ + 1)} say {hy_m_}: {hy_m_} taken")
+                            hy_ = hy_m_
                         # check after the first real run 2026-11-15: a title search can land on another book that lists this title as an
                         # alternative ('Dragonsblood' -> Dragon's Kin 2003, 'Bog Standard Isekai: Scarred' -> 'Scarred' 2007): the year is only
                         # taken from an ASIN / ISBN match or a close title (translations keep their year)
@@ -7191,6 +7215,13 @@ def process_queue(work_queue, history, failed, recheck):
                             # loop 2026-11-29 (The Traitor 1998, every edition 2023; Skull Road 1990 / BuyMort: Closing Time 2016 from ONE stray
                             # edition): the year in ABS is Hardcover's implausible one, taken before the edition check - repaired
                             logging.info(f"        📅 Year: '{hy_}' -> '{fy_}' (Hardcover's {hy_} fits none of its editions){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
+                        elif lib_ok_ and hy_ and hy_ok and ay_ and str(meta.get('publishedYear') or '').strip() == str(ay_) and 'lock_year' not in tags and not skip_meta \
+                                and str(hy_).isdigit() and not hc_year_plausible(hy_, hc_data.get('edition_years')) \
+                                and (fy_ := hc_plausible_year(hy_ if int(hy_) > 1400 else 1, hc_data.get('edition_years'), ay_)) and str(fy_) != str(ay_) \
+                                and abs_update(iid, key, title, {'publishedYear': str(fy_)}, meta, 'book_year'):
+                            # loop 2026-11-30 (F77): the year in ABS is only Audible's release of this recording (Lockwood 1: 2026, The Robots of
+                            # Dawn: 2024) because Hardcover's own year was implausible (8, 1958) - its editions' clear majority is the book's year
+                            logging.info(f"        📅 Year: '{meta.get('publishedYear')}' -> '{fy_}' (the audiobook's release; Hardcover's {hy_} fits none of its editions, {fy_} does){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                 if hc_data and hc_sure_match(hc_data, title, authors):
                     # user 2026-11-16: Hardcover fills EMPTY series / genres when Audible has none (books not on Audible, e.g. 'Malice')
                     hc_aud_ser = bool(aud_data and (aud_data.get('series') or (aud_data.get('meta_raw') or {}).get('series')))
