@@ -6276,15 +6276,25 @@ def process_queue(work_queue, history, failed, recheck):
                         log_updates.append(f"Subtitle: '{cur_s}' -> '{aud_sub or ''}' (subtitle of another edition)")
                         cur_s = aud_sub or ''
                     new_s = _csl(cur_s, abs_updates.get('series') or meta.get('series') or [], meta.get('language') or lang)
+                    sub_why_ = 'only the series name and number' if not new_s or new_s != cur_s.strip() else ''
+                    from abs_series import _MARKETING as _mk_
+                    if _mk_.search(cur_s or ''): sub_why_ = 'a marketing line'
                     t_fin = abs_updates.get('title', title) or ''
                     if new_s and len(normalize_title_text(new_s).split()) >= 1 and (not aud_title or normalize_title_text(t_fin).startswith(normalize_title_text(aud_title))) \
                             and (normalize_title_text(new_s) == normalize_title_text(t_fin) or f" {normalize_title_text(new_s)} " in f" {normalize_title_text(t_fin)} "):
                         new_s = ''  # subtitle loop 2026-11-15: the subtitle repeats the title ('Clariel: The Lost Abhorsen' + 'The Lost Abhorsen')
+                    if lib_ok_ and new_s and (m_ov := re.match(r'^(.*?\D)\s*(\d+(?:\.\d+)?)\s*$', new_s)) and normalize_title_text(m_ov.group(1)) \
+                            and (t_ov := re.search(re.escape(normalize_title_text(m_ov.group(1))) + r'\s*(\d+(?:\.\d+)?)', normalize_title_text(t_fin))) \
+                            and float(t_ov.group(1)) != float(m_ov.group(2)):
+                        # loop 2026-11-30 (F80): the subtitle names the title's own label with ANOTHER number ('Legend of the Arch Magus:
+                        # Publisher's Pack 3' + 'Publisher's Pack 1') - another volume's subtitle: Audible's of this recording, else none
+                        new_s = (aud_sub or '') if (aud_sub and same_recording(abs_dur, meta.get('narrators'), aud_data)) else ''
+                        sub_why_ = "another volume's subtitle"
                     if new_s != cur_s and not ({'lock_subtitle', 'lock_title'} & set(tags)):
                         if meta.get('subtitle') or new_s: abs_updates['subtitle'] = new_s
                         else:
                             abs_updates.pop('subtitle', None); log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
-                        if (meta.get('subtitle') or '') != new_s: log_updates.append(f"Subtitle: '{cur_s}' -> '{new_s}' (only the series name and number)")
+                        if (meta.get('subtitle') or '') != new_s: log_updates.append(f"Subtitle: '{cur_s}' -> '{new_s}' ({sub_why_ or 'only the series name and number'})")
                     # user 2026-11-28 ("so, wie die Metadaten sauberer werden"): a subtitle that only says what kind of book it is ('A Novel',
                     # 'A Thriller', 'A Novella') carries no information - it goes (the file-tag guard below keeps it when ABS would restore it)
                     gen_s = abs_updates.get('subtitle', meta.get('subtitle')) or ''

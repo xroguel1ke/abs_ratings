@@ -1472,7 +1472,9 @@ def _subtitle_label(t, series):
 
 
 _MARKETING = re.compile(r"(?i)\b(?:best-?sell\w*|award|winner|audies|netflix|prime original|now a major|sensation|instant (?:sunday|new york)|"
-                        r"sunday times|new york times|meets the|prepare for|gripping|groundbreaking|charming|heart-warming|riotous)\b")
+                        r"sunday times|new york times|meets the|prepare for|gripping|groundbreaking|charming|heart-warming|riotous|"
+                        r"explosive new|new novel in the)\b")  # loop 2026-11-30 (F80): Iron Gold 'The explosive new novel in the Red Rising series'
+
 _EDITION = re.compile(r"(?i)^\W*(?:(?:collector'?s|deluxe|special|anniversary|illustrated|5x8|library|limited|signed|hardcover|paperback)\s*)+"
                       r"(?:edition)?(?:\s+hardcover)?\W*$|^\W*graphic novel\W*$|\[(?:paperback|hardcover|kindle)[^\]]*\]")
 

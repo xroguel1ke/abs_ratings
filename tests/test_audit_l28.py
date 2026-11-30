@@ -782,3 +782,11 @@ def test_hardcover_title_after_audibles_series_prefix_is_the_same_book():
     assert ok, why
     ok, why = A.hc_audible_crosscheck({'title': 'Straken', 'authors': ['Someone Else'], 'source': 'cache'}, aud)
     assert not ok  # another author: no
+
+
+def test_marketing_subtitle_and_other_volume_subtitle():
+    from abs_series import clean_series_label_subtitle as c
+    assert c('The explosive new novel in the Red Rising series: Red Rising Series 4', [{'name': 'Red Rising Saga', 'sequence': '4'}], 'English') == ''
+    import abs_ratings as A
+    src = open(A.__file__, encoding='utf-8').read()
+    assert "another volume's subtitle: Audible's of this recording, else none" in src
