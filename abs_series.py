@@ -103,6 +103,13 @@ def fold_accents(s):
     """'Kurmaić' -> 'Kurmaic'"""
     return "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c))
 
+
+def name_key(x):
+    """Comparable person key: letters only, accents folded ('J.R.R. Tolkien' = 'JRR Tolkien'). A name in another script ('花澤香菜',
+    'Иван') keeps its own characters - code loop 2026-11-30 (F96/F97): it folded to '' and matched every other such name."""
+    t = str(x or '')
+    return re.sub(r'[^a-z]', '', fold_accents(t).lower()) or re.sub(r'\s+', '', t).lower()
+
 def is_latin(name):
     return not any(c.isalpha() and "LATIN" not in unicodedata.name(c, "") for c in (name or ""))  # letters only: "86—EIGHTY-SIX" (em dash) is Latin
 
@@ -1208,7 +1215,7 @@ def split_joined_narrators(ctx, records):
         new, seen = [], set()
         for n in r['narrators']:
             for x in (p.strip() for p in str(n).split(' + ')):
-                k = re.sub(r'[^a-z]', '', fold_accents(x).lower())
+                k = name_key(x)
                 if x and k not in seen: seen.add(k); new.append(x)
         if new != r['narrators'] and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'narrators': new}, {'narrators': r['narrators']}, 'joined_narrators'):
             changed += 1
@@ -1385,7 +1392,7 @@ def fix_languages(ctx, records, allowed):
     if not allowed: return 0
     abs_update, dry = ctx['abs_update'], ctx['dry_run']
     lang = lambda r: LANG_NAMES.get(str(r.get('language') or '').strip().lower(), str(r.get('language') or '').strip())
-    nk = lambda xs: {_k_ for x in xs or [] if x and (_k_ := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
+    nk = lambda xs: {_k_ for x in xs or [] if x and (_k_ := name_key(x))}
     by = {}
     for r in records:
         for s in r['series']: by.setdefault((r['lib'], series_key(s['name'])), []).append(r)

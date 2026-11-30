@@ -10,6 +10,7 @@ recorder.install()  # record / replay of outside HTTP traffic (tests); a no-op w
 import net_guard
 net_guard.install(os.getenv('ABS_URL', ''))  # network outages: wait for the host instead of 'not found' + strike (user 2026-11-24)
 import source_health as SH
+from abs_series import name_key  # F97: one person key for every name comparison (abs_series imports nothing from here)
 import missing_series as MS
 import threading, queue as _queue_mod
 from concurrent.futures import ThreadPoolExecutor
@@ -484,7 +485,8 @@ GENRE_HC = {}  # key -> Hardcover readers' votes {'Fantasy': n, 'Science Fiction
 SEQ_TITLES = {}  # (lib, series name lower, number) -> normalized titles holding it (filled by build_queue)
 
 def _first_author(names):
-    return re.sub(r'[^a-z]', '', fold_accents(str(names or '').split(',')[0]).lower())
+    from abs_series import name_key
+    return name_key(str(names or '').split(',')[0])  # F97: a name in another script is no '' shared by all such authors
 
 def title_shared(key, title, cand_rt=None):
     """Another library book has the same title (an ABS rescan gave five Solo Leveling books 'Vol. 7', fourteen Mushoku Tensei books
@@ -922,7 +924,7 @@ def certainty_score(search_title, authors, narrators, abs_dur, publisher, year, 
     parts['author'] = 20 if match_author(authors, a_str_) or (narrators and match_author(list(narrators), a_str_)) else 0
     rt = aud.get('runtime_sec')
     parts['runtime'] = 0 if not (abs_dur and rt) else 20 if abs(abs_dur - rt) <= 120 else 10 if not runtime_mismatch(abs_dur, rt) else 0
-    n = lambda xs: {_k_ for x in (xs or []) if x and (_k_ := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
+    n = lambda xs: {_k_ for x in (xs or []) if x and (_k_ := name_key(x))}
     parts['narrator'] = 12 if (n(narrators) | n(authors)) & n(aud.get('narrators_raw')) else 0
     cand_series = (aud.get('meta_raw') or {}).get('series')
     num = volume_of(aud['title_raw'], aud.get('subtitle_raw')) & extract_volume(search_title) if (volume_of(aud['title_raw'], aud.get('subtitle_raw')) and extract_volume(search_title)) else set()
@@ -963,7 +965,7 @@ def language_verdict(abs_title, abs_narrators, aud, lang_locked, abs_series_name
     sim = max(title_similarity(abs_title, aud_t), title_similarity(abs_title, f"{aud_t} {aud_s}"))
     if sim < 0.6: return 'asin_wrong'
     # Same title in both languages ('Dune', 'Blood Moon'): narrator and series decide
-    norm = lambda n: re.sub(r'[^a-z]', '', fold_accents(n).lower())
+    norm = lambda n: name_key(n)
     a_narr, b_narr = {norm(n) for n in abs_narrators if n}, {norm(n) for n in (aud.get('narrators_raw') or []) if n}
     if a_narr and b_narr: return 'abs_wrong' if a_narr & b_narr else 'asin_wrong'
     from abs_series import series_key
@@ -1014,7 +1016,7 @@ def same_recording(abs_dur, abs_narrators, aud):
     ('Book 8' in ABS vs 'Book 7' on Audible), not a wrong ASIN."""
     if not (abs_dur and aud and aud.get('runtime_sec') and abs(abs_dur - aud['runtime_sec']) <= 120): return False
     # code loop 2026-11-30 (F96): a name in another script ('花澤香菜', 'Иван') gives an EMPTY key - two different such narrators matched
-    n = lambda xs: {k for x in (xs or []) if x and (k := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
+    n = lambda xs: {k for x in (xs or []) if x and (k := name_key(x))}
     if n(abs_narrators) and n(abs_narrators) <= {'fullcast', 'variousnarrators', 'various', 'multiplenarrators', 'variousreaders'} \
             and len(aud.get('narrators_raw') or []) >= 3:
         return True  # user 2026-11-24 ('I Know A Place' {Full Cast}): ABS names no person, Audible lists the cast - runtime decides
@@ -1071,7 +1073,7 @@ def verified_recording(abs_dur, abs_narrators, abs_authors, aud):
     if same_recording(abs_dur, abs_narrators, aud): return True
     if not (abs_dur and aud and aud.get('runtime_sec') and abs(abs_dur - aud['runtime_sec']) <= 120): return False
     if any(n for n in (abs_narrators or [])): return False
-    n = lambda xs: {_k_ for x in (xs or []) if x and (_k_ := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
+    n = lambda xs: {_k_ for x in (xs or []) if x and (_k_ := name_key(x))}
     return bool(abs_authors and (match_author(abs_authors, ', '.join(aud.get('authors_raw') or [])) or n(abs_authors) & n(aud.get('narrators_raw'))))
 
 def new_book_title_ok(abs_t, aud_t, folder_t=None):
@@ -2163,10 +2165,10 @@ def narr_keys(names):
     out = set()
     for n in names or []:
         if not n: continue
-        k = re.sub(r'[^a-z]', '', fold_accents(n).lower())
+        k = name_key(n)
         if k: out.add(k)
         parts = re.split(r'\s+(?:&|and|und)\s+', n)
-        if len(parts) > 1: out |= {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in parts if len(x.strip()) >= 3}
+        if len(parts) > 1: out |= {name_key(x) for x in parts if len(x.strip()) >= 3}
     return out
 
 def fold_accents(s):
@@ -2814,7 +2816,7 @@ def preferred_twin(lang, key):
     want_pub = bool(not m.get('pub_year') and SEARCH_CTX.get('pub') and SEARCH_CTX.get('year'))
     if not (other_store or want_pub): return None
     domain = pref if other_store else m.get('domain')
-    norm = lambda xs: {_k_ for x in xs if x and (_k_ := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
+    norm = lambda xs: {_k_ for x in xs if x and (_k_ := name_key(x))}
     throttle('audible_api', AUDIBLE_API_HOSTS[domain])
     try:
         r = requests.get(f"https://{AUDIBLE_API_HOSTS[domain]}/1.0/catalog/products",
@@ -2926,7 +2928,7 @@ def review_drop_applied(lib_id, items):
     of every run; title / authors / ISBN / ASIN proposals only."""
     if DRY_RUN or not items: return 0
     cur = {f"{lib_id}_{it.get('id')}": (it.get('media') or {}).get('metadata') or {} for it in items}
-    people = lambda v: {k for x in str(v or '').split(',') if x.strip() and (k := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}  # F96: no empty key
+    people = lambda v: {k for x in str(v or '').split(',') if x.strip() and (k := name_key(x))}  # F96: no empty key
     same = {'authors': lambda c, md: bool(people(c)) and people(c) == people(md.get('authorName')),
             'title': lambda c, md: bool(normalize_title_text(c)) and normalize_title_text(c) == normalize_title_text(md.get('title') or ''),
             'isbn': lambda c, md: bool(normalize_isbn(c)) and normalize_isbn(c) == normalize_isbn(md.get('isbn')),
@@ -3121,13 +3123,13 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
             f_nums, t_nums = volume_of(found_title, p.get('subtitle_raw')), extract_volume(title)
             seq_nums = {str(int(float(s.get('sequence')))) for s in (abs_series or []) if re.fullmatch(r'\d+(\.0)?', str(s.get('sequence') or ''))}
             self_inconsistent = bool(seq_nums & f_nums and duration and p.get('runtime_sec') and abs(duration - p['runtime_sec']) <= 120
-                                     and {_k_ for n in (narrators or []) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))} & {_k_ for n in (p.get('narrators_raw') or []) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))})
+                                     and {_k_ for n in (narrators or []) if n and (_k_ := name_key(n))} & {_k_ for n in (p.get('narrators_raw') or []) if n and (_k_ := name_key(n))})
             if only_extra and abs_series and t_score < 0.99:
                 # series-listing candidates also come from LOOSELY named series ('Terrifying Towns: Ghoulsboro' #3 for ABS 'Terrifying Towns:
                 # Haunted Hollow' #1, same runtime by chance - batch 79): without an exact title the candidate must be IN the ABS series
                 from abs_series import series_key as _skl
                 abs_k = {_skl(x.get('name') or '') for x in abs_series if x.get('name')}
-                nk_ = lambda xs: {_k_ for n in (xs or []) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))}
+                nk_ = lambda xs: {_k_ for n in (xs or []) if n and (_k_ := name_key(n))}
                 same_rec_ = bool(duration and p.get('runtime_sec') and abs(duration - p['runtime_sec']) <= 120 and nk_(narrators) & nk_(p.get('narrators_raw')))
                 if not same_rec_ and not abs_k & {_skl(x.get('name') or '') for x in ((p.get('meta_raw') or {}).get('series') or [])}:
                     # (the same recording - runtime 2 min AND a shared narrator - may sit in an Audible series named otherwise: House Harkonnen)
@@ -3150,7 +3152,7 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                 # NOTE 2026-11-08: 'same title + runtime ±2 min + narrator' is NOT enough to ignore the ABS number - The Hunter's Code
                 # 1 and 2 share title and narrator and differ by 2 minutes (regress reg_syn_21). Do not add that exception again.
                 same_rec = exact_rt and normalize_title_text(title) == normalize_title_text(found_title) and bool(
-                    {_k_ for n in (narrators or []) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))} & {_k_ for n in (p.get('narrators_raw') or []) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))})
+                    {_k_ for n in (narrators or []) if n and (_k_ := name_key(n))} & {_k_ for n in (p.get('narrators_raw') or []) if n and (_k_ := name_key(n))})
                 proven = abs_number_disproved(abs_series, cand, found_title, (p.get('meta_raw') or {}).get('series'), host) if same_rec else None
                 if proven:
                     fx_ = SEARCH_CTX.get('seq_fix') or {}; fx_[cand] = proven; SEARCH_CTX['seq_fix'] = fx_  # used only if THIS candidate becomes the ASIN
@@ -4796,7 +4798,9 @@ def split_series_name(s, known=None):
 
 NARR_SPELL = {}  # folded narrator key -> Counter of the spellings in the library (round 4: 'Ramón de Ocampo' / 'Ramon De Ocampo')
 
-def narr_fold(n): return re.sub(r'[^a-z]', '', fold_accents(n or '').lower())
+def narr_fold(n):
+    from abs_series import name_key
+    return name_key(n)  # F97: '花澤香菜' / '小倉唯' were both '' - narrator_canonical could give one the other's name
 
 def _edits(x, y):
     """Edit distance (Levenshtein) of two short words."""
@@ -4849,7 +4853,7 @@ def note_listing_item(lib_id, it):
     if t_ := normalize_title_text(md_.get('title') or ''): TITLE_OWNERS.setdefault((lib_id, t_), set()).add((key, _first_author(md_.get('authorName'))))
     if i_ := normalize_isbn(md_.get('isbn')): ISBN_OWNERS.setdefault(i_, set()).add(key)
     if (an_ := [a.strip() for a in str(md_.get('authorName') or '').split(',') if a.strip()]) and len(an_) == 1:
-        with IO_LOCK: SOLO_AUTHORS[re.sub(r'[^a-z]', '', fold_accents(an_[0]).lower())] = SOLO_AUTHORS.get(re.sub(r'[^a-z]', '', fold_accents(an_[0]).lower()), 0) + 1
+        with IO_LOCK: SOLO_AUTHORS[name_key(an_[0])] = SOLO_AUTHORS.get(name_key(an_[0]), 0) + 1
     fp_ = [p.strip().lower() for p in str(it.get('relPath') or '').replace('\\', '/').split('/') if p.strip()][:-1]
     if len(fp_) >= 2:
         with IO_LOCK: FOLDER_SERIES.setdefault((lib_id, '/'.join(fp_)), []).append(
@@ -4861,7 +4865,7 @@ def note_listing_item(lib_id, it):
                                                                      'author_name': str(md_.get('authorName') or '').split(',')[0].strip()})
             f_ = SERIES_FACTS.setdefault((lib_id, sn_.lower()), {'n': 0, 'authors': set(), 'folders': set(), 'name': sn_, 'langs': {}})
             f_['n'] += 1; f_['authors'] |= {_first_author(md_.get('authorName'))}
-            SERIES_AUTHORS.setdefault((lib_id, sn_.lower()), set()).update(re.sub(r'[^a-z]', '', fold_accents(a_).lower()) for a_ in str(md_.get('authorName') or '').split(',') if a_.strip())
+            SERIES_AUTHORS.setdefault((lib_id, sn_.lower()), set()).update(name_key(a_) for a_ in str(md_.get('authorName') or '').split(',') if a_.strip())
             if q_: f_['numbered'] = f_.get('numbered', 0) + 1
             if (l_ := map_language(md_.get('language'))) and str(md_.get('language')).lower() not in ('und', 'mul', 'zxx'):
                 f_['langs'][l_] = f_['langs'].get(l_, 0) + 1
@@ -5828,8 +5832,8 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"      -> ⚠️ Runtime mismatch: ABS {format_time(abs_dur)} vs Audible {format_time(aud_data['runtime_sec'])}. ASIN probably points to another edition, searching...")
                     should_search = True
                 elif (((fnarr_ := folder_narrators(item_data)) or meta.get('narrators')) and aud_data.get('narrators_raw') and abs_dur and aud_data.get('runtime_sec')
-                      and (abs(abs_dur - aud_data['runtime_sec']) > 600 or (fnarr_ and new_book)) and not ({_k_ for n in (fnarr_ or meta['narrators']) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))}
-                                                                              & {_k_ for n in aud_data['narrators_raw'] if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))})
+                      and (abs(abs_dur - aud_data['runtime_sec']) > 600 or (fnarr_ and new_book)) and not ({_k_ for n in (fnarr_ or meta['narrators']) if n and (_k_ := name_key(n))}
+                                                                              & {_k_ for n in aud_data['narrators_raw'] if n and (_k_ := name_key(n))})
                       and not any(same_person_name(n, a) for n in (fnarr_ or meta.get('narrators') or []) for a in authors)):
                     # the ASIN is ANOTHER RECORDING (Fool's Errand: James Langton 1518 min on .com, the file is Nick Taylor 1389 min = .co.uk):
                     # strict search for exactly this recording in every store; the current ASIN stays if there is none
@@ -5875,7 +5879,7 @@ def process_queue(work_queue, history, failed, recheck):
                     LAST_MATCH.clear()
                     SEARCH_CTX.clear()
                     if not narr_override and (fn_ := folder_narrators(item_data)) and meta.get('narrators') and not (
-                            {_k_ for n in fn_ if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))} & {_k_ for n in meta['narrators'] if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))}):
+                            {_k_ for n in fn_ if n and (_k_ := name_key(n))} & {_k_ for n in meta['narrators'] if n and (_k_ := name_key(n))}):
                         # folder and ABS name different narrators: search for the folder's recording, runtime to 2 min (Fool's Errand flip 2026-11-09)
                         narr_override = fn_; SEARCH_CTX_need_exact = True
                     else: SEARCH_CTX_need_exact = False
@@ -6772,7 +6776,7 @@ def process_queue(work_queue, history, failed, recheck):
                     # Proven data errors in authors (same recording only, runtime to 2 min):
                     # 1) authors and narrators SWAPPED ('Overlord, Vol. 14': author Chris Guerrero, narrator Kugane Maruyama)
                     # 2) several Audible authors glued into ONE ABS author ('JF Brink Thefirstdefier' = 'JF Brink' + 'Thefirstdefier')
-                    _nk = lambda xs: sorted(re.sub(r'[^a-z]', '', fold_accents(str(x)).lower()) for x in xs if x)
+                    _nk = lambda xs: sorted(name_key(str(x)) for x in xs if x)
                     from abs_series import is_role_credit as _irc, author_key as _ak0
                     _roles0 = {_ak0(n) for n in tuple(ROLE_NAMES)}
                     a_auth = [n for i, n in enumerate(aud_data.get('authors_raw') or []) if not _irc(n) and not (i > 0 and _ak0(n) in _roles0)]  # only real authors
@@ -6821,8 +6825,8 @@ def process_queue(work_queue, history, failed, recheck):
                         abs_updates['authors'] = [{'name': n} for n in a_auth]
                         log_updates.append(f"Title and author were swapped: authors -> {a_auth}")
                     elif exact_rec and len(authors) == 1 and len(a_auth) >= 2 and 'lock_authors' not in tags \
-                            and ''.join(_nk(authors)) in (''.join(re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in a_auth),
-                                                          ''.join(re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in reversed(a_auth))):
+                            and ''.join(_nk(authors)) in (''.join(name_key(x) for x in a_auth),
+                                                          ''.join(name_key(x) for x in reversed(a_auth))):
                         abs_updates['authors'] = [{'name': n} for n in a_auth]
                         log_updates.append(f"Author '{authors[0]}' is {len(a_auth)} authors glued together: -> {a_auth}")
                     elif lib_ok_ and len(authors) >= 2 and 'lock_authors' not in tags \
@@ -6924,29 +6928,29 @@ def process_queue(work_queue, history, failed, recheck):
                             abs_updates['authors'] = [{'name': n} for n in aud_auth]
                             log_updates.append(f"Authors: -> {aud_auth}")
                     elif aud_auth and authors:
-                        abs_norm = {_k_ for a in authors if a and (_k_ := re.sub(r'[^a-z]', '', fold_accents(a).lower()))}
+                        abs_norm = {_k_ for a in authors if a and (_k_ := name_key(a))}
                         for an in aud_auth:
-                            if re.sub(r'[^a-z]', '', fold_accents(an).lower()) not in abs_norm and match_author(authors, an):
+                            if name_key(an) not in abs_norm and match_author(authors, an):
                                 AUTHOR_NOTES.append({'title': title, 'abs': authors, 'audible': an})
                                 logging.info(f"        ℹ️ Author spelling differs: ABS {authors} vs Audible '{an}' (not changed, listed in report)")
                         # user 2026-11-15: a real CO-AUTHOR Audible lists for the same recording is added (Dakota Krout on Artorian's Archives,
                         # Brandon Sanderson on A Memory of Light). Only a person who writes books of their own in this library (no pen name
                         # of the same writer: 'Travis Deverell' = Shirtaloon, 'puddles4263' = Noret Flood), no role, no publisher
-                        co_ = [an for an in aud_auth if re.sub(r'[^a-z]', '', fold_accents(an).lower()) not in abs_norm and not match_author(authors, an)
-                               and SOLO_AUTHORS.get(re.sub(r'[^a-z]', '', fold_accents(an).lower()), 0) >= 1 and 2 <= len(an.split()) <= 4
+                        co_ = [an for an in aud_auth if name_key(an) not in abs_norm and not match_author(authors, an)
+                               and SOLO_AUTHORS.get(name_key(an), 0) >= 1 and 2 <= len(an.split()) <= 4
                                and not re.search(r'(?i)\d|\b(?:books|publishing|press|studios?|media|audio|entertainment|llc|inc)\b', an)]
-                        co_maybe = [an for an in dict.fromkeys(aud_auth_r_) if re.sub(r'[^a-z]', '', fold_accents(an).lower()) not in abs_norm and not match_author(authors, an)
+                        co_maybe = [an for an in dict.fromkeys(aud_auth_r_) if name_key(an) not in abs_norm and not match_author(authors, an)
                                     and an not in co_ and 2 <= len(an.split()) <= 4
                                     and not re.search(r'(?i)\d|\b(?:books|publishing|press|studios?|media|audio|entertainment|llc|inc)\b', an)]
                         ser_auth_ = set().union(*[SERIES_AUTHORS.get((lib_id, str(x.get('name') or '').strip().lower()), set()) for x in meta.get('series') or []]) \
                             if meta.get('series') else set()
                         co_ser_ok = lambda names_: bool(lib_ok_ and names_ and not lang_conflict and ser_auth_
-                                                        and all(re.sub(r'[^a-z]', '', fold_accents(an).lower()) in ser_auth_ for an in names_)
+                                                        and all(name_key(an) in ser_auth_ for an in names_)
                                                         and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)
                         co_series_ = co_ser_ok([an for an in co_maybe if not is_role_name(an)])  # F74: role names (only via Hardcover) do not decide
                         # loop 2026-11-29 ('Lucifer's Hammer' without Jerry Pournelle: same narrator, 3.5 min off - same_recording wants 2 min):
                         # authors belong to the book - the same narrator, the title and a runtime within 5 min are enough for a co-author
-                        _nn = lambda xs: {_k_ for x in (xs or []) if x and (_k_ := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
+                        _nn = lambda xs: {_k_ for x in (xs or []) if x and (_k_ := name_key(x))}
                         co_close_ = bool(lib_ok_ and abs_dur and aud_data.get('runtime_sec') and abs(abs_dur - aud_data['runtime_sec']) <= 300
                                          and _nn(meta.get('narrators')) & _nn(aud_data.get('narrators_raw'))
                                          and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)

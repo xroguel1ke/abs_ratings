@@ -945,3 +945,12 @@ def test_names_in_another_script_do_not_match_each_other():
     aud = {'runtime_sec': 36000, 'narrators_raw': ['小倉唯']}
     assert not A.same_recording(36000, ['花澤香菜'], aud)
     assert A.same_recording(36000, ['Kate Reading'], {'runtime_sec': 36030, 'narrators_raw': ['Kate Reading']})
+
+
+def test_name_key_keeps_other_scripts_apart():
+    """F97: '花澤香菜' and '小倉唯' were both '' - one narrator could get the other's spelling (narrator_canonical) or match it."""
+    import abs_ratings as A, abs_series as S
+    assert S.name_key('J.R.R. Tolkien') == S.name_key('JRR Tolkien') == 'jrrtolkien'
+    assert S.name_key('花澤香菜') != S.name_key('小倉唯') and S.name_key('花澤香菜') == S.name_key('花澤 香菜')
+    assert A.narr_fold('Иван') != A.narr_fold('Пётр') and A._first_author('花澤香菜, X') != A._first_author('小倉唯')
+    assert A.same_recording(36000, ['花澤香菜'], {'runtime_sec': 36010, 'narrators_raw': ['花澤香菜']})
