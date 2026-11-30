@@ -928,3 +928,12 @@ def test_lock_metadata_keeps_the_description_text():
     assert "base_desc == cur_desc and not body_lock_ and (why_j := description_junk(own_))" in src
     import abs_series as S
     assert 'lock_description' not in S.expand_locks({'lock_metadata'})  # the rating block itself is still written
+
+
+def test_lock_all_is_every_lock():
+    """F94: lock_all = skip the book completely - chapter_check, merges, author fixes, rating passes check single locks via expand_locks."""
+    import abs_series as S
+    e = S.expand_locks({'lock_all'})
+    assert {'lock_chapters', 'lock_series', 'lock_authors', 'lock_description', 'lock_tags', 'lock_title', 'lock_cover'} <= e
+    assert 'lock_description' not in S.expand_locks({'lock_metadata'})  # lock_metadata: the rating block is still written
+    assert S.expand_locks({'lock_year'}) == {'lock_year'}
