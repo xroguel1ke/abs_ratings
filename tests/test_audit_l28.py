@@ -1118,3 +1118,12 @@ def test_unreadable_audio_is_not_a_file_without_pauses(monkeypatch):
     assert CA.file_silences('/x.m4b') == []
     monkeypatch.setattr(subprocess, 'run', lambda *a, **k: P(1, b'[silencedetect] silence_start: 1.0\n[silencedetect] silence_end: 2.5 | d'))
     assert CA.file_silences('/x.m4b') == [(1.0, 2.5)]  # pauses found before an error at the end are kept
+
+
+def test_rating_symbols_always_five_places():
+    """F115: moon_rating(-1) gave six symbols, moon_rating('x') raised."""
+    import abs_ratings as A
+    for v in (-1, 'x', None, 0, 2.5, 5, 7):
+        out = A.moon_rating(v)
+        full, half, empty = A.RATING_SYMBOL_SETS.get(A.RATING_ICONS, A.RATING_SYMBOL_SETS['moons'])
+        assert sum(out.count(c) for c in {full, half, empty} if c) == 5, (v, out)

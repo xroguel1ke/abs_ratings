@@ -1961,7 +1961,8 @@ def normalize_title_text(t):
 
 def moon_rating(v):
     full_s, half_s, empty_s = RATING_SYMBOL_SETS.get(RATING_ICONS, RATING_SYMBOL_SETS['moons'])
-    v = safe_float(v)
+    try: v = min(5.0, max(0.0, safe_float(v)))  # code loop 2026-12-01 (F115): -1 gave six symbols, 'x' raised - always 5 places
+    except ValueError: v = 0.0
     if v == 0: return empty_s * 5
     full, decimal = int(v), v - int(v)
     if decimal >= 0.75:
