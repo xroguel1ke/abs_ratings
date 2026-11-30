@@ -805,12 +805,12 @@ def test_fewer_own_marks_than_audibles_story_chapters_go_to_the_pause_check():
     assert CC.classify(full, 2030.0, aud)[0] == 'ok'
 
 
-def test_tmpfile_review_entry_is_swept_when_the_file_is_gone():
+def test_tmpfile_review_entry_is_swept_when_the_file_is_gone(monkeypatch):
     import abs_ratings as A
     src = open(A.__file__, encoding='utf-8').read()
     assert "review_sweep(key, {'asin', 'title', 'series', 'tmpfile'}" in src
     seen = []
-    A.add_review = lambda *a, **k: seen.append(a[2])
+    monkeypatch.setattr(A, "add_review", lambda *a, **k: seen.append(a[2]))
     item = {'media': {'audioFiles': [{'metadata': {'filename': 'Book 3.mp4'}, 'duration': 10},
                                      {'metadata': {'filename': 'Book 3.tmp.mp4'}, 'duration': 5, 'exclude': True}]}}
     assert A.exclude_temp_tracks('i', 'k', 't', item) is None and seen == ['tmpfile']  # still in the folder: the entry stays
@@ -893,3 +893,13 @@ def test_audible_summary_shared_with_another_asin_does_not_win(monkeypatch):
     A._SUM_HEAD.clear()
     assert A.summary_of_other_asin('E') == 'The Fall of Hyperion' and A.summary_of_other_asin('X') is None
     A._SUM_HEAD.clear()
+
+
+def test_a_test_run_adds_no_review_entry(monkeypatch):
+    import abs_ratings as A
+    called = []
+    monkeypatch.setattr(A, '_add_review', lambda *a, **k: called.append(a))
+    monkeypatch.setattr(A, 'DRY_RUN', True); monkeypatch.setattr(A, 'DRY_REVIEW', []); A.add_review('k', 't', 'asin', 'X', 'why')
+    assert called == [] and A.DRY_REVIEW[0]['key'] == 'k'  # in memory only
+    monkeypatch.setattr(A, 'DRY_RUN', False); A.add_review('k', 't', 'asin', 'X', 'why')
+    assert len(called) == 1

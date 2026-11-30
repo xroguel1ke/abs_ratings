@@ -2869,8 +2869,19 @@ def preferred_twin(lang, key):
     return best[0], f"same recording as {m['asin']} ({m.get('domain')}): {'preferred store ' + domain if other_store else ''}{' + ' if other_store and best[2] else ''}{'ABS publisher+year' if best[2] else ''}"
 REVIEW_FILE = os.path.join(SCRIPT_DIR, 'review_queue.json')
 
+DRY_REVIEW = []  # F90: review entries of a TEST run (in memory only)
+
 def add_review(key, title, kind, candidate, reason, evidence=None, ctx=None):
     """Uncertain automatic decision: nothing is written, the user decides in the review list (review_queue.json)."""
+    # code loop 2026-11-30 (F90): a TEST run adds / reopens no entry in review_queue.json (rule of 2026-11-26, so far only in chapter_check:
+    # a dry run's entry reached the chain via review.json; 'End of the World ...' and 'Great Cleric 5' came from test runs). The entries of
+    # a test run live in memory only (DRY_REVIEW) - group_confirm still sees them, so the test run shows what a real run would do
+    if DRY_RUN:
+        with IO_LOCK:
+            if not any(x['key'] == key and x['kind'] == kind and x['candidate'] == candidate for x in DRY_REVIEW):
+                DRY_REVIEW.append({'key': key, 'title': title, 'kind': kind, 'candidate': candidate, 'reason': reason, 'evidence': evidence or [],
+                                   'run': RUN_ID, 'status': 'open', **({'ctx': ctx} if ctx else {})})
+        return
     with IO_LOCK: return _add_review(key, title, kind, candidate, reason, evidence, ctx)
 
 def _add_review(key, title, kind, candidate, reason, evidence=None, ctx=None):
@@ -2951,6 +2962,7 @@ def group_confirm():
     Respects lock_asin / lock_title; every change is journaled."""
     q = rw_json(REVIEW_FILE) or []
     if not isinstance(q, list): return
+    if DRY_RUN: q = q + list(DRY_REVIEW)  # F90: a test run's entries are in memory
     groups = {}
     for e in q:
         c = e.get('ctx') or {}
@@ -2985,7 +2997,7 @@ def group_confirm():
                 logging.info(f"     💾 {es[0]['title']} -> {', '.join(f'{f}: {v}' for f, v in updates.items())}{' (DRY_RUN)' if DRY_RUN else ''}")
             for e in es: e['status'], e['resolved_by'] = 'auto_accepted', 'group_confirm'
             changed = True
-    if changed: rw_json(REVIEW_FILE, q)
+    if changed and not DRY_RUN: rw_json(REVIEW_FILE, q)
 
 def roman(n):
     out = ""
