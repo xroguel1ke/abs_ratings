@@ -944,6 +944,15 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     return light_novel_rule(res)[:gmax]
 
 
+CLASSICS_CUTOFF = 2000  # user 2026-11-30: 'Classics' only for books first published before this year (Audible files Noobtown, Ravager ... under it)
+
+
+def modern_book(year):
+    """F87: the book was first published in CLASSICS_CUTOFF or later - Audible's 'Classics' is no genre for it."""
+    m = re.match(r'\s*(\d{4})', str(year or ''))
+    return bool(m and int(m.group(1)) >= CLASSICS_CUTOFF)
+
+
 def series_genre_fill(ctx, records):
     """Fewer than GENRE_MAX genres -> the genres most books of the same series have (user 2026-11-16: volumes of one series share their
     genres; Hardcover's votes are too thin). Never a generic genre, a main genre only for a book without one, no Manga / Graphic Novel next
@@ -1079,6 +1088,14 @@ def series_genre_fill(ctx, records):
                 if dr_: drops[k_] = sorted(set(drops.get(k_) or ()) | dr_)
             if new_ != r['genres']: r['genres'] = new_; moved = True
         if not moved: break
+    # user 2026-11-30 (F87): 'Classics' only on books first published before 2000 - also for books without Audible ladders; remembered in
+    # the series drops so the book step does not add it back (never a book without any genre)
+    for r in records:
+        if not isinstance(r.get('genres'), list) or (r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'}) or not modern_book(r.get('year')): continue
+        new_ = [g for g in r['genres'] if not (isinstance(g, str) and genre_key(g) == 'classics')]
+        if new_ and new_ != r['genres']: r['genres'] = new_
+        if new_: sdrops.setdefault(key_(r), set()).add('classics')
+    if isinstance(ctx.get('genre_series_drops'), dict): ctx['genre_series_drops'].update({k: sorted(v) for k, v in sdrops.items()})
     for r in records:
         o = orig.get(id(r))
         if o is not None and r['genres'] != o and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'genres': r['genres']}, {'genres': o}, 'genre_series'):

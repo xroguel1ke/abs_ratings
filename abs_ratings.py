@@ -592,8 +592,11 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
     f_key = plain_(re.sub(r'\s*\((?:the\s+)?(?:complete\s+)?(?:series|saga|collection|reihe)\)\s*$', '', folder or '', flags=re.I)) if folder else ''
     for a in aud_series:
         # the folder names exactly this series (no normalisation: 'The Witcher' is not 'The Witcher (Full-Cast Editions)')
-        if f_key and plain_(a['name']) == f_key and not (_v(a['name']) - book_variant) and not any(same(y['name'], a['name']) for y in out):
-            add = {'name': canonical_series(lib, a['name'], book_authors, book_variant)[0], 'sequence': a.get('sequence')}
+        canon_f = canonical_series(lib, a['name'], book_authors, book_variant)[0] if f_key and plain_(a['name']) == f_key else None
+        # code loop 2026-11-30 (F88): the book may hold the series under its CANONICAL name already ('Drenai' for Audible's 'Drenai
+        # [publication order]' via the alias list) - it was added a second time ('Drenai' #2, 'Drenai' #2)
+        if canon_f and not (_v(a['name']) - book_variant) and not any(same(y['name'], a['name']) or same(y['name'], canon_f) for y in out):
+            add = {'name': canon_f, 'sequence': a.get('sequence')}
             out.append(add); notes.append(f"'{add['name']}'{' #' + str(add['sequence']) if add.get('sequence') else ''} added (Audible's series = the book's folder)")
             for y in list(out):
                 fy = fact(y['name'])
@@ -4487,6 +4490,22 @@ def description_is_reviews(own):
     rest = re.sub(r'(?i)^(?:editorial\s+)?(?:reviews?|praise(?:\s+for\b[^:"“]{0,80})?)\s*:?', ' ', rest)
     return len(re.sub(r'\s+', ' ', rest).strip()) < 300
 
+_SUM_HEAD = {}
+
+def summary_of_other_asin(asin):
+    """F89: Audible's summary of this ASIN is (nearly) the summary of ANOTHER library ASIN (Audible's copy-paste) -> that book's title, else
+    None. Indexed by the summary's first 200 normalized characters, then checked with difflib."""
+    mine = (SUMMARY_INDEX.get(asin) or [None, ''])[1]
+    if not mine or len(mine) < 120: return None
+    with IO_LOCK:
+        if not _SUM_HEAD:
+            _SUM_HEAD['_'] = True
+            for a2, (t2, s2) in list(SUMMARY_INDEX.items()):
+                if s2: _SUM_HEAD.setdefault(s2[:200], []).append((a2, t2, s2))
+    for a2, t2, s2 in _SUM_HEAD.get(mine[:200], []):
+        if a2 != asin and difflib.SequenceMatcher(None, mine[:400], s2[:400]).ratio() >= 0.9: return t2
+    return None
+
 def description_of_other_book(own, asin, title):
     """The ABS description (without our block) is Audible's summary of ANOTHER book (round 3, 2026-11-09: 86 Vol. 4 had Vol. 5's text,
     Tom Sawyer had Iron Gold's): it differs from this book's own summary, matches another product's (>= 0.75, 6-word phrases shared)
@@ -6409,7 +6428,9 @@ def process_queue(work_queue, history, failed, recheck):
                         if lads_:
                             # genre rework 2026-11-16: Audible's ladders with context decide the main genres; existing specific genres stay
                             hcv_ = GENRE_HC.get(key) or (HC_CACHE.get(key) or {}).get('gv')
-                            rebuilt_ = _rg(current_genres, lads_, GENRE_MAX or 6, GENRE_SERIES_DROPS.get(key), hcv_)
+                            from abs_series import modern_book as _mb
+                            mod_ = _mb(meta.get('publishedYear'))  # F87: no 'Classics' on books first published since 2000 (user 2026-11-30)
+                            rebuilt_ = _rg(current_genres, lads_, GENRE_MAX or 6, set(GENRE_SERIES_DROPS.get(key) or ()) | ({'classics'} if mod_ else set()), hcv_)
                             m_, sp_, drop_ = _gfa(lads_, current_genres, hcv_)
                             with IO_LOCK:
                                 GENRE_LADDERS[key] = lads_
@@ -6431,8 +6452,10 @@ def process_queue(work_queue, history, failed, recheck):
                                 log_updates.append(f"Genres: {current_genres} -> {rebuilt_}")
                         else:
                             have_g = {_gk(c) for c in current_genres}  # 'Science fiction' already there = 'Science Fiction' (no re-add after the genre cleanup)
+                            from abs_series import modern_book as _mb
                             added_genres = [g for g in new_genres_list if _gk(g) not in have_g and not have_g.add(_gk(g))
-                                            and not (_gk(g) == 'epic' and 'epicfantasy' in have_g)]  # the series task drops 'Epic' next to Epic Fantasy
+                                            and not (_gk(g) == 'epic' and 'epicfantasy' in have_g)  # the series task drops 'Epic' next to Epic Fantasy
+                                            and not (_gk(g) == 'classics' and _mb(meta.get('publishedYear')))]  # F87
                         with IO_LOCK: AUD_GENRES.update(new_genres_list)
                         from abs_series import theme_tag as _tt
                         cur_tags_ = [t_ for t_ in ((item_data.get('media') or {}).get('tags') or []) if isinstance(t_, str)]
@@ -7433,6 +7456,11 @@ def process_queue(work_queue, history, failed, recheck):
                     aud_ok = bool(summary and aud_data and not aud_data.get('related_edition')
                                   and (same_recording(abs_dur, meta.get('narrators'), aud_data) or title_similarity(title, aud_data.get('title_raw') or '') >= 0.7))
                     aud_good = aud_ok and len(_plain_text(summary)) >= DESC_MIN_LEN and text_language(summary) in (None, b_lang)
+                    if aud_good and own_ and len(_plain_text(own_)) >= DESC_MIN_LEN and _sum_norm(own_) != _sum_norm(summary) and (dup_ := summary_of_other_asin(asin)):
+                        # user 2026-11-30 (F89): Audible's summary of this ASIN is the text of another library book ('The Rise of Endymion'
+                        # carries 'The Fall of Hyperion''s blurb, Bookworm P1V2 = V3's) - the book's own text stays
+                        logging.info(f"        ℹ️ Description kept: Audible's summary is the text of '{dup_}' too")
+                        aud_good = False
                     if aud_good and _sum_norm(own_) != _sum_norm(summary):  # text only: Audible's <p> vs ABS's <br> is no difference
                         # user 2026-11-16: Audible's text of the verified recording wins when it has a minimum length (lock_description keeps
                         # an own text); before, an existing long text was never replaced (274 books had texts of other editions / sources)

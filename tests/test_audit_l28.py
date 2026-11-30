@@ -862,3 +862,34 @@ def test_author_order_relinks_the_full_list_when_the_first_call_fails(monkeypatc
     monkeypatch.setattr(A, 'journal_change', lambda *a, **k: None)
     assert A.abs_author_order('i', 'k', 't', ['A', 'B'], ['B', 'A'], 'author_order') is False
     assert calls == [['B'], ['A', 'B']]  # the old full list is linked again
+
+
+def test_classics_only_for_books_first_published_before_2000():
+    import abs_series as S
+    assert S.modern_book('2016') and S.modern_book(2000) and not S.modern_book('1999') and not S.modern_book(None) and not S.modern_book('')
+    calls = []
+    ctx = {'abs_update': lambda *a, **k: calls.append(a) or True, 'dry_run': True, 'genre_max': 6, 'genre_series_drops': {}}
+    recs = [{'lib': 'L', 'id': '1', 'title': 'Noobtown', 'series': [], 'genres': ['Fantasy', 'Classics'], 'tags': set(), 'year': '2019'},
+            {'lib': 'L', 'id': '2', 'title': 'Hyperion', 'series': [], 'genres': ['Science Fiction', 'Classics'], 'tags': set(), 'year': '1989'},
+            {'lib': 'L', 'id': '3', 'title': 'Only Classics', 'series': [], 'genres': ['Classics'], 'tags': set(), 'year': '2019'}]
+    S.series_genre_fill(ctx, recs)
+    assert recs[0]['genres'] == ['Fantasy'] and recs[1]['genres'] == ['Science Fiction', 'Classics'] and recs[2]['genres'] == ['Classics']
+    assert 'classics' in ctx['genre_series_drops'].get('L_1', [])
+
+
+def test_folder_series_is_not_added_twice_under_its_canonical_name(monkeypatch):
+    import abs_ratings as A
+    monkeypatch.setitem(A.SERIES_ALIASES, 'L', {'Drenai [publication order]': 'Drenai'})
+    item = {'relPath': 'David Gemmell/Drenai [publication order]/03 - Waylander {Sean Barrett}', 'addedAt': 0, 'media': {'metadata': {'title': 'Waylander'}}}
+    out, notes = A.series_cleanup('L', item, [{'name': 'Drenai', 'sequence': '3'}], [{'name': 'Drenai [publication order]', 'sequence': '3'}],
+                                  ['David Gemmell'], set(), True, 'English')
+    assert out == [{'name': 'Drenai', 'sequence': '3'}], out
+
+
+def test_audible_summary_shared_with_another_asin_does_not_win(monkeypatch):
+    import abs_ratings as A
+    t = 'in the stunning continuation of the epic adventure begun in hyperion simmons returns us to a far future ' * 3
+    monkeypatch.setattr(A, 'SUMMARY_INDEX', {'E': ['The Rise of Endymion', t], 'F': ['The Fall of Hyperion', t], 'X': ['Other', 'something else entirely ' * 10]})
+    A._SUM_HEAD.clear()
+    assert A.summary_of_other_asin('E') == 'The Fall of Hyperion' and A.summary_of_other_asin('X') is None
+    A._SUM_HEAD.clear()
