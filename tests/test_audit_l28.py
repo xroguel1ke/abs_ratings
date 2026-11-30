@@ -650,3 +650,14 @@ def test_comma_glued_genre_without_spaces_is_split():
     import abs_series as S
     src = open(S.__file__, encoding='utf-8').read()
     assert "cs_ = [y.strip() for y in x.split(',') if y.strip()]" in src and "or junk_(y)) for y in cs_)" in src
+
+
+def test_glued_volume_subtitle_is_split_like_the_siblings():
+    import abs_ratings as A
+    g = A.glued_subtitle
+    assert g('The Saga of Tanya the Evil, Vol. 6: Nil Admirari', None, 'The Saga of Tanya the Evil, Vol. 6', 'Nil Admirari') == 'subtitle'
+    assert g("Konosuba: God's Blessing on This Wonderful World!, Vol. 12: The Knight's Lullaby", None,
+             "Konosuba: God's Blessing on This Wonderful World!, Vol. 12", "The Knight's Lullaby") == 'subtitle'
+    assert g('Neon Genesis Evangelion: ANIMA, Vol. 2: Light Novel', None, 'Neon Genesis Evangelion: ANIMA, Vol. 2', 'Light Novel') == 'title'
+    assert g('Mistborn: The Final Empire', None, 'Mistborn', 'The Final Empire') is None  # no volume number: a normal title
+    assert g('Mushoku Tensei: Jobless Reincarnation, Vol. 5', None, 'Mushoku Tensei', 'Jobless Reincarnation (Light Novel), Vol. 5') is None

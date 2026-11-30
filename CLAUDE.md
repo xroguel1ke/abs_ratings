@@ -159,6 +159,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F69: chapter_check clears a redownload entry's 'incomplete' only when the file is as long as Audible's edition (5 min) - clear_ok;
   fitting chapters alone no longer drop the chain's download order (the redownload.json twin of F50).
   F70: genre cleanup also splits comma lists WITHOUT spaces ('Audiobooks,fantasy,paranormal' from a file tag); junk words count as parts.
+  F71: glued_subtitle - no ABS subtitle and the title is Audible's title + ': ' + Audible's subtitle, Audible's title ending in 'Vol./Volume/Book N' -> split like the siblings (Tanya 4-7/11, Konosuba 12); a format label subtitle ('Light Novel', Evangelion ANIMA 2/4) is only cut off. Without a volume number ('Mistborn: The Final Empire') the title stays. Library-wide 8 books.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
   know the role, the library simulation would have removed Rhett C. Bruno (Dead Acre) and Joe Hill (Road Rage) as well as Tsukasa Kiryu.

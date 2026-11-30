@@ -2058,6 +2058,10 @@ def glued_subtitle(title, abs_sub, aud_title, aud_sub, abs_series=None):
         # Audible's subtitle is only a series label of the book's own series ('Legend of the Arch Magus, Book 1, 2'): never part of the title
         m0 = re.match(r'^(.+?),?\s+(?:Books?|Volumes?|Vol\.|Band|Teil|Part)\s+[\d,\s&and-]+$', aud_sub.strip(), re.I)
         if m0 and any(title_similarity(m0.group(1), x) >= 0.85 for x in abs_series or [] if x): return 'subtitle'
+        # loop 2026-11-30 (F71): Audible's title ends with the volume number ('The Saga of Tanya the Evil, Vol. 6' + 'Nil Admirari') - the part
+        # after it is the volume's own subtitle, as in the split siblings (Vol. 1-3, 8-10); a format label ('Light Novel') is only cut off
+        if re.search(r'(?i)(?:,\s*|\s)(?:vol\.|volume|book)\s*\d+(?:\.\d+)?$', aud_title.strip()):
+            return 'title' if re.fullmatch(r'(?i)\s*\(?(?:light novel|novel|unabridged|ungek(?:ü|ue)rzt)\)?\s*', aud_sub) else 'subtitle'
         return None  # 'Mistborn: The Final Empire' alone is a normal title
     m = re.match(r'^(.+?),?\s+(?:Book|Volume|Vol\.|Band|Teil|Part)\s+\d+(?:\.\d+)?$', abs_sub.strip(), re.I)
     if m and not any(title_similarity(m.group(1), x) >= 0.85 for x in abs_series or [] if x) and title_similarity(m.group(1), aud_sub) < 0.85: return 'subtitle'
