@@ -2178,6 +2178,14 @@ def run(ctx):
             if ctx['decisions'].get(mid, {}).get('action') in ('keep', 'undone'): continue
             series_review.append(dict(r, id=mid, kind='series'))
     other_review = foreign_series_books(records, ctx['decisions'])
+    # F113: a decision made in the web UI WHILE the task ran took its entry off the list - writing the list built from the start copy
+    # brought it back until the next run: entries decided by now stay off
+    now_dec_ = _load(ctx.get('decisions_file')) if ctx.get('decisions_file') else {}
+    if isinstance(now_dec_, dict) and now_dec_:
+        done_ = lambda x: (now_dec_.get(x.get('id')) or {}).get('action') in ('keep', 'undone', 'merge', 'removed')
+        series_review = [x for x in series_review if not done_(x)]
+        author_review = [x for x in author_review if not done_(x)]
+        other_review = [x for x in other_review if not done_(x)]
     _save(ctx.get('merges_file'), ctx['merge_history'])
     _save(ctx.get('review_file'), {'series': series_review, 'authors': author_review, 'other': other_review,
                                    'languages': wrong_languages(records, ctx.get('book_languages') or []),

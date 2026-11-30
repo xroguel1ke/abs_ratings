@@ -1099,6 +1099,8 @@ def test_library_task_keeps_a_decision_made_while_it_ran(monkeypatch, tmp_path):
     monkeypatch.setattr(S, 'write_series_index', lambda *a, **k: None)
     ctx = {'dry_run': False, 'merge': False, 'report': False, 'decisions_file': str(f), 'merges_file': str(tmp_path / 'm.json'),
            'review_file': str(tmp_path / 'r.json'), 'abs_update': lambda *a, **k: True}
+    monkeypatch.setattr(S, 'foreign_series_books', lambda records, dec: [{'id': 'series|L|x|y', 'title': 'decided meanwhile'}, {'id': 'other|1'}])
     S.run(ctx)
     out = json.loads(f.read_text())
     assert 'series|L|x|y' in out and 'series|L|a|b' not in out and 'series|L|c|d' in out
+    assert [x['id'] for x in json.loads((tmp_path / 'r.json').read_text())['other']] == ['other|1']  # F113
