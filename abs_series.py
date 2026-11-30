@@ -50,7 +50,7 @@ def series_variant(name):
 
 def series_key(name):
     """Normalized series name: no edition markers, punctuation, leading article or generic words."""
-    n = name.lower()
+    n = str(name or "").lower()  # F91: None-safe
     for pats in VARIANT_MARKERS.values():
         for p in pats: n = re.sub(p, ' ', n)
     for p in FORMAT_PHRASES: n = re.sub(p, ' ', n)

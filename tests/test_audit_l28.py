@@ -903,3 +903,8 @@ def test_a_test_run_adds_no_review_entry(monkeypatch):
     assert called == [] and A.DRY_REVIEW[0]['key'] == 'k'  # in memory only
     monkeypatch.setattr(A, 'DRY_RUN', False); A.add_review('k', 't', 'asin', 'X', 'why')
     assert len(called) == 1
+
+
+def test_none_safe_helpers():
+    import abs_ratings as A, abs_series as S
+    assert A.extract_volume(None) == set() and S.series_key(None) == ''

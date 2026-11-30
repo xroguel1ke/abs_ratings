@@ -2141,6 +2141,7 @@ def title_similarity(a, b):
     return score
 
 def extract_volume(text):
+    text = str(text or "")  # code loop 2026-11-30 (F91): None (a product without title) must not stop the book
     raw = set(RE_VOL.findall(text)) | ({m.group(1)} if (m := re.search(r'\b(\d+)$', text.strip())) else set())
     return {strip_lead0(x) for x in raw}  # 'Vol. 02' == 'Vol. 2'
 
