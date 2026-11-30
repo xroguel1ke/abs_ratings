@@ -1014,3 +1014,14 @@ def test_apply_survives_a_timed_out_book():
     import inspect, abs_apply as P
     src = inspect.getsource(P.main)
     assert 'except A.requests.exceptions.RequestException as e:' in src and "res['failed'] += len(changes)" in src
+
+
+def test_background_loop_errors_are_logged_once(caplog):
+    """F105: scheduler / Goodreads-mode loops swallowed every error silently."""
+    import webui.core as C, logging
+    C._LOOP_ERRS.clear()
+    for _ in range(3):
+        try: raise ValueError('bad cron')
+        except ValueError:
+            with caplog.at_level(logging.ERROR, logger='webui'): C._loop_error('Scheduler')
+    assert sum('bad cron' in r.getMessage() for r in caplog.records) == 1

@@ -796,6 +796,19 @@ def next_run_time(s, now=None):
     return None
 
 
+_LOOP_ERRS = set()
+
+def _loop_error(where):
+    """code loop 2026-11-30 (F105): the background loops swallowed every error - a broken schedule setting stopped all scheduled scans
+    without a trace. Each distinct error is logged once (traceback) - no flood every 20 s."""
+    import logging, traceback
+    msg = traceback.format_exc()
+    key = (where, msg.strip().splitlines()[-1] if msg.strip() else '')
+    if key in _LOOP_ERRS: return
+    _LOOP_ERRS.add(key)
+    logging.getLogger('webui').error(f"{where} loop error (logged once):\n{msg}")
+
+
 def scheduler_loop():
     planned = None
     while True:
@@ -812,7 +825,7 @@ def scheduler_loop():
                 planned = nxt
             cleanup_logs(s)
         except Exception:
-            pass
+            _loop_error('Scheduler')
         time.sleep(20)
 
 
@@ -1459,7 +1472,7 @@ class GoodreadsBackground:
                 elif not self.running():
                     with RUNNER.lock:  # RunManager.start() holds this lock while it stops us and starts its script
                         if not RUNNER.running(): self.start(s)
-            except Exception: pass
+            except Exception: _loop_error('Goodreads mode')
             time.sleep(20)
 
     def status(self):
