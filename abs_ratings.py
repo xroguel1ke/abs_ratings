@@ -1240,9 +1240,6 @@ def series_number_hit(abs_series, cand_series):
     return any(an is not None and cn is not None and an == cn and (ak == ck or difflib.SequenceMatcher(None, ak, ck).ratio() >= 0.9)
                for ak, an in _series_pairs(abs_series) for ck, cn in _series_pairs(cand_series))
 
-def series_number_loose(abs_series, cand_series):
-    """Same NUMBER in some series of ABS and of the candidate (series named differently: 'The Original Shannara Trilogy' vs 'The Sword of Shannara (Unabridged)')."""
-    return any(an is not None and cn is not None and an == cn for _, an in _series_pairs(abs_series) for _, cn in _series_pairs(cand_series))
 
 def series_seq_unconfirmed(abs_series, cand_series):
     """True if ABS says 'volume 2 or higher' of a series but the candidate shows no matching number
@@ -4733,11 +4730,6 @@ def item_tags(item):
     raw = (item.get('tags') or []) + (media.get('tags') or []) + ((media.get('metadata') or {}).get('tags') or [])
     return {t.strip() for t in raw if isinstance(t, str)}
 
-def process_library(lib_id, history, failed, recheck):
-    """One library on its own (used by tests). Normal runs use run_libraries()."""
-    queue = build_queue(lib_id, history, recheck)
-    random.shuffle(queue)
-    process_queue(queue[:MAX_BATCH_SIZE], history, failed, recheck)
 
 def run_libraries(history, failed, recheck):
     """Collect the due books of ALL libraries into one pool, shuffle it and process BATCH_SIZE random books."""
