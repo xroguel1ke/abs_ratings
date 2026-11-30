@@ -968,3 +968,11 @@ def test_publishers_in_another_script_stay_apart():
     import abs_series as S
     assert S.plain_key('講談社') != S.plain_key('集英社') and S.plain_key('Tor Books') == S.plain_key('TOR-Books')
     assert S.genre_key('歴史') == S.plain_key('歴史')
+
+
+def test_language_codes_with_region_or_undetermined():
+    """F100: 'und' became the language 'Und', 'en_GB' / 'English (US)' were not English."""
+    import abs_ratings as A
+    assert A.map_language('und') is None and A.map_language('mul') is None
+    assert A.map_language('en_GB') == A.map_language('English (US)') == A.map_language('eng') == 'English'
+    assert A.map_language('de-AT') == 'German' and A.map_language('Klingon') == 'Klingon'

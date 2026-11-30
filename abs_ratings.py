@@ -1303,7 +1303,14 @@ def book_lang_allowed(l):
 def map_language(raw):
     if not raw: return None
     raw = str(raw).strip()
-    return LANGUAGE_MAP.get(raw.lower(), raw[:1].upper() + raw[1:])
+    k = raw.lower().replace('_', '-')
+    # code loop 2026-11-30 (F100): 'und' / 'mul' / 'zxx' (ISO: undetermined, several, no language) are no language ('Und' was compared
+    # with Audible's); 'en_GB' / 'English (US)' / 'pt-BR': the region goes when the base is known
+    if k in ('und', 'mul', 'zxx', 'mis', 'unknown', 'n/a'): return None
+    if k in LANGUAGE_MAP: return LANGUAGE_MAP[k]
+    base = re.sub(r'\s*\(.*\)\s*$', '', k).split('-')[0].strip()
+    if base in LANGUAGE_MAP: return LANGUAGE_MAP[base]
+    return raw[:1].upper() + raw[1:]
 
 def setup_logging():
     os.makedirs(LOG_DIR, exist_ok=True)
