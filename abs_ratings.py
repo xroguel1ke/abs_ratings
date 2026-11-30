@@ -922,7 +922,7 @@ def certainty_score(search_title, authors, narrators, abs_dur, publisher, year, 
     parts['author'] = 20 if match_author(authors, a_str_) or (narrators and match_author(list(narrators), a_str_)) else 0
     rt = aud.get('runtime_sec')
     parts['runtime'] = 0 if not (abs_dur and rt) else 20 if abs(abs_dur - rt) <= 120 else 10 if not runtime_mismatch(abs_dur, rt) else 0
-    n = lambda xs: {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in (xs or []) if x}
+    n = lambda xs: {_k_ for x in (xs or []) if x and (_k_ := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
     parts['narrator'] = 12 if (n(narrators) | n(authors)) & n(aud.get('narrators_raw')) else 0
     cand_series = (aud.get('meta_raw') or {}).get('series')
     num = volume_of(aud['title_raw'], aud.get('subtitle_raw')) & extract_volume(search_title) if (volume_of(aud['title_raw'], aud.get('subtitle_raw')) and extract_volume(search_title)) else set()
@@ -1013,7 +1013,8 @@ def same_recording(abs_dur, abs_narrators, aud):
     """Same recording: runtime within 2 min AND a shared narrator. Then a differing volume NUMBER is a numbering scheme difference
     ('Book 8' in ABS vs 'Book 7' on Audible), not a wrong ASIN."""
     if not (abs_dur and aud and aud.get('runtime_sec') and abs(abs_dur - aud['runtime_sec']) <= 120): return False
-    n = lambda xs: {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in (xs or []) if x}
+    # code loop 2026-11-30 (F96): a name in another script ('花澤香菜', 'Иван') gives an EMPTY key - two different such narrators matched
+    n = lambda xs: {k for x in (xs or []) if x and (k := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
     if n(abs_narrators) and n(abs_narrators) <= {'fullcast', 'variousnarrators', 'various', 'multiplenarrators', 'variousreaders'} \
             and len(aud.get('narrators_raw') or []) >= 3:
         return True  # user 2026-11-24 ('I Know A Place' {Full Cast}): ABS names no person, Audible lists the cast - runtime decides
@@ -1070,7 +1071,7 @@ def verified_recording(abs_dur, abs_narrators, abs_authors, aud):
     if same_recording(abs_dur, abs_narrators, aud): return True
     if not (abs_dur and aud and aud.get('runtime_sec') and abs(abs_dur - aud['runtime_sec']) <= 120): return False
     if any(n for n in (abs_narrators or [])): return False
-    n = lambda xs: {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in (xs or []) if x}
+    n = lambda xs: {_k_ for x in (xs or []) if x and (_k_ := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
     return bool(abs_authors and (match_author(abs_authors, ', '.join(aud.get('authors_raw') or [])) or n(abs_authors) & n(aud.get('narrators_raw'))))
 
 def new_book_title_ok(abs_t, aud_t, folder_t=None):
@@ -2813,7 +2814,7 @@ def preferred_twin(lang, key):
     want_pub = bool(not m.get('pub_year') and SEARCH_CTX.get('pub') and SEARCH_CTX.get('year'))
     if not (other_store or want_pub): return None
     domain = pref if other_store else m.get('domain')
-    norm = lambda xs: {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in xs if x}
+    norm = lambda xs: {_k_ for x in xs if x and (_k_ := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
     throttle('audible_api', AUDIBLE_API_HOSTS[domain])
     try:
         r = requests.get(f"https://{AUDIBLE_API_HOSTS[domain]}/1.0/catalog/products",
@@ -2925,7 +2926,7 @@ def review_drop_applied(lib_id, items):
     of every run; title / authors / ISBN / ASIN proposals only."""
     if DRY_RUN or not items: return 0
     cur = {f"{lib_id}_{it.get('id')}": (it.get('media') or {}).get('metadata') or {} for it in items}
-    people = lambda v: {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in str(v or '').split(',') if x.strip()}
+    people = lambda v: {k for x in str(v or '').split(',') if x.strip() and (k := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}  # F96: no empty key
     same = {'authors': lambda c, md: bool(people(c)) and people(c) == people(md.get('authorName')),
             'title': lambda c, md: bool(normalize_title_text(c)) and normalize_title_text(c) == normalize_title_text(md.get('title') or ''),
             'isbn': lambda c, md: bool(normalize_isbn(c)) and normalize_isbn(c) == normalize_isbn(md.get('isbn')),
@@ -3120,13 +3121,13 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
             f_nums, t_nums = volume_of(found_title, p.get('subtitle_raw')), extract_volume(title)
             seq_nums = {str(int(float(s.get('sequence')))) for s in (abs_series or []) if re.fullmatch(r'\d+(\.0)?', str(s.get('sequence') or ''))}
             self_inconsistent = bool(seq_nums & f_nums and duration and p.get('runtime_sec') and abs(duration - p['runtime_sec']) <= 120
-                                     and {re.sub(r'[^a-z]', '', fold_accents(n).lower()) for n in (narrators or []) if n} & {re.sub(r'[^a-z]', '', fold_accents(n).lower()) for n in (p.get('narrators_raw') or []) if n})
+                                     and {_k_ for n in (narrators or []) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))} & {_k_ for n in (p.get('narrators_raw') or []) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))})
             if only_extra and abs_series and t_score < 0.99:
                 # series-listing candidates also come from LOOSELY named series ('Terrifying Towns: Ghoulsboro' #3 for ABS 'Terrifying Towns:
                 # Haunted Hollow' #1, same runtime by chance - batch 79): without an exact title the candidate must be IN the ABS series
                 from abs_series import series_key as _skl
                 abs_k = {_skl(x.get('name') or '') for x in abs_series if x.get('name')}
-                nk_ = lambda xs: {re.sub(r'[^a-z]', '', fold_accents(n).lower()) for n in (xs or []) if n}
+                nk_ = lambda xs: {_k_ for n in (xs or []) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))}
                 same_rec_ = bool(duration and p.get('runtime_sec') and abs(duration - p['runtime_sec']) <= 120 and nk_(narrators) & nk_(p.get('narrators_raw')))
                 if not same_rec_ and not abs_k & {_skl(x.get('name') or '') for x in ((p.get('meta_raw') or {}).get('series') or [])}:
                     # (the same recording - runtime 2 min AND a shared narrator - may sit in an Audible series named otherwise: House Harkonnen)
@@ -3149,7 +3150,7 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                 # NOTE 2026-11-08: 'same title + runtime ±2 min + narrator' is NOT enough to ignore the ABS number - The Hunter's Code
                 # 1 and 2 share title and narrator and differ by 2 minutes (regress reg_syn_21). Do not add that exception again.
                 same_rec = exact_rt and normalize_title_text(title) == normalize_title_text(found_title) and bool(
-                    {re.sub(r'[^a-z]', '', fold_accents(n).lower()) for n in (narrators or []) if n} & {re.sub(r'[^a-z]', '', fold_accents(n).lower()) for n in (p.get('narrators_raw') or []) if n})
+                    {_k_ for n in (narrators or []) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))} & {_k_ for n in (p.get('narrators_raw') or []) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))})
                 proven = abs_number_disproved(abs_series, cand, found_title, (p.get('meta_raw') or {}).get('series'), host) if same_rec else None
                 if proven:
                     fx_ = SEARCH_CTX.get('seq_fix') or {}; fx_[cand] = proven; SEARCH_CTX['seq_fix'] = fx_  # used only if THIS candidate becomes the ASIN
@@ -3162,7 +3163,6 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
             auth_ok = match_author(authors_list, ", ".join(p.get('authors_raw') or []))
             dur_ok = bool(duration and p.get('runtime_sec') and abs(duration - p['runtime_sec']) < 600)
             dur_conflict = bool(duration and p.get('runtime_sec') and not dur_ok)
-            norm_n = lambda n: re.sub(r'[^a-z]', '', fold_accents(n).lower())
             a_narr, c_narr = narr_keys(narrators), narr_keys(p.get('narrators_raw'))
             # Same book, possibly another recording (runtime/narrator differ): remembered as a ratings-only fallback
             rel_dur_ok = not (duration and p.get('runtime_sec')) or abs(duration - p['runtime_sec']) <= max(2700, 0.25 * duration)
@@ -3174,8 +3174,6 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                 rel, diff = LAST_SEARCH['related'], abs((duration or 0) - (p.get('runtime_sec') or 0))
                 if rel is None or diff < rel['_diff']:
                     LAST_SEARCH['related'] = dict(p, _diff=diff)
-            norm_n = lambda n: re.sub(r'[^a-z]', '', fold_accents(n).lower())
-            a_narr, c_narr = narr_keys(narrators), narr_keys(p.get('narrators_raw'))
             # Author written in another script (ABS 'Rifujin na Magonote' vs Audible '理不尽な孫の手'): no contradiction if narrator and runtime (+-2 min) agree
             if not auth_ok and a_narr and c_narr and a_narr & c_narr and duration and p.get('runtime_sec') and abs(duration - p['runtime_sec']) <= 120:
                 cand_auth = ", ".join(p.get('authors_raw') or [])
@@ -4337,7 +4335,6 @@ def hc_audio_asin(hc, abs_dur, authors, targets, narrators, lang):
         t_abs = max([search_match_score(t, p['title_raw'], p.get('subtitle_raw')) for t in targets] or [0])
         t_hc = search_match_score(hc.get('title') or '', p['title_raw'], p.get('subtitle_raw'))
         hc_solid = hc.get('source') in ('ISBN', 'ASIN', 'manual link')
-        norm_n = lambda n: re.sub(r'[^a-z]', '', fold_accents(n).lower())
         a_narr, c_narr = narr_keys(narrators), narr_keys(p.get('narrators_raw'))
         narr_contra = bool(a_narr and c_narr and not a_narr & c_narr)
         # false-positive test 2026-11-16: without a narrator in ABS nothing confirms the recording but the runtime - +-2 min like the
@@ -5614,7 +5611,6 @@ def process_queue(work_queue, history, failed, recheck):
     total = len(work_queue)
     if HARDCOVER_ENABLED: hc_prefetch([f"{it['_lib']}_{it['id']}" for it in work_queue])
     if USE_AUDIBLE_API and 'audible' not in SOURCE_DOWN: aud_prefetch([it for it in work_queue if not it.get('_rating_only')])
-    start = datetime.now()
     consecutive_rl = 0
 
     def one(idx, item):
@@ -5832,8 +5828,8 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"      -> ⚠️ Runtime mismatch: ABS {format_time(abs_dur)} vs Audible {format_time(aud_data['runtime_sec'])}. ASIN probably points to another edition, searching...")
                     should_search = True
                 elif (((fnarr_ := folder_narrators(item_data)) or meta.get('narrators')) and aud_data.get('narrators_raw') and abs_dur and aud_data.get('runtime_sec')
-                      and (abs(abs_dur - aud_data['runtime_sec']) > 600 or (fnarr_ and new_book)) and not ({re.sub(r'[^a-z]', '', fold_accents(n).lower()) for n in (fnarr_ or meta['narrators']) if n}
-                                                                              & {re.sub(r'[^a-z]', '', fold_accents(n).lower()) for n in aud_data['narrators_raw'] if n})
+                      and (abs(abs_dur - aud_data['runtime_sec']) > 600 or (fnarr_ and new_book)) and not ({_k_ for n in (fnarr_ or meta['narrators']) if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))}
+                                                                              & {_k_ for n in aud_data['narrators_raw'] if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))})
                       and not any(same_person_name(n, a) for n in (fnarr_ or meta.get('narrators') or []) for a in authors)):
                     # the ASIN is ANOTHER RECORDING (Fool's Errand: James Langton 1518 min on .com, the file is Nick Taylor 1389 min = .co.uk):
                     # strict search for exactly this recording in every store; the current ASIN stays if there is none
@@ -5879,7 +5875,7 @@ def process_queue(work_queue, history, failed, recheck):
                     LAST_MATCH.clear()
                     SEARCH_CTX.clear()
                     if not narr_override and (fn_ := folder_narrators(item_data)) and meta.get('narrators') and not (
-                            {re.sub(r'[^a-z]', '', fold_accents(n).lower()) for n in fn_ if n} & {re.sub(r'[^a-z]', '', fold_accents(n).lower()) for n in meta['narrators'] if n}):
+                            {_k_ for n in fn_ if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))} & {_k_ for n in meta['narrators'] if n and (_k_ := re.sub(r'[^a-z]', '', fold_accents(n).lower()))}):
                         # folder and ABS name different narrators: search for the folder's recording, runtime to 2 min (Fool's Errand flip 2026-11-09)
                         narr_override = fn_; SEARCH_CTX_need_exact = True
                     else: SEARCH_CTX_need_exact = False
@@ -6928,7 +6924,7 @@ def process_queue(work_queue, history, failed, recheck):
                             abs_updates['authors'] = [{'name': n} for n in aud_auth]
                             log_updates.append(f"Authors: -> {aud_auth}")
                     elif aud_auth and authors:
-                        abs_norm = {re.sub(r'[^a-z]', '', fold_accents(a).lower()) for a in authors if a}
+                        abs_norm = {_k_ for a in authors if a and (_k_ := re.sub(r'[^a-z]', '', fold_accents(a).lower()))}
                         for an in aud_auth:
                             if re.sub(r'[^a-z]', '', fold_accents(an).lower()) not in abs_norm and match_author(authors, an):
                                 AUTHOR_NOTES.append({'title': title, 'abs': authors, 'audible': an})
@@ -6950,7 +6946,7 @@ def process_queue(work_queue, history, failed, recheck):
                         co_series_ = co_ser_ok([an for an in co_maybe if not is_role_name(an)])  # F74: role names (only via Hardcover) do not decide
                         # loop 2026-11-29 ('Lucifer's Hammer' without Jerry Pournelle: same narrator, 3.5 min off - same_recording wants 2 min):
                         # authors belong to the book - the same narrator, the title and a runtime within 5 min are enough for a co-author
-                        _nn = lambda xs: {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in (xs or []) if x}
+                        _nn = lambda xs: {_k_ for x in (xs or []) if x and (_k_ := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
                         co_close_ = bool(lib_ok_ and abs_dur and aud_data.get('runtime_sec') and abs(abs_dur - aud_data['runtime_sec']) <= 300
                                          and _nn(meta.get('narrators')) & _nn(aud_data.get('narrators_raw'))
                                          and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)

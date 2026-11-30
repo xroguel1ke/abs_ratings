@@ -937,3 +937,11 @@ def test_lock_all_is_every_lock():
     assert {'lock_chapters', 'lock_series', 'lock_authors', 'lock_description', 'lock_tags', 'lock_title', 'lock_cover'} <= e
     assert 'lock_description' not in S.expand_locks({'lock_metadata'})  # lock_metadata: the rating block is still written
     assert S.expand_locks({'lock_year'}) == {'lock_year'}
+
+
+def test_names_in_another_script_do_not_match_each_other():
+    """F96: '花澤香菜' / '小倉唯' both gave the empty key - same_recording called two different narrators one recording."""
+    import abs_ratings as A
+    aud = {'runtime_sec': 36000, 'narrators_raw': ['小倉唯']}
+    assert not A.same_recording(36000, ['花澤香菜'], aud)
+    assert A.same_recording(36000, ['Kate Reading'], {'runtime_sec': 36030, 'narrators_raw': ['Kate Reading']})

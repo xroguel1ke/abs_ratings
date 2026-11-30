@@ -1385,7 +1385,7 @@ def fix_languages(ctx, records, allowed):
     if not allowed: return 0
     abs_update, dry = ctx['abs_update'], ctx['dry_run']
     lang = lambda r: LANG_NAMES.get(str(r.get('language') or '').strip().lower(), str(r.get('language') or '').strip())
-    nk = lambda xs: {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in xs or [] if x}
+    nk = lambda xs: {_k_ for x in xs or [] if x and (_k_ := re.sub(r'[^a-z]', '', fold_accents(x).lower()))}
     by = {}
     for r in records:
         for s in r['series']: by.setdefault((r['lib'], series_key(s['name'])), []).append(r)
@@ -1668,7 +1668,6 @@ def drop_duplicate_series(ctx, records):
             # inside the kept ('Witness' in 'Tales of Witness (Malazan Universe)'). Never a longer name inside a shorter one: 'The Last
             # King of Osten Ard' is a real sub-series of 'Osten Ard' with the same numbers (fake-write check 2026-11-15)
             if not (kk.startswith(kd + ' ') or kd.startswith(kk + ' ') or f' {kd} ' in f' {kk} '): continue
-            ids_k = {id(r) for r, _ in lst2}
             if not all(any(series_key(y['name']) and words(y['name']) == kk and num(y.get('sequence')) == q and q is not None for y in r['series']) for r, q in lst): continue
             if not any(id(r) not in {id(r_) for r_, _ in lst} for r, _ in lst2): continue  # K has books of its own
             drop[(lib, kd)] = kk
