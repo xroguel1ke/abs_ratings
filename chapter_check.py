@@ -42,6 +42,12 @@ def classify(abs_chs, dur, aud):
     if not poor:
         an = A.anchor_align(abs_chs, chs, dur)
         if an and abs(len(abs_chs) - len(chs)) <= max(1, len(chs) // 10):
+            # loop 2026-11-30 (F81): fewer own marks than Audible's STORY chapters (credits / excerpts not counted) - two chapters can sit
+            # in one ('Shorefall': 49 marks, Audible 52, its Chapter 9 and 16 merged into 8 and 15): the pauses decide (decide() / F62)
+            story_ = [c for c in chs if not RE_EXTRA.search(c[2] or '')]
+            own_ = [c for c in abs_chs if not RE_EXTRA.search(str(c.get('title') or ''))]
+            if len(own_) < len(story_):
+                return 'audio', f"{len(own_)} own chapters, Audible {len(story_)} story chapters: marks at Audible's starts, some missing"
             return 'ok', f"the file's chapters sit at Audible's chapter starts ({an[1]}/{an[2]})"
         if len(chs) < 4: return 'ok', 'Audible lists (almost) no chapters'
         return 'audio', f"{len(abs_chs)} own chapters, Audible {len(chs)}, marks not at Audible's starts"

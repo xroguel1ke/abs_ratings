@@ -790,3 +790,16 @@ def test_marketing_subtitle_and_other_volume_subtitle():
     import abs_ratings as A
     src = open(A.__file__, encoding='utf-8').read()
     assert "another volume's subtitle: Audible's of this recording, else none" in src
+
+
+def test_fewer_own_marks_than_audibles_story_chapters_go_to_the_pause_check():
+    import chapter_check as CC
+    NAMES = ['Ash', 'Brook', 'Cinder', 'Dawn', 'Ember', 'Frost', 'Gale', 'Haven', 'Iris', 'Jade', 'Kestrel', 'Lark', 'Moss', 'Nettle',
+             'Oak', 'Pine', 'Quill', 'Rain', 'Sage', 'Thorn']
+    aud = ([(i * 100.0, 100.0, NAMES[i]) for i in range(20)] + [(2000.0, 30.0, 'End Credits')], 0, 0)
+    own = [{'start': i * 100.0, 'end': (i + 1) * 100.0, 'title': NAMES[i]} for i in range(20) if i != 8]  # Chapter 9 merged
+    own[7]['end'] = 900.0
+    own.append({'start': 2000.0, 'end': 2030.0, 'title': 'End Credits'})
+    assert CC.classify(own, 2030.0, aud)[0] == 'audio'
+    full = [{'start': i * 100.0, 'end': (i + 1) * 100.0, 'title': NAMES[i]} for i in range(20)]  # credits missing only: fine
+    assert CC.classify(full, 2030.0, aud)[0] == 'ok'
