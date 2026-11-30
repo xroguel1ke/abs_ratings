@@ -1039,6 +1039,11 @@ def exclude_temp_tracks(iid, key, title, item_data):
     name = lambda a: (a.get('metadata') or {}).get('filename') or ''
     tmp = [a for a in afs if not a.get('exclude') and TMP_AUDIO_RE.search(name(a))]
     real = [a for a in afs if a not in tmp and not a.get('exclude')]
+    if not tmp and (old_ := [name(a) for a in afs if a.get('exclude') and TMP_AUDIO_RE.search(name(a))]):
+        # loop 2026-11-30 (F82): an excluded temporary copy still lies in the folder - the review entry stays (the sweep keeps what is
+        # seen in this run); once the file is gone the entry is swept like any other finished one
+        add_review(key, title, 'tmpfile', ', '.join(old_), 'a temporary copy of an aborted conversion/download lies next to the real audio file; it is '
+                   'excluded from playback - delete the file in the book folder')
     if not tmp or not real: return None
     dur = sum(float(a.get('duration') or 0) for a in real)
     names = ', '.join(name(a) for a in tmp)
@@ -7538,7 +7543,7 @@ def process_queue(work_queue, history, failed, recheck):
                 if ov.get('ignore'): status = 'ignored'
                 # user 2026-11-24: co-author entries are no longer raised (added automatically) and chapters set in ABS or by this run
                 # end a 'no chapters' entry - both go from the list when this run checked them
-                review_sweep(key, {'asin', 'title', 'series'} | ({'hardcover'} if HARDCOVER_ENABLED and hc_status != 'fresh' else set())
+                review_sweep(key, {'asin', 'title', 'series', 'tmpfile'} | ({'hardcover'} if HARDCOVER_ENABLED and hc_status != 'fresh' else set())  # F82: tmpfile
                              | ({'authors'} if aud_data and aud_data.get('meta_raw') and not skip_meta else set())
                              | ({'chapters'} if ch_done_ or len((item_data.get('media') or {}).get('chapters') or []) > 1 else set())
                              # loop 2026-11-29 (The Last Threshold, Charon's Claw: 110 min shorter than Audible, own chapters fine): the entry

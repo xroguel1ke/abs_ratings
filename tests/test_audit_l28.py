@@ -803,3 +803,17 @@ def test_fewer_own_marks_than_audibles_story_chapters_go_to_the_pause_check():
     assert CC.classify(own, 2030.0, aud)[0] == 'audio'
     full = [{'start': i * 100.0, 'end': (i + 1) * 100.0, 'title': NAMES[i]} for i in range(20)]  # credits missing only: fine
     assert CC.classify(full, 2030.0, aud)[0] == 'ok'
+
+
+def test_tmpfile_review_entry_is_swept_when_the_file_is_gone():
+    import abs_ratings as A
+    src = open(A.__file__, encoding='utf-8').read()
+    assert "review_sweep(key, {'asin', 'title', 'series', 'tmpfile'}" in src
+    seen = []
+    A.add_review = lambda *a, **k: seen.append(a[2])
+    item = {'media': {'audioFiles': [{'metadata': {'filename': 'Book 3.mp4'}, 'duration': 10},
+                                     {'metadata': {'filename': 'Book 3.tmp.mp4'}, 'duration': 5, 'exclude': True}]}}
+    assert A.exclude_temp_tracks('i', 'k', 't', item) is None and seen == ['tmpfile']  # still in the folder: the entry stays
+    seen.clear()
+    item['media']['audioFiles'].pop()
+    assert A.exclude_temp_tracks('i', 'k', 't', item) is None and seen == []  # gone: nothing re-added, the sweep ends the entry
