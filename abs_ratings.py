@@ -1710,9 +1710,17 @@ def abs_author_order(iid, key, title, cur, new, source):
     if sorted(cur) != sorted(new) or cur == new: return False
     if listing_value('authors', new) in _UNDONE_VAL.get((key, 'authors'), ()): return False
     if not DRY_RUN:
-        r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [{'name': new[0]}]}}, timeout=30)
-        if r.status_code != 200:
-            logging.error(f"        ❌ ABS update failed for '{title}' (HTTP {r.status_code}): {r.text[:200]}"); return False
+        try: r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [{'name': new[0]}]}}, timeout=30)
+        except requests.exceptions.RequestException as e_: r = e_
+        if isinstance(r, Exception) or r.status_code != 200:
+            # code loop 2026-11-30 (F86): a timeout can come AFTER ABS took the first call - the co-authors would be off the book with no
+            # journal entry. The full old list is linked again before giving up
+            for i_ in range(3):
+                try:
+                    if abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [{'name': n} for n in cur]}}, timeout=30).status_code == 200: break
+                except requests.exceptions.RequestException: pass
+                time.sleep(2 * (i_ + 1))
+            logging.error(f"        ❌ ABS update failed for '{title}' ({getattr(r, 'status_code', type(r).__name__)}): {str(getattr(r, 'text', r))[:200]}"); return False
         for i_ in range(3):
             try:
                 r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [{'name': n} for n in new]}}, timeout=30)

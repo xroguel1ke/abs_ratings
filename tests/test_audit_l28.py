@@ -847,3 +847,18 @@ def test_rest_after_a_bracket_label_is_checked_again():
     S = [{'name': 'Multiverse Space', 'sequence': '1'}, {'name': 'Dimension Space', 'sequence': '4'}]
     assert c('Multiverse Space, Book 1 (Dimension Space, Book 4)', S, 'English') == ''
     assert c('A LitRPG Adventure (Defiance of the Fall, Book 5)', [{'name': 'Defiance of the Fall', 'sequence': '5'}], 'English') == 'A LitRPG Adventure'
+
+
+def test_author_order_relinks_the_full_list_when_the_first_call_fails(monkeypatch):
+    import abs_ratings as A, requests
+    calls = []
+    class R:
+        def __init__(self, c): self.status_code, self.text = c, ''
+    def patch(url, json=None, timeout=None):
+        calls.append([a['name'] for a in json['metadata']['authors']])
+        if len(calls) == 1: raise requests.exceptions.ReadTimeout('slow')
+        return R(200)
+    monkeypatch.setattr(A, 'DRY_RUN', False); monkeypatch.setattr(A.abs_session, 'patch', patch); monkeypatch.setattr(A.time, 'sleep', lambda s: None)
+    monkeypatch.setattr(A, 'journal_change', lambda *a, **k: None)
+    assert A.abs_author_order('i', 'k', 't', ['A', 'B'], ['B', 'A'], 'author_order') is False
+    assert calls == [['B'], ['A', 'B']]  # the old full list is linked again
