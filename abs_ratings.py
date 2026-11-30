@@ -6818,6 +6818,9 @@ def process_queue(work_queue, history, failed, recheck):
                     from abs_series import role_base as _rb
                     ed0_ = anthology_editor(aud_auth) if lib_ok_ else None  # an anthology's editor named first is its main author (Unfettered)
                     roles_here = {_ak(_rb(n)) for n in aud_auth if is_role_credit(n)} - ({_ak(ed0_)} if ed0_ else set())  # 'Ken Liu - translator' on THIS product
+                    # F74: the same list WITH role names elsewhere (Stephen King's forewords) - they can only become a co-author through this
+                    # book's Hardcover entry (co_late[2]), never through the direct path below
+                    aud_auth_r_ = ([ed0_] if ed0_ else []) + [n for n in aud_auth if not is_role_credit(n)]
                     aud_auth = ([ed0_] if ed0_ else []) + [n for i, n in enumerate(aud_auth) if not is_role_credit(n) and not (i > 0 and _ak(n) in _roles)]  # only real authors
                     if roles_here and authors and 'lock_authors' not in tags and not abs_updates.get('authors'):
                         keep_ = [a_ for a_ in authors if _ak(a_) not in roles_here]
@@ -6843,7 +6846,7 @@ def process_queue(work_queue, history, failed, recheck):
                         co_ = [an for an in aud_auth if re.sub(r'[^a-z]', '', fold_accents(an).lower()) not in abs_norm and not match_author(authors, an)
                                and SOLO_AUTHORS.get(re.sub(r'[^a-z]', '', fold_accents(an).lower()), 0) >= 1 and 2 <= len(an.split()) <= 4
                                and not re.search(r'(?i)\d|\b(?:books|publishing|press|studios?|media|audio|entertainment|llc|inc)\b', an)]
-                        co_maybe = [an for an in aud_auth if re.sub(r'[^a-z]', '', fold_accents(an).lower()) not in abs_norm and not match_author(authors, an)
+                        co_maybe = [an for an in dict.fromkeys(aud_auth_r_) if re.sub(r'[^a-z]', '', fold_accents(an).lower()) not in abs_norm and not match_author(authors, an)
                                     and an not in co_ and 2 <= len(an.split()) <= 4
                                     and not re.search(r'(?i)\d|\b(?:books|publishing|press|studios?|media|audio|entertainment|llc|inc)\b', an)]
                         ser_auth_ = set().union(*[SERIES_AUTHORS.get((lib_id, str(x.get('name') or '').strip().lower()), set()) for x in meta.get('series') or []]) \
@@ -6851,7 +6854,7 @@ def process_queue(work_queue, history, failed, recheck):
                         co_ser_ok = lambda names_: bool(lib_ok_ and names_ and not lang_conflict and ser_auth_
                                                         and all(re.sub(r'[^a-z]', '', fold_accents(an).lower()) in ser_auth_ for an in names_)
                                                         and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)
-                        co_series_ = co_ser_ok(co_maybe)
+                        co_series_ = co_ser_ok([an for an in co_maybe if not is_role_name(an)])  # F74: role names (only via Hardcover) do not decide
                         # loop 2026-11-29 ('Lucifer's Hammer' without Jerry Pournelle: same narrator, 3.5 min off - same_recording wants 2 min):
                         # authors belong to the book - the same narrator, the title and a runtime within 5 min are enough for a co-author
                         _nn = lambda xs: {re.sub(r'[^a-z]', '', fold_accents(x).lower()) for x in (xs or []) if x}
@@ -6870,7 +6873,7 @@ def process_queue(work_queue, history, failed, recheck):
                             if role_: logging.info(f"        ℹ️ Not added as author yet: {', '.join(role_)} (credited as translator / illustrator / editor elsewhere - only this book's Hardcover entry naming them author adds them)")
                             # loop 2026-11-30 (F74): a role name elsewhere (Stephen King's forewords) can be a real co-author of THIS book (Road Rage,
                             # In the Tall Grass) - kept as a third list, added only when this book's Hardcover entry credits them as 'Author'
-                            co_late = ([a_ for a_ in aud_auth if a_ in co_maybe or match_author(authors, a_)], [an for an in co_maybe if an not in role_], role_)
+                            co_late = ([a_ for a_ in dict.fromkeys(aud_auth_r_) if a_ in co_maybe or match_author(authors, a_)], [an for an in co_maybe if an not in role_], role_)
                         if co_ and 'lock_authors' not in tags and not abs_updates.get('authors') \
                                 and (same_recording(abs_dur, meta.get('narrators'), aud_data) or co_ser_ok(co_)) \
                                 and all(len(a_.split()) >= 2 for a_ in authors):  # Towers of Midnight + Brandon Sanderson (another recording, 2026-11-28)
@@ -7227,7 +7230,7 @@ def process_queue(work_queue, history, failed, recheck):
                     hc_role_ = {author_key_s(((c or {}).get('author') or {}).get('name') or ''): (c or {}).get('contribution')
                                 for c in ((hc_data or {}).get('contributions') or []) if (c or {}).get('contribution') not in (None, '', 'Author')}
                     hc_auth_ = {author_key_s(((c or {}).get('author') or {}).get('name') or '') for c in ((hc_data or {}).get('contributions') or [])
-                                if (c or {}).get('contribution') in (None, '', 'Author')} - {''}
+                                if (c or {}).get('contribution') == 'Author'} - {''}  # only an explicit role (old answers without roles prove nothing)
                     add_ = [an for an in co_late[1] if not is_role_name(an) and author_key_s(an) not in hc_role_]
                     add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_]  # F74
                     for an in co_late[2]:

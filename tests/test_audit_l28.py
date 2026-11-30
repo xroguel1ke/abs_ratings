@@ -441,7 +441,7 @@ def test_anthology_editor_named_first_is_the_main_author():
     assert f([]) is None and f(None) is None and f(['Kurone Mishima - illustrator', 'X']) is None
     assert "if ed0_: ROLE_NAMES.discard(ed0_)" in SRC and "role_base(a) != ed0_" in SRC
     i = SRC.index("ed0_ = anthology_editor(aud_auth) if lib_ok_ else None")
-    blk = SRC[i:i + 600]
+    blk = SRC[i:i + 1200]
     assert "- ({_ak(ed0_)} if ed0_ else set())" in blk and "aud_auth = ([ed0_] if ed0_ else []) + [" in blk
 
 
@@ -714,4 +714,4 @@ def test_role_name_elsewhere_is_added_when_this_books_hardcover_entry_says_autho
     src = open(A.__file__, encoding='utf-8').read()
     assert "[an for an in co_maybe if an not in role_], role_)" in src
     assert "add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_]  # F74" in src
-    assert "if (c or {}).get('contribution') in (None, '', 'Author')} - {''}" in src
+    assert "if (c or {}).get('contribution') == 'Author'} - {''}" in src
