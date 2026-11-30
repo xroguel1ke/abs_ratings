@@ -661,3 +661,31 @@ def test_glued_volume_subtitle_is_split_like_the_siblings():
     assert g('Neon Genesis Evangelion: ANIMA, Vol. 2: Light Novel', None, 'Neon Genesis Evangelion: ANIMA, Vol. 2', 'Light Novel') == 'title'
     assert g('Mistborn: The Final Empire', None, 'Mistborn', 'The Final Empire') is None  # no volume number: a normal title
     assert g('Mushoku Tensei: Jobless Reincarnation, Vol. 5', None, 'Mushoku Tensei', 'Jobless Reincarnation (Light Novel), Vol. 5') is None
+
+
+def test_audible_placeholder_product_is_not_an_audiobook():
+    import abs_ratings as A
+    assert A.audible_placeholder({'publisher_name': 'ZZZ – Series Advisor Placeholder', 'release_date': '2200-01-01', 'sku': 'PL_HLDR_030513DE'})
+    assert A.audible_placeholder({'release_date': '2200-01-01'})
+    assert not A.audible_placeholder({'publisher_name': 'Brilliance Audio', 'release_date': '2015-01-01', 'sku': 'BK_ADBL_006657'})
+    assert not A.audible_placeholder(None)
+
+
+def test_alternative_title_hit_loses_to_an_exact_title_book_of_the_same_family_name():
+    import abs_ratings as A
+    kin = {'id': 375373, 'title': "Dragon's Kin", 'author_names': ['Anne McCaffrey', 'Todd McCaffrey'], 'alternative_titles': ['Dragonsblood']}
+    blood = {'id': 467, 'title': 'Dragonsblood', 'author_names': ['Todd McCaffrey']}
+    other = {'id': 9, 'title': 'Dragonsblood', 'author_names': ['Nick Bermel']}
+    assert A.hc_exact_title_kin(['Dragonsblood'], ['Anne McCaffrey'], [kin, blood], {375373}) == 'Dragonsblood'
+    assert A.hc_exact_title_kin(['Dragonsblood'], ['Anne McCaffrey'], [kin, other], {375373}) is None  # another author family: no proof
+    assert A.hc_exact_title_kin(['Drachenwege'], ['Anne McCaffrey'], [kin], {375373}) is None  # a translation via alternative title stays
+    same = {'id': 683998, 'title': 'The Hidden Kingdom', 'author_names': ['Tui T. Sutherland']}
+    assert A.hc_exact_title_kin(['The Hidden Kingdom'], ['Tui T. Sutherland'], [same], {2812464}) is None  # the same author: no proof
+
+
+def test_placeholder_publisher_is_recognised():
+    import abs_ratings as A
+    assert A.placeholder_publisher('ZZZ – Series Advisor Placeholder')
+    assert not A.placeholder_publisher('Brilliance Audio') and not A.placeholder_publisher(None) and not A.placeholder_publisher('Zzzap Media')
+    src = open(A.__file__, encoding='utf-8').read()
+    assert "if placeholder_publisher(meta.get('publisher')) and 'lock_publisher' not in tags:" in src

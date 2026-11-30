@@ -2316,6 +2316,17 @@ def audio_isbn_fallback(asin, aud, abs_dur, narrators, asin_from_search, key, cu
     return i
 
 
+def audible_placeholder(p):
+    """Audible's 'Series Advisor Placeholder' entries (loop 2026-11-30, Dragonsblood B075DPX7B6 on .de: publisher 'ZZZ – Series Advisor
+    Placeholder', release 2200-01-01, sku PL_HLDR_...) are no audiobook: treated as not on Audible."""
+    p = p or {}
+    return 'placeholder' in str(p.get('publisher_name') or '').lower() or str(p.get('sku') or p.get('sku_lite') or '').startswith('PL_HLDR') \
+        or str(p.get('release_date') or '')[:4] >= '2100'
+
+def placeholder_publisher(name):
+    """A publisher value that is Audible's placeholder text ('ZZZ – Series Advisor Placeholder')."""
+    return bool(re.search(r'(?i)\bplaceholder\b|^\s*zzz\b', str(name or '')))
+
 def get_audible_api(asin, domain):
     """Query the Audible catalog API for one marketplace.
     Returns a result dict in the same shape as the web scraper, 'missing' if the product
@@ -2324,7 +2335,7 @@ def get_audible_api(asin, domain):
     if not host: return None
     if (host, asin) in AUD_PREFETCH:  # loaded in bulk at the start of the run (aud_prefetch)
         p = AUD_PREFETCH[(host, asin)]
-        return audible_result(p, asin, domain) if p.get('title') else 'missing'
+        return audible_result(p, asin, domain) if p.get('title') and not audible_placeholder(p) else 'missing'
     throttle('audible_api', host)
     url = f"https://{host}/1.0/catalog/products/{asin}"
     try:
@@ -2343,6 +2354,7 @@ def get_audible_api(asin, domain):
         logging.warning(f"        🌐 Audible API returned no JSON on {host}")
         return None
     if not p.get('title'): return 'missing'  # Product not sold in this marketplace
+    if audible_placeholder(p): return 'missing'
     return audible_result(p, asin, domain)
 
 
@@ -4032,6 +4044,19 @@ def hc_words_contained(targets, book):
     names = [f"{book.get('title') or ''} {book.get('subtitle') or ''}"]
     return any(set(normalize_title_text(t).split()) <= set(normalize_title_text(n).split()) for t in targets for n in names if normalize_title_text(t))
 
+def hc_exact_title_kin(targets, authors, docs, skip_ids=()):
+    """A search hit whose MAIN title is exactly one of our titles and whose author shares a family name with ours but is another person
+    (Todd McCaffrey's 'Dragonsblood' for our 'Anne McCaffrey'). Returns its title or None."""
+    fam = lambda n: (re.findall(r"[a-z']+", fold_accents(str(n or '')).lower()) or [''])[-1]
+    ours = {fam(a) for a in authors or [] if fam(a)}
+    want = {normalize_title_text(clean_title(t)) for t in targets or [] if t}
+    for d in docs:
+        if d.get('id') in skip_ids or normalize_title_text(clean_title(d.get('title') or '')) not in want: continue
+        da = [a for a in hc_authors(d) if a]
+        # same family name, but another person (the same author's exact-title book was rejected for another reason: 'The Hidden Kingdom')
+        if ours & {fam(a) for a in da} and not match_author(authors, ', '.join(da)): return d.get('title')
+    return None
+
 def hc_acceptable(targets, authors, book, min_score, abs_series=(), extra_names=(), pure=False):
     """Same strict rules as the other sources. Returns (ok, score, reason).
     pure=True is the title search: stricter, because the hit is not tied to our ASIN/ISBN."""
@@ -4196,6 +4221,12 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
             # alternative title of the other book 'Queen'); translations are unaffected (there is no main-title hit then)
             main_fit = [(s_, d) for s_, d in cands if hc_title_score(targets, {**d, 'alternative_titles': []}, (), True) >= 0.85]
             if main_fit and len(main_fit) < len(cands): cands = main_fit
+            if not main_fit and (twin := hc_exact_title_kin(targets, authors, [h.get('document') or {} for h in hits], {d.get('id') for _, d in cands})):
+                # loop 2026-11-30 (F72): our title is only an ALTERNATIVE title of the hit ('Dragon's Kin' lists 'Dragonsblood'), while
+                # Hardcover has a book of exactly our title by an author of the same family name (Todd McCaffrey) - the hit is another book
+                logging.info(f"        ✖ HC '{cands[0][1].get('title')}' rejected: our title is only its alternative title, and '{twin}' is a Hardcover book of exactly our title")
+                cands = []
+        if cands:
             top = max(s for s, _ in cands)
             # Several near-equal titles (duplicates on Hardcover): take the one with the most ratings
             score, doc = max((c for c in cands if c[0] >= top - 0.05), key=lambda c: (c[1].get('ratings_count') or 0, c[0]))
@@ -5939,6 +5970,12 @@ def process_queue(work_queue, history, failed, recheck):
                         more_ = round((abs_dur - rt_s_) / 60)
                         logging.info(f"        ⚠️ The audio is {more_} min longer than Audible's edition ({round(rt_s_ / 60)} min): review list")
                         add_review(key, title, 'too_long', str(more_), f"the audio is {more_} min longer than Audible's edition of {round(rt_s_ / 60)} min - content twice, a collection or another edition?")
+
+                # loop 2026-11-30 (F72): Audible's placeholder publisher ('ZZZ – Series Advisor Placeholder', Dragonsblood) is no publisher -
+                # cleared, also when the book is not on Audible (no other step touches it then); Audible's real one may follow below
+                if placeholder_publisher(meta.get('publisher')) and 'lock_publisher' not in tags:
+                    logging.info(f"        🧹 Publisher '{meta.get('publisher')}' removed (an Audible placeholder entry, no publisher)")
+                    if abs_update(iid, key, title, {'publisher': ''}, {'publisher': meta.get('publisher')}, 'publisher_placeholder'): meta['publisher'] = None
 
                 ch_done_ = False  # chapters written in this run (the review entry 'no chapters' is then obsolete)
                 ch_checked_ = ch_incomplete_ = False  # chapter/length checks ran / found the file incomplete (2026-11-26: stale 'incomplete' entries)
