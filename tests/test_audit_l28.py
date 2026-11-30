@@ -715,3 +715,20 @@ def test_role_name_elsewhere_is_added_when_this_books_hardcover_entry_says_autho
     assert "[an for an in co_maybe if an not in role_], role_)" in src
     assert "add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_]  # F74" in src
     assert "if (c or {}).get('contribution') == 'Author'} - {''}" in src
+
+
+def test_chapter_list_that_stops_before_the_file_end_is_closed():
+    import chapter_check as CC
+    chs = [{'id': 0, 'start': 0, 'end': 1000, 'title': 'Chapter 1'}, {'id': 1, 'start': 1000, 'end': 87621.4, 'title': 'Chapter 80'}]
+    aud = ([(0, 1000, 'Chapter 1'), (1000, 86621, 'Chapter 80'), (87621, 374, 'End Credits')], 0, 0)
+    out = CC.close_tail(chs, 87995.8, aud)
+    assert len(out) == 3 and out[-1]['title'] == 'End Credits' and out[-1]['end'] == 87995.8 and abs(out[1]['end'] - 87621.4) < 1 and out[-1]['start'] == out[1]['end']
+    # Threshold: our 'Chapter 80' ends 348 s early AND 'End Credits' (26 s) is missing - Audible's two last lengths decide
+    thr = [{'id': 0, 'start': 0, 'end': 86506.7, 'title': 'Chapter 79'}, {'id': 1, 'start': 86506.7, 'end': 87621.4, 'title': 'Chapter 80'}]
+    out = CC.close_tail(thr, 87995.8, ([(0, 86506.7, 'Chapter 79'), (86507.5, 1462.3, 'Chapter 80'), (87969.8, 26.0, 'End Credits')], 0, 0))
+    assert len(out) == 3 and abs(out[1]['end'] - 87969.8) < 0.1 and out[2]['title'] == 'End Credits' and out[2]['end'] == 87995.8
+    assert CC.close_tail(chs, 87995.8, ([(0, 1000, 'a'), (1000, 86995, 'b')], 0, 0)) is None  # no extra Audible chapter: the tail stays (preview?)
+    assert CC.close_tail(chs, 87621.4 + 1500, aud) is None  # Audible's extra chapter does not fit the gap
+    assert CC.close_tail(chs, 87624.0, aud) is None  # 2.6 s: rounding, nothing to do
+    assert CC.close_tail(chs, 87621.4 + 4000, aud) is None  # > max(5 min, 3 %): chapters_poor's case (marks of another volume)
+    assert CC.close_tail([], 100, aud) is None

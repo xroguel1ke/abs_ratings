@@ -48,6 +48,37 @@ def classify(abs_chs, dur, aud):
     return 'audio', poor
 
 
+def close_tail(chs, dur, aud=None, min_gap=5.0):
+    """loop 2026-11-30 (F75): the last chapter ends before the file does (Threshold, Unbound 5: a run of 2026-11-26 dropped 'End Credits',
+    the last 6 min sat in no chapter): Audible's one extra last chapter is added when its length fits the gap (+-15 s). No start moves.
+    Any other tail stays as it is (user 2026-11-29: audio after the end credits can be a preview of the next book - Heaven's River,
+    American Gods: the file runs 15-25 min past Audible's list). Gaps beyond max(5 min, 3 %) are chapters_poor's case. New list or None."""
+    if not chs or not dur: return None
+    end = max(float(c.get('end') or 0) for c in chs)
+    gap = float(dur) - end
+    if gap < min_gap or gap > max(300, 0.03 * float(dur)) or float(chs[-1].get('end') or 0) < end: return None
+    out = [dict(c) for c in chs]
+    a = ((aud or [None])[0]) or []
+    if a and len(a) >= 2 and len(a) == len(chs) + 1 and str(a[-1][2] or '').strip():
+        l_last, l_prev = float(a[-1][1]), float(a[-2][1])
+        own_prev = end - float(chs[-1].get('start') or 0)
+        # our last chapter + the gap = Audible's last two chapters (the run of 2026-11-26 also cut Threshold's 'Chapter 80' 348 s short)
+        if abs(own_prev + gap - (l_prev + l_last)) <= 15 and l_last <= gap + 15:
+            cut_ = max(end, float(dur) - l_last)
+            out[-1]['end'] = cut_
+            out.append({'id': len(out), 'start': cut_, 'end': float(dur), 'title': str(a[-1][2]).strip()})
+            return out
+    return None
+
+def fix_tail(d, key, title, chs, dur, aud, pre, st):
+    """close_tail written (journaled as chapter_check); True when written / planned."""
+    tl = close_tail(chs, dur, aud)
+    if not tl or not A.abs_set_chapters(d['id'], key, title, tl, chs, 'chapter_check'): return False
+    st['written'] += 1
+    how = f"added Audible's last chapter '{tl[-1]['title']}'"
+    logging.info(f"{pre}: 📑 {'would close' if A.DRY_RUN else 'closed'} the {dur - max(float(c.get('end') or 0) for c in chs):.0f} s at the file's end that sat in no chapter ({how})")
+    return True
+
 def clear_ok(key, dur, aud):
     """The chapters fit: the book's redownload entry goes - 'incomplete' only when the file is as long as Audible's edition too (5 min,
     loop 2026-11-29: a chapter check would have dropped the chain's download order for 10 files 25-150 min short with fitting chapters)."""
@@ -142,6 +173,7 @@ def main():
         if what == 'ok' and changed: what, why = 'audio', f"{CHANGED} ({why})"
         if changed: replaced.add(key)
         if what == 'ok':  # (a file without Audible's bonus excerpt / end credits is no redownload: Witch King, Holly ... 2026-11-26)
+            if fix_tail(d, key, title, chs0, dur, aud, f"{title} [{len(chs0)} chapters, {why}]", st): st['ok'] -= 1  # (counted as written)
             st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud); settled(key); continue
         todo.append((key, d, title, chs0, dur, aud, why))
     A.rw_json(AUD_CACHE_FILE, cache)
@@ -196,6 +228,7 @@ def main():
                         st['ok'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1  # (counted as fine)
                         clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
                         logging.info(f"{pre}: ℹ️ the chapters moved onto the new file are the book's chapters already (within 3 s): kept"); continue
+                    moved = (close_tail(moved, dur, aud) or moved) if moved else moved  # F75: never a list that stops before the file's end
                     if moved and A.abs_set_chapters(d['id'], key, title, moved, chs0, 'chapter_check'):
                         st['written'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1
                         clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
@@ -218,13 +251,16 @@ def main():
                     else: flag(key, d, 'chapters', f"{poor}; {why}", pre)
                     st['redownload'] += 1
                 else: A.redownload_clear(key, {'chapters'}); complete(key, dur, aud)
-                if 'kept' in why or sh >= 0.6: settled(key)  # the own marks sit at the file's pauses
+                if 'kept' in why or sh >= 0.6:  # the own marks sit at the file's pauses
+                    if not poor and fix_tail(d, key, title, chs0, dur, aud, pre, st): st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1
+                    settled(key)
                 if key in replaced and 'kept' not in why and sh < 0.6:
                     # the old chapter times do not fit the new file and Audible's list cannot be laid on it: the user is told
                     logging.info(f"{pre}: ⚠️ the old chapters sit at only {sh:.0%} of the new file's pauses - review list")
                     if not A.DRY_RUN: A.add_review(key, title, 'chapters', 'replaced_file', f"the audio file was replaced and its {len(chs0)} chapters sit at only {sh:.0%} of "
                                  f"its pauses (shifted?) - Audible's chapter list does not fit the new file either; check them in ABS (Edit > Chapters)")
                 continue
+            new = close_tail(new, dur, aud) or new  # F75
             if A.abs_set_chapters(d['id'], key, title, new, chs0, 'chapter_check'):
                 st['written'] += 1
                 logging.info(f"{pre}: 📑 {'would take' if A.DRY_RUN else 'took'} {len(new)} chapters from Audible ({why})")
