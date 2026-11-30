@@ -976,3 +976,20 @@ def test_language_codes_with_region_or_undetermined():
     assert A.map_language('und') is None and A.map_language('mul') is None
     assert A.map_language('en_GB') == A.map_language('English (US)') == A.map_language('eng') == 'English'
     assert A.map_language('de-AT') == 'German' and A.map_language('Klingon') == 'Klingon'
+
+
+def test_malformed_audnexus_answer_is_no_chapter_list(monkeypatch):
+    """F101: a broken Audnexus answer raised in the comparison step and stopped the whole chapter check."""
+    import abs_ratings as A
+    class R:
+        status_code = 200
+        def __init__(self, j): self._j = j
+        def json(self): return self._j
+    monkeypatch.setattr(A, 'throttle', lambda *a, **k: None)
+    for j in ([1, 2], {'chapters': [{'lengthMs': 5}]}, {'chapters': [{'startOffsetMs': 'x', 'lengthMs': 5}]}, {'chapters': 'x'}):
+        monkeypatch.setattr(A.requests, 'get', lambda *a, _j=j, **k: R(_j))
+        assert A.audible_chapters('B000000000', 'www.audible.com') is None
+    monkeypatch.setattr(A.requests, 'get', lambda *a, **k: R({'chapters': [{'startOffsetMs': 0, 'lengthMs': 5000, 'title': 'Ch 1'}]}))
+    assert A.audible_chapters('B000000000', 'www.audible.com') == ([(0.0, 5.0, 'Ch 1')], 0.0, 0.0)
+    import chapter_check as CC, inspect
+    assert 'chapter comparison failed' in inspect.getsource(CC.main)

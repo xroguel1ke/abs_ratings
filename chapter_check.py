@@ -182,35 +182,40 @@ def main():
     for n_, (lib, d) in enumerate(books, 1):
         if n_ % 250 == 0:
             logging.info(f"   {n_}/{len(books)} books compared with Audible's chapter list"); A.rw_json(AUD_CACHE_FILE, cache)  # progress + cache kept
-        key, md, media = f"{lib}_{d['id']}", (d.get('media') or {}).get('metadata') or {}, d.get('media') or {}
-        asin, dur, chs0 = md.get('asin'), float(media.get('duration') or 0), media.get('chapters') or []
-        title = md.get('title') or '?'
-        fp = CA.file_print(d)
-        changed = force or bool(fp and prints.get(key) and prints[key] != fp)
-        if fp: seen[key] = fp  # (stored at the end of a real run: a replaced file is looked at once, not in every check)
-        if not asin or not dur: st['no_asin'] += 1; continue
-        if 'lock_chapters' in tags_of(d): st['locked'] += 1; continue
-        st['checked'] += 1
-        c = cache.get(asin)
-        if not c or (time.time() - c.get('ts', 0)) > AUD_CACHE_DAYS * 86400:
-            dom = (results.get(key) or {}).get('domain') or 'www.audible.com'
-            aud = A.audible_chapters(asin, dom)
-            c = cache[asin] = {'ts': int(time.time()), 'aud': aud}
-        aud = c.get('aud')
-        if not aud or not aud[0]: st['no_audible'] += 1; continue
-        if (po := parts_out_of_order(chs0, aud)):
-            # F83: no chapter list can fix audio whose parts play in the wrong order - the chain gets a new copy
-            st['redownload'] += 1
-            flag(key, d, 'chapters', f"the file plays its parts in the wrong order (chapters = merged part files out of order; Audible's "
-                 f"lengths fit the sorted order {po[1]}/{po[2]}, the current one {po[0]}/{po[2]})", f"{title} [{len(chs0)} chapters]")
-            continue
-        what, why = classify(chs0, dur, aud)
-        if what == 'ok' and changed: what, why = 'audio', f"{CHANGED} ({why})"
-        if changed: replaced.add(key)
-        if what == 'ok':  # (a file without Audible's bonus excerpt / end credits is no redownload: Witch King, Holly ... 2026-11-26)
-            if fix_tail(d, key, title, chs0, dur, aud, f"{title} [{len(chs0)} chapters, {why}]", st): st['ok'] -= 1  # (counted as written)
-            st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud); settled(key); continue
-        todo.append((key, d, title, chs0, dur, aud, why))
+        try:  # code loop 2026-11-30 (F101): one book (a broken Audnexus answer ...) must never stop the check of all others - so far only
+            # the audio step had this guard; the comparison step stopped the whole run
+            key, md, media = f"{lib}_{d['id']}", (d.get('media') or {}).get('metadata') or {}, d.get('media') or {}
+            asin, dur, chs0 = md.get('asin'), float(media.get('duration') or 0), media.get('chapters') or []
+            title = md.get('title') or '?'
+            fp = CA.file_print(d)
+            changed = force or bool(fp and prints.get(key) and prints[key] != fp)
+            if fp: seen[key] = fp  # (stored at the end of a real run: a replaced file is looked at once, not in every check)
+            if not asin or not dur: st['no_asin'] += 1; continue
+            if 'lock_chapters' in tags_of(d): st['locked'] += 1; continue
+            st['checked'] += 1
+            c = cache.get(asin)
+            if not c or (time.time() - c.get('ts', 0)) > AUD_CACHE_DAYS * 86400:
+                dom = (results.get(key) or {}).get('domain') or 'www.audible.com'
+                aud = A.audible_chapters(asin, dom)
+                c = cache[asin] = {'ts': int(time.time()), 'aud': aud}
+            aud = c.get('aud')
+            if not aud or not aud[0]: st['no_audible'] += 1; continue
+            if (po := parts_out_of_order(chs0, aud)):
+                # F83: no chapter list can fix audio whose parts play in the wrong order - the chain gets a new copy
+                st['redownload'] += 1
+                flag(key, d, 'chapters', f"the file plays its parts in the wrong order (chapters = merged part files out of order; Audible's "
+                     f"lengths fit the sorted order {po[1]}/{po[2]}, the current one {po[0]}/{po[2]})", f"{title} [{len(chs0)} chapters]")
+                continue
+            what, why = classify(chs0, dur, aud)
+            if what == 'ok' and changed: what, why = 'audio', f"{CHANGED} ({why})"
+            if changed: replaced.add(key)
+            if what == 'ok':  # (a file without Audible's bonus excerpt / end credits is no redownload: Witch King, Holly ... 2026-11-26)
+                if fix_tail(d, key, title, chs0, dur, aud, f"{title} [{len(chs0)} chapters, {why}]", st): st['ok'] -= 1  # (counted as written)
+                st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud); settled(key); continue
+            todo.append((key, d, title, chs0, dur, aud, why))
+        except Exception:
+            st['failed'] = st.get('failed', 0) + 1
+            logging.exception(f"   {(((d.get('media') or {}).get('metadata') or {}).get('title') or d.get('id'))}: chapter comparison failed")
     A.rw_json(AUD_CACHE_FILE, cache)
     logging.info(f"{st['ok']} books already have Audible's chapters; {len(todo)} are checked against their audio ({WORKERS} at a time)")
     if os.getenv('CHAPTER_CHECK_PLAN_ONLY', '').lower() == 'true':  # count only (no audio is read)
@@ -312,7 +317,7 @@ def main():
     logging.info(f"Checked {st['checked']} books: {st['ok']} already fine, {st['written']} chapters {'planned' if A.DRY_RUN else 'written'}, "
                  f"{st['kept']} own chapters kept, {st['not_aligned']} not safely alignable, {st['unreadable']} audio not readable, "
                  f"{st['no_audible']} without Audible chapters, {st['locked']} locked, {st['no_asin']} without ASIN, "
-                 f"{st['redownload']} for a redownload (redownload.json)")
+                 f"{st['redownload']} for a redownload (redownload.json)" + (f", {st['failed']} failed (see the log)" if st.get('failed') else ''))
     try: A.export_review()
     except Exception as e: logging.warning(f"review.json not written ({type(e).__name__}: {e})")
     logging.info(f"Duration: {A.format_time(time.time() - t0)}")

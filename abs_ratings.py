@@ -1532,9 +1532,12 @@ def audible_chapters(asin, domain):
         r = requests.get(f"https://api.audnex.us/books/{asin}/chapters", params={'region': reg}, headers={"User-Agent": FIXED_USER_AGENT}, timeout=20)
         j = r.json() if r.status_code == 200 else None
     except (requests.RequestException, ValueError): j = None
-    if not j or not j.get('chapters'): return None
-    chs = [(c['startOffsetMs'] / 1000, c['lengthMs'] / 1000, (c.get('title') or '').strip()) for c in j['chapters'] if c.get('lengthMs') is not None]
-    return chs, (j.get('brandIntroDurationMs') or 0) / 1000, (j.get('brandOutroDurationMs') or 0) / 1000
+    if not isinstance(j, dict) or not isinstance(j.get('chapters'), list) or not j['chapters']: return None
+    try:  # F101: a malformed answer (no startOffsetMs, text instead of numbers) is 'no chapter list', never an exception
+        chs = [(float(c['startOffsetMs']) / 1000, float(c['lengthMs']) / 1000, str(c.get('title') or '').strip()) for c in j['chapters']
+               if isinstance(c, dict) and c.get('lengthMs') is not None]
+        return chs, float(j.get('brandIntroDurationMs') or 0) / 1000, float(j.get('brandOutroDurationMs') or 0) / 1000
+    except (KeyError, TypeError, ValueError): return None
 
 def match_chapters(abs_chs, dur, aud):
     """New chapter list or (None, reason). Reliable only:
