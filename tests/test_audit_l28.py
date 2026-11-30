@@ -697,3 +697,13 @@ def test_kin_rejection_removes_the_old_hardcover_line_and_blocks_the_edition_pat
     assert "if not book.get('id') or book.get('id') in kin_rejected_: continue" in src
     assert "if (hc_wrong or hc_kin_) and not hc_data and old_blocks.pop('Hardcover', None):" in src
     assert "HC_CTX['kin'] = set()" in src
+
+
+def test_series_name_and_number_subtitle_without_a_word_between_goes():
+    from abs_series import clean_series_label_subtitle as c
+    assert c('Licht-Saga 6', [{'name': 'Licht-Saga', 'sequence': '6'}], 'German') == ''
+    assert c('Die Licht-Saga 4', [{'name': 'Licht-Saga', 'sequence': '4'}], 'German') == ''
+    assert c('Eragon 2', [{'name': 'Eragon', 'sequence': '2'}], 'German') == ''
+    assert c('Eragon 3', [{'name': 'Eragon', 'sequence': '2'}], 'German') == 'Eragon 3'  # another number stays
+    assert c('Apollo 13', [{'name': 'Space Race', 'sequence': '13'}], 'English') == 'Apollo 13'  # not the own series
+    assert c('Die Königsmörder-Chronik 2.1', [{'name': 'Die Königsmörder-Chronik', 'sequence': '2.1'}], 'German') == ''

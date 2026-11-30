@@ -158,7 +158,8 @@ def test_series_label_subtitles():
     assert c('A LitRPG Adventure', dof(5)) == 'A LitRPG Adventure'
     assert c('Defiance of the Fall, Book 6', dof(7)) == 'Defiance of the Fall, Book 6'  # another number: not this book's label
     assert c('Dark Elf Trilogy, Book 3', dof(3)) == 'Dark Elf Trilogy, Book 3'  # another series
-    assert c('Apollo 13', [{'name': 'Apollo', 'sequence': '13'}]) == 'Apollo 13'  # no word before the number
+    assert c('Apollo 13', [{'name': 'Apollo', 'sequence': '13'}]) == ''  # F73 2026-11-30: the own series + own number = a label (the series field holds it)
+    assert c('Apollo 13', [{'name': 'Apollo', 'sequence': '12'}]) == 'Apollo 13'  # another number stays
 
 
 def test_series_title_form():

@@ -1487,6 +1487,9 @@ def clean_series_label_subtitle(sub, series, lang=None):
     an English book a subtitle in another language ('La révolte' on Mockingjay)."""
     if not sub: return sub
     if _subtitle_label(sub, series): return ''
+    # loop 2026-11-30 (F73): 'Licht-Saga 6' / 'Eragon 2' / 'Wayfarers 4' (Audible.de's subtitles, 46 books) - the book's own series name and
+    # its own number without a word between; the name must be the book's series and the number its number, so 'Apollo 13' stays
+    if series_label(_label_text(sub), series): return ''
     # loop 2026-11-29 ('Thunderhead' / 'Arc of a Scythe', 'City of Blades' / 'The Divine Cities', 23 books): the subtitle is exactly the
     # book's own series name - the series field holds it (the rule of 2026-11-15 without a number)
     if any(_lbl_words(sub) and _lbl_words(sub) == _lbl_words(x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')): return ''
