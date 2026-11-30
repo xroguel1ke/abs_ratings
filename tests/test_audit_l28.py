@@ -817,3 +817,19 @@ def test_tmpfile_review_entry_is_swept_when_the_file_is_gone():
     seen.clear()
     item['media']['audioFiles'].pop()
     assert A.exclude_temp_tracks('i', 'k', 't', item) is None and seen == []  # gone: nothing re-added, the sweep ends the entry
+
+
+def test_merged_part_files_out_of_order_are_flagged():
+    import chapter_check as CC
+    lens = {(1, 1): 4575, (1, 2): 4489, (1, 3): 3390, (2, 1): 3936, (2, 2): 3376, (2, 3): 3917}
+    order = [(1, 1), (2, 1), (1, 2), (2, 2), (1, 3), (2, 3)]
+    chs, t = [], 0.0
+    for k in order:
+        chs.append({'start': t, 'end': t + lens[k], 'title': f'Ascendance [{k[0]:02d}-{k[1]:02d}]'}); t += lens[k]
+    aud = ([(0, 116, 'Opening Credits')] + [(0, lens[k] - (116 if k == (1, 1) else 0), f'Chapter {i}') for i, k in enumerate(sorted(lens), 1)]
+           + [(0, 57, 'End Credits')], 0, 0)
+    assert CC.parts_out_of_order(chs, aud)[1] >= 5  # the first part holds Audible's opening credits too
+    chs_sorted, t = [], 0.0
+    for k in sorted(lens):
+        chs_sorted.append({'start': t, 'end': t + lens[k], 'title': f'Ascendance [{k[0]:02d}-{k[1]:02d}]'}); t += lens[k]
+    assert CC.parts_out_of_order(chs_sorted, aud) is None

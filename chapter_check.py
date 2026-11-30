@@ -95,6 +95,19 @@ def fix_tail(d, key, title, chs, dur, aud, pre, st):
     logging.info(f"{pre}: 📑 {'would fix' if A.DRY_RUN else 'fixed'} the chapter list ({how})")
     return True
 
+def parts_out_of_order(chs, aud):
+    """loop 2026-11-30 (F83): the chapters are the merged files of a part-numbered release ('The Demon Wars Saga [05] Ascendance [01-01]',
+    [02-01], [01-02] ...) in another order than their numbers, and Audible's chapter lengths fit the SORTED order clearly better: the audio
+    itself plays its parts in the wrong order (all 7 DemonWars dramatized books). Returns (fit_now, fit_sorted, n) or None."""
+    segs = [(tuple(map(int, m.groups())), float(c.get('end') or 0) - float(c.get('start') or 0))
+            for c in chs or [] for m in [re.search(r'\[(\d+)-(\d+)\]', str(c.get('title') or ''))] if m]
+    if len(segs) < 3 or len(segs) < 0.8 * len(chs or []) or [k for k, _ in segs] == sorted(k for k, _ in segs): return None
+    al = [float(c[1]) for c in ((aud or [None])[0] or []) if not RE_EXTRA.search(c[2] or '')]
+    if len(al) < len(segs) - 1: return None
+    fit = lambda seq: sum(1 for x, y in zip(seq, al) if abs(x - y) <= 40)
+    now, srt = fit([l for _, l in segs]), fit([l for _, l in sorted(segs)])
+    return (now, srt, len(segs)) if srt >= 0.7 * len(segs) and now <= 0.4 * len(segs) else None
+
 def clear_ok(key, dur, aud):
     """The chapters fit: the book's redownload entry goes - 'incomplete' only when the file is as long as Audible's edition too (5 min,
     loop 2026-11-29: a chapter check would have dropped the chain's download order for 10 files 25-150 min short with fitting chapters)."""
@@ -185,6 +198,12 @@ def main():
             c = cache[asin] = {'ts': int(time.time()), 'aud': aud}
         aud = c.get('aud')
         if not aud or not aud[0]: st['no_audible'] += 1; continue
+        if (po := parts_out_of_order(chs0, aud)):
+            # F83: no chapter list can fix audio whose parts play in the wrong order - the chain gets a new copy
+            st['redownload'] += 1
+            flag(key, d, 'chapters', f"the file plays its parts in the wrong order (chapters = merged part files out of order; Audible's "
+                 f"lengths fit the sorted order {po[1]}/{po[2]}, the current one {po[0]}/{po[2]})", f"{title} [{len(chs0)} chapters]")
+            continue
         what, why = classify(chs0, dur, aud)
         if what == 'ok' and changed: what, why = 'audio', f"{CHANGED} ({why})"
         if changed: replaced.add(key)
