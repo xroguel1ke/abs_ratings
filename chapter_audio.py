@@ -82,7 +82,12 @@ def file_silences(path):
     except (subprocess.TimeoutExpired, OSError) as e:
         logging.warning(f"        ⚠️ Pause analysis failed for {os.path.basename(path)}: {e}"); return None
     # bytes: ffmpeg prints the file's tags, which are not always UTF-8 (2026-11-26: one book stopped the whole library check)
-    return parse_silences(p.stderr.decode('utf-8', errors='replace').splitlines())
+    out = parse_silences(p.stderr.decode('utf-8', errors='replace').splitlines())
+    if getattr(p, 'returncode', 0) != 0 and not out:
+        # code loop 2026-12-01 (F114): ffmpeg could not read the file at all (broken / being replaced) - that is 'not readable', not
+        # 'a file without pauses': an empty list was cached for good and the book never looked at again
+        logging.warning(f"        ⚠️ Pause analysis failed for {os.path.basename(path)}: ffmpeg exit {p.returncode}"); return None
+    return out
 
 
 def book_silences(item_data, cache_dir):

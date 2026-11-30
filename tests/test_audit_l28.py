@@ -1104,3 +1104,17 @@ def test_library_task_keeps_a_decision_made_while_it_ran(monkeypatch, tmp_path):
     out = json.loads(f.read_text())
     assert 'series|L|x|y' in out and 'series|L|a|b' not in out and 'series|L|c|d' in out
     assert [x['id'] for x in json.loads((tmp_path / 'r.json').read_text())['other']] == ['other|1']  # F113
+
+
+def test_unreadable_audio_is_not_a_file_without_pauses(monkeypatch):
+    """F114: ffmpeg failing on a file (exit != 0, nothing parsed) gave [] - cached for good as 'no pauses'."""
+    import chapter_audio as CA, subprocess
+    class P:
+        def __init__(self, rc, err): self.returncode, self.stderr = rc, err
+    monkeypatch.setattr(CA, 'FFMPEG', 'ffmpeg')
+    monkeypatch.setattr(subprocess, 'run', lambda *a, **k: P(1, b'Invalid data found when processing input'))
+    assert CA.file_silences('/x.m4b') is None
+    monkeypatch.setattr(subprocess, 'run', lambda *a, **k: P(0, b''))
+    assert CA.file_silences('/x.m4b') == []
+    monkeypatch.setattr(subprocess, 'run', lambda *a, **k: P(1, b'[silencedetect] silence_start: 1.0\n[silencedetect] silence_end: 2.5 | d'))
+    assert CA.file_silences('/x.m4b') == [(1.0, 2.5)]  # pauses found before an error at the end are kept

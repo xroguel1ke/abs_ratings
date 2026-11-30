@@ -202,6 +202,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F111 (code loop): other_script_pids counts chapter_check.py - a chapter check started outside the web UI did not block the scheduled scan / quick mode.
   F112 (code loop): the library task writes only ITS changes onto merge_decisions.json as it is now - writing back the copy loaded at its start lost a merge / keep decision made in the web UI during the scan.
   F113 (code loop): merge_review.json written by the library task leaves out entries decided in the web UI while the task ran (they came back until the next run).
+  F114 (code loop): file_silences returns None (not readable) when ffmpeg fails with nothing parsed - [] was cached as 'a file without pauses'.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
