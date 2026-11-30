@@ -10,7 +10,7 @@ recorder.install()  # record / replay of outside HTTP traffic (tests); a no-op w
 import net_guard
 net_guard.install(os.getenv('ABS_URL', ''))  # network outages: wait for the host instead of 'not found' + strike (user 2026-11-24)
 import source_health as SH
-from abs_series import name_key  # F97: one person key for every name comparison (abs_series imports nothing from here)
+from abs_series import name_key, plain_key  # F97 / F99: one person key for every name comparison (abs_series imports nothing from here)
 import missing_series as MS
 import threading, queue as _queue_mod
 from concurrent.futures import ThreadPoolExecutor
@@ -930,7 +930,7 @@ def certainty_score(search_title, authors, narrators, abs_dur, publisher, year, 
     num = volume_of(aud['title_raw'], aud.get('subtitle_raw')) & extract_volume(search_title) if (volume_of(aud['title_raw'], aud.get('subtitle_raw')) and extract_volume(search_title)) else set()
     parts['number'] = 10 if num or any(an is not None and cn is not None and an == cn for _, an in _series_pairs(abs_series) for _, cn in _series_pairs(cand_series)) else 0
     cp, cy = ((aud.get('meta_raw') or {}).get('publisher') or {}).get('name'), str(parse_release_year((aud.get('meta_raw') or {}).get('releaseDate')) or '')
-    parts['publisher+year'] = 8 if cp and publisher and cy and year and re.sub(r'[^a-z0-9]', '', cp.lower()) == re.sub(r'[^a-z0-9]', '', publisher.lower()) and cy == ((m_y := re.search(r'\b(1[5-9]\d\d|20\d\d)\b', str(year))) and m_y.group(1)) else 0  # ('July 16, 2019' is 2019)
+    parts['publisher+year'] = 8 if cp and publisher and cy and year and plain_key(cp) == plain_key(publisher) and cy == ((m_y := re.search(r'\b(1[5-9]\d\d|20\d\d)\b', str(year))) and m_y.group(1)) else 0  # ('July 16, 2019' is 2019)
     parts['hardcover'] = 5 if hc and hc.get('source') in ('ISBN', 'ASIN') else 0
     score = sum(parts.values())
     if asin_from_search: score -= 5; parts['asin from search'] = -5
@@ -2835,7 +2835,7 @@ def preferred_twin(lang, key):
             if tv and want and not tv & want: continue  # 'Mushoku Tensei: ..., Vol. 21' is no twin of the bare-titled vol. 22 (same narrator, similar runtime)
             pub = ((p.get('meta_raw') or {}).get('publisher') or {}).get('name') or ''
             yr = str(parse_release_year((p.get('meta_raw') or {}).get('releaseDate')) or '')
-            pub_ok = bool(SEARCH_CTX.get('pub') and re.sub(r'[^a-z0-9]', '', pub.lower()) == re.sub(r'[^a-z0-9]', '', str(SEARCH_CTX['pub']).lower()) and yr == str(SEARCH_CTX.get('year')))
+            pub_ok = bool(SEARCH_CTX.get('pub') and plain_key(pub) == plain_key(str(SEARCH_CTX['pub'])) and yr == str(SEARCH_CTX.get('year')))
             if want_pub and not pub_ok and not other_store: continue  # same store: only a publisher+year match is a better listing
             cnt = int(p.get('count') or 0)
             # user rule 2026-11-08/17: English -> audible.com, German -> audible.de is very important. The ratings guard (2026-11-04:
@@ -3251,7 +3251,7 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                 cand_pub = ((p.get('meta_raw') or {}).get('publisher') or {}).get('name')
                 cand_year = str(parse_release_year((p.get('meta_raw') or {}).get('releaseDate')) or '')
                 pub_year = bool(cand_pub and SEARCH_CTX.get('pub') and cand_year and SEARCH_CTX.get('year')
-                                and re.sub(r'[^a-z0-9]', '', cand_pub.lower()) == re.sub(r'[^a-z0-9]', '', SEARCH_CTX['pub'].lower()) and cand_year == str(SEARCH_CTX['year']))
+                                and plain_key(cand_pub) == plain_key(SEARCH_CTX['pub']) and cand_year == str(SEARCH_CTX['year']))
                 if pub_year: evidence.append('publisher+year')
                 extra = sum([narr_hit, vol_hit, ser_hit, exact_long, old_wrong, dup_resolved, pub_year])
                 ser_loose = (not ser_hit) and any(an is not None and cn is not None and an == cn and an >= 2  # same number, series named differently

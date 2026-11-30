@@ -961,3 +961,10 @@ def test_genres_in_another_script_stay_apart():
     import abs_series as S
     assert S.genre_key('歴史') != S.genre_key('軍事') and S.genre_key('歴史')
     assert S.genre_key('-') == '' and S.genre_key('Post-Apocalyptic') == S.genre_key('Post Apocalyptic')
+
+
+def test_publishers_in_another_script_stay_apart():
+    """F99: two Japanese publishers were 'the same publisher' (key '') - evidence 'publisher+year' for a wrong edition."""
+    import abs_series as S
+    assert S.plain_key('講談社') != S.plain_key('集英社') and S.plain_key('Tor Books') == S.plain_key('TOR-Books')
+    assert S.genre_key('歴史') == S.plain_key('歴史')

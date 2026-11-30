@@ -713,8 +713,14 @@ def role_base(name):
 
 def genre_key(g):
     """'Post Apocalyptic' = 'Post-Apocalyptic' = 'PostApocalyptic', 'Science fiction' = 'Science Fiction': one genre."""
-    t = str(g or '')
     # code loop 2026-11-30 (F98): a genre in another script ('歴史', '軍事' from file tags) folded to '' - every such genre was 'the same'
+    return plain_key(g)
+
+
+def plain_key(x):
+    """Letters + digits, accents folded, lower case ('Tor Books' = 'TOR-Books'); a name in another script keeps its own characters
+    (F98 / F99: it folded to '' - two different Japanese publishers or genres were 'the same')."""
+    t = str(x or '')
     return re.sub(r'[^a-z0-9]', '', fold_accents(t).lower()) or re.sub(r'[\W_]+', '', t).lower()
 
 
