@@ -993,3 +993,10 @@ def test_malformed_audnexus_answer_is_no_chapter_list(monkeypatch):
     assert A.audible_chapters('B000000000', 'www.audible.com') == ([(0.0, 5.0, 'Ch 1')], 0.0, 0.0)
     import chapter_check as CC, inspect
     assert 'chapter comparison failed' in inspect.getsource(CC.main)
+
+
+def test_library_task_write_timeout_is_skipped():
+    """F102: a timed-out ABS write inside the library task raised and stopped every later step of it."""
+    import inspect, abs_ratings as A
+    src = inspect.getsource(A.main)
+    assert "try: ok = abs_update(iid, key, *a, **kw)" in src and "except requests.exceptions.RequestException as e:" in src

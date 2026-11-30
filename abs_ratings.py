@@ -7935,7 +7935,10 @@ def main():
         lib_written = set()
         def lib_update(iid, key, *a, **kw):  # library-task writes are OUR writes: not a 'manual update' in the next run
             scan_gate()  # no write while an ABS scan runs (it would overwrite it)
-            ok = abs_update(iid, key, *a, **kw)
+            try: ok = abs_update(iid, key, *a, **kw)
+            except requests.exceptions.RequestException as e:
+                # code loop 2026-11-30 (F102): one timed-out write stopped the whole library task (genres, tags, numbers, review files after it)
+                logging.warning(f"        ⚠️ ABS write for '{a[0] if a else key}' failed ({type(e).__name__}) - skipped, the next run tries again"); return False
             if ok and not DRY_RUN: lib_written.add(key)
             return ok
         try:
