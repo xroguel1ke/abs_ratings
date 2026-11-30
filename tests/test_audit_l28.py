@@ -1083,3 +1083,22 @@ def test_empty_library_drops_its_old_results(monkeypatch, tmp_path):
         monkeypatch.setattr(A.abs_session, 'get', lambda *a, _j=ans, **k: R(_j))
         A.build_queue('LIBX', {}, {})
         assert ('LIBX_old1' not in A.RESULTS) == gone and 'OTHER_x' in A.RESULTS
+
+
+def test_library_task_keeps_a_decision_made_while_it_ran(monkeypatch, tmp_path):
+    """F112: the task wrote back the decisions it loaded at its start - a merge / keep decision made in the web UI meanwhile was lost."""
+    import json, abs_series as S
+    f = tmp_path / 'merge_decisions.json'
+    f.write_text(json.dumps({'series|L|a|b': {'action': 'confirmed'}, 'series|L|c|d': {'action': 'confirmed'}}))
+    def fake_find_merges(records, decisions, names):
+        decisions.pop('series|L|a|b')                      # the task itself reopens one entry
+        cur = json.loads(f.read_text()); cur['series|L|x|y'] = {'action': 'keep'}; f.write_text(json.dumps(cur))  # you decide meanwhile
+        return [], []
+    monkeypatch.setattr(S, 'collect_records', lambda ctx: [])
+    monkeypatch.setattr(S, 'find_merges', fake_find_merges)
+    monkeypatch.setattr(S, 'write_series_index', lambda *a, **k: None)
+    ctx = {'dry_run': False, 'merge': False, 'report': False, 'decisions_file': str(f), 'merges_file': str(tmp_path / 'm.json'),
+           'review_file': str(tmp_path / 'r.json'), 'abs_update': lambda *a, **k: True}
+    S.run(ctx)
+    out = json.loads(f.read_text())
+    assert 'series|L|x|y' in out and 'series|L|a|b' not in out and 'series|L|c|d' in out

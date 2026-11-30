@@ -2128,6 +2128,7 @@ def run(ctx):
     records = collect_records(ctx)
     logging.info(f"   {len(records)} books loaded.")
     ctx['decisions'] = _load(ctx.get('decisions_file'))
+    dec_start_ = json.loads(json.dumps(ctx['decisions']))  # F112: what the file held when the task started
     ctx['merge_history'] = _load(ctx.get('merges_file'))
     merges, rejected = find_merges(records, ctx['decisions'], ctx.get('audible_series_names'))
     changed = authors_changed = 0
@@ -2181,7 +2182,15 @@ def run(ctx):
     _save(ctx.get('review_file'), {'series': series_review, 'authors': author_review, 'other': other_review,
                                    'languages': wrong_languages(records, ctx.get('book_languages') or []),
                                    'generated': datetime.now().strftime('%Y-%m-%d %H:%M')})
-    if not ctx['dry_run']: _save(ctx.get('decisions_file'), ctx['decisions'])
+    if not ctx['dry_run']:
+        # code loop 2026-11-30 (F112): the web UI writes this file too (your merge / keep decisions) - writing the copy loaded at the start
+        # dropped a decision made while the scan ran. Only what THIS task changed goes onto the file as it is now
+        cur_ = _load(ctx.get('decisions_file')) if ctx.get('decisions_file') else {}
+        if not isinstance(cur_, dict): cur_ = {}
+        for k_ in set(dec_start_) | set(ctx['decisions']):
+            if k_ not in ctx['decisions']: cur_.pop(k_, None) if cur_.get(k_) == dec_start_.get(k_) else None
+            elif ctx['decisions'][k_] != dec_start_.get(k_): cur_[k_] = ctx['decisions'][k_]
+        _save(ctx.get('decisions_file'), cur_)
     if ctx['report']:
         extra = dict(ctx.get('extra', {}), author_fixes=fixes)
         rep = build_report(ctx, records, merges if ctx['merge'] else [], rejected, extra)
