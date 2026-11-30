@@ -652,14 +652,16 @@ KIND_LABELS = {'full': 'Scan', 'series': 'Series & report only', 'chapters': 'Ch
 
 
 def other_script_pids(own=None):
-    """PIDs of script processes (scan, apply, undo) in this container - not the Goodreads background mode, not 'own'."""
+    """PIDs of script processes (scan, apply, undo, chapter check) in this container - not the Goodreads background mode, not 'own'.
+    code loop 2026-11-30 (F111): a chapter check started outside the web UI (docker exec, night job) was not seen - the 02:30 scan /
+    the quick mode started next to it, two processes writing the review list and chapters."""
     out = []
     for d in glob.glob('/proc/[0-9]*'):
         try:
             pid = int(os.path.basename(d))
             if pid in (own, os.getpid()): continue
             cmd = open(f'{d}/cmdline', 'rb').read().split(b'\0')
-            if not any(os.path.basename(x.decode(errors='replace')) in ('abs_ratings.py', 'abs_apply.py', 'abs_undo.py') for x in cmd[1:3]): continue
+            if not any(os.path.basename(x.decode(errors='replace')) in ('abs_ratings.py', 'abs_apply.py', 'abs_undo.py', 'chapter_check.py') for x in cmd[1:3]): continue
             if b'GR_BACKGROUND=1' in open(f'{d}/environ', 'rb').read().split(b'\0'): continue
             out.append(pid)
         except (OSError, ValueError): continue

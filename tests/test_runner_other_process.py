@@ -40,3 +40,15 @@ def test_stale_running_entry_is_finished_from_its_log(monkeypatch):
     monkeypatch.setattr(C, 'other_script_pids', lambda own=None: [123])  # a script still runs: entries are left alone
     C._save_json(C.RUNS_FILE, [{'id': '3', 'status': 'running', 'end': None, 'log': 'run_1.log'}])
     assert C.RunManager().runs()[0]['status'] == 'running'
+
+
+def test_chapter_check_of_another_process_counts_as_running(tmp_path):
+    """F111: a chapter check started by docker exec / a night job must block the scheduled scan and the quick mode."""
+    script = tmp_path / 'chapter_check.py'; script.write_text('import time; time.sleep(30)\n')
+    p = subprocess.Popen([sys.executable, '-u', str(script)])
+    try:
+        for _ in range(50):
+            if p.pid in C.other_script_pids(): break
+            time.sleep(0.05)
+        assert p.pid in C.other_script_pids() and C.RunManager().running()
+    finally: p.kill(); p.wait()
