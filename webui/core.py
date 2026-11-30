@@ -227,7 +227,14 @@ def settings_import(data):
             elif t in ('str', 'text', 'libraries') and not isinstance(v, str): v = None
         except (TypeError, ValueError): v = None
         if v is None and t: continue
+        if k == 'schedule_time' and not (isinstance(v, str) and re.fullmatch(r'([01]?\d|2[0-3]):[0-5]\d', v)): continue
+        if k == 'schedule_days' and not (isinstance(v, list) and all(isinstance(d, int) and 0 <= d <= 6 for d in v)): continue
+        if k in ('schedule_enabled',) and not isinstance(v, bool): continue
         s[k] = v; n += 1
+    # F108: the form refuses a cron expression that never fires (it silently stopped every scheduled scan, 2026-11-15) - the import too
+    if s.get('schedule_enabled') and s.get('schedule_mode') == 'cron' and not next_run_time(s):
+        old_ = load_settings()
+        for k in ('schedule_cron', 'schedule_mode', 'schedule_enabled'): s[k] = old_.get(k, s.get(k)) if k != 'schedule_enabled' else old_.get(k, False)
     save_settings(s)
     return n
 
@@ -988,7 +995,7 @@ def api_status():
         if st['hc_left'] is not None and st['gr'] != 'unknown': break
     s = load_settings(); st['hc_limit'] = 50000 if s.get('HARDCOVER_PAID') else 5000
     u = _load_json(os.path.join(CONFIG_DIR, 'hardcover_usage.json'), {})
-    st['hc_used'] = u.get('requests', 0) if u.get('day') == datetime.utcnow().strftime('%Y-%m-%d') else 0  # own budget, UTC day
+    st['hc_used'] = u.get('requests', 0) if u.get('day') == datetime.now(timezone.utc).strftime('%Y-%m-%d') else 0  # own budget, UTC day
     for name, label in (('hardcover_cache.json', 'Hardcover IDs'), ('goodreads_cache.json', 'Goodreads pages'), ('audible_series.json', 'Audible series'),
                         ('audible_authors.json', 'Audible authors'), ('rating_history.json', 'Rating history')):
         d = _load_json(os.path.join(CONFIG_DIR, name), {})

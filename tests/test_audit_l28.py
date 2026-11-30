@@ -1054,3 +1054,15 @@ def test_chapters_flag_never_replaces_an_incomplete_order(monkeypatch, tmp_path)
     assert 'L_i1' in A.rw_json(A.REDOWNLOAD_FILE)
     A.redownload_flag('L_i2', dict(d, id='i2'), 'chapters', 'x'); A.redownload_flag('L_i2', dict(d, id='i2'), 'incomplete', 'short')
     assert A.rw_json(A.REDOWNLOAD_FILE)['L_i2']['kind'] == 'incomplete'
+
+
+def test_settings_import_refuses_a_schedule_that_never_fires(monkeypatch):
+    """F108: the form refuses a broken cron (it silently stopped every scheduled scan) - an imported one was taken as is."""
+    import webui.core as C
+    store = {'schedule_enabled': True, 'schedule_mode': 'cron', 'schedule_cron': '30 2 * * *', 'schedule_time': '02:30'}
+    monkeypatch.setattr(C, 'load_settings', lambda: dict(store))
+    monkeypatch.setattr(C, 'save_settings', lambda s: store.update(s))
+    C.settings_import({'schedule_cron': '0 */6* * *', 'schedule_time': '25:99', 'schedule_days': ['x']})
+    assert store['schedule_cron'] == '30 2 * * *' and store['schedule_time'] == '02:30'
+    C.settings_import({'schedule_cron': '0 */6 * * *'})
+    assert store['schedule_cron'] == '0 */6 * * *'

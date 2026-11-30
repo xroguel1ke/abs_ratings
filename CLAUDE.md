@@ -196,6 +196,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F105 (code loop): web UI background loops (scheduler, Goodreads mode) log each distinct error once (_loop_error) instead of swallowing it.
   F106 (code loop): settings import checks types like the form (numbers / yes-no converted, choices only from their list, wrong types skipped) - an imported 'abc' in a number field made every run fail at its start.
   F107 (code loop): redownload_flag never replaces an 'incomplete' order with another kind - clear_ok (chapters fit, file still short) used to remove the whole order then.
+  F108 (code loop): settings import checks the schedule like the form (cron that never fires -> old schedule kept; time HH:MM, days 0-6).
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
