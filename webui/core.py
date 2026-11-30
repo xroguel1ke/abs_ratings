@@ -214,9 +214,20 @@ def settings_export():
 def settings_import(data):
     """Known keys only; tokens, password and notification URL are never imported. Returns the number of values taken."""
     known = {f[0] for f in FIELDS} | {'schedule_enabled', 'schedule_mode', 'schedule_days', 'schedule_time', 'schedule_cron', 'notify_on', 'scan_form'}
+    types = {f[0]: f[2] for f in FIELDS}
     s = load_settings(); n = 0
-    for k, v in (data or {}).items():
-        if k in known and k not in EXPORT_SKIP: s[k] = v; n += 1
+    for k, v in (data or {}).items() if isinstance(data, dict) else ():
+        if k not in known or k in EXPORT_SKIP: continue
+        t = types.get(k, '')
+        # code loop 2026-11-30 (F106): values were taken unchecked - 'abc' in a number field made every run fail at its start
+        # (int(os.getenv(...))); now the form's rules: numbers / yes-no converted, a choice only from its list, anything else skipped
+        try:
+            if t in ('bool', 'int', 'float'): v = coerce(t, v) if not isinstance(v, (list, dict)) else None
+            elif t.startswith('choice:') and v not in t[7:].split('|'): v = None
+            elif t in ('str', 'text', 'libraries') and not isinstance(v, str): v = None
+        except (TypeError, ValueError): v = None
+        if v is None and t: continue
+        s[k] = v; n += 1
     save_settings(s)
     return n
 

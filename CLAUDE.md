@@ -194,6 +194,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F103 (code loop): remove-ratings / rating-symbol passes skip a timed-out write (ex.map re-raised it and the pass stopped).
   F104 (code loop): abs_apply guards every book - one timed-out request stopped the apply, the rest stayed unapplied and last_written.json unsaved.
   F105 (code loop): web UI background loops (scheduler, Goodreads mode) log each distinct error once (_loop_error) instead of swallowing it.
+  F106 (code loop): settings import checks types like the form (numbers / yes-no converted, choices only from their list, wrong types skipped) - an imported 'abc' in a number field made every run fail at its start.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

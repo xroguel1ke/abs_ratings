@@ -1025,3 +1025,18 @@ def test_background_loop_errors_are_logged_once(caplog):
         except ValueError:
             with caplog.at_level(logging.ERROR, logger='webui'): C._loop_error('Scheduler')
     assert sum('bad cron' in r.getMessage() for r in caplog.records) == 1
+
+
+def test_settings_import_checks_types(monkeypatch):
+    """F106: an imported 'abc' in a number field made every run fail at its start."""
+    import webui.core as C
+    saved = {}
+    monkeypatch.setattr(C, 'load_settings', lambda: {'REFRESH_DAYS': 90})
+    monkeypatch.setattr(C, 'save_settings', lambda s: saved.update(s))
+    num = next(f[0] for f in C.FIELDS if f[2] == 'int')
+    flag = next(f[0] for f in C.FIELDS if f[2] == 'bool')
+    ch = next(f for f in C.FIELDS if f[2].startswith('choice:'))
+    n = C.settings_import({num: 'abc', flag: 'true', ch[0]: 'nonsense', 'UNKNOWN_KEY': 1})
+    assert num not in saved or saved[num] != 'abc'
+    assert saved[flag] is True and saved.get(ch[0]) != 'nonsense' and 'UNKNOWN_KEY' not in saved and n == 1
+    assert C.settings_import({num: '12'}) == 1 and saved[num] == 12
