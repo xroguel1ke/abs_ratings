@@ -954,3 +954,10 @@ def test_name_key_keeps_other_scripts_apart():
     assert S.name_key('花澤香菜') != S.name_key('小倉唯') and S.name_key('花澤香菜') == S.name_key('花澤 香菜')
     assert A.narr_fold('Иван') != A.narr_fold('Пётр') and A._first_author('花澤香菜, X') != A._first_author('小倉唯')
     assert A.same_recording(36000, ['花澤香菜'], {'runtime_sec': 36010, 'narrators_raw': ['花澤香菜']})
+
+
+def test_genres_in_another_script_stay_apart():
+    """F98: '歴史' and '軍事' both had the genre key '' (one genre for dedupe / known checks); punctuation-only stays ''."""
+    import abs_series as S
+    assert S.genre_key('歴史') != S.genre_key('軍事') and S.genre_key('歴史')
+    assert S.genre_key('-') == '' and S.genre_key('Post-Apocalyptic') == S.genre_key('Post Apocalyptic')

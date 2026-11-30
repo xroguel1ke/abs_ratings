@@ -713,7 +713,9 @@ def role_base(name):
 
 def genre_key(g):
     """'Post Apocalyptic' = 'Post-Apocalyptic' = 'PostApocalyptic', 'Science fiction' = 'Science Fiction': one genre."""
-    return re.sub(r'[^a-z0-9]', '', fold_accents(str(g or '')).lower())
+    t = str(g or '')
+    # code loop 2026-11-30 (F98): a genre in another script ('歴史', '軍事' from file tags) folded to '' - every such genre was 'the same'
+    return re.sub(r'[^a-z0-9]', '', fold_accents(t).lower()) or re.sub(r'[\W_]+', '', t).lower()
 
 
 # genre loop 2026-11-15 (user: one name per genre): synonyms -> one name (Audible's where it has one). '-' = no genre at all.
