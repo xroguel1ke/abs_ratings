@@ -169,6 +169,12 @@ RUN_LABELS = [(r'Quick mode: (?P<n>\d+) new book\(s\)', 'Quick mode: %(n)s new b
               (r'Change all rating symbols \((?P<t>.+)\)', 'Change all rating symbols (%(t)s)', None)]
 
 
+def _offset():
+    """Log offset of a progress request; a broken value starts at 0 (code loop 2026-11-30, F109: 'offset=abc' gave HTTP 500)."""
+    try: return max(0, int(request.args.get('offset', 0)))
+    except (TypeError, ValueError): return 0
+
+
 def run_label(lab):
     lab = str(lab or '')
     for rx, many, one in RUN_LABELS:
@@ -894,7 +900,7 @@ def api_run_progress(run_id):
 def api_run_log(run_id):
     run = core.RUNNER.get(run_id) or abort(404)
     name = run['log'] if os.path.exists(os.path.join(core.LOG_DIR, run['log'])) else run['console']
-    text, off = core.read_tail(os.path.join(core.LOG_DIR, name), int(request.args.get('offset', 0)))
+    text, off = core.read_tail(os.path.join(core.LOG_DIR, name), _offset())
     return jsonify(text=text, offset=off, status=run['status'])
 
 
@@ -983,7 +989,7 @@ def log_view(kind, name):
 @login_required
 def api_log(kind, name):
     p = core.safe_path(kind, name) or abort(404)
-    text, off = core.read_tail(p, int(request.args.get('offset', 0)))
+    text, off = core.read_tail(p, _offset())
     return jsonify(text=text, offset=off)
 
 
@@ -1118,7 +1124,7 @@ def settings():
         if 'Schedule' in groups_in:
             s['schedule_enabled'] = request.form.get('schedule_enabled') == 'on'
             s['schedule_mode'] = 'cron' if request.form.get('schedule_mode') == 'on' else 'simple'
-            s['schedule_days'] = [int(d) for d in request.form.getlist('schedule_days')]
+            s['schedule_days'] = [int(d) for d in request.form.getlist('schedule_days') if str(d).isdigit() and int(d) <= 6]  # F109
             s['schedule_time'] = request.form.get('schedule_time') or '02:30'
             s['schedule_cron'] = (request.form.get('schedule_cron') or '').strip() or '30 2 * * *'
             if s['schedule_mode'] == 'cron' and s['schedule_enabled'] and not core.next_run_time(s):

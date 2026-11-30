@@ -1066,3 +1066,11 @@ def test_settings_import_refuses_a_schedule_that_never_fires(monkeypatch):
     assert store['schedule_cron'] == '30 2 * * *' and store['schedule_time'] == '02:30'
     C.settings_import({'schedule_cron': '0 */6 * * *'})
     assert store['schedule_cron'] == '0 */6 * * *'
+
+
+def test_log_offset_garbage_is_no_server_error():
+    """F109: '?offset=abc' on a log / progress request gave HTTP 500."""
+    from webui import app as W
+    with W.app.test_request_context('/x?offset=abc'): assert W._offset() == 0
+    with W.app.test_request_context('/x?offset=-7'): assert W._offset() == 0
+    with W.app.test_request_context('/x?offset=120'): assert W._offset() == 120
