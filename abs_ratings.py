@@ -1791,6 +1791,11 @@ def redownload_flag(key, item_data, kind, reason, **extra):
     with IO_LOCK:
         cur = rw_json(REDOWNLOAD_FILE) or {}
         old = cur.get(key) or {}
+        if old.get('kind') == 'incomplete' and kind != 'incomplete':
+            # code loop 2026-11-30 (F107): one entry per book - a 'chapters' flag replaced the 'incomplete' order, and once the chapters fit
+            # (clear_ok, file still short) the whole order was gone. A complete new file fixes both: the incomplete order stays
+            logging.info(f"      -> the book is on the redownload list as incomplete already - kept (a complete file fixes the {kind} problem too)")
+            return
         cur[key] = dict(extra, item_id=(item_data or {}).get('id'), title=md.get('title'), authors=[a.get('name') if isinstance(a, dict) else a for a in md.get('authors') or []],
                         narrators=md.get('narrators') or [], asin=md.get('asin'), path=(item_data or {}).get('relPath') or (item_data or {}).get('path'),
                         duration_min=round(float(((item_data or {}).get('media') or {}).get('duration') or 0) / 60), kind=kind, reason=reason,

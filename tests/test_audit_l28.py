@@ -1040,3 +1040,17 @@ def test_settings_import_checks_types(monkeypatch):
     assert num not in saved or saved[num] != 'abc'
     assert saved[flag] is True and saved.get(ch[0]) != 'nonsense' and 'UNKNOWN_KEY' not in saved and n == 1
     assert C.settings_import({num: '12'}) == 1 and saved[num] == 12
+
+
+def test_chapters_flag_never_replaces_an_incomplete_order(monkeypatch, tmp_path):
+    """F107: 'chapters' replaced the 'incomplete' order; clear_ok (chapters fit, file still short) then removed the order completely."""
+    import abs_ratings as A
+    monkeypatch.setattr(A, 'DRY_RUN', False); monkeypatch.setattr(A, 'REDOWNLOAD_FILE', str(tmp_path / 'r.json'))
+    d = {'id': 'i1', 'media': {'metadata': {'title': 'T', 'asin': 'B0'}, 'duration': 3600}}
+    A.redownload_flag('L_i1', d, 'incomplete', 'short', missing_min=40)
+    A.redownload_flag('L_i1', d, 'chapters', 'wrong order')
+    assert A.rw_json(A.REDOWNLOAD_FILE)['L_i1']['kind'] == 'incomplete'
+    A.redownload_clear('L_i1', {'chapters'})
+    assert 'L_i1' in A.rw_json(A.REDOWNLOAD_FILE)
+    A.redownload_flag('L_i2', dict(d, id='i2'), 'chapters', 'x'); A.redownload_flag('L_i2', dict(d, id='i2'), 'incomplete', 'short')
+    assert A.rw_json(A.REDOWNLOAD_FILE)['L_i2']['kind'] == 'incomplete'
