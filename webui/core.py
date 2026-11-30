@@ -816,6 +816,30 @@ def next_run_time(s, now=None):
     return None
 
 
+PENDING_FILE = os.path.join(CONFIG_DIR, 'pending_items.json')
+
+
+def pend_items(keys):
+    """code loop 2026-12-01 (F116): a review-list 'accept' while a scan runs promised 'written with the next scan' - but the next scan only
+    takes a book that is due (up to REFRESH_DAYS later). These books wait here; the scheduler starts one real single-book run for them as
+    soon as no scan runs (start_pending)."""
+    with _lock:
+        p = [k for k in _load_json(PENDING_FILE, []) if isinstance(k, str)]
+        p += [k for k in keys if k not in p]
+        _save_json(PENDING_FILE, p)
+
+
+def start_pending():
+    if RUNNER.running(): return None
+    with _lock:
+        p = [k for k in _load_json(PENDING_FILE, []) if isinstance(k, str)]
+        if not p: return None
+        new_id, err = RUNNER.start('item', dry_run=False, only_items=p, label=f"{len(p)} books from the review list (waited for a scan)",
+                                   run_settings={'ABS_BACKUP': False})
+        if not err: _save_json(PENDING_FILE, [])
+        return new_id
+
+
 _LOOP_ERRS = set()
 
 def _loop_error(where):
@@ -839,6 +863,7 @@ def scheduler_loop():
                 # switched off just before the slot: no run; previous run still busy: this slot is skipped
                 if s.get('schedule_enabled') and not RUNNER.running(): RUNNER.start('full', trigger='schedule', label='Scheduled scan')
                 planned = None
+            start_pending()  # F116: review-list accepts that met a running scan
             quick_poll(s)
             weekly_summary(s)
             if planned is None or planned > datetime.now():  # a changed time / day / cron moves the planned slot (later too, not only earlier)

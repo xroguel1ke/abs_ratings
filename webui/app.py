@@ -613,6 +613,7 @@ def queue_bulk(kind, action):
         new_id, err = core.RUNNER.start('item', dry_run=False, only_items=[x['key'] for x in items], label=f"{len(items)} × {kind} from the review list",
                                         run_settings={'ABS_BACKUP': False})
         if not err: return redirect(url_for('run_view', run_id=new_id))
+        core.pend_items([x['key'] for x in items])  # F116: started by the scheduler once the running scan is done
         flash(T('Saved. A scan is running right now: it is written for this book with the next scan.'), 'ok'); return redirect(url_for('review_page') + '#buecher')
     flash(T('%(n)s entries done.', n=len(items)), 'ok')
     return redirect(url_for('review_page') + '#buecher')
@@ -716,6 +717,7 @@ def queue_action(qid, action):
         new_id, err = core.RUNNER.start('item', dry_run=False, only_items=[item['key']], label=f"{'ASIN' if item['kind'] == 'asin' else 'Hardcover'} from the review list: {item.get('title')}",
                                         run_settings={'ABS_BACKUP': False})
         if err:
+            core.pend_items([item['key']])  # F116: started by the scheduler once the running scan is done
             flash(T('Saved. A scan is running right now: it is written for this book with the next scan.'), 'ok'); return redirect(url_for('review_page') + '#buecher')
         return redirect(url_for('run_view', run_id=new_id))
     elif action == 'accept' and item.get('kind') in ('title', 'isbn', 'authors') and item.get('candidate'):
