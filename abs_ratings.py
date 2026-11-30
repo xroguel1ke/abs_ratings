@@ -4126,6 +4126,7 @@ def get_hardcover_data(key, targets, authors, asin, isbn, manual_url=None, use_c
     """Returns (data, status) with status in 'found', 'not_found', 'blocked', 'disabled'."""
     HC_CTX['lang'] = map_language(lang) if lang else None
     HC_CTX['title'] = abs_title
+    HC_CTX['kin'] = set()  # Hardcover books the F72 rule proved to be another book (the caller removes their old rating line)
     # audit 2026-11-28 (Relict Pyramid: the search asked 'The Mysteries of the Relict Pyramid Andrew Schmitt - translator'): role credits
     # are no authors for the search and the author check - the real authors only (unchanged when there are none)
     from abs_series import is_role_credit as _irc_h
@@ -4201,6 +4202,7 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
             if not best or (book.get('ratings_count') or 0) > (best[0].get('ratings_count') or 0): best = (book, via)
         if best: return hc_result(best[0], best[1])
 
+    kin_rejected_ = set()  # books rejected by the F72 rule: an edition title of our name does not bring them back ('Dragonsblood' edition of Dragon's Kin)
     for qi, q in enumerate(queries):
         data = step(f's{qi}', "query($q:String!){ search(query:$q, query_type:\"Book\", per_page:8, page:1){ results } }", {'q': q}, 'search')
         hits = (((data or {}).get('search') or {}).get('results') or {}).get('hits') or []
@@ -4221,11 +4223,20 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
             # alternative title of the other book 'Queen'); translations are unaffected (there is no main-title hit then)
             main_fit = [(s_, d) for s_, d in cands if hc_title_score(targets, {**d, 'alternative_titles': []}, (), True) >= 0.85]
             if main_fit and len(main_fit) < len(cands): cands = main_fit
-            if not main_fit and (twin := hc_exact_title_kin(targets, authors, [h.get('document') or {} for h in hits], {d.get('id') for _, d in cands})):
+            kin_docs_ = [h.get('document') or {} for h in hits] if not main_fit else []
+            if not main_fit and targets and (tq_ := str(targets[0] or '').strip()) and tq_ != q and not hc_exact_title_kin(targets, authors, kin_docs_, {d.get('id') for _, d in cands}):
+                # the title alone once more: the author query may hide the other person's book ('Dragonsblood Anne McCaffrey' -> only Dragon's Kin)
+                d2_ = step('kin', "query($q:String!){ search(query:$q, query_type:\"Book\", per_page:8, page:1){ results } }", {'q': tq_}, 'search')
+                for h2_ in (((d2_ or {}).get('search') or {}).get('results') or {}).get('hits') or []:
+                    dd_ = h2_.get('document') or {}
+                    try: dd_['id'] = int(dd_.get('id'))
+                    except (TypeError, ValueError): continue
+                    kin_docs_.append(dd_)
+            if not main_fit and (twin := hc_exact_title_kin(targets, authors, kin_docs_, {d.get('id') for _, d in cands})):
                 # loop 2026-11-30 (F72): our title is only an ALTERNATIVE title of the hit ('Dragon's Kin' lists 'Dragonsblood'), while
                 # Hardcover has a book of exactly our title by an author of the same family name (Todd McCaffrey) - the hit is another book
                 logging.info(f"        ✖ HC '{cands[0][1].get('title')}' rejected: our title is only its alternative title, and '{twin}' is a Hardcover book of exactly our title")
-                cands = []
+                kin_rejected_ |= {d.get('id') for _, d in cands}; HC_CTX['kin'] = set(HC_CTX.get('kin') or ()) | kin_rejected_; cands = []
         if cands:
             top = max(s for s, _ in cands)
             # Several near-equal titles (duplicates on Hardcover): take the one with the most ratings
@@ -4240,7 +4251,7 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
         best = None
         for ed in (data or {}).get('editions') or []:
             book = ed.get('book') or {}
-            if not book.get('id'): continue
+            if not book.get('id') or book.get('id') in kin_rejected_: continue
             ok, score, why = hc_acceptable(targets, authors, book, 0.85, abs_series, [ed.get('title')], pure=True)
             if not ok: logging.debug(f"        ✖ HC edition '{ed.get('title')}' -> '{book.get('title')}' rejected: {why}"); continue
             if not best or (book.get('ratings_count') or 0) > (best[0].get('ratings_count') or 0): best = (book, ed.get('title'))
@@ -7104,11 +7115,13 @@ def process_queue(work_queue, history, failed, recheck):
                 # Hardcover: ratings only. Audible's clean title first, the ABS title as second comparison.
                 hc_targets = hc_target_titles(aud_data if not skip_meta else None, search_title, title, meta.get('subtitle'), meta.get('series'))
                 hc_wrong = False  # a cached / linked Hardcover book turned out to be another book (its old rating line must go)
+                hc_kin_ = False
                 if 'hardcover' in src_due or not HARDCOVER_ENABLED:
                     hc_data, hc_status = get_hardcover_data(key, hc_targets, list(dict.fromkeys([*authors, *((aud_data or {}).get('authors_raw') or [])])),  # ABS and Audible authors (ABS sometimes lists the translator)
                                                              asin, meta.get('isbn'), ov.get('hardcover'),
                                                             use_cache=not item.get('_manual_trigger'),
                                                             abs_series=hc_series(meta, aud_data), lang=lang, abs_title=search_title)
+                    hc_kin_ = bool(HC_CTX.get('kin'))  # F72: the only Hardcover candidate was proven another book (Dragon's Kin for Dragonsblood)
                 else:
                     hc_data, hc_status = None, 'fresh'
                     logging.info(f"      -> ⏭️ Hardcover not asked: {source_note(key, 'hardcover')}")
@@ -7327,7 +7340,7 @@ def process_queue(work_queue, history, failed, recheck):
                 if 'lock_description' not in tags:
                     cur_desc = meta.get('description') or ''  # ABS sends null for empty descriptions
                     old_blocks = parse_rating_block(cur_desc)
-                    if hc_wrong and not hc_data and old_blocks.pop('Hardcover', None):  # 2026-11-27 The Remaining: Trust kept the rejected book's 4.5
+                    if (hc_wrong or hc_kin_) and not hc_data and old_blocks.pop('Hardcover', None):  # 2026-11-27 The Remaining: Trust kept the rejected book's 4.5
                         logging.info("        🧹 Old Hardcover rating removed: it belonged to another book")
                     # Empty description (apart from our rating block): use Audible's summary
                     summary = (aud_data or {}).get('summary') if not skip_meta else None

@@ -689,3 +689,11 @@ def test_placeholder_publisher_is_recognised():
     assert not A.placeholder_publisher('Brilliance Audio') and not A.placeholder_publisher(None) and not A.placeholder_publisher('Zzzap Media')
     src = open(A.__file__, encoding='utf-8').read()
     assert "if placeholder_publisher(meta.get('publisher')) and 'lock_publisher' not in tags:" in src
+
+
+def test_kin_rejection_removes_the_old_hardcover_line_and_blocks_the_edition_path():
+    import abs_ratings as A
+    src = open(A.__file__, encoding='utf-8').read()
+    assert "if not book.get('id') or book.get('id') in kin_rejected_: continue" in src
+    assert "if (hc_wrong or hc_kin_) and not hc_data and old_blocks.pop('Hardcover', None):" in src
+    assert "HC_CTX['kin'] = set()" in src
