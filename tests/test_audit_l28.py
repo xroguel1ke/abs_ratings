@@ -1066,3 +1066,20 @@ def test_settings_import_refuses_a_schedule_that_never_fires(monkeypatch):
     assert store['schedule_cron'] == '30 2 * * *' and store['schedule_time'] == '02:30'
     C.settings_import({'schedule_cron': '0 */6 * * *'})
     assert store['schedule_cron'] == '0 */6 * * *'
+
+
+def test_empty_library_drops_its_old_results(monkeypatch, tmp_path):
+    """F110: a library whose books all moved away kept their results in the web UI for ever (pruning ran only with >= 1 item);
+    an empty answer WITHOUT total 0 removes nothing."""
+    import abs_ratings as A
+    class R:
+        status_code = 200
+        def __init__(self, j): self._j = j
+        def json(self): return self._j
+    for f in ('REVIEW_FILE', 'META_FP_FILE'): monkeypatch.setattr(A, f, str(tmp_path / (f + '.json')))
+    monkeypatch.setattr(A, 'load_series_names', lambda *a, **k: None)
+    for ans, gone in (({'results': []}, False), ({'results': [], 'total': 0}, True)):
+        monkeypatch.setattr(A, 'RESULTS', {'LIBX_old1': {'title': 'Sapiens'}, 'OTHER_x': {}})
+        monkeypatch.setattr(A.abs_session, 'get', lambda *a, _j=ans, **k: R(_j))
+        A.build_queue('LIBX', {}, {})
+        assert ('LIBX_old1' not in A.RESULTS) == gone and 'OTHER_x' in A.RESULTS

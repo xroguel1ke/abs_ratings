@@ -4965,7 +4965,10 @@ def build_queue(lib_id, history, recheck):
     logging.info(f"--- Library: {lib_id} ---")
     try:
         r = abs_session.get(f"{ABS_URL}/api/libraries/{lib_id}/items")
-        items = r.json()['results']
+        j_ = r.json(); items = j_['results']
+        # F110: an EMPTY library ('Non-Fiction Books' after every book moved) only counts as empty when ABS says total 0 - its old results
+        # stayed in the web UI for ever; a transiently empty answer without that total removes nothing
+        empty_ok_ = not items and getattr(r, 'status_code', 200) == 200 and j_.get('total') == 0
     except Exception as e: logging.error(f"Lib Error: {e}"); return []
     raw_keys_ = {f"{lib_id}_{it.get('id')}" for it in items}  # before the moved-item guard: a held-back book still exists
     items = guard_moved_items(lib_id, items)
@@ -4984,7 +4987,7 @@ def build_queue(lib_id, history, recheck):
                     and x.get('kind') in REVIEW_RECHECK_KINDS}
     if (n_ap := review_drop_applied(lib_id, items)):
         logging.info(f"🧹 {n_ap} review entr{'y' if n_ap == 1 else 'ies'}: the proposal is in ABS already (removed from the review list)")
-    if items:  # books deleted in ABS leave the web UI's result list (they showed up as 'same ASIN twice', 2026-11-09)
+    if items or empty_ok_:  # books deleted in ABS leave the web UI's result list (they showed up as 'same ASIN twice', 2026-11-09)
         alive = {f"{lib_id}_{it['id']}" for it in items}
         with IO_LOCK:
             gone = [k for k in RESULTS if k.startswith(lib_id + '_') and k not in alive]
