@@ -916,3 +916,15 @@ def test_decomposed_umlauts_compare_equal():
         n, c = U.normalize('NFD', w), U.normalize('NFC', w)
         assert A.normalize_title_text(n) == A.normalize_title_text(c) and S.series_key(n) == S.series_key(c)
         assert A.title_similarity(n, c) >= 1.0
+
+
+def test_lock_metadata_keeps_the_description_text():
+    """F93: lock_metadata = only ratings (README) - no Audible / Hardcover text replaces or empties the description, the rating block is renewed."""
+    import inspect, abs_ratings as A
+    src = inspect.getsource(A)
+    assert "body_lock_ = 'lock_metadata' in tags" in src
+    assert "get('summary') if not skip_meta and not body_lock_ else None" in src
+    assert "base_desc == cur_desc and not body_lock_ else ''" in src
+    assert "base_desc == cur_desc and not body_lock_ and (why_j := description_junk(own_))" in src
+    import abs_series as S
+    assert 'lock_description' not in S.expand_locks({'lock_metadata'})  # the rating block itself is still written

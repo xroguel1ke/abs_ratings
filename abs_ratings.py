@@ -7464,7 +7464,9 @@ def process_queue(work_queue, history, failed, recheck):
                     if (hc_wrong or hc_kin_) and not hc_data and old_blocks.pop('Hardcover', None):  # 2026-11-27 The Remaining: Trust kept the rejected book's 4.5
                         logging.info("        🧹 Old Hardcover rating removed: it belonged to another book")
                     # Empty description (apart from our rating block): use Audible's summary
-                    summary = (aud_data or {}).get('summary') if not skip_meta else None
+                    # code loop 2026-11-30 (F93): lock_metadata = 'only ratings' (README): the rating block is renewed, the text itself stays
+                    body_lock_ = 'lock_metadata' in tags
+                    summary = (aud_data or {}).get('summary') if not skip_meta and not body_lock_ else None
                     base_desc = cur_desc
                     own_ = strip_rating_block(cur_desc); b_lang = map_language(meta.get('language') or lang)
                     aud_ok = bool(summary and aud_data and not aud_data.get('related_edition')
@@ -7515,13 +7517,13 @@ def process_queue(work_queue, history, failed, recheck):
                         base_desc = summary  # user rule 2026-11-03: only a provably truncated / very short text, never an own long one
                         stats['desc_filled'] += 1
                         logging.info(f"        📝 Description replaced by Audible's complete summary ({why_d})")
-                    hc_desc = hc_description_ok(hc_data, title, b_lang, authors) if not aud_good and base_desc == cur_desc else ''
+                    hc_desc = hc_description_ok(hc_data, title, b_lang, authors) if not aud_good and base_desc == cur_desc and not body_lock_ else ''
                     if hc_desc and _sum_norm(own_) != _sum_norm(hc_desc):
                         # user 2026-11-16: Hardcover's text as fallback when Audible has nothing usable (no product, < 200 characters)
                         base_desc = hc_desc
                         stats['desc_filled'] += 1
                         logging.info("        📝 Description from Hardcover (Audible has no usable text for this book)")
-                    elif not aud_good and not hc_desc and base_desc == cur_desc and (why_j := description_junk(own_)):
+                    elif not aud_good and not hc_desc and base_desc == cur_desc and not body_lock_ and (why_j := description_junk(own_)):
                         # user 2026-11-16: neither source has a text and the existing one is no description at all -> empty
                         base_desc = ''
                         logging.info(f"        📝 Description emptied: {why_j}, and neither Audible nor Hardcover has a text")
