@@ -707,3 +707,11 @@ def test_series_name_and_number_subtitle_without_a_word_between_goes():
     assert c('Eragon 3', [{'name': 'Eragon', 'sequence': '2'}], 'German') == 'Eragon 3'  # another number stays
     assert c('Apollo 13', [{'name': 'Space Race', 'sequence': '13'}], 'English') == 'Apollo 13'  # not the own series
     assert c('Die Königsmörder-Chronik 2.1', [{'name': 'Die Königsmörder-Chronik', 'sequence': '2.1'}], 'German') == ''
+
+
+def test_role_name_elsewhere_is_added_when_this_books_hardcover_entry_says_author():
+    import abs_ratings as A
+    src = open(A.__file__, encoding='utf-8').read()
+    assert "[an for an in co_maybe if an not in role_], role_)" in src
+    assert "add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_]  # F74" in src
+    assert "if (c or {}).get('contribution') in (None, '', 'Author')} - {''}" in src

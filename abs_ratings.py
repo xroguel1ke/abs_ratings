@@ -6867,9 +6867,10 @@ def process_queue(work_queue, history, failed, recheck):
                             # um auf dem cover zu stehen'). Never a translator / illustrator / editor: names credited with such a role (on
                             # Audible or Hardcover) stay out; the write waits for this book's Hardcover check, which may name such a role.
                             role_ = [an for an in co_maybe if is_role_name(an)]
-                            if role_: logging.info(f"        ℹ️ Not added as author: {', '.join(role_)} (credited as translator / illustrator / editor elsewhere)")
-                            if [an for an in co_maybe if an not in role_]:
-                                co_late = ([a_ for a_ in aud_auth if a_ in co_maybe or match_author(authors, a_)], [an for an in co_maybe if an not in role_])
+                            if role_: logging.info(f"        ℹ️ Not added as author yet: {', '.join(role_)} (credited as translator / illustrator / editor elsewhere - only this book's Hardcover entry naming them author adds them)")
+                            # loop 2026-11-30 (F74): a role name elsewhere (Stephen King's forewords) can be a real co-author of THIS book (Road Rage,
+                            # In the Tall Grass) - kept as a third list, added only when this book's Hardcover entry credits them as 'Author'
+                            co_late = ([a_ for a_ in aud_auth if a_ in co_maybe or match_author(authors, a_)], [an for an in co_maybe if an not in role_], role_)
                         if co_ and 'lock_authors' not in tags and not abs_updates.get('authors') \
                                 and (same_recording(abs_dur, meta.get('narrators'), aud_data) or co_ser_ok(co_)) \
                                 and all(len(a_.split()) >= 2 for a_ in authors):  # Towers of Midnight + Brandon Sanderson (another recording, 2026-11-28)
@@ -7225,7 +7226,12 @@ def process_queue(work_queue, history, failed, recheck):
                     # above) credits them with another role ('Illustrator', 'Translator', 'Editor', ...)
                     hc_role_ = {author_key_s(((c or {}).get('author') or {}).get('name') or ''): (c or {}).get('contribution')
                                 for c in ((hc_data or {}).get('contributions') or []) if (c or {}).get('contribution') not in (None, '', 'Author')}
+                    hc_auth_ = {author_key_s(((c or {}).get('author') or {}).get('name') or '') for c in ((hc_data or {}).get('contributions') or [])
+                                if (c or {}).get('contribution') in (None, '', 'Author')} - {''}
                     add_ = [an for an in co_late[1] if not is_role_name(an) and author_key_s(an) not in hc_role_]
+                    add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_]  # F74
+                    for an in co_late[2]:
+                        if an in add_: logging.info(f"        ℹ️ {an}: a role name elsewhere, but this book's Hardcover entry credits them as author")
                     for an in co_late[1]:
                         if an not in add_: logging.info(f"        ℹ️ Not added as author: {an} ({hc_role_.get(author_key_s(an)) or 'translator / illustrator / editor'})")
                     base_ = [x['name'] for x in (abs_updates.get('authors') or [])] or list(authors)
