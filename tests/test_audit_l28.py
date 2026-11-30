@@ -1000,3 +1000,10 @@ def test_library_task_write_timeout_is_skipped():
     import inspect, abs_ratings as A
     src = inspect.getsource(A.main)
     assert "try: ok = abs_update(iid, key, *a, **kw)" in src and "except requests.exceptions.RequestException as e:" in src
+
+
+def test_rating_passes_skip_a_timed_out_write(monkeypatch):
+    """F103: remove_ratings_pass / rewrite_symbols_pass - one timed-out write re-raised from ex.map and stopped the whole pass."""
+    import inspect, abs_ratings as A
+    for f in (A.remove_ratings_pass, A.rewrite_symbols_pass):
+        assert 'except requests.exceptions.RequestException as e:  # F103' in inspect.getsource(f)

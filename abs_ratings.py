@@ -5138,7 +5138,9 @@ def rewrite_symbols_pass():
         todo.append((it['id'], f"{lib}_{it['id']}", meta, cur.replace(block, nb)))
     def write(t):
         iid, key, meta, desc = t
-        return bool(abs_update(iid, key, meta.get('title'), {'description': desc}, meta, 'rating_symbols'))
+        try: return bool(abs_update(iid, key, meta.get('title'), {'description': desc}, meta, 'rating_symbols'))
+        except requests.exceptions.RequestException as e:  # F103: one timed-out write stopped the pass (ex.map re-raises)
+            logging.warning(f"  ⚠️ {meta.get('title')}: not written ({type(e).__name__}) - try again later"); return False
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=4) as ex:  # ABS handles a few parallel writes well; each PATCH costs ~0.1-0.2 s on its side
         n_changed = sum(ex.map(write, todo))
@@ -5172,7 +5174,10 @@ def remove_ratings_pass():
         todo.append((key, meta, gone, build_description(cur, {}, {k: v for k, v in old.items() if k not in REMOVE_RATINGS})))
     def write(t):
         key, meta, gone, new = t
-        if not abs_update(key.partition('_')[2], key, meta.get('title'), {'description': new}, meta, 'ratings_removed'): return False
+        try: ok_ = abs_update(key.partition('_')[2], key, meta.get('title'), {'description': new}, meta, 'ratings_removed')
+        except requests.exceptions.RequestException as e:  # F103: one timed-out write stopped the pass (ex.map re-raises)
+            logging.warning(f"  ⚠️ {meta.get('title')}: not written ({type(e).__name__}) - try again later"); return False
+        if not ok_: return False
         logging.info(f"  {'WOULD REMOVE' if DRY_RUN else 'removed'}: {meta.get('title')} - {', '.join(gone)}")
         if not DRY_RUN:
             with IO_LOCK:

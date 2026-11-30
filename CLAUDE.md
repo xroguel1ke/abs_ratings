@@ -191,6 +191,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F100 (code loop): map_language - 'und' / 'mul' / 'zxx' = no language (None), region forms ('en_GB', 'English (US)', 'de-AT') map by their base code.
   F101 (code loop): chapter_check's comparison step has a per-book guard (one broken book / Audnexus answer stopped the whole run; only the audio step had one); audible_chapters returns None for a malformed answer.
   F102 (code loop): a timed-out ABS write inside the library task is skipped with a warning (lib_update) - it raised and stopped every later step of the task.
+  F103 (code loop): remove-ratings / rating-symbol passes skip a timed-out write (ex.map re-raised it and the pass stopped).
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
