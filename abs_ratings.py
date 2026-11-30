@@ -665,6 +665,11 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
             # loop 2026-11-29 ('Tigana' #1, 'Fight Club' #1, 'Service Model' #1: standalones in a series named like the book, the only book
             # of it, Audible lists no series): no series
             out.remove(x); notes.append(f"'{n}' removed (named like the book, its only book, Audible lists no series)")
+        elif (NEW_RULES_LIBRARY or recent_sc) and not listed(n) and not (folder and same(n, folder)) and not x.get('sequence') \
+                and any(author_key(n) == author_key(a_) for a_ in book_authors or []):
+            # loop 2026-11-30 (F78): a series named exactly like the book's author ('Stephen King' on 11-22-63, 'Steven R. Boyett' on Fata
+            # Morgana: the file's grouping tag) - no series; you removed 'Alastair Reynolds' from Eversion the same way (2026-11-25)
+            out.remove(x); notes.append(f"'{n}' removed (it is the author's name, Audible does not list it)")
         elif german_book and aud_series and others_ok and not listed(n) and not (folder and same(n, folder)):
             # 'Lightbringer' (original English numbering) next to Audible's 'Licht-Saga' on the German edition: one series, the German one
             out.remove(x); notes.append(f"'{n}' removed (German book: Audible lists {', '.join(repr(a['name']) for a in aud_series)}, the book is in it)")

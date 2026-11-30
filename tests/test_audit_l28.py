@@ -764,3 +764,12 @@ def test_hardcover_year_of_one_stray_edition_loses_to_a_clear_later_majority():
     assert f(1991, [1991] * 5 + [2011] * 15) is None  # Heir to the Empire: the original year has editions of its own
     assert f(2013, [2013, 2014] + [2015] * 24, 2014) is None  # never after Audible's release
     assert f(1995, [1995] * 34 + [1996] * 3) is None
+
+
+def test_series_named_like_the_author_is_removed():
+    import abs_ratings as A
+    item = {'relPath': 'Stephen King/11-22-63 {Craig Wasson}', 'addedAt': 0, 'media': {'metadata': {'title': '11-22-63'}}}
+    out, notes = A.series_cleanup('L', item, [{'name': 'Stephen King', 'sequence': None}], [], ['Stephen King'], set(), True, 'English')
+    assert out == [] and 'author' in notes[0]
+    out, _ = A.series_cleanup('L', item, [{'name': 'The Dark Tower', 'sequence': None}], [], ['Stephen King'], set(), True, 'English')
+    assert out == [{'name': 'The Dark Tower', 'sequence': None}]
