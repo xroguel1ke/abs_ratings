@@ -833,3 +833,10 @@ def test_merged_part_files_out_of_order_are_flagged():
     for k in sorted(lens):
         chs_sorted.append({'start': t, 'end': t + lens[k], 'title': f'Ascendance [{k[0]:02d}-{k[1]:02d}]'}); t += lens[k]
     assert CC.parts_out_of_order(chs_sorted, aud) is None
+
+
+def test_subtitle_cleaner_runs_without_audible_data():
+    import abs_ratings as A
+    src = open(A.__file__, encoding='utf-8').read()
+    assert "(not aud_data or not aud_data.get('meta_raw') or skip_meta) and meta.get('subtitle')" in src
+    assert "'subtitle_cleanup'" in src

@@ -6023,6 +6023,17 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"        🧹 Publisher '{meta.get('publisher')}' removed (an Audible placeholder entry, no publisher)")
                     if abs_update(iid, key, title, {'publisher': ''}, {'publisher': meta.get('publisher')}, 'publisher_placeholder'): meta['publisher'] = None
 
+                # loop 2026-11-30 (F84): the subtitle cleaner (own series label, foreign text, marketing) also for books without a usable
+                # Audible product ('Malice': no ASIN, 'Le Livre des Terres Bannies 1'; 'The Great Cleric 5': another edition, 'The Great
+                # Cleric, Book 5') - those checks need no Audible data; the Audible branch below handles every other book
+                if lib_ok_ and (not aud_data or not aud_data.get('meta_raw') or skip_meta) and meta.get('subtitle') \
+                        and not ({'lock_subtitle', 'lock_title'} & set(tags)) and not file_tag_subtitle(item_data):
+                    from abs_series import clean_series_label_subtitle as _csl0
+                    s0_ = _csl0(meta.get('subtitle'), meta.get('series') or [], meta.get('language') or lang)
+                    if s0_ != meta.get('subtitle') and abs_update(iid, key, title, {'subtitle': s0_}, {'subtitle': meta.get('subtitle')}, 'subtitle_cleanup'):
+                        logging.info(f"        🧹 Subtitle: '{meta.get('subtitle')}' -> '{s0_}' (series label / other language / marketing; no Audible data needed)")
+                        meta['subtitle'] = s0_
+
                 ch_done_ = False  # chapters written in this run (the review entry 'no chapters' is then obsolete)
                 ch_checked_ = ch_incomplete_ = False  # chapter/length checks ran / found the file incomplete (2026-11-26: stale 'incomplete' entries)
                 auth_wr_ = False  # the co-author step wrote the authors in this run (the order step then waits for the next run)
