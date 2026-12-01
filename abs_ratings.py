@@ -1789,6 +1789,7 @@ def runtime_mismatch(abs_sec, aud_sec):
     return diff > RUNTIME_TOLERANCE_MIN * 60 and diff > float(aud_sec) * RUNTIME_TOLERANCE_PCT / 100
 
 _CORRUPT_KEPT = set()  # paths whose unreadable content was already copied aside in this process
+_RW_BLOCKED = set()   # F135: paths that could not be read AND not be copied aside - not written until a read works again
 
 def redownload_flag(key, item_data, kind, reason, **extra):
     """Hand a book whose audio FILE is the problem (incomplete, damaged, chapters that fit no Audible edition) to the audiobook chain for a
@@ -1877,6 +1878,7 @@ def rw_json(path, data=None):
             if not os.path.exists(path): return {}
             try:
                 with open(path, 'r', encoding='utf-8') as f: out_ = json.load(f)
+                with IO_LOCK: _RW_BLOCKED.discard(path)
                 if isinstance(out_, dict) and path in _merged_files():
                     with IO_LOCK: _LOADED[path] = {k: _fp(v) for k, v in out_.items()}
                 return out_
@@ -1891,9 +1893,16 @@ def rw_json(path, data=None):
                             kept = f"{path}.corrupt-{datetime.now():%Y%m%d-%H%M%S}"
                             import shutil; shutil.copy2(path, kept)
                         except OSError: kept = ''
+                    # code loop 2026-12-01 (F135): a READ error (I/O) could not be copied either - the next write replaced review.json /
+                    # redownload.json with the few entries of this run. Such a file is not written until a later read works
+                    if not kept and not any(x.startswith(os.path.basename(path) + '.corrupt-') for x in os.listdir(os.path.dirname(path) or '.')):
+                        _RW_BLOCKED.add(path)
                 logging.getLogger('abs_ratings').warning(f"⚠️ {os.path.basename(path)} not readable ({type(e).__name__}: {e}) - used as empty" + (f", copy kept: {os.path.basename(kept)}" if kept else ''))
                 return {}
         else:
+            if path in _RW_BLOCKED:
+                logging.getLogger('abs_ratings').warning(f"⚠️ {os.path.basename(path)} not written: it could not be read in this run (nothing overwritten)")
+                return None
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with IO_LOCK:  # parallel books: one writer at a time, and a dict changed by another thread is dumped again
                 merged = path in _merged_files() and isinstance(data, dict)

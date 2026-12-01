@@ -1290,3 +1290,19 @@ def test_shared_files_never_use_one_temp_name(tmp_path):
     assert "path + '.tmp'" not in inspect.getsource(S._save)
     p = str(tmp_path / 'x.json'); S._save(p, {'a': 1})
     import json as J; assert J.load(open(p)) == {'a': 1} and [f.name for f in tmp_path.iterdir()] == ['x.json']
+
+
+def test_unreadable_state_file_is_not_overwritten(tmp_path, monkeypatch):
+    """F135: a state file that could not be read (I/O error, no copy possible) counted as empty and the next write replaced it."""
+    import abs_ratings as A, builtins, shutil
+    p = str(tmp_path / 'review.json'); open(p, 'w').write('[{"key": "a"}]')
+    real_open = builtins.open
+    monkeypatch.setattr(builtins, 'open', lambda f, *a, **k: (_ for _ in ()).throw(PermissionError('I/O')) if f == p and (not a or a[0] == 'r') else real_open(f, *a, **k))
+    monkeypatch.setattr(shutil, 'copy2', lambda *a, **k: (_ for _ in ()).throw(OSError('no copy')))
+    A._CORRUPT_KEPT.discard(p)
+    assert A.rw_json(p) == {}
+    assert A.rw_json(p, [{'key': 'b'}]) is None
+    monkeypatch.setattr(builtins, 'open', real_open)
+    assert A.rw_json(p) == [{'key': 'a'}]  # untouched; a later read clears the block
+    A.rw_json(p, [{'key': 'a'}, {'key': 'b'}])
+    assert len(A.rw_json(p)) == 2
