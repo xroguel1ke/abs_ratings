@@ -1349,3 +1349,14 @@ def test_chain_order_list_not_written_from_an_unreadable_source(tmp_path, monkey
     rd.write_text(J.dumps({'L_2': {'kind': 'incomplete'}}), encoding='utf-8')
     A.export_review()
     assert list(J.loads(ex.read_text(encoding='utf-8'))) == ['L_2']
+
+
+def test_match_author_empty_parts_and_suffixes():
+    """F145: an empty token ('Robert Downey Jr.' ends in '.') plus the shared 'jr' made two people one; an empty part matched everyone."""
+    import abs_ratings as A
+    assert not A.match_author(['Robert Downey Jr.'], 'Harry Connick Jr.')
+    assert not A.match_author(['Harry Connick Jr.'], 'Robert Downey, Jr.')
+    assert not A.match_author(['Brandon Sanderson'], 'Someone Else,')
+    assert A.match_author(['Martin Luther King Jr.'], 'Martin Luther King, Jr.')
+    assert A.match_author(['J.R.R. Tolkien'], 'J. R. R. Tolkien') and A.match_author(['R. Rowe'], 'Rob Rowe')
+    assert A.match_author(['Brandon Sanderson'], 'Brandon Sanderson, Michael Kramer')

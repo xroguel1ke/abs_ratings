@@ -2216,16 +2216,24 @@ def fold_accents(s):
     """'Kurmaić' -> 'Kurmaic' so that spelling without diacritics still matches."""
     return "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c))
 
+_NAME_SUFFIX_TOK = {'jr', 'sr', 'ii', 'iii', 'iv', 'phd', 'md', 'dr', 'mr', 'mrs', 'ms', 'prof', 'sir'}
+
+
 def match_author(abs_authors, web_author):
     if not abs_authors or not web_author: return False
-    web_clean = [fold_accents(w).strip().lower() for w in web_author.split(',')]
+    # code loop 2026-12-01 (F145): an empty part ('A, B,' -> '') was 'contained' in every name, and a name ending in '.' ('Robert Downey
+    # Jr.') gave an empty token - with the shared 'jr' that made two different people one ('Harry Connick Jr.'). Empty parts / tokens
+    # never count, and titles / generational suffixes are no shared name word
+    web_clean = [x for x in (fold_accents(w).strip().lower() for w in web_author.split(','))
+                 if {t for t in re.split(r'[^a-z0-9]+', x) if t} - _NAME_SUFFIX_TOK]  # 'Robert Downey, Jr.': the part 'jr.' alone is no name
     for abs_auth in abs_authors:
-        abs_clean = fold_accents(abs_auth).lower()
+        abs_clean = fold_accents(abs_auth).strip().lower()
+        if not re.search(r'[a-z0-9]', abs_clean): continue
         for wa in web_clean:
             if abs_clean in wa or wa in abs_clean: return True
             if len(sq := re.sub(r'[^a-z0-9]', '', abs_clean)) >= 6 and sq == re.sub(r'[^a-z0-9]', '', wa): return True  # 'Inadvisably Compelled' = 'InadvisablyCompelled'
-            a_tok = set(re.split(r'[^a-z0-9]+', abs_clean))
-            wa_tok = set(re.split(r'[^a-z0-9]+', wa))
+            a_tok = {t for t in re.split(r'[^a-z0-9]+', abs_clean) if t and t not in _NAME_SUFFIX_TOK}
+            wa_tok = {t for t in re.split(r'[^a-z0-9]+', wa) if t and t not in _NAME_SUFFIX_TOK}
             if len(a_tok.intersection(wa_tok)) >= 2: return True
             if len(a_tok.intersection(wa_tok)) == 1 and len(a_tok) == 1: return True
             a_list, w_list = [t for t in re.split(r'[^a-z0-9]+', abs_clean) if t], [t for t in re.split(r'[^a-z0-9]+', wa) if t]
