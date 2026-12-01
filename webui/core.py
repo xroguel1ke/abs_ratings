@@ -628,11 +628,17 @@ def notify_run(s, run):
     if lines: notify(s, run.get('subject') or f"ABS Ratings: {run['label']}", '\n'.join(dict.fromkeys(lines)), force=True)
 
 
+_WEEKLY_TRY = {'t': 0.0}
+
+
 def weekly_summary(s):
     """Monday morning: changes of the last 7 days, open review entries, missing volumes (once per week)."""
     if 'weekly' not in notify_events(s): return
     now = datetime.now(); wk = now.strftime('%G-W%V')
     if now.weekday() != 0 or now.hour < 8 or s.get('weekly_sent') == wk: return
+    # code loop 2026-12-01 (F139): a failing send was retried every 20 s all Monday - each time reading the whole journal (100+ MB)
+    if time.time() - _WEEKLY_TRY['t'] < 3600: return
+    _WEEKLY_TRY['t'] = time.time()
     since = (now - timedelta(days=7)).strftime('%Y-%m-%d')
     ch, books = 0, set()
     try:

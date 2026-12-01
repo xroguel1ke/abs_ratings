@@ -75,3 +75,19 @@ def test_failing_helper_never_stops_the_schedule(monkeypatch):
     import inspect
     src = inspect.getsource(C.scheduler_loop)
     assert src.index('planned = nxt') < src.index('weekly_summary(s)') and "('Weekly summary', lambda: weekly_summary(s))" in src
+
+
+def test_weekly_summary_retries_at_most_hourly(monkeypatch):
+    """F139: a failing weekly send re-read the whole journal every 20 s all Monday."""
+    import datetime as dt
+    class D(dt.datetime):
+        @classmethod
+        def now(cls, tz=None): return dt.datetime(2026, 11, 30, 9, 0)  # a Monday
+    monkeypatch.setattr(C, 'datetime', D)
+    calls = []
+    monkeypatch.setattr(C, 'notify', lambda *a, **k: calls.append(1) or False)
+    monkeypatch.setattr(C, 'open_queue', lambda: [])
+    C._WEEKLY_TRY['t'] = 0.0
+    s = {'notify_events': ['weekly'], 'weekly_sent': ''}
+    C.weekly_summary(s); C.weekly_summary(s); C.weekly_summary(s)
+    assert len(calls) == 1
