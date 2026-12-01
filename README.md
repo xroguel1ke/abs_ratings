@@ -78,7 +78,7 @@ Add these tags to a book in Audiobookshelf to keep the tool away from a field:
 
 `lock_all` (skip the book completely) · `lock_metadata` (only ratings) · `lock_asin` · `lock_title` · `lock_series` · `lock_authors` ·
 `lock_narrators` · `lock_language` · `lock_genres` · `lock_publisher` · `lock_year` · `lock_isbn` · `lock_cover` · `lock_explicit` ·
-`lock_abridged` · `lock_description`
+`lock_abridged` · `lock_description` · `lock_tags` (the tool adds or removes no tags on the book)
 
 ## Screenshots
 

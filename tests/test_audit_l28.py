@@ -1260,3 +1260,11 @@ def test_series_outliers_and_user_drops(monkeypatch, tmp_path):
     monkeypatch.setattr(A, 'rw_json', lambda *a, **k: {})
     monkeypatch.setattr(S_, 'argv', ['abs_apply.py', '--run', 'r2', '--apply'])
     assert P.main() == 0 and calls == [({}, ['a'], ['Tie-In', 'a'])]
+
+
+def test_lock_tags_stops_audible_theme_tags():
+    """F130: Audible's theme tags were added to a book with lock_tags (Hardcover's themes and the tag cleanup respected it)."""
+    import inspect, abs_ratings as A
+    src = inspect.getsource(A)
+    i = src.index("(themes from Audible's categories)")
+    assert "if 'lock_tags' in tags: th_ = []" in src[i - 1500:i]

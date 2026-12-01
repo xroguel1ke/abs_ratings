@@ -6507,6 +6507,7 @@ def process_queue(work_queue, history, failed, recheck):
                         cur_tags_ = [t_ for t_ in ((item_data.get('media') or {}).get('tags') or []) if isinstance(t_, str)]
                         th_ = [t_ for t_ in dict.fromkeys(_tt(map_genre(c.get('name'), aud_data.get('domain')) or '') for c in (md_raw.get('categories') or []) if c.get('name'))
                                if t_ and t_ not in cur_tags_ and t_.lower() not in user_dropped(key, 'tags')]  # F128
+                        if 'lock_tags' in tags: th_ = []  # code loop 2026-12-01 (F130): lock_tags kept Hardcover's themes and the tag cleanup away, not these
                         if th_ and abs_update(iid, key, title, {}, meta, 'theme_tags', tags=cur_tags_ + th_, old_tags=cur_tags_):
                             # user 2026-11-15: Audible's theme categories ('Dragons & Mythical Creatures') are tags, not genres
                             logging.info(f"        🔖 Tags: +{th_} (themes from Audible's categories)")
