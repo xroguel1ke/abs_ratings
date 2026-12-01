@@ -1461,3 +1461,16 @@ def test_loosely_similar_same_answers_with_the_quick_bounds():
     for x in names:
         for y in names:
             assert S.loosely_similar(S.Series(x), S.Series(y)) == old(S.Series(x), S.Series(y)), (x, y)
+
+
+def test_series_task_stops_when_a_library_cannot_be_loaded(tmp_path):
+    """F150: the series task went on without a library it could not load and rewrote index / review lists / report without it."""
+    import abs_series as S
+    class Sess:
+        def get(self, url, **kw):
+            raise OSError('timeout')
+    idx = tmp_path / 'series_index.json'; idx.write_text('{"L": {"x": 1}}', encoding='utf-8')
+    ctx = {'session': Sess(), 'abs_url': 'http://abs', 'library_ids': ['L'], 'dry_run': False, 'abs_update': lambda *a, **k: True,
+           'index_file': str(idx), 'review_file': str(tmp_path / 'r.json'), 'report_dir': str(tmp_path), 'decisions_file': str(tmp_path / 'd.json')}
+    res = S.run(ctx)
+    assert res['merges'] == 0 and idx.read_text(encoding='utf-8') == '{"L": {"x": 1}}' and not (tmp_path / 'r.json').exists()

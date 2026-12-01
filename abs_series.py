@@ -409,7 +409,7 @@ def collect_records(ctx):
     for lib in ctx['library_ids']:
         try: items = sess.get(f"{url}/api/libraries/{lib}/items").json()['results']
         except Exception as e:
-            logging.error(f"Series task: cannot load library {lib}: {e}"); continue
+            logging.error(f"Series task: cannot load library {lib}: {e}"); ctx['_load_failed'] = lib; continue
         logging.info(f"   Loading {len(items)} items of library {lib} ...")
         loaded = load_full_items(sess, url, items, int(ctx.get('load_workers') or 3))
         for it, d, err in loaded:
@@ -2182,6 +2182,11 @@ def run(ctx):
     logging.info(f"📚 SERIES & LIBRARY TASK (ABS only, no Audible/Goodreads requests){' - DRY_RUN' if ctx['dry_run'] else ''}")
     records = collect_records(ctx)
     logging.info(f"   {len(records)} books loaded.")
+    if ctx.get('_load_failed'):
+        # code loop 2026-12-01 (F150): the task went on with the libraries it could load - series index, review lists and report were then
+        # written WITHOUT the missing library (its entries gone until the next good run). Nothing is changed or written now
+        logging.error(f"   Series task stopped: library {ctx['_load_failed']} could not be loaded - index, review lists and report stay as they are (next run)")
+        return {'merges': 0, 'books_changed': 0, 'author_fixes': 0, 'authors_changed': 0}
     ctx['decisions'] = _load(ctx.get('decisions_file'))
     dec_start_ = json.loads(json.dumps(ctx['decisions']))  # F112: what the file held when the task started
     ctx['merge_history'] = _load(ctx.get('merges_file'))
