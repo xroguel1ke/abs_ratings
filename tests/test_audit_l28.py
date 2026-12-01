@@ -1392,3 +1392,19 @@ def test_debug_bundle_reads_only_this_runs_lines(tmp_path, monkeypatch):
     A.write_debug_bundle(str(log))
     out = (tmp_path / 'debug_latest.log').read_text(encoding='utf-8')
     assert 'ratings/description: 1' in out and 's/f' not in out
+
+
+def test_source_caches_saved_in_batches(monkeypatch):
+    """I4: source_state.json + caches were rewritten after every book (188 ms under IO_LOCK); now every SOURCE_SAVE_EVERY books + at the end."""
+    import abs_ratings as A
+    w = []
+    monkeypatch.setattr(A, 'DRY_RUN', False); monkeypatch.setattr(A, 'rw_json', lambda p, d=None: w.append(p) if d is not None else {})
+    monkeypatch.setattr(A, '_SRC_SAVE_N', [0])
+    for _ in range(A.SOURCE_SAVE_EVERY - 1): A.save_source_caches()
+    assert w == []
+    A.save_source_caches()
+    assert sorted(w) == sorted([A.GR_CACHE_FILE, A.HC_CACHE_FILE, A.SOURCE_STATE_FILE])
+    A.save_source_caches(force=True)
+    assert len(w) == 6
+    import inspect
+    assert 'save_source_caches(force=True)' in inspect.getsource(A.main)

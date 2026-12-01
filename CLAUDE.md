@@ -239,6 +239,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   I1 (improvement): the debug bundle parses only journal lines of its own run (substring filter first) - 0.3 s -> 0.13 s per run end at today's 100 MB journal.
   I2 (improvement): web UI results() read once per page view (flask.g) - the dashboard read the 10 MB results.json 5 times.
   I3 (improvement): history() kept while changes.jsonl / undone.jsonl are unchanged (size + mtime) - the history page parsed 70 000 journal lines per view (1.2 s).
+  I4 (improvement): source_state.json + Hardcover/Goodreads caches saved every 20 books and at the end of the run instead of after every book (188 ms under IO_LOCK per book, ~1.6 GB writes per 300-book run); history / strikes stay per book.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

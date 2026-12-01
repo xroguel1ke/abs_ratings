@@ -4790,9 +4790,19 @@ def _record_attempt(key, history, failed, recheck, complete=False, recheck_days=
     rw_json(HISTORY_FILE, history)
     rw_json(FAILED_FILE, failed)
     rw_json(RECHECK_FILE, recheck)
-    rw_json(GR_CACHE_FILE, GR_CACHE)
-    rw_json(HC_CACHE_FILE, HC_CACHE)
-    rw_json(SOURCE_STATE_FILE, SOURCE_STATE)
+    save_source_caches()
+
+# improvement 2026-12-01 (I4): source_state.json (3.8 MB) + the Hardcover / Goodreads caches were rewritten after EVERY book under IO_LOCK
+# (188 ms, all workers waiting; ~1.6 GB of writes per 300-book run). They are rebuildable (a lost entry = the source is asked again):
+# saved every SOURCE_SAVE_EVERY books and at the end of the run. The book's history / strikes stay per book.
+SOURCE_SAVE_EVERY = 20
+_SRC_SAVE_N = [0]
+
+def save_source_caches(force=False):
+    if DRY_RUN: return
+    _SRC_SAVE_N[0] += 1
+    if not force and _SRC_SAVE_N[0] % SOURCE_SAVE_EVERY: return
+    rw_json(GR_CACHE_FILE, GR_CACHE); rw_json(HC_CACHE_FILE, HC_CACHE); rw_json(SOURCE_STATE_FILE, SOURCE_STATE)
 
 def item_tags(item):
     """Collect tags from all places ABS may put them (root, media, media.metadata)."""
@@ -5598,7 +5608,7 @@ def rating_only_pass(item, key, idx, total):
         if gr_data: r['goodreads'] = gr_data.get('url')
         if hc_data: r['hardcover'] = hc_data.get('url')
     if not DRY_RUN:
-        rw_json(SOURCE_STATE_FILE, SOURCE_STATE); rw_json(GR_CACHE_FILE, GR_CACHE); rw_json(HC_CACHE_FILE, HC_CACHE)
+        with IO_LOCK: save_source_caches()  # I4: every SOURCE_SAVE_EVERY books + at the end of the run
     return True
 
 GR_MODE_FILE = os.path.join(SCRIPT_DIR, 'goodreads_mode.json')  # background mode: today's count, pause after a block, last book
@@ -8006,7 +8016,9 @@ def main():
         run_libraries(history, failed, recheck)
         if net_guard.GAVE_UP: logging.error(f"🌐 Run stopped early - network outage: {', '.join(f'{h} ({w})' for h, (w, _t) in net_guard.GAVE_UP.items())}. Untouched books are done next run, no strikes.")
         group_confirm()
-        if not DRY_RUN: rw_json(HISTORY_FILE, history); rw_json(FAILED_FILE, failed); rw_json(RECHECK_FILE, recheck); rw_json(HC_CACHE_FILE, HC_CACHE); rw_json(NEW_PENDING_FILE, sorted(NEW_PENDING))
+        if not DRY_RUN:
+            rw_json(HISTORY_FILE, history); rw_json(FAILED_FILE, failed); rw_json(RECHECK_FILE, recheck); rw_json(NEW_PENDING_FILE, sorted(NEW_PENDING))
+            save_source_caches(force=True)  # I4: the last books' source state / caches
         try: export_review()
         except Exception as e: logging.warning(f"review.json not written ({type(e).__name__}: {e})")
         save_reports()
