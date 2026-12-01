@@ -757,7 +757,9 @@ class RunManager:
                      status_reason='' if m else 'process ended without a summary')
             changed = True
         if changed:
-            with _lock: _save_json(RUNS_FILE, runs[:300])
+            try:
+                with _lock: _save_json(RUNS_FILE, runs[:300])
+            except (OSError, RuntimeError): pass  # F144: stale-run cleanup is redone next time - every page reads runs()
         return runs
 
     def _save_run(self, run):
@@ -1068,7 +1070,8 @@ def coverage():
             miss = sorted(((r.get('title') or '?'), k_) for k_, r in res.items() if not pred(r))
             rows.append((label, n - len(miss), n, round(100 * (n - len(miss)) / n, 1), miss[:300]))
     rows.sort(key=lambda r: (r[3] is None, r[3] or 0))
-    _coverage_trend(rows, rep.get('generated', '') or datetime.now().strftime('%Y-%m-%d'))
+    try: _coverage_trend(rows, rep.get('generated', '') or datetime.now().strftime('%Y-%m-%d'))
+    except (OSError, RuntimeError): pass  # F144: the trend is a nicety - a file F134 refuses must never break the status page
     return rows, rep.get('generated', '')
 
 

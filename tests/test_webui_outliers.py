@@ -99,3 +99,10 @@ def test_run_end_never_leaves_the_runner_busy():
     src = inspect.getsource(C.RunManager._wait)
     assert "finally: self.current = None" in src
     assert "except (OSError, RuntimeError): pass" in inspect.getsource(C.calendar_sync)
+
+
+def test_page_reads_never_raise_on_a_refused_save():
+    """F144: coverage trend and the stale-run cleanup save on every page view - a save F134 refuses must not break the pages."""
+    import inspect
+    assert "except (OSError, RuntimeError): pass  # F144" in inspect.getsource(C.coverage)
+    assert "except (OSError, RuntimeError): pass  # F144" in inspect.getsource(C.RunManager._reconcile)
