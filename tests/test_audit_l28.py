@@ -1378,3 +1378,17 @@ def test_certainty_number_needs_the_same_series():
     assert p['number'] == 0
     _, p = A.certainty_score('Some Title', ['X'], [], None, None, None, [{'name': 'Series B', 'sequence': '3'}], aud)
     assert p['number'] == 10
+
+
+def test_debug_bundle_reads_only_this_runs_lines(tmp_path, monkeypatch):
+    """I1: the debug bundle parsed every line of the 100+ MB journal; now only lines naming this run (same result)."""
+    import abs_ratings as A, json as J
+    j = tmp_path / 'changes.jsonl'
+    j.write_text(J.dumps({'run': 'other', 'source': 's', 'field': 'f', 'title': 'U', 'old': 'a', 'new': 'b'}, ensure_ascii=False) + '\n'
+                 + J.dumps({'run': 'R1', 'source': 'ratings', 'field': 'description', 'title': 'T', 'old': 'a', 'new': 'b'}, ensure_ascii=False) + '\n', encoding='utf-8')
+    log = tmp_path / 'run.log'; log.write_text('x', encoding='utf-8')
+    monkeypatch.setattr(A, 'CHANGES_FILE', str(j)); monkeypatch.setattr(A, 'DRY_RUN', False); monkeypatch.setattr(A, 'RUN_ID', 'R1')
+    monkeypatch.setattr(A, 'LOG_DIR', str(tmp_path))
+    A.write_debug_bundle(str(log))
+    out = (tmp_path / 'debug_latest.log').read_text(encoding='utf-8')
+    assert 'ratings/description: 1' in out and 's/f' not in out

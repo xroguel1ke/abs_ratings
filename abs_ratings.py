@@ -7887,7 +7887,10 @@ def write_debug_bundle(log_file):
     jf = PLANNED_FILE if DRY_RUN else CHANGES_FILE
     out.append(f"=== CHANGES OF THIS RUN ({'planned, DRY_RUN' if DRY_RUN else 'applied'}) ===")
     try:
-        entries = [e for e in (json.loads(l) for l in open(jf, encoding='utf-8') if l.strip()) if e.get('run') == RUN_ID] if os.path.exists(jf) else []
+        # improvement 2026-12-01 (I1): only lines naming this run are parsed (the journal has 100+ MB - every line was json-parsed)
+        tag_ = f'"run": "{RUN_ID}"'
+        with open(jf, encoding='utf-8') if os.path.exists(jf) else open(os.devnull, encoding='utf-8') as f_:
+            entries = [e for e in (json.loads(l) for l in f_ if tag_ in l) if e.get('run') == RUN_ID]
     except (OSError, ValueError) as e: entries = []; out.append(f"(journal not readable: {e})")
     counts = defaultdict(int)
     for e in entries: counts[f"{e['source']}/{e['field']}"] += 1
