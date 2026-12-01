@@ -935,7 +935,8 @@ def certainty_score(search_title, authors, narrators, abs_dur, publisher, year, 
     parts['narrator'] = 12 if (n(narrators) | n(authors)) & n(aud.get('narrators_raw')) else 0
     cand_series = (aud.get('meta_raw') or {}).get('series')
     num = volume_of(aud['title_raw'], aud.get('subtitle_raw')) & extract_volume(search_title) if (volume_of(aud['title_raw'], aud.get('subtitle_raw')) and extract_volume(search_title)) else set()
-    parts['number'] = 10 if num or any(an is not None and cn is not None and an == cn for _, an in _series_pairs(abs_series) for _, cn in _series_pairs(cand_series)) else 0
+    # code loop 2026-12-01 (F147): the SAME series with the same number - any equal number of two different series gave the 10 points
+    parts['number'] = 10 if num or any(an is not None and an == cn and ak == ck for ak, an in _series_pairs(abs_series) for ck, cn in _series_pairs(cand_series)) else 0
     cp, cy = ((aud.get('meta_raw') or {}).get('publisher') or {}).get('name'), str(parse_release_year((aud.get('meta_raw') or {}).get('releaseDate')) or '')
     parts['publisher+year'] = 8 if cp and publisher and cy and year and plain_key(cp) == plain_key(publisher) and cy == ((m_y := re.search(r'\b(1[5-9]\d\d|20\d\d)\b', str(year))) and m_y.group(1)) else 0  # ('July 16, 2019' is 2019)
     parts['hardcover'] = 5 if hc and hc.get('source') in ('ISBN', 'ASIN') else 0

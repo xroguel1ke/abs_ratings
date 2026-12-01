@@ -1368,3 +1368,13 @@ def test_goodreads_isbn_has_the_same_checks():
     src = inspect.getsource(A)
     i = src.index("'goodreads_isbn'")
     assert "not isbn_checksum_ok(new_id) or (ISBN_OWNERS.get(new_id, set()) - {key})" in src[i - 1200:i]
+
+
+def test_certainty_number_needs_the_same_series():
+    """F147: the certainty score's 10 'number' points came from ANY equal number of two different series."""
+    import abs_ratings as A
+    aud = {'title_raw': 'Other Book', 'meta_raw': {'series': [{'name': 'Series B', 'sequence': '3'}]}}
+    _, p = A.certainty_score('Some Title', ['X'], [], None, None, None, [{'name': 'Series A', 'sequence': '3'}], aud)
+    assert p['number'] == 0
+    _, p = A.certainty_score('Some Title', ['X'], [], None, None, None, [{'name': 'Series B', 'sequence': '3'}], aud)
+    assert p['number'] == 10
