@@ -61,3 +61,10 @@ def test_unreadable_decision_files_are_not_wiped(tmp_path, monkeypatch):
     monkeypatch.setattr('builtins.open', real_open)
     assert C._load_json(q, {}) == {'x': 1}
     C._save_json(q, {'x': 1, 'y': 2})
+
+
+def test_planned_change_files_of_web_actions_are_unique():
+    """F137: book page / review list / series page actions named their planned-changes file to the second - two clicks in one second
+    shared one file (the second overwrote the first before its apply read it)."""
+    src = open(os.path.join(ROOT, 'webui', 'app.py'), encoding='utf-8').read()
+    assert "strftime('%Y%m%d-%H%M%S')\n" not in src.replace("  # F137", "\n# F137") and src.count("%H%M%S-%f')") >= 7

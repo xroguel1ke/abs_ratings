@@ -377,7 +377,7 @@ def book_field(key, field, action):
     new = row['aud']
     if field == 'authors': new = [{'name': n} for n in new]
     old = row['abs'] if field not in ('authors',) else [{'name': n} for n in row['abs'] or []]
-    rid = 'book-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+    rid = 'book-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')  # F137: unique per click (two clicks in one second shared one file)
     os.makedirs(core.REPORT_DIR, exist_ok=True)
     with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
         f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': key.split('_', 1)[-1], 'key': key,
@@ -651,7 +651,7 @@ def _queue_process(accept, reject):
     if bad: flash(T('%(c)s is no valid ISBN - nothing written.', c=', '.join(bad)), 'error')
     jobs = []
     if planned:
-        rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+        rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')  # F137
         os.makedirs(core.REPORT_DIR, exist_ok=True)
         with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
             for p in planned: f.write(json.dumps(dict(p, run=rid, ts=datetime.now().isoformat(timespec='seconds'), source='review_list', dry_run=True), ensure_ascii=False) + '\n')
@@ -728,7 +728,7 @@ def queue_action(qid, action):
     elif action == 'accept' and item.get('kind') in ('title', 'isbn', 'authors') and item.get('candidate'):
         # write through abs_apply.py (value check against ABS, journal, undo) - no new Audible request
         field = item['kind']
-        rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+        rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')  # F137
         iid = item['key'].split('_', 1)[1]
         if field == 'isbn':
             if not core.isbn_valid(item['candidate']):
@@ -770,7 +770,7 @@ def set_language(key, lang_name):
     iid = key.split('_', 1)[-1]
     try: md = (core.abs_get(s, f'/api/items/{iid}').json().get('media') or {}).get('metadata') or {}
     except Exception: flash(T('ABS not reachable.'), 'error'); return redirect(url_for('review_page') + '#sonstiges')
-    rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+    rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')  # F137
     os.makedirs(core.REPORT_DIR, exist_ok=True)
     with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
         f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': iid, 'key': key, 'title': md.get('title'),
@@ -790,7 +790,7 @@ def review_action(mid, action):
         except Exception: flash(T('ABS not reachable.'), 'error'); return redirect(url_for('review_page') + '#sonstiges')
         new = [{'name': s.get('name'), 'sequence': s.get('sequence')} for s in cur if s.get('name') != x['series']]
         old = [{'name': s.get('name'), 'sequence': s.get('sequence')} for s in cur]
-        rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+        rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')  # F137
         os.makedirs(core.REPORT_DIR, exist_ok=True)
         with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
             f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': x['item'], 'key': x['key'], 'title': x['title'],
@@ -814,7 +814,7 @@ def review_action(mid, action):
         core.set_decision(mid, 'removed')
         if new == cur:
             flash(T('Decision saved. It is applied with the next scan.'), 'ok'); return redirect(url_for('review_page') + '#sonstiges')
-        rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+        rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')  # F137
         os.makedirs(core.REPORT_DIR, exist_ok=True)
         with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
             f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': x['item'], 'key': x['key'], 'title': x['title'],
@@ -1062,7 +1062,7 @@ def series_rename():
     s = core.load_settings()
     se = next((x for x in core.library_series() if x['lib'] == lib and x['name'] == old), None)
     if not se: abort(404)
-    rid = 'series-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+    rid = 'series-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')  # F137
     os.makedirs(core.REPORT_DIR, exist_ok=True)
     with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
         for b in se['books']:
