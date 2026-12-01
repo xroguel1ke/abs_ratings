@@ -58,3 +58,18 @@ def test_chain_rest_waits_when_its_start_fails(monkeypatch):
     import inspect
     src = inspect.getsource(C.RunManager._wait)
     assert "res_ = self.start(k_, after=after[1:], **kw_)" in src and "pend_job(k2_, kw2_)" in src
+
+
+def test_start_pending_does_not_hold_the_file_lock(monkeypatch):
+    """F124: RUNNER.start takes RUNNER.lock and then _lock - start_pending called it while holding _lock (lock order inverted)."""
+    seen = []
+    C._save_json(C.PENDING_FILE, [])
+    monkeypatch.setattr(C.RUNNER, 'running', lambda: False)
+    def fake_start(kind, **kw):
+        seen.append(C._lock._is_owned() if hasattr(C._lock, '_is_owned') else None)  # held by this thread right now?
+        return 'r9', None
+    monkeypatch.setattr(C.RUNNER, 'start', fake_start)
+    C.pend_items(['L_z']); C.pend_job('apply', {'undo_args': ['--run', 'x', '--apply'], 'label': 'X'})
+    assert C.start_pending() == 'r9'
+    assert seen == [False] or seen == [None]
+    assert C._load_json(C.PENDING_FILE, None) == []  # the started jobs left the list (label rewrite does not matter)

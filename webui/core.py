@@ -844,12 +844,18 @@ def start_pending():
     if RUNNER.running(): return None
     with _lock:
         p = [j for j in _load_json(PENDING_FILE, []) if isinstance(j, dict) and j.get('kind')]
-        if not p: return None
-        for j in p:
-            if j['kind'] == 'item': j['kw']['label'] = f"{len(j['kw'].get('only_items') or [])} books from the review list (waited for a scan)"
-        new_id, err = RUNNER.start(p[0]['kind'], after=[(j['kind'], j['kw']) for j in p[1:]], **p[0]['kw'])
-        if not err: _save_json(PENDING_FILE, [])
-        return new_id
+    if not p: return None
+    started_ = [json.dumps(j, sort_keys=True) for j in p]  # as on the file (before the label below)
+    for j in p:
+        if j['kind'] == 'item': j['kw']['label'] = f"{len(j['kw'].get('only_items') or [])} books from the review list (waited for a scan)"
+    # code loop 2026-12-01 (F124): RUNNER.start takes RUNNER.lock and then _lock (_save_run) - calling it while holding _lock could
+    # deadlock against a start from a web request (RUNNER.lock -> _lock). Started outside _lock; only the started jobs leave the list
+    new_id, err = RUNNER.start(p[0]['kind'], after=[(j['kind'], j['kw']) for j in p[1:]], **p[0]['kw'])
+    if not err:
+        with _lock:
+            rest_ = [j for j in _load_json(PENDING_FILE, []) if isinstance(j, dict) and json.dumps(j, sort_keys=True) not in started_]
+            _save_json(PENDING_FILE, rest_)
+    return new_id
 
 
 _LOOP_ERRS = set()
