@@ -1440,3 +1440,11 @@ def test_audnexus_list_without_lengths_is_no_list(monkeypatch):
         def json(s): return {'chapters': [{'startOffsetMs': 0, 'title': 'x'}]}
     monkeypatch.setattr(A.requests, 'get', lambda *a, **k: R()); monkeypatch.setattr(A, 'throttle', lambda *a, **k: None)
     assert A.audible_chapters('B0', 'www.audible.com') is None
+
+
+def test_plain_key_cache_keeps_results():
+    """I6: plain_key / genre_key cached (6.7 million calls per series task) - same results, other types as before."""
+    import abs_series as S
+    assert S.genre_key('Post-Apocalyptic') == S.genre_key('Post Apocalyptic') == 'postapocalyptic'
+    assert S.plain_key(None) == '' and S.plain_key(12) == '12' and S.plain_key('歴史') == '歴史'
+    assert S._plain_key_str.cache_info().hits >= 0

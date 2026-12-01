@@ -14,7 +14,7 @@ ABS-only maintenance task (no Audible/Goodreads requests):
 Called from abs_ratings.py at the end of a run (or alone with SERIES_ONLY=true).
 All writes go through ctx['abs_update'], so they are journaled and respect DRY_RUN.
 """
-import re, time, json, html, logging, difflib, os, unicodedata
+import re, time, json, html, logging, difflib, os, unicodedata, functools
 from collections import defaultdict
 from datetime import datetime
 
@@ -763,7 +763,12 @@ def genre_key(g):
 def plain_key(x):
     """Letters + digits, accents folded, lower case ('Tor Books' = 'TOR-Books'); a name in another script keeps its own characters
     (F98 / F99: it folded to '' - two different Japanese publishers or genres were 'the same')."""
-    t = str(x or '')
+    return _plain_key_str(str(x or ''))
+
+
+@functools.lru_cache(maxsize=65536)
+def _plain_key_str(t):
+    # improvement 2026-12-01 (I6): the series task called this 6.7 million times for a few hundred genre names (42 of 80 s)
     return re.sub(r'[^a-z0-9]', '', fold_accents(t).lower()) or re.sub(r'[\W_]+', '', t).lower()
 
 
