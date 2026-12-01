@@ -1408,3 +1408,25 @@ def test_source_caches_saved_in_batches(monkeypatch):
     assert len(w) == 6
     import inspect
     assert 'save_source_caches(force=True)' in inspect.getsource(A.main)
+
+
+def test_series_lists_prefetched_in_bulk(monkeypatch):
+    """I5: stale series lists were asked one request per series; now 50 series products per request, same relationships."""
+    import abs_ratings as A
+    calls = []
+    class R:
+        status_code = 200
+        def __init__(s, j): s._j = j
+        def json(s): return s._j
+    def get(url, params=None, **kw):
+        calls.append((url, params.get('asins')))
+        if url.endswith('/catalog/products') and params.get('response_groups') == 'relationships':
+            return R({'products': [{'asin': a, 'relationships': [{'asin': 'K' + a, 'relationship_to_product': 'child', 'sequence': '1'}]} for a in params['asins'].split(',')]})
+        return R({'products': [{'asin': a, 'title': 'T', 'release_date': '2020-01-01', 'language': 'english'} for a in params['asins'].split(',')]})
+    monkeypatch.setattr(A.requests, 'get', get); monkeypatch.setattr(A, 'throttle', lambda *a, **k: None)
+    A._SERIES_REL_PREFETCH.clear()
+    A.prefetch_series_relationships([('api.audible.com', 'S%d' % i) for i in range(60)], {})
+    assert len(calls) == 2 and len(A._SERIES_REL_PREFETCH) == 60
+    cache = {}
+    m = A.series_members_full('api.audible.com', 'S5', cache)
+    assert m and m[0]['asin'] == 'KS5' and len(calls) == 3  # only the members' product request, no single series request

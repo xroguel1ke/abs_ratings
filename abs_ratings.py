@@ -5391,12 +5391,14 @@ def series_members_full(host, sasin, cache):
         if c and datetime.now(timezone.utc) - datetime.fromisoformat(c['ts']) < timedelta(days=SERIES_LIST_DAYS): return c['members']
     except (KeyError, ValueError): pass
     hdr = {"User-Agent": FIXED_USER_AGENT, "Accept": "application/json"}
-    throttle('audible_api', host)
-    try:
-        r = requests.get(f"https://{host}/1.0/catalog/products/{sasin}", params={"response_groups": "relationships"}, headers=hdr, timeout=15)
-        if r.status_code == 404: cache[ck] = {'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'members': []}; return []
-        rel = (r.json().get('product') or {}).get('relationships') if r.status_code == 200 else None
-    except (requests.RequestException, ValueError): rel = None
+    if (host, sasin) in _SERIES_REL_PREFETCH: rel = _SERIES_REL_PREFETCH.pop((host, sasin))  # I5: from the bulk request
+    else:
+        throttle('audible_api', host)
+        try:
+            r = requests.get(f"https://{host}/1.0/catalog/products/{sasin}", params={"response_groups": "relationships"}, headers=hdr, timeout=15)
+            if r.status_code == 404: cache[ck] = {'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'members': []}; return []
+            rel = (r.json().get('product') or {}).get('relationships') if r.status_code == 200 else None
+        except (requests.RequestException, ValueError): rel = None
     if rel is None: return None
     kids = [(x['asin'], str(x.get('sequence') or '').strip()) for x in rel if x.get('relationship_to_product') == 'child' and x.get('asin')]
     info = {}
@@ -5413,6 +5415,32 @@ def series_members_full(host, sasin, cache):
                 'language': map_language((info.get(a) or {}).get('language'))} for a, q in kids]
     cache[ck] = {'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'members': members}
     return members
+
+_SERIES_REL_PREFETCH = {}  # (api host, series asin) -> relationships of the series product (I5, filled in bulk per run)
+
+
+def prefetch_series_relationships(pairs, cache):
+    """improvement 2026-12-01 (I5): the daily refresh asked every stale series list ONE request at a time (661 series, 0.5 s apart).
+    Audible answers 50 series products per request with the same relationships; a product the bulk answer lacks is asked singly as before."""
+    by_host = {}
+    for h, sa in pairs:
+        c = cache.get(f"v2|{h}|{sa}")
+        try:
+            if c and datetime.now(timezone.utc) - datetime.fromisoformat(c['ts']) < timedelta(days=SERIES_LIST_DAYS): continue
+        except (KeyError, ValueError): pass
+        by_host.setdefault(h, []).append(sa)
+    hdr = {"User-Agent": FIXED_USER_AGENT, "Accept": "application/json"}
+    for h, lst in by_host.items():
+        lst = sorted(set(lst))
+        for i in range(0, len(lst), 50):
+            throttle('audible_api', h)
+            try:
+                r = requests.get(f"https://{h}/1.0/catalog/products", params={"asins": ",".join(lst[i:i + 50]), "response_groups": "relationships"}, headers=hdr, timeout=30)
+                prods = (r.json().get('products') or []) if r.status_code == 200 else []
+            except (requests.RequestException, ValueError): prods = []
+            for p in prods:
+                if p.get('asin') in lst[i:i + 50] and isinstance(p.get('relationships'), list): _SERIES_REL_PREFETCH[(h, p['asin'])] = p['relationships']
+
 
 def missing_in_series_task():
     """User request 2026-11-09: missing volumes of the library's series (only real gaps, see missing_series.py) -> reports/missing_in_series.json."""
@@ -5436,6 +5464,17 @@ def missing_in_series_task():
     out, asked, checked = [], 0, []
     todo_ = sorted(SERIES_BOOKS.items())
     logging.info(f"📚 Missing volumes: checking {len(todo_)} series (Audible series lists are refreshed after {SERIES_LIST_DAYS:g} day(s))")
+    # I5: the first candidate of every series in bulk (the one that answered before - same order as the loop below)
+    first_ = []
+    for (lib_p, _), books_p in todo_:
+        langs_p = [b['lang'] for b in books_p if b.get('lang')]
+        lang_p = max(set(langs_p), key=langs_p.count) if langs_p else None  # as in the loop below
+        sas_p = by_key.get(_k(books_p[0]['name'])) or set()
+        if not sas_p or lang_p not in hosts: continue
+        c_p = [(h, sa) for h in hosts[lang_p] for sa in sorted(sas_p)]
+        c_p.sort(key=lambda c: not (cache.get(f"v2|{c[0]}|{c[1]}") or {}).get('members'))
+        first_.append(c_p[0])
+    prefetch_series_relationships(first_, cache)
     for n_, ((lib, _), books) in enumerate(todo_, 1):
         if n_ % 100 == 0: logging.info(f"   … {n_}/{len(todo_)} series checked")  # 2026-11-16: the daily list refresh took 15 min without a line (looked stuck)
         name = books[0]['name']
