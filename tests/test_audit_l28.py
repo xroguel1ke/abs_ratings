@@ -1498,3 +1498,11 @@ def test_big_caches_written_compact(tmp_path):
     A.rw_json(str(c), {'a': [1, 2], 'b': {'c': 'd'}}); A.rw_json(str(n), {'a': [1, 2]})
     assert '\n' not in c.read_text(encoding='utf-8') and J.loads(c.read_text(encoding='utf-8')) == {'a': [1, 2], 'b': {'c': 'd'}}
     assert '\n' in n.read_text(encoding='utf-8')
+
+
+def test_undo_skips_a_broken_journal_line(tmp_path):
+    """F152: one broken line in changes.jsonl stopped every undo (json error)."""
+    import abs_undo as U
+    p = tmp_path / 'changes.jsonl'
+    p.write_text('{"run": "r", "item": "i", "field": "title", "ts": "t"}\n{"run": "r", "it\n', encoding='utf-8')
+    assert [e['item'] for e in U.load(str(p))] == ['i']

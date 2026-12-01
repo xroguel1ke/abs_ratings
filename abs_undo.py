@@ -48,9 +48,18 @@ def norm(field, v):
 
 
 def load(path):
+    """code loop 2026-12-01 (F152): one broken line (a write cut off by a container stop) stopped every undo - it is skipped (and counted)."""
     if not os.path.exists(path): return []
+    out, bad = [], 0
     with open(path, encoding='utf-8') as f:
-        return [json.loads(l) for l in f if l.strip()]
+        for l in f:
+            if not l.strip(): continue
+            try: e = json.loads(l)
+            except ValueError: bad += 1; continue
+            if isinstance(e, dict): out.append(e)
+            else: bad += 1
+    if bad: print(f"({bad} unreadable line(s) in {os.path.basename(path)} skipped)")
+    return out
 
 
 def entry_id(e): return f"{e['run']}|{e['item']}|{e['field']}|{e['ts']}"
