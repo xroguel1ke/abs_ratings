@@ -2739,7 +2739,7 @@ _SERIES_CHILDREN = {}  # (api host, series asin) -> [child asin]  (per store: a 
 try:
     for _t, _a in (json.load(open(SERIES_ASIN_FILE, encoding='utf-8')) if os.path.exists(SERIES_ASIN_FILE) else {}).items():
         SERIES_ASINS[_t] = set(_a)
-except (OSError, ValueError): pass
+except (OSError, ValueError, AttributeError, TypeError): _RW_BLOCKED.add(SERIES_ASIN_FILE)  # F136: never saved over at exit
 
 def note_series(series_list):
     for s in series_list or []:
@@ -2755,6 +2755,7 @@ def _atomic_dump(path, obj):
         if os.path.exists(tmp): os.remove(tmp)
 
 def save_series_asins():
+    if SERIES_ASIN_FILE in _RW_BLOCKED: return  # F136: the file could not be read at the start - the few names of this run never replace it
     try:
         os.makedirs(os.path.dirname(SERIES_ASIN_FILE) or '.', exist_ok=True)
         _atomic_dump(SERIES_ASIN_FILE, {t: sorted(a) for t, a in list(SERIES_ASINS.items())})
@@ -2765,7 +2766,7 @@ AUTHOR_LINKS_FILE = os.path.join(SCRIPT_DIR, 'audible_authors.json')  # ABS auth
 AUTHOR_LINKS = {}
 try:
     for _n, _a in (json.load(open(AUTHOR_LINKS_FILE, encoding='utf-8')) if os.path.exists(AUTHOR_LINKS_FILE) else {}).items(): AUTHOR_LINKS[_n] = set(_a)
-except (OSError, ValueError): pass
+except (OSError, ValueError, AttributeError, TypeError): _RW_BLOCKED.add(AUTHOR_LINKS_FILE)  # F136
 
 def note_author_links(abs_authors, aud_data):
     """Only for single-author books: the ABS author and the Audible author of the SAME verified product are the same person."""
@@ -2777,6 +2778,7 @@ def note_author_links(abs_authors, aud_data):
             AUTHOR_LINKS.setdefault(names[0], set()).add(aa[0]['asin'])
 
 def save_author_links():
+    if AUTHOR_LINKS_FILE in _RW_BLOCKED: return  # F136
     try:
         _atomic_dump(AUTHOR_LINKS_FILE, {n: sorted(a) for n, a in list(AUTHOR_LINKS.items())})
     except OSError: pass

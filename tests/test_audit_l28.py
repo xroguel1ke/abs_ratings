@@ -1306,3 +1306,15 @@ def test_unreadable_state_file_is_not_overwritten(tmp_path, monkeypatch):
     assert A.rw_json(p) == [{'key': 'a'}]  # untouched; a later read clears the block
     A.rw_json(p, [{'key': 'a'}, {'key': 'b'}])
     assert len(A.rw_json(p)) == 2
+
+
+def test_learned_caches_not_saved_over_after_a_failed_read(tmp_path, monkeypatch):
+    """F136: audible_series.json / audible_authors.json that could not be read at the start were replaced at exit by this run's few names."""
+    import abs_ratings as A
+    p = str(tmp_path / 'audible_series.json'); open(p, 'w').write('{"x": ["A1"]')  # cut off
+    monkeypatch.setattr(A, 'SERIES_ASIN_FILE', p); monkeypatch.setitem(A.SERIES_ASINS, 'new', {'B1'})
+    monkeypatch.setattr(A, '_RW_BLOCKED', A._RW_BLOCKED | {p})
+    A.save_series_asins()
+    assert open(p).read() == '{"x": ["A1"]'
+    import inspect
+    assert '_RW_BLOCKED.add(SERIES_ASIN_FILE)' in inspect.getsource(A) and '_RW_BLOCKED.add(AUTHOR_LINKS_FILE)' in inspect.getsource(A)
