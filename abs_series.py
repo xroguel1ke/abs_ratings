@@ -51,9 +51,21 @@ def series_variant(name):
     return frozenset(k for k, pats in VARIANT_MARKERS.items() if any(re.search(p, n) for p in pats))
 
 
+# user 2026-12-01 (F127, 'The Ten Realms: A Military Portal Fantasy LitRPG Series'): a marketing tail after ':' / ' - ' in a series name
+# is no part of the name - it blocked the series-label subtitle rule ('(The Ten Realms, Book 5)'). Needs 'A/An', a genre marketing word and
+# a closing 'Series / Saga / Adventure / Novel': of 829 library + Audible series names only that one matches.
+SERIES_MARKETING_TAIL = re.compile(r"(?i)\s*(?::|\s[-\u2013])\s+an?\s+(?:[\w'\u2019-]+\s+){0,5}?(?:litrpg|gamelit|progression fantasy|cultivation|xianxia|"
+                                   r"wuxia|isekai|dungeon core)(?:\s+[\w'\u2019-]+){0,3}?\s+(?:series|saga|adventures?|novels?)\s*$")
+
+
+def strip_marketing_tail(name):
+    n = SERIES_MARKETING_TAIL.sub('', str(name or ''))
+    return n if len(n.strip()) >= 2 else str(name or '')
+
+
 def series_key(name):
     """Normalized series name: no edition markers, punctuation, leading article or generic words."""
-    n = unicodedata.normalize('NFC', str(name or "")).lower()  # F91: None-safe; F92: decomposed umlauts == composed
+    n = unicodedata.normalize('NFC', strip_marketing_tail(name)).lower()  # F91: None-safe; F92: decomposed umlauts == composed; F127
     for pats in VARIANT_MARKERS.values():
         for p in pats: n = re.sub(p, ' ', n)
     for p in FORMAT_PHRASES: n = re.sub(p, ' ', n)
@@ -1161,6 +1173,7 @@ def strip_series_format(name):
     the name without the format label (user 2026-11-15: '(Light Novel)' out of series names too)."""
     n = re.sub(r'(?i)\s*\((?:light\s*novels?|unabridged|ungek(?:ü|ue)rzt|abridged)\)', '', name or '')
     n = re.sub(r'(?i)\s+light\s*novels?\s*$', '', n)
+    n = strip_marketing_tail(n)  # F127: 'The Ten Realms: A Military Portal Fantasy LitRPG Series' -> 'The Ten Realms'
     return re.sub(r'\s{2,}', ' ', n).strip() or (name or '')
 
 

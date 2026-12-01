@@ -1210,3 +1210,17 @@ def test_apply_skips_empty_authors_and_stops_without_owner_list(monkeypatch, tmp
     assert P.norm('tags', ['b', 'a']) == P.norm('tags', ['a', 'b'])
     ok['v'] = False
     assert P.main() == 3
+
+
+def test_series_marketing_tail_is_cut():
+    """F127 (user 2026-12-01): 'The Ten Realms: A Military Portal Fantasy LitRPG Series' - the tail blocked the subtitle rule."""
+    import abs_series as S
+    for n in ('The Ten Realms: A Military Portal Fantasy LitRPG Series', 'The Ten Realms - A Military Portal Fantasy LitRPG Series'):
+        assert S.strip_series_format(n) == 'The Ten Realms' and S.series_key(n) == S.series_key('The Ten Realms')
+    for n in ('Codename: Freedom', 'Space: 1969 & 1972', 'Death: Genesis', 'Legend of Drizzt: Dark Elf Trilogy', 'Forgotten Realms - Sellswords',
+              'Cradle', 'The Elder Empire: Sea', 'Defiance of the Fall', ': A LitRPG Series'):
+        assert S.strip_series_format(n) == n
+    sub = 'A LitRPG Fantasy Series (The Ten Realms, Book 5)'
+    ser = [{'name': S.strip_series_format('The Ten Realms - A Military Portal Fantasy LitRPG Series'), 'sequence': '5'}]
+    assert S.clean_series_label_subtitle(sub, ser, 'English') == 'A LitRPG Fantasy Series'
+    assert S.clean_series_label_subtitle('The Ten Realms, Book 11', [dict(ser[0], sequence='11')], 'English') == ''
