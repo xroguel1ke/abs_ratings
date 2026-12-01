@@ -1520,3 +1520,10 @@ def test_series_task_stops_when_a_single_item_did_not_load(monkeypatch):
     ctx = {'session': Sess(), 'abs_url': 'http://x', 'library_ids': ['L']}
     recs = S.collect_records(ctx)
     assert [r['id'] for r in recs] == ['a'] and ctx.get('_load_failed')
+
+
+def test_number_chain_title_is_no_box_set():
+    """F159: '11-22-63' was a box set (range '11-22')."""
+    import abs_ratings as A
+    assert not A.is_boxset_title('11-22-63')
+    assert A.is_boxset_title('Die Chroniken 1-3') and A.is_boxset_title('Books 1-3') and A.is_boxset_title("Legend: Publisher's Pack 2")

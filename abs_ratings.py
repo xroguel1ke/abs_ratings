@@ -1113,7 +1113,9 @@ def folder_book_title(item_data):
     if not t or re.fullmatch(r'(?i)(?:vol(?:ume)?\.?|book|part|teil|band)\s*\d+', t): return None
     return t
 
-BOXSET_RE = re.compile(r"\b\d+\s*[-–]\s*\d+\b|\b(trilog(y|ie)|box\s*set|boxed set|omnibus|sammelband|gesamtausgabe|publisher.?s pack|complete (series|collection)|collection)\b|\bbooks?\s+\d+\s*(?:-|–|&|and|,)\s*\d+", re.I)
+# code loop 2026-12-01 (F159): a number CHAIN is no volume range - '11-22-63' (Stephen King) counted as a box set (its Hardcover / Audible
+# matches had to be box sets too)
+BOXSET_RE = re.compile(r"(?<!\d[-–])\b\d+\s*[-–]\s*\d+\b(?!\s*[-–]\s*\d)|\b(trilog(y|ie)|box\s*set|boxed set|omnibus|sammelband|gesamtausgabe|publisher.?s pack|complete (series|collection)|collection)\b|\bbooks?\s+\d+\s*(?:-|–|&|and|,)\s*\d+", re.I)
 def is_boxset_title(t):
     if not t: return False
     if re.search(r'\S\s+/\s+\S.*\S\s+/\s+\S', t): return True  # 'Dämonenblut / Nachtfeuer / Perlmond'
