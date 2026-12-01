@@ -945,8 +945,9 @@ def asin_plausibility(abs_title, abs_authors, aud_title, aud_sub, aud_authors, a
     auth = match_author(abs_authors, ", ".join(aud_authors or [])) if (abs_authors and aud_authors) else None  # None = cannot tell
     reasons = [f"title {t:.2f}", "author " + {True: "✓", False: "✗", None: "?"}[auth]]
     if t < 0.5 and auth is False:
-        norm_n = lambda n: re.sub(r"[^a-z]", "", n.lower())
-        narr_hit = bool({norm_n(n) for n in abs_narrators or [] if n} & {norm_n(n) for n in aud_narrators or [] if n})
+        # code loop 2026-12-01 (F125): letters a-z only folded every name in another script ('花澤香菜', 'Иван') to '' - two different
+        # such narrators were 'the same' and a wrong ASIN passed as 'asin_ok_metadata_differs'; name_key keeps their own characters
+        narr_hit = bool({k for n in abs_narrators or [] if n and (k := name_key(n))} & {k for n in aud_narrators or [] if n and (k := name_key(n))})
         if narr_hit and abs_dur and aud_dur and abs(abs_dur - aud_dur) <= 120:  # same recording: the ASIN is right, ABS title/author are what is off
             return "asin_ok_metadata_differs", reasons + ["narrator ✓", "runtime ±2 min"]
         return "wrong", reasons
@@ -7691,7 +7692,7 @@ def _author_lane(item):
     can never pass the duplicate-ASIN/ISBN guard at the same moment."""
     md = (item.get('media') or {}).get('metadata') or {}
     a = md.get('authorName') or ', '.join(x.get('name', '') if isinstance(x, dict) else str(x) for x in (md.get('authors') or []))
-    a = re.sub(r'[^a-z]', '', unicodedata.normalize('NFKD', (a or '').split(',')[0]).lower())
+    a = name_key((a or '').split(',')[0])  # F125: an author in another script got '' -> a lane per BOOK (his copies could run at once)
     return a or f"_{item.get('id')}"
 
 def run_books(work_queue, one):

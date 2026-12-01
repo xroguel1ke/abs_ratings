@@ -1164,3 +1164,18 @@ def test_hardcover_search_hit_gets_its_editions(monkeypatch):
     assert "release_year editions(limit:60){ release_date }" in src and "doc = dict(doc, editions=" in src
     d = A.hc_result({'id': 1, 'title': 'T', 'release_year': 2005, 'editions': [{'release_date': '2014-12-01'}] * 15 + [{'release_date': '2005-10-25'}]}, 'search')
     assert A.hc_majority_year(d['year'], d['edition_years'], 2021) == 2014
+
+
+def test_names_in_another_script_are_no_wildcard():
+    """F125: asin_plausibility's narrator check and the author lanes folded names in another script to '' (every such name equal /
+    no lane) - same class as F96/F97."""
+    import abs_ratings as A
+    v, _ = A.asin_plausibility('Völlig anderer Titel', ['Author One'], 'Something Else Entirely', '', ['Author Two'],
+                               abs_narrators=['花澤香菜'], aud_narrators=['佐藤利奈'], abs_dur=36000, aud_dur=36030)
+    assert v == 'wrong'
+    v, _ = A.asin_plausibility('Völlig anderer Titel', ['Author One'], 'Something Else Entirely', '', ['Author Two'],
+                               abs_narrators=['花澤香菜'], aud_narrators=['花澤 香菜'], abs_dur=36000, aud_dur=36030)
+    assert v == 'asin_ok_metadata_differs'
+    lane = lambda n, i: A._author_lane({'id': i, 'media': {'metadata': {'authorName': n}}})
+    assert lane('川原 礫', 'a') == lane('川原 礫', 'b') != lane('長月達平', 'c')
+    assert lane('Brandon Sanderson', 'a') == lane('Brandon Sanderson', 'b') == 'brandonsanderson'
