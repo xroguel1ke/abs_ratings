@@ -298,7 +298,7 @@ def dashboard():
              'other_edition': counts.get('other_edition', 0), 'not_found': counts.get('not_found', 0),
              'no_ratings_yet': counts.get('no_ratings_yet', 0), 'ignored': counts.get('ignored', 0),
              'merged': len(merged), 'review': len(rv.get('series', [])) + len(rv.get('authors', [])),
-             'queue': len(queue), 'other': len(rv.get('languages') or []) + len(rv.get('other') or []),
+             'queue': len(queue), 'other': len(rv.get('languages') or []) + len(rv.get('other') or []) + len(rv.get('outliers') or []),  # F129: F128's list too
              'history': core.history_count()}
     sources = core._load_json(os.path.join(core.CONFIG_DIR, 'source_health.json'), {})
     return render_template('dashboard.html', sources=sources, tab=tab, tiles=tiles, problems=problems, merged=merged, review=rv, queue=queue,

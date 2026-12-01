@@ -14,3 +14,9 @@ def test_user_drop_and_decision():
     assert C._load_json(os.path.join(C.CONFIG_DIR, 'user_drops.json'), {}) == {'L_1': {'genres': ['youngadult'], 'tags': ['Tie-In']}}
     C.set_decision('outlier|L|1|youngadult', 'removed')
     assert [x['id'] for x in C.review()['outliers']] == ['outlier|L|1|tiein']
+
+
+def test_dashboard_tile_counts_outliers():
+    """F129: the dashboard tile 'Other' left out F128's outlier list."""
+    import inspect, webui.app as W
+    assert "len(rv.get('outliers') or [])" in inspect.getsource(W.dashboard)
