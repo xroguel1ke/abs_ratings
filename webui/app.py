@@ -591,9 +591,12 @@ def merged_action(mid, action):
         core.set_decision(mid, 'undone')
         if m['kind'] == 'series': core.remove_alias(m['lib'], m['member'])
         if m.get('status') == 'applied':
-            run_id, err = core.RUNNER.start('undo', undo_args=['--merge-id', mid, '--apply'],
-                                            label=f"{T('Undo')}: {m['member']} → {m['target']}")
-            if err: flash(T(err), 'error'); return redirect(url_for('review_page') + ('#autoren' if m['kind'] == 'author' else '#reihen'))
+            job_ = {'undo_args': ['--merge-id', mid, '--apply'], 'label': f"{T('Undo')}: {m['member']} → {m['target']}"}
+            run_id, err = core.RUNNER.start('undo', **job_)
+            if err:  # F118: 'undone' is saved (no merge again) - the undo itself waits for the running scan instead of being lost
+                core.pend_job('undo', job_)
+                flash(T('Saved. A scan is running right now: it is written for this book with the next scan.'), 'ok')
+                return redirect(url_for('review_page') + ('#autoren' if m['kind'] == 'author' else '#reihen'))
             return redirect(url_for('run_view', run_id=run_id))
         flash(T('Merge discarded (it was only planned).'), 'ok')
     return redirect(url_for('review_page') + ('#autoren' if m['kind'] == 'author' else '#reihen'))

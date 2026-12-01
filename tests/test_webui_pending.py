@@ -44,3 +44,10 @@ def test_saved_decisions_wait_as_jobs(monkeypatch):
     assert kind == 'apply' and kw['undo_args'][1] == 'review-1'
     after = kw['after']
     assert len(after) == 1 and after[0][0] == 'item' and after[0][1]['only_items'] == ['L_d', 'L_e']
+
+
+def test_merge_undo_and_review_writes_use_the_waiting_list():
+    """F117 / F118: every place that saves a decision before starting its job falls back to pend_job / pend_items."""
+    src = open(os.path.join(ROOT, 'webui', 'app.py'), encoding='utf-8').read()
+    assert src.count('core.pend_job(') >= 4 and src.count('core.pend_items(') >= 2
+    assert "core.pend_job('undo', job_)" in src
