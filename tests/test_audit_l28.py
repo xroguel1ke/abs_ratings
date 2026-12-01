@@ -1570,3 +1570,23 @@ def test_undone_genres_in_another_order_are_not_written_again():
     """F164: the undo rule compared genres as str(list) - another order counted as a new value."""
     import abs_ratings as A
     assert A.listing_value('genres', ['Horror', 'Fantasy']) == A.listing_value('genres', ['fantasy', 'Horror'])
+
+
+def test_missing_volumes_keep_a_series_whose_list_failed(monkeypatch, tmp_path):
+    """F165: a series whose Audible list failed (None, not 404) was dropped from the report - its gaps vanished."""
+    import abs_ratings as A, json as J
+    monkeypatch.setattr(A, 'REPORT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'SERIES_MEMBERS_FILE', str(tmp_path / 'sm.json'))
+    old = {'lib': 'L', 'series': 'Saga', 'missing': [{'asin': 'B1', 'num': '2', 'upcoming': False}]}
+    (tmp_path / 'missing_in_series.json').write_text(J.dumps({'generated': '2026-11-30 10:00', 'series': [old], 'checked': ['Saga']}))
+    monkeypatch.setattr(A, 'SERIES_BOOKS', {('L', 'saga'): [{'name': 'Saga', 'lang': 'English', 'num': '1'}]})
+    monkeypatch.setattr(A, 'SERIES_ASINS', {'Saga': {'S1'}})
+    monkeypatch.setattr(A, 'BOOK_LANGUAGES', [])
+    monkeypatch.setattr(A, 'LISTING_FAILED', set())
+    monkeypatch.setattr(A, 'prefetch_series_relationships', lambda *a: None)
+    monkeypatch.setattr(A, 'series_members_full', lambda h, sa, c: None)
+    A.missing_in_series_task()
+    rep = J.loads((tmp_path / 'missing_in_series.json').read_text())
+    assert rep['series'] == [old] and rep['checked'] == ['Saga']
+    monkeypatch.setattr(A, 'series_members_full', lambda h, sa, c: [])  # 404: Audible has no such series any more -> gone
+    A.missing_in_series_task()
+    assert J.loads((tmp_path / 'missing_in_series.json').read_text())['series'] == []

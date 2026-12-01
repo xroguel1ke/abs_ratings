@@ -5498,7 +5498,11 @@ def missing_in_series_task():
     by_key = {}
     for t, asins in list(SERIES_ASINS.items()): by_key.setdefault(_k(t), set()).update(asins)
     hosts = {'German': ['api.audible.de'], 'English': ['api.audible.com', 'api.audible.co.uk']}
-    out, asked, checked = [], 0, []
+    out, asked, checked, kept_ = [], 0, [], 0
+    # code loop 2026-12-01 (F165): a series whose Audible list could not be loaded THIS run (network / Audible error - not a 404) was
+    # dropped from the report: its gaps vanished (calendar events deleted, back next run). Its last entry is kept instead
+    prev_by = {(x.get('lib'), x.get('series')): x for x in prev.get('series') or [] if isinstance(x, dict)}
+    prev_checked = set(prev.get('checked') or [])
     todo_ = sorted(SERIES_BOOKS.items())
     logging.info(f"📚 Missing volumes: checking {len(todo_)} series (Audible series lists are refreshed after {SERIES_LIST_DAYS:g} day(s))")
     # I5: the first candidate of every series in bulk (the one that answered before - same order as the loop below)
@@ -5525,10 +5529,16 @@ def missing_in_series_task():
         # asked first; the others only when it fails. Every series is still checked in every run, lists stay as fresh as before.
         cands = [(h, sa) for h in hosts[lang] for sa in sorted(sasins)]
         cands.sort(key=lambda c: not (cache.get(f"v2|{c[0]}|{c[1]}") or {}).get('members'))  # stable: the old order otherwise
+        unknown_ = False
         for h, sa in cands:
             m = series_members_full(h, sa, cache); asked += 1
             if m: members, store = m, h.replace('api.', 'www.'); break
-        if not members: continue
+            unknown_ = unknown_ or m is None
+        if not members:
+            if unknown_ and (old_ := prev_by.get((lib, name))):
+                out.append(old_); kept_ += 1
+            if unknown_ and name in prev_checked: checked.append(name)
+            continue
         checked.append(name)  # Audible knows this series: the series page can show 'complete'
         miss = MS.compare(books, members, _v(name), lang, MISSING_NOVELLAS)
         # a volume the library has OUTSIDE this series (other series name, no series, other ASIN) is no gap: ASIN or title anywhere
@@ -5542,7 +5552,8 @@ def missing_in_series_task():
         if miss: out.append({'lib': lib, 'series': name, 'author': books[0].get('author_name') or books[0].get('author'), 'language': lang, 'have': len(books), 'store': store, 'missing': miss})
     rw_json(SERIES_MEMBERS_FILE, cache)
     rw_json(os.path.join(REPORT_DIR, 'missing_in_series.json'), {'generated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'series': out, 'checked': sorted(set(checked))})
-    logging.info(f"📚 Missing volumes: {sum(len(x['missing']) for x in out)} in {len(out)} series (series lists checked: {asked})")
+    logging.info(f"📚 Missing volumes: {sum(len(x['missing']) for x in out)} in {len(out)} series (series lists checked: {asked})"
+                 + (f" - {kept_} series kept from the last report (Audible list not loadable this run)" if kept_ else ''))
 
 def source_down(source, why):
     """Switch a source off for the rest of the run (failed check / tripped breaker): no misses, no writes from it, alert in the summary."""
