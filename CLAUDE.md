@@ -207,6 +207,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F116 (code loop): review-list accepts (ASIN / Hardcover) that meet a running scan wait in pending_items.json; the scheduler starts one real single-book run for them once no scan runs (the next normal scan only takes due books).
   F117 (code loop): every review-list job whose decision is saved before its start (title / ISBN / authors apply, series removal, bulk selection) waits in pending_items.json when a scan runs (pend_job) - the entry left the list and nothing was written.
   F118 (code loop): a merge undo whose decision is saved waits as a job when a scan runs (was lost).
+  F119 (code loop): when the next job of a chain cannot start (another script runs), the rest of the chain waits in pending_items.json instead of being dropped.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

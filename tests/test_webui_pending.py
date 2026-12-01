@@ -51,3 +51,10 @@ def test_merge_undo_and_review_writes_use_the_waiting_list():
     src = open(os.path.join(ROOT, 'webui', 'app.py'), encoding='utf-8').read()
     assert src.count('core.pend_job(') >= 4 and src.count('core.pend_items(') >= 2
     assert "core.pend_job('undo', job_)" in src
+
+
+def test_chain_rest_waits_when_its_start_fails(monkeypatch):
+    """F119: RunManager._wait started the next chained job and ignored an error (another script running) - the chain was lost."""
+    import inspect
+    src = inspect.getsource(C.RunManager._wait)
+    assert "res_ = self.start(k_, after=after[1:], **kw_)" in src and "pend_job(k2_, kw2_)" in src

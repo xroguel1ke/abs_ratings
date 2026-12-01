@@ -783,7 +783,9 @@ class RunManager:
             if s.get('GCAL_ENABLED'): calendar_sync(load_settings())  # never raises: a calendar problem must not touch the run
         if after and run['status'] != 'stopped':
             k_, kw_ = after[0]
-            self.start(k_, after=after[1:], **kw_)
+            res_ = self.start(k_, after=after[1:], **kw_)
+            if isinstance(res_, tuple) and res_[1]:  # code loop 2026-12-01 (F119): another script runs (docker exec / night job) - the rest of the chain waits instead of being lost
+                for k2_, kw2_ in after: pend_job(k2_, kw2_)
 
     def stop(self):
         if self.running():
