@@ -138,19 +138,46 @@ DEFAULTS.update({
 _lock = threading.RLock()
 
 
+_SESSION_SECRET = secrets.token_hex(32)  # F133: used while settings.json cannot be read (never written in that case)
+
+
 def load_settings():
     with _lock:
+        broken = False
         try:
             with open(SETTINGS_FILE, encoding='utf-8') as f: data = json.load(f)
-        except (OSError, ValueError): data = {}
+            if not isinstance(data, dict): raise ValueError('settings.json is no JSON object')
+        except FileNotFoundError: data = {}
+        except (OSError, ValueError) as e:
+            # code loop 2026-12-01 (F133): an unreadable / broken settings.json was replaced by the DEFAULTS at once (the missing secret key
+            # triggered a save) - ABS address, token, schedules gone. Now: a copy is kept once, nothing is written, defaults only in memory
+            broken, data = True, {}
+            try:
+                bk = f"{SETTINGS_FILE}.broken-{datetime.now():%Y%m%d}"
+                if os.path.exists(SETTINGS_FILE) and not os.path.exists(bk):
+                    import shutil; shutil.copy2(SETTINGS_FILE, bk)
+                    import logging; logging.getLogger("webui").error(f"settings.json not readable ({e}) - copy kept as {os.path.basename(bk)}, nothing overwritten")
+            except OSError: pass
         s = dict(DEFAULTS); s.update(data)
         if not s.get('secret_key'):
-            s['secret_key'] = secrets.token_hex(32); save_settings(s)
+            if broken: s['secret_key'] = _SESSION_SECRET
+            else: s['secret_key'] = secrets.token_hex(32); save_settings(s)
         return s
 
 
-def save_settings(s):
+def _settings_unreadable():
+    try:
+        with open(SETTINGS_FILE, encoding='utf-8') as f: return not isinstance(json.load(f), dict)
+    except FileNotFoundError: return False
+    except (OSError, ValueError): return True
+
+
+def save_settings(s, force=False):
+    """force: a save you started (settings page, import, password). Background saves (scan form, weekly summary) never replace a settings.json
+    that cannot be read (F133: it would be overwritten with the defaults)."""
     with _lock:
+        if not force and _settings_unreadable():
+            import logging; logging.getLogger('webui').error('settings.json not readable - background save skipped (nothing overwritten)'); return
         os.makedirs(CONFIG_DIR, exist_ok=True)
         tmp = SETTINGS_FILE + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as f: json.dump(s, f, indent=2, ensure_ascii=False)
@@ -235,7 +262,7 @@ def settings_import(data):
     if s.get('schedule_enabled') and s.get('schedule_mode') == 'cron' and not next_run_time(s):
         old_ = load_settings()
         for k in ('schedule_cron', 'schedule_mode', 'schedule_enabled'): s[k] = old_.get(k, s.get(k)) if k != 'schedule_enabled' else old_.get(k, False)
-    save_settings(s)
+    save_settings(s, force=True)
     return n
 
 
@@ -318,7 +345,7 @@ def check_password(s, pw): return check_password_hash(s['password_hash'], pw or 
 
 
 def set_password(s, pw):
-    s['password_hash'] = generate_password_hash(pw); s['must_change_password'] = False; save_settings(s)
+    s['password_hash'] = generate_password_hash(pw); s['must_change_password'] = False; save_settings(s, force=True)
 
 
 def coerce(ftype, value):

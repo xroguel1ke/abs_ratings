@@ -1032,7 +1032,7 @@ def test_settings_import_checks_types(monkeypatch):
     import webui.core as C
     saved = {}
     monkeypatch.setattr(C, 'load_settings', lambda: {'REFRESH_DAYS': 90})
-    monkeypatch.setattr(C, 'save_settings', lambda s: saved.update(s))
+    monkeypatch.setattr(C, 'save_settings', lambda s, **k: saved.update(s))
     num = next(f[0] for f in C.FIELDS if f[2] == 'int')
     flag = next(f[0] for f in C.FIELDS if f[2] == 'bool')
     ch = next(f for f in C.FIELDS if f[2].startswith('choice:'))
@@ -1061,7 +1061,7 @@ def test_settings_import_refuses_a_schedule_that_never_fires(monkeypatch):
     import webui.core as C
     store = {'schedule_enabled': True, 'schedule_mode': 'cron', 'schedule_cron': '30 2 * * *', 'schedule_time': '02:30'}
     monkeypatch.setattr(C, 'load_settings', lambda: dict(store))
-    monkeypatch.setattr(C, 'save_settings', lambda s: store.update(s))
+    monkeypatch.setattr(C, 'save_settings', lambda s, **k: store.update(s))
     C.settings_import({'schedule_cron': '0 */6* * *', 'schedule_time': '25:99', 'schedule_days': ['x']})
     assert store['schedule_cron'] == '30 2 * * *' and store['schedule_time'] == '02:30'
     C.settings_import({'schedule_cron': '0 */6 * * *'})

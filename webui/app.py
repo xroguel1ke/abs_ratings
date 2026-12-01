@@ -1171,7 +1171,7 @@ def settings():
             s['apprise_url'] = (request.form.get('apprise_url') or '').strip()
             s['notify_events'] = [e for e in core.NOTIFY_EVENTS if request.form.get('ev_' + e) == 'on']
         if not groups_in: flash(T('Unknown section.'), 'error'); return redirect(url_for('settings'))
-        core.save_settings(s)
+        core.save_settings(s, force=True)
         flash(T('%(s)s: saved.', s=T(sec)), 'ok')
         return redirect(url_for('settings') + '#' + core.section_slug(sec))
     libs = core.abs_libraries(s) if s.get('ABS_URL') and s.get('API_TOKEN') else []

@@ -28,3 +28,16 @@ def test_save_json_uses_its_own_temp_name(tmp_path):
     assert "path + '.tmp'" not in inspect.getsource(C._save_json)
     p = str(tmp_path / 'y.json'); C._save_json(p, {'b': 2})
     assert C._load_json(p, None) == {'b': 2} and [f.name for f in tmp_path.iterdir()] == ['y.json']
+
+
+def test_broken_settings_are_never_replaced_by_defaults():
+    """F133: an unreadable settings.json was replaced by the defaults (missing secret key -> save); background saves did the same."""
+    p = C.SETTINGS_FILE
+    open(p, 'w').write('{"ABS_URL": "http://abs", "secret_key": "x"')  # cut off
+    s = C.load_settings()
+    assert s['secret_key'] and open(p).read() == '{"ABS_URL": "http://abs", "secret_key": "x"'
+    assert any(f.startswith('settings.json.broken-') for f in os.listdir(C.CONFIG_DIR))
+    C.save_settings(dict(s, scan_form={}))  # background save: skipped
+    assert open(p).read() == '{"ABS_URL": "http://abs", "secret_key": "x"'
+    C.save_settings(dict(s, ABS_URL='http://new'), force=True)  # your own save
+    assert C.load_settings()['ABS_URL'] == 'http://new'
