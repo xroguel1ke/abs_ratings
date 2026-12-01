@@ -1545,6 +1545,7 @@ def audible_chapters(asin, domain):
     try:  # F101: a malformed answer (no startOffsetMs, text instead of numbers) is 'no chapter list', never an exception
         chs = [(float(c['startOffsetMs']) / 1000, float(c['lengthMs']) / 1000, str(c.get('title') or '').strip()) for c in j['chapters']
                if isinstance(c, dict) and c.get('lengthMs') is not None]
+        if not chs: return None  # code loop 2026-12-01 (F148): no usable entry left - '([], ...)' made match_chapters fail on chs[-1]
         return chs, float(j.get('brandIntroDurationMs') or 0) / 1000, float(j.get('brandOutroDurationMs') or 0) / 1000
     except (KeyError, TypeError, ValueError): return None
 

@@ -1430,3 +1430,13 @@ def test_series_lists_prefetched_in_bulk(monkeypatch):
     cache = {}
     m = A.series_members_full('api.audible.com', 'S5', cache)
     assert m and m[0]['asin'] == 'KS5' and len(calls) == 3  # only the members' product request, no single series request
+
+
+def test_audnexus_list_without_lengths_is_no_list(monkeypatch):
+    """F148: an Audnexus list whose entries all lack lengthMs came back as ([], ...) and match_chapters failed on chs[-1]."""
+    import abs_ratings as A
+    class R:
+        status_code = 200
+        def json(s): return {'chapters': [{'startOffsetMs': 0, 'title': 'x'}]}
+    monkeypatch.setattr(A.requests, 'get', lambda *a, **k: R()); monkeypatch.setattr(A, 'throttle', lambda *a, **k: None)
+    assert A.audible_chapters('B0', 'www.audible.com') is None
