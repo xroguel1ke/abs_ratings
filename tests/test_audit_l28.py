@@ -1326,3 +1326,11 @@ def test_pause_analysis_of_a_moved_file_is_no_error(tmp_path, monkeypatch):
     monkeypatch.setattr(CA, 'FFMPEG', '/usr/bin/ffmpeg')
     monkeypatch.setattr(CA, 'audio_files', lambda item: [(str(tmp_path / 'gone.mp3'), 100.0)])
     assert CA.book_silences({}, str(tmp_path / 'cache')) is None
+
+
+def test_chapter_check_survives_a_write_error():
+    """F141: one ABS timeout while writing chapters / review entries stopped the whole chapter check (fingerprints unsaved)."""
+    import inspect, chapter_check as CC
+    src = inspect.getsource(CC.main)
+    loop = src[src.index('for job, sil, new, why in ex.map(work, todo):'):]
+    assert loop.split('\n')[1].strip().startswith('try:') and "chapter check failed while writing" in loop
