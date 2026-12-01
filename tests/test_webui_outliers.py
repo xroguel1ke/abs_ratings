@@ -194,3 +194,10 @@ def test_run_progress_incremental_equals_full_read(tmp_path):
     C._prog_cache.clear(); C._prog_state.clear(); b = C.run_progress(str(p))
     a.pop('finish', None); b.pop('finish', None)
     assert a == b and a['n'] == 8 and a['audible_found'] == 1 and a['titles'] == 1
+
+
+def test_run_start_survives_a_refused_save():
+    """F156: a refused runs.json save at the start (F134) kept the run's waiter from starting."""
+    import inspect
+    src = inspect.getsource(C.RunManager.start)
+    assert "try: self._save_run(run)" in src and src.index("try: self._save_run(run)") < src.index("threading.Thread(target=self._wait")

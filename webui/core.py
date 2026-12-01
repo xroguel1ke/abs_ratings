@@ -815,7 +815,10 @@ class RunManager:
                    'end': None, 'status': 'running', 'log': os.path.basename(log_path),
                    'console': f"console_{run_id}.log", 'summary': ''}
             self.current = run
-            self._save_run(run)
+            # code loop 2026-12-01 (F156): the process runs already - a refused save (F134) must not keep the waiter from starting (the run's
+            # end was never recorded and the caller got an error page)
+            try: self._save_run(run)
+            except Exception: _loop_error('Run start (runs.json)')
             threading.Thread(target=self._wait, args=(run, out, s, list(after or [])), daemon=True).start()
             return run_id, None
 
