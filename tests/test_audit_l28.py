@@ -1448,3 +1448,16 @@ def test_plain_key_cache_keeps_results():
     assert S.genre_key('Post-Apocalyptic') == S.genre_key('Post Apocalyptic') == 'postapocalyptic'
     assert S.plain_key(None) == '' and S.plain_key(12) == '12' and S.plain_key('歴史') == '歴史'
     assert S._plain_key_str.cache_info().hits >= 0
+
+
+def test_loosely_similar_same_answers_with_the_quick_bounds():
+    """I7: quick_ratio pre-checks (upper bounds) - the answers equal the plain ratio() test for a spread of name pairs."""
+    import difflib, random, abs_series as S
+    names = ['Discworld', 'Discworld: Witches', 'The Witcher', 'Witcher', 'Wheel of Time', 'The Wheel of Time', 'Stormlight Archive',
+             'The Stormlight Archive', 'Dungeon Crawler Carl', 'Dungeon Crawler', 'Mistborn', 'Mistborn Era 2', 'Cradle', 'Cradel', 'Expanse']
+    old = lambda a, b: None if not a.key or not b.key else ('spelling' if difflib.SequenceMatcher(None, a.key, b.key).ratio() >= S.LOOSE_NAME_RATIO
+        else ('contained' if ((set(a.key.split()) <= set(b.key.split())) or (set(b.key.split()) <= set(a.key.split())))
+              and max(len(w) for w in (set(a.key.split()) & set(b.key.split()) or {''})) >= 4 else None))
+    for x in names:
+        for y in names:
+            assert S.loosely_similar(S.Series(x), S.Series(y)) == old(S.Series(x), S.Series(y)), (x, y)

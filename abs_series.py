@@ -225,7 +225,10 @@ def loosely_similar(a, b):
     'Discworld: Witches' / 'Discworld' - normally never merged), None = not similar."""
     if not a.key or not b.key: return None
     wa, wb = set(a.key.split()), set(b.key.split())
-    if difflib.SequenceMatcher(None, a.key, b.key).ratio() >= LOOSE_NAME_RATIO: return 'spelling'
+    # improvement 2026-12-01 (I7): 218 000 pairs per series task - real_quick_ratio / quick_ratio are upper bounds of ratio(), so a pair
+    # below the threshold there can never reach it: the same answers, the expensive ratio() only for the few close pairs (12 s of 36 s)
+    sm = difflib.SequenceMatcher(None, a.key, b.key)
+    if sm.real_quick_ratio() >= LOOSE_NAME_RATIO and sm.quick_ratio() >= LOOSE_NAME_RATIO and sm.ratio() >= LOOSE_NAME_RATIO: return 'spelling'
     if (wa <= wb or wb <= wa) and max(len(w) for w in (wa & wb or {''})) >= 4: return 'contained'
     return None
 
