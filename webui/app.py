@@ -657,7 +657,8 @@ def _queue_process(accept, reject):
     if jobs:
         new_id, err = core.RUNNER.start(jobs[0][0], after=jobs[1:], **jobs[0][1])
         if not err: return redirect(url_for('run_view', run_id=new_id))
-        flash(T(err), 'error')
+        for k_, kw_ in jobs: core.pend_job(k_, kw_)  # F117: the decisions are saved - the jobs wait for the running scan
+        flash(T('Saved. A scan is running right now: it is written for this book with the next scan.'), 'ok')
     else: flash(T('%(n)s entries done.', n=len(accept) + len(reject)), 'ok')
     return redirect(url_for('review_page') + '#buecher')
 
@@ -740,9 +741,12 @@ def queue_action(qid, action):
             f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': iid, 'key': item['key'], 'title': item.get('title'),
                                 'field': field, 'old': old, 'new': item['candidate'], 'source': 'review_list', 'dry_run': True}, ensure_ascii=False) + '\n')
         core.set_queue_decision(qid, action)
-        new_id, err = core.RUNNER.start('apply', undo_args=['--run', rid, '--apply'], label=f"{field.capitalize()} from the review list: {item.get('title')}",
-                                             run_settings={'ABS_BACKUP': False})  # the user checked it himself: no 3-minute ABS backup (undo stays possible)
-        if err: flash(T(err), 'error'); return redirect(url_for('review_page') + '#buecher')
+        job_ = {'undo_args': ['--run', rid, '--apply'], 'label': f"{field.capitalize()} from the review list: {item.get('title')}",
+                'run_settings': {'ABS_BACKUP': False}}  # the user checked it himself: no 3-minute ABS backup (undo stays possible)
+        new_id, err = core.RUNNER.start('apply', **job_)
+        if err:  # F117: the decision is saved - the change waits for the running scan instead of being lost
+            core.pend_job('apply', job_)
+            flash(T('Saved. A scan is running right now: it is written for this book with the next scan.'), 'ok'); return redirect(url_for('review_page') + '#buecher')
         return redirect(url_for('run_view', run_id=new_id))
     elif action == 'accept':
         flash(T('Proposal confirmed: %(c)s. This kind is not written automatically yet - please change it in ABS.', c=item.get('candidate')), 'ok')
@@ -788,8 +792,11 @@ def review_action(mid, action):
             f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': x['item'], 'key': x['key'], 'title': x['title'],
                                 'field': 'series', 'old': old, 'new': new, 'source': 'review_list', 'dry_run': True}, ensure_ascii=False) + '\n')
         core.set_decision(mid, 'removed')
-        new_id, err = core.RUNNER.start('apply', undo_args=['--run', rid, '--apply'], label=f"Series removed from the review list: {x['title']}", run_settings={'ABS_BACKUP': False})
-        if err: flash(T(err), 'error'); return redirect(url_for('review_page') + '#sonstiges')
+        job_ = {'undo_args': ['--run', rid, '--apply'], 'label': f"Series removed from the review list: {x['title']}", 'run_settings': {'ABS_BACKUP': False}}
+        new_id, err = core.RUNNER.start('apply', **job_)
+        if err:  # F117: the decision 'removed' is saved - the change waits for the running scan
+            core.pend_job('apply', job_)
+            flash(T('Saved. A scan is running right now: it is written for this book with the next scan.'), 'ok'); return redirect(url_for('review_page') + '#sonstiges')
         return redirect(url_for('run_view', run_id=new_id))
     if action not in ('merge', 'keep', 'merge_as'): abort(400)
     if action == 'merge_as':  # merge, but the candidate's name becomes the target ('choose the target name')

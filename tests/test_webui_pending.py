@@ -27,4 +27,20 @@ def test_pending_books_stay_when_the_start_fails(monkeypatch):
     monkeypatch.setattr(C.RUNNER, 'start', lambda kind, **kw: (None, 'A scan is already running.'))
     C._save_json(C.PENDING_FILE, []); C.pend_items(['L_c'])
     C.start_pending()
-    assert C._load_json(C.PENDING_FILE, None) == ['L_c']
+    p = C._load_json(C.PENDING_FILE, None)
+    assert len(p) == 1 and p[0]['kw']['only_items'] == ['L_c']
+
+
+def test_saved_decisions_wait_as_jobs(monkeypatch):
+    """F117: title / ISBN / authors / series-removal applies and bulk jobs whose decision is saved wait too (they were lost)."""
+    started = []
+    C._save_json(C.PENDING_FILE, [])
+    monkeypatch.setattr(C.RUNNER, 'running', lambda: False)
+    monkeypatch.setattr(C.RUNNER, 'start', lambda kind, **kw: (started.append((kind, kw)) or ('r2', None)))
+    C.pend_job('apply', {'undo_args': ['--run', 'review-1', '--apply'], 'label': 'Title from the review list: X'})
+    C.pend_items(['L_d']); C.pend_items(['L_e'])
+    assert C.start_pending() == 'r2'
+    kind, kw = started[0]
+    assert kind == 'apply' and kw['undo_args'][1] == 'review-1'
+    after = kw['after']
+    assert len(after) == 1 and after[0][0] == 'item' and after[0][1]['only_items'] == ['L_d', 'L_e']

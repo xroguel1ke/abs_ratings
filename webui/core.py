@@ -823,19 +823,29 @@ def pend_items(keys):
     """code loop 2026-12-01 (F116): a review-list 'accept' while a scan runs promised 'written with the next scan' - but the next scan only
     takes a book that is due (up to REFRESH_DAYS later). These books wait here; the scheduler starts one real single-book run for them as
     soon as no scan runs (start_pending)."""
+    pend_job('item', {'dry_run': False, 'only_items': list(keys), 'label': 'books from the review list (waited for a scan)',
+                      'run_settings': {'ABS_BACKUP': False}})
+
+
+def pend_job(kind, kw):
+    """F117: any review-list job whose decision is already saved (apply of a title / ISBN / authors / series change, ASIN runs) waits
+    here when a scan runs - before, the entry left the list and nothing was written. Single-book runs are merged into one."""
     with _lock:
-        p = [k for k in _load_json(PENDING_FILE, []) if isinstance(k, str)]
-        p += [k for k in keys if k not in p]
+        p = [j for j in _load_json(PENDING_FILE, []) if isinstance(j, dict) and j.get('kind')]
+        if kind == 'item' and (same := next((j for j in p if j['kind'] == 'item'), None)):
+            same['kw']['only_items'] = list(dict.fromkeys(same['kw'].get('only_items', []) + list(kw.get('only_items') or [])))
+        else: p.append({'kind': kind, 'kw': kw})
         _save_json(PENDING_FILE, p)
 
 
 def start_pending():
     if RUNNER.running(): return None
     with _lock:
-        p = [k for k in _load_json(PENDING_FILE, []) if isinstance(k, str)]
+        p = [j for j in _load_json(PENDING_FILE, []) if isinstance(j, dict) and j.get('kind')]
         if not p: return None
-        new_id, err = RUNNER.start('item', dry_run=False, only_items=p, label=f"{len(p)} books from the review list (waited for a scan)",
-                                   run_settings={'ABS_BACKUP': False})
+        for j in p:
+            if j['kind'] == 'item': j['kw']['label'] = f"{len(j['kw'].get('only_items') or [])} books from the review list (waited for a scan)"
+        new_id, err = RUNNER.start(p[0]['kind'], after=[(j['kind'], j['kw']) for j in p[1:]], **p[0]['kw'])
         if not err: _save_json(PENDING_FILE, [])
         return new_id
 
