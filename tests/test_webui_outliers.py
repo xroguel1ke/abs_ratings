@@ -201,3 +201,10 @@ def test_run_start_survives_a_refused_save():
     import inspect
     src = inspect.getsource(C.RunManager.start)
     assert "try: self._save_run(run)" in src and src.index("try: self._save_run(run)") < src.index("threading.Thread(target=self._wait")
+
+
+def test_nicety_caches_never_break_book_page_or_quick_mode():
+    """F157: the book page's Audible cache and quick mode's fingerprint save could raise RuntimeError (F134) - both are niceties."""
+    import inspect
+    assert "except (OSError, RuntimeError): pass  # F157" in inspect.getsource(C.book_detail)
+    assert "except (OSError, RuntimeError): pass  # (never in the way of the new books" in inspect.getsource(C.quick_poll)
