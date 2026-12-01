@@ -499,6 +499,24 @@ def loose_chapters(abs_chs, dur, aud, sil, max_diff=LOOSE_SECONDS):
 
 
 def decide(abs_chs, dur, aud, sil):
+    """decide_lists() + the file's chapter NAMES (night run 2026-12-01, F121: 'He Who Fights With Monsters 9' / 'The Hobbit' - Audible's
+    list had only 'Chapter 1..N', the file's named chapters ('Chapter I - An Unexpected Party') were replaced and the names lost).
+    Audible's numbered list on the pauses takes the file's names when both have the same count and the offsets between them change
+    smoothly (one recording, slow drift); otherwise the named chapters are kept - unless they belong to another edition (marks past
+    the file's end) or are file parts."""
+    new, why = decide_lists(abs_chs, dur, aud, sil)
+    if not new or len(abs_chs or []) <= 1: return new, why
+    own_named = not all(RE_GENERIC.match(str(c.get('title') or '')) for c in abs_chs) and not numbered_parts(abs_chs)
+    if not own_named or not all(RE_GENERIC.match(str(c.get('title') or '')) for c in new): return new, why
+    if len(abs_chs) == len(new):
+        d = [float(a.get('start') or 0) - float(b['start']) for a, b in zip(abs_chs, new)]
+        if max(abs(x) for x in d) <= 120 and all(abs(y - x) <= 10 for x, y in zip(d, d[1:])):
+            return [dict(c, title=str(a.get('title') or c['title'])) for c, a in zip(new, abs_chs)], why + "; the file's own chapter names kept"
+    if 'start after its end' in why or 'file parts' in why: return new, why
+    return None, "Audible has only numbered chapters and the file's own names do not map one to one onto them: the named chapters are kept"
+
+
+def decide_lists(abs_chs, dur, aud, sil):
     """(new chapter list or None, reason). aud = (chs, intro, outro) from Audible. Books WITHOUT usable chapters get Audible's chapters
     on the pauses. A book WITH chapters keeps them unless they do not sit at pauses (download split points) or only carry numbers -
     then Audible's (aligned) chapters are better."""

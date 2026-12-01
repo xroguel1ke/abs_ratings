@@ -1127,3 +1127,21 @@ def test_rating_symbols_always_five_places():
         out = A.moon_rating(v)
         full, half, empty = A.RATING_SYMBOL_SETS.get(A.RATING_ICONS, A.RATING_SYMBOL_SETS['moons'])
         assert sum(out.count(c) for c in {full, half, empty} if c) == 5, (v, out)
+
+
+def test_numbered_audible_list_keeps_the_files_chapter_names(monkeypatch):
+    """F121 (night run 2026-12-01): Audible's list had only 'Chapter 1..N' - the file's named chapters were replaced and the names lost
+    ('He Who Fights With Monsters 9', 'The Hobbit'). Same count + smooth drift: names carried over; else the named chapters are kept."""
+    import chapter_audio as CA
+    own = [{'start': 0.0, 'end': 18.0, 'title': 'Opening Credits'}] + \
+          [{'start': 18.0 + i * 1000 + i * 0.5, 'end': 18.0 + (i + 1) * 1000 + (i + 1) * 0.5, 'title': f'Chapter {i + 1}. Name {i + 1}'} for i in range(10)]
+    aud_new = [{'id': i, 'start': float(c['start']) - i * 0.4, 'end': 0.0, 'title': f'Chapter {i + 1}'} for i, c in enumerate(own)]
+    monkeypatch.setattr(CA, 'decide_lists', lambda *a: (aud_new, 'aligned'))
+    new, why = CA.decide(own, 10100.0, None, None)
+    assert [c['title'] for c in new] == [c['title'] for c in own] and 'names kept' in why
+    assert [c['start'] for c in new] == [c['start'] for c in aud_new]  # Audible's positions
+    monkeypatch.setattr(CA, 'decide_lists', lambda *a: (aud_new[:1] + aud_new[2:] + [dict(aud_new[-1], start=9999.0)], 'aligned'))  # not one to one
+    new, why = CA.decide(own, 10100.0, None, None)
+    assert new is None and 'named chapters are kept' in why
+    monkeypatch.setattr(CA, 'decide_lists', lambda *a: (aud_new[:5], "aligned; 3 of the file's own marks start after its end"))
+    assert CA.decide(own, 10100.0, None, None)[0] == aud_new[:5]  # another edition's list: Audible's numbered one

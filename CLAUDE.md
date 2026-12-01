@@ -209,6 +209,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F118 (code loop): a merge undo whose decision is saved waits as a job when a scan runs (was lost).
   F119 (code loop): when the next job of a chain cannot start (another script runs), the rest of the chain waits in pending_items.json instead of being dropped.
   F120 (code loop): calendar sync needs a readable missing-volumes report (series list) - without it every future release event was deleted.
+  F121 (night run 2026-12-01): chapter_audio.decide keeps the file's chapter NAMES when Audible's list is only 'Chapter 1..N' - carried over onto Audible's positions when both have the same count and the offsets drift smoothly (HWFM 9), else the named chapters are kept (The Hobbit); another edition's list / file parts still take Audible's.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
