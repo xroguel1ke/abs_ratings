@@ -68,3 +68,10 @@ def test_planned_change_files_of_web_actions_are_unique():
     shared one file (the second overwrote the first before its apply read it)."""
     src = open(os.path.join(ROOT, 'webui', 'app.py'), encoding='utf-8').read()
     assert "strftime('%Y%m%d-%H%M%S')\n" not in src.replace("  # F137", "\n# F137") and src.count("%H%M%S-%f')") >= 7
+
+
+def test_failing_helper_never_stops_the_schedule(monkeypatch):
+    """F138: the next scheduled scan was planned after start_pending / quick_poll / weekly_summary - a helper that kept raising stopped it."""
+    import inspect
+    src = inspect.getsource(C.scheduler_loop)
+    assert src.index('planned = nxt') < src.index('weekly_summary(s)') and "('Weekly summary', lambda: weekly_summary(s))" in src

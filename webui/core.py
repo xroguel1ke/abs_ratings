@@ -930,14 +930,16 @@ def scheduler_loop():
                 # switched off just before the slot: no run; previous run still busy: this slot is skipped
                 if s.get('schedule_enabled') and not RUNNER.running(): RUNNER.start('full', trigger='schedule', label='Scheduled scan')
                 planned = None
-            start_pending()  # F116: review-list accepts that met a running scan
-            quick_poll(s)
-            weekly_summary(s)
             if planned is None or planned > datetime.now():  # a changed time / day / cron moves the planned slot (later too, not only earlier)
                 planned = nxt
-            cleanup_logs(s)
         except Exception:
             _loop_error('Scheduler')
+        # code loop 2026-12-01 (F138): the slot was planned AFTER these helpers - one that kept failing (weekly mail, an unreadable pending
+        # file) stopped every scheduled scan without a word. Each helper on its own now, the schedule first
+        for name_, fn_ in (('Waiting jobs', start_pending), ('Quick mode', lambda: quick_poll(s)), ('Weekly summary', lambda: weekly_summary(s)),
+                           ('Log cleanup', lambda: cleanup_logs(s))):
+            try: fn_()
+            except Exception: _loop_error(name_)
         time.sleep(20)
 
 
