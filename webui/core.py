@@ -1004,7 +1004,9 @@ def quick_poll(s):
         _quick['tried'].update(changed)
         RUNNER.start('chapters', trigger='quick', only_items=[k for k, _ in changed], label=f'Quick mode: chapters of {len(changed)} replaced audio file(s)')
     elif cover_due:
-        for k in cover_due: _quick['cover'][k] = (retry.get(k) or {}).get('n')
+        for k in cover_due:
+            n_, prev_ = (retry.get(k) or {}).get('n'), _quick['cover'].get(k)
+            _quick['cover'][k] = (n_, time.time(), (prev_[2] + 1) if prev_ and prev_[0] == n_ else 1)
         RUNNER.start('full', trigger='quick', only_items=cover_due[:int(s.get('BATCH_SIZE') or 300)], label=f'Quick mode: cover retry for {len(cover_due)} book(s)')
 
 
@@ -1016,7 +1018,11 @@ def _cover_retry_due(k, r):
     cover step does not loop every few minutes)."""
     try: n, ts = int(r.get('n') or 0), datetime.fromisoformat(r['ts'])
     except (KeyError, TypeError, ValueError, AttributeError): return False
-    if n not in _COVER_RETRY_WAIT or _quick['cover'].get(k) == n: return False
+    if n not in _COVER_RETRY_WAIT: return False
+    # F160: a retry run that ended BEFORE the cover step (ABS listing / Audible down) left 'n' as it was - that try was never repeated.
+    # Same n again after the next wait step, at most 3 starts per n (a book that never reaches the cover step does not loop for ever)
+    prev = _quick['cover'].get(k)
+    if prev and prev[0] == n and (prev[2] >= 3 or time.time() - prev[1] < _COVER_RETRY_WAIT.get(n + 1, 6 * 3600)): return False
     return (datetime.now(timezone.utc) - ts).total_seconds() >= _COVER_RETRY_WAIT[n]
 
 

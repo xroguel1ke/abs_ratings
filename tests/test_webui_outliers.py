@@ -231,3 +231,18 @@ def test_quick_mode_retries_a_failed_cover(monkeypatch, tmp_path):
     C._quick['t'] = 0; started.clear()
     C.quick_poll({'QUICK_MODE_MINUTES': 5, 'LIBRARY_IDS': 'L'})
     assert started == []                          # the same failed try is not retried twice
+
+
+def test_cover_retry_repeats_a_try_whose_run_ended_early(monkeypatch):
+    """F160: a retry run that ended before the cover step blocked that try until a container restart."""
+    import time as T_
+    from datetime import datetime as D, timedelta as TD, timezone as TZ
+    r = {'n': 1, 'ts': (D.now(TZ.utc) - TD(minutes=11)).isoformat(timespec='seconds')}
+    C._quick['cover'] = {}
+    assert C._cover_retry_due('k', r)
+    C._quick['cover']['k'] = (1, T_.time(), 1)
+    assert not C._cover_retry_due('k', r)                      # just started
+    C._quick['cover']['k'] = (1, T_.time() - 3700, 1)
+    assert C._cover_retry_due('k', r)                          # its run ended early: again after the next wait step
+    C._quick['cover']['k'] = (1, T_.time() - 99999, 3)
+    assert not C._cover_retry_due('k', r)                      # at most 3 starts per try

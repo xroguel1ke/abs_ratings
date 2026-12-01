@@ -259,6 +259,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   I11 (user 2026-12-01): failed cover download of a book without a cover -> cover_retry.json; quick mode retries it after 10 min / 1 h / 6 h (once per failed try, stops when the book has a cover).
   F158 (code loop): series task collect_records - one book that failed to load stops the task like a failed library (F150), no work on a partial library.
   F159 (code loop): is_boxset_title - a number chain (11-22-63) is no volume range / box set.
+  F160 (code loop): cover retry (I11) - a retry run that ended before the cover step is started again after the next wait step (max 3 starts per try).
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
