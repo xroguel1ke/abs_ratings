@@ -1427,6 +1427,7 @@ def scan_gate():
 
 OUR_WRITTEN = set()  # keys this run wrote to
 SECOND_PASS = []  # books whose ASIN came from Hardcover in this run: processed once more after the book step
+LISTING_FAILED = set()  # F151: libraries whose listing could not be loaded in this run (library-wide reports are not written)
 
 def refresh_own_fingerprints():
     """Check of the run 2026-11-15: 1884 'manual updates' after a run that changed genres / tags of most books - the fingerprints were
@@ -4822,7 +4823,11 @@ def run_libraries(history, failed, recheck):
                 for it in abs_session.get(f"{ABS_URL}/api/libraries/{lib_id}/items").json()['results']:
                     listed[f"{lib_id}_{it['id']}"] = it  # author for the parallel lanes
                     note_listing_item(lib_id, it)
-            except Exception as e: logging.warning(f"Could not load ASIN owners for {lib_id}: {e}")
+            except Exception as e:
+                # code loop 2026-12-01 (F151): without the listing the duplicate-ASIN / ISBN guards know no owners - a single book (every
+                # import) was processed anyway. Stopped; the web UI / quick mode starts it again
+                logging.error(f"Could not load the library {lib_id} (ASIN owners for the duplicate guard): {e} - books NOT processed, next run")
+                LISTING_FAILED.add(lib_id); return
         for k in ONLY_ITEMS:
             lib, _, iid = k.partition('_')
             batch.append(dict(listed.get(k) or {'id': iid, 'media': {}}, _lib=lib))
@@ -5036,7 +5041,8 @@ def build_queue(lib_id, history, recheck):
         # F110: an EMPTY library ('Non-Fiction Books' after every book moved) only counts as empty when ABS says total 0 - its old results
         # stayed in the web UI for ever; a transiently empty answer without that total removes nothing
         empty_ok_ = not items and getattr(r, 'status_code', 200) == 200 and j_.get('total') == 0
-    except Exception as e: logging.error(f"Lib Error: {e}"); return []
+    except Exception as e:
+        logging.error(f"Lib Error: {e}"); LISTING_FAILED.add(lib_id); return []  # F151: library-wide reports of this run are not written
     raw_keys_ = {f"{lib_id}_{it.get('id')}" for it in items}  # before the moved-item guard: a held-back book still exists
     items = guard_moved_items(lib_id, items)
     fp_store = rw_json(META_FP_FILE) or {}
@@ -5458,7 +5464,10 @@ def missing_in_series_task():
             try:
                 load_series_names(lib)
                 for it in abs_session.get(f"{ABS_URL}/api/libraries/{lib}/items").json()['results']: note_listing_item(lib, it)
-            except Exception as e: logging.warning(f"Missing volumes: library {lib} not loaded ({e})")
+            except Exception as e: logging.warning(f"Missing volumes: library {lib} not loaded ({e})"); LISTING_FAILED.add(lib)
+    if LISTING_FAILED:
+        # F151: a report built without a library drops its gaps - and the calendar sync deletes their future release events
+        logging.error(f"📚 Missing volumes not checked: library {', '.join(sorted(LISTING_FAILED))} could not be loaded in this run (report kept)"); return
     by_key = {}
     for t, asins in list(SERIES_ASINS.items()): by_key.setdefault(_k(t), set()).update(asins)
     hosts = {'German': ['api.audible.de'], 'English': ['api.audible.com', 'api.audible.co.uk']}

@@ -1474,3 +1474,18 @@ def test_series_task_stops_when_a_library_cannot_be_loaded(tmp_path):
            'index_file': str(idx), 'review_file': str(tmp_path / 'r.json'), 'report_dir': str(tmp_path), 'decisions_file': str(tmp_path / 'd.json')}
     res = S.run(ctx)
     assert res['merges'] == 0 and idx.read_text(encoding='utf-8') == '{"L": {"x": 1}}' and not (tmp_path / 'r.json').exists()
+
+
+def test_failed_listing_stops_single_book_mode_and_the_missing_report(monkeypatch, tmp_path):
+    """F151: single-book runs went on without the duplicate guards' listing; the missing-volumes report was rebuilt without the library."""
+    import abs_ratings as A
+    def boom(*a, **k): raise A.requests.exceptions.ConnectionError('down')
+    monkeypatch.setattr(A.abs_session, 'get', boom); monkeypatch.setattr(A, 'ONLY_ITEMS', ['L_1']); monkeypatch.setattr(A, 'LISTING_FAILED', set())
+    called = []
+    monkeypatch.setattr(A, 'process_queue', lambda *a, **k: called.append(1))
+    assert A.run_libraries({}, {}, {}) is None and called == [] and A.LISTING_FAILED == {'L'}
+    rep = tmp_path / 'missing_in_series.json'; rep.write_text('{"series": [], "keep": 1}', encoding='utf-8')
+    monkeypatch.setattr(A, 'REPORT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'SERIES_BOOKS', {}); monkeypatch.setattr(A, 'LIBRARY_IDS', ['L'])
+    monkeypatch.setattr(A, 'SERIES_MEMBERS_FILE', str(tmp_path / 'sm.json'))
+    A.missing_in_series_task()
+    assert rep.read_text(encoding='utf-8') == '{"series": [], "keep": 1}'
