@@ -119,3 +119,18 @@ def test_results_read_once_per_request(monkeypatch):
     assert len(n) == 1
     C.results(); C.results()  # outside a request: as before
     assert len(n) == 3
+
+
+def test_history_is_cached_until_the_journal_changes(monkeypatch):
+    """I3: the history page re-read all journal lines on every view."""
+    import json as J
+    p = os.path.join(C.CONFIG_DIR, 'changes.jsonl')
+    open(p, 'w', encoding='utf-8').write(J.dumps({'run': 'r1', 'item': 'i', 'field': 'title', 'ts': '2026-12-01T10:00:00'}) + '\n')
+    C._HISTORY_CACHE.update(sig=None, out=None)
+    n = []; real = C._history_read
+    monkeypatch.setattr(C, '_history_read', lambda: n.append(1) or real())
+    a = C.history(); b = C.history()
+    assert len(n) == 1 and a == b and a[0]['changes'] == 1
+    open(p, 'a', encoding='utf-8').write(J.dumps({'run': 'r2', 'item': 'i', 'field': 'title', 'ts': '2026-12-01T11:00:00'}) + '\n')
+    c = C.history()
+    assert len(n) == 2 and len(c) == 2

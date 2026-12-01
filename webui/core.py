@@ -1211,8 +1211,29 @@ def _undone_ids():
 def entry_id(e): return f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}"  # same id as abs_undo.py
 
 
+_HISTORY_CACHE = {'sig': None, 'out': None}
+
+
+def _file_sig(*paths):
+    out = []
+    for p in paths:
+        try: st = os.stat(p); out.append((st.st_size, st.st_mtime_ns))
+        except OSError: out.append(None)
+    return tuple(out)
+
+
 def history():
-    """Applied changes (changes.jsonl) grouped by run, newest first: [{run, start, end, changes, books, undone, fields{field: n}}]."""
+    """Applied changes (changes.jsonl) grouped by run, newest first: [{run, start, end, changes, books, undone, fields{field: n}}].
+    improvement 2026-12-01 (I3): kept while changes.jsonl and undone.jsonl are unchanged (70 000 lines, 1.2 s per page view)."""
+    sig = _file_sig(os.path.join(CONFIG_DIR, 'changes.jsonl'), os.path.join(CONFIG_DIR, 'undone.jsonl'))
+    with _lock:
+        if _HISTORY_CACHE['sig'] == sig and _HISTORY_CACHE['out'] is not None: return [dict(r, fields=dict(r['fields'])) for r in _HISTORY_CACHE['out']]
+    out = _history_read()
+    with _lock: _HISTORY_CACHE.update(sig=sig, out=out)
+    return [dict(r, fields=dict(r['fields'])) for r in out]
+
+
+def _history_read():
     undone, runs = _undone_ids(), {}
     try:
         with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') as f:
