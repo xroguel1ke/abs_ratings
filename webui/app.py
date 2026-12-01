@@ -990,6 +990,9 @@ def api_whatsnew():
         with open(os.path.join(core.CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') as f:
             for l in f:
                 if '"dry_run": true' in l: continue
+                # improvement 2026-12-01 (I9): the time stamp read from the text first - only newer lines are parsed (0.7 s per dashboard view)
+                i_ = l.find('"ts": "')
+                if i_ >= 0 and l[i_ + 7:i_ + 26] <= since_utc: continue
                 try: e = json.loads(l)
                 except ValueError: continue
                 if str(e.get('ts') or '')[:19] > since_utc and e.get('field') != 'description': ch += 1; books.add(e.get('key'))

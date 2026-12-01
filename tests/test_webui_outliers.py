@@ -148,3 +148,18 @@ def test_undone_ids_survive_a_broken_line():
     p = os.path.join(C.CONFIG_DIR, 'undone.jsonl')
     open(p, 'w', encoding='utf-8').write('{"id": "a"}\n{"id": "b\n{"id": "c"}\n')
     assert C._undone_ids() == {'a', 'c'}
+
+
+def test_whatsnew_counts_only_newer_changes():
+    """I9: 'since your last visit' parsed the whole journal; the time stamp is read from the text first - same counts."""
+    import json as J
+    import webui.app as W
+    p = os.path.join(C.CONFIG_DIR, 'changes.jsonl')
+    with open(p, 'w', encoding='utf-8') as f:
+        for ts, field in (('2026-11-01T10:00:00+00:00', 'title'), ('2026-12-01T12:00:00+00:00', 'title'), ('2026-12-01T13:00:00+00:00', 'description')):
+            f.write(J.dumps({'run': 'r', 'ts': ts, 'key': 'L_' + ts, 'field': field}) + '\n')
+    C.save_settings(dict(C.load_settings(), must_change_password=False), force=True)
+    c = W.app.test_client()
+    with c.session_transaction() as s: s['auth'] = True
+    j = c.get('/api/whatsnew?since=2026-12-01T00:00:00').get_json()
+    assert j['changes'] == 1 and j['books'] == 1
