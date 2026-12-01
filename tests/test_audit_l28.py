@@ -1224,3 +1224,39 @@ def test_series_marketing_tail_is_cut():
     ser = [{'name': S.strip_series_format('The Ten Realms - A Military Portal Fantasy LitRPG Series'), 'sequence': '5'}]
     assert S.clean_series_label_subtitle(sub, ser, 'English') == 'A LitRPG Fantasy Series'
     assert S.clean_series_label_subtitle('The Ten Realms, Book 11', [dict(ser[0], sequence='11')], 'English') == ''
+
+
+def test_series_outliers_and_user_drops(monkeypatch, tmp_path):
+    """F128 (user 2026-12-01, The Fifth Realm): Young Adult / Tie-In on ONE volume of a series -> review list; a value removed there is
+    never added again (series fill, Audible rebuild, theme tags); abs_apply writes tags as tags (inside 'metadata' ABS ignored them)."""
+    import json as J, sys as S_, abs_series as S, abs_ratings as A, abs_apply as P
+    rec = lambda i, g, t=(): {'id': str(i), 'lib': 'L', 'title': f'b{i}', 'genres': list(g), 'tags': set(t), 'authors': ['MC'],
+                              'series': [{'name': 'The Ten Realms', 'sequence': str(i)}]}
+    rs = [rec(1, ['Fantasy', 'Epic Fantasy']), rec(5, ['Fantasy', 'Young Adult'], ['Tie-In']), rec(6, ['Fantasy']), rec(7, ['Fantasy'])]
+    out = S.series_outliers(rs)
+    assert {(x['title'], x['field'], x['value']) for x in out} == {('b5', 'genres', 'Young Adult'), ('b5', 'tags', 'Tie-In')}
+    assert S.series_outliers(rs[:3]) == []  # 2 other volumes are too few
+    assert S.series_outliers(rs, {out[0]['id']: {'action': 'keep'}}) == out[1:]
+    rs[2]['genres'].append('Young Adult')
+    assert [x['value'] for x in S.series_outliers(rs)] == ['Tie-In']  # another volume has it too
+    # series fill never adds a value you removed
+    ctx = {'abs_update': lambda *a, **k: True, 'dry_run': True, 'genre_max': 6, 'genre_series_drops': {}, 'user_genre_drops': {'L_9': ['youngadult']}}
+    fill = [dict(rec(i, ['Fantasy', 'Young Adult'])) for i in (1, 2, 3)] + [rec(9, ['Fantasy'])]
+    S.series_genre_fill(ctx, fill)
+    assert 'Young Adult' not in fill[3]['genres'] and 'youngadult' in ctx['genre_series_drops'].get('L_9', [])
+    monkeypatch.setitem(A.USER_DROPS, 'L_9', {'genres': ['youngadult'], 'tags': ['Tie-In']})
+    assert A.user_dropped('L_9', 'tags') == {'tie-in'} and A.user_dropped('L_x', 'genres') == set()
+    # abs_apply: tags go through tags=
+    plan = [{'run': 'r2', 'item': 'i1', 'key': 'L1_i1', 'title': 'Book', 'field': 'tags', 'old': ['Tie-In', 'a'], 'new': ['a']}]
+    (tmp_path / 'planned_changes_r2.jsonl').write_text(J.dumps(plan[0]), encoding='utf-8')
+    monkeypatch.setattr(A, 'REPORT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'LAST_WRITTEN_FILE', str(tmp_path / 'lw.json'))
+    monkeypatch.setattr(A, 'setup_logging', lambda: None); monkeypatch.setattr(A, 'ABS_URL', 'http://abs'); monkeypatch.setattr(A, 'ABS_BACKUP', False)
+    class R:
+        def __init__(s, j): s.status_code, s._j = 200, j
+        def json(s): return s._j
+    monkeypatch.setattr(A.abs_session, 'get', lambda url, **kw: R({'results': []}) if url.endswith('/items') else R({'id': 'i1', 'media': {'tags': ['Tie-In', 'a'], 'metadata': {}}}))
+    calls = []
+    monkeypatch.setattr(A, 'abs_update', lambda iid, key, title, upd, meta, src, tags=None, old_tags=None: calls.append((upd, tags, old_tags)) or True)
+    monkeypatch.setattr(A, 'rw_json', lambda *a, **k: {})
+    monkeypatch.setattr(S_, 'argv', ['abs_apply.py', '--run', 'r2', '--apply'])
+    assert P.main() == 0 and calls == [({}, ['a'], ['Tie-In', 'a'])]

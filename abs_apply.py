@@ -112,6 +112,13 @@ def main():
                 if f == 'asin' and e.get('new') and (owners.get(e['new'], set()) - {key}):
                     logging.info(f"  ⛔ {title}: ASIN {e['new']} belongs to another book by now - skipped"); res['conflict'] += 1; continue
                 updates[f] = e['new']; old_meta.setdefault(f, cur)  # journal 'old' = the value ABS had before this apply
+            if 'tags' in updates:  # F128: tags are no metadata field - inside 'metadata' ABS ignored them (journaled, never written)
+                t_new, t_old = updates.pop('tags'), old_meta.pop('tags', None)
+                if a.apply:
+                    if A.abs_update(iid, key, title, {}, meta, 'applied:' + a.run, tags=t_new, old_tags=t_old):
+                        res['applied'] += 1; logging.info(f"  💾 {title}: tags")
+                    else: res['failed'] += 1
+                else: res['would'] += 1; logging.info(f"  ✓ {title}: would write tags")
             if updates:
                 if a.apply:
                     if A.abs_update(iid, key, title, updates, old_meta, 'applied:' + a.run):

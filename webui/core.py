@@ -966,6 +966,19 @@ def overrides(): return _load_json(os.path.join(CONFIG_DIR, 'overrides.json'), {
 def merges(): return _load_json(os.path.join(CONFIG_DIR, 'merges.json'), {})
 def review(): return _load_json(os.path.join(CONFIG_DIR, 'merge_review.json'), {'series': [], 'authors': []})
 def decisions(): return _load_json(os.path.join(CONFIG_DIR, 'merge_decisions.json'), {})
+
+
+def add_user_drop(key, field, value):
+    """F128: a genre / tag you removed on the review list - abs_ratings never adds it to this book again (user_drops.json)."""
+    from abs_series import genre_key
+    path = os.path.join(CONFIG_DIR, 'user_drops.json')
+    with _lock:
+        d = _load_json(path, {})
+        if not isinstance(d, dict): d = {}
+        e = d.setdefault(key, {}); lst = e.setdefault(field, [])
+        v = genre_key(value) if field == 'genres' else str(value)
+        if v.lower() not in {str(x).lower() for x in lst}: lst.append(v)
+        _save_json(path, d)
 FIELD_LABELS = {'asin': 'ASIN', 'cover': 'Cover', 'series': 'Series', 'narrators': 'Narrators', 'description': 'Description', 'authors': 'Author',
                 'genres': 'Genres', 'publisher': 'Publisher', 'year': 'Year', 'isbn': 'ISBN', 'language': 'Language', 'ratings': 'Ratings'}
 
@@ -1106,7 +1119,7 @@ def set_decision(mid, action, **extra):
         _save_json(os.path.join(CONFIG_DIR, 'merge_decisions.json'), d)
         if action in ('keep', 'undone', 'merge', 'removed'):  # drop from the review list right away
             rv = review()
-            for k in ('series', 'authors', 'other'): rv[k] = [x for x in rv.get(k, []) if x.get('id') != mid]
+            for k in ('series', 'authors', 'other', 'outliers'): rv[k] = [x for x in rv.get(k, []) if x.get('id') != mid]
             _save_json(os.path.join(CONFIG_DIR, 'merge_review.json'), rv)
 
 

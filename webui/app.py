@@ -163,6 +163,7 @@ RUN_LABELS = [(r'Quick mode: (?P<n>\d+) new book\(s\)', 'Quick mode: %(n)s new b
               (r'(?P<n>\d+) × (?P<k>.+) from the review list', '%(n)s × %(k)s from the review list', None),
               (r'(?P<n>\d+) × from the review list', '%(n)s × from the review list', None),
               (r'Series removed from the review list: (?P<t>.+)', 'Series removed (review list): %(t)s', None),
+              (r'Genre or tag removed from the review list: (?P<t>.+)', 'Genre or tag removed (review list): %(t)s', None),
               (r'(?P<k>Authors|Title|Isbn|ASIN|Hardcover|Language) from the review list: (?P<t>.+)', '%(k)s from the review list: %(t)s', None),
               (r'(?P<k>Test run|Scan|Single book|Undo): (?P<t>.+)', '%(k)s: %(t)s', None),
               (r'Series renamed: (?P<t>.+)', 'Series renamed: %(t)s', None),
@@ -518,11 +519,11 @@ def review_page():
         'reihen': {'label': T('Series'), 'review': rv.get('series') or []},
         'autoren': {'label': T('Authors'), 'review': rv.get('authors') or []},
         'sonstiges': {'label': T('Other'), 'dups': dups_, 'same_asin': same_, 'foreign': rv.get('other') or [], 'hidden_n': n_hidden, 'show_hidden': show_hidden,
-                      'languages': rv.get('languages') or [],
+                      'languages': rv.get('languages') or [], 'outliers': rv.get('outliers') or [],
                       'lang_choices': [x.strip() for x in str(core.load_settings().get('BOOK_LANGUAGES') or 'English, German').split(',') if x.strip()]},
     }
     counts = {'buecher': len(queue) + len(chain_gave_up), 'reihen': len(secs['reihen']['review']), 'autoren': len(secs['autoren']['review']),
-              'sonstiges': len(secs['sonstiges']['foreign']) + len(secs['sonstiges']['dups']) + len(secs['sonstiges']['same_asin']) + len(secs['sonstiges']['languages'])}
+              'sonstiges': len(secs['sonstiges']['foreign']) + len(secs['sonstiges']['dups']) + len(secs['sonstiges']['same_asin']) + len(secs['sonstiges']['languages']) + len(secs['sonstiges']['outliers'])}
     return render_template('review.html', secs=secs, counts=counts, generated=rv.get('generated'))
 
 
@@ -801,6 +802,29 @@ def review_action(mid, action):
             core.pend_job('apply', job_)
             flash(T('Saved. A scan is running right now: it is written for this book with the next scan.'), 'ok'); return redirect(url_for('review_page') + '#sonstiges')
         return redirect(url_for('run_view', run_id=new_id))
+    if action == 'remove_outlier':  # F128 review list Other: take the genre / tag off this book (abs_apply: value check, journal, undo); never added again
+        x = next((r for r in core.review().get('outliers', []) if r.get('id') == mid), None)
+        if not x: abort(404)
+        try: it_ = core.abs_get(core.load_settings(), f"/api/items/{x['item']}").json()
+        except Exception: flash(T('ABS not reachable.'), 'error'); return redirect(url_for('review_page') + '#sonstiges')
+        media_ = it_.get('media') or {}
+        cur = list((media_.get('metadata') or {}).get('genres') or []) if x['field'] == 'genres' else list(media_.get('tags') or [])
+        new = [v for v in cur if str(v).strip().lower() != str(x['value']).strip().lower()]
+        core.add_user_drop(x['key'], x['field'], x['value'])
+        core.set_decision(mid, 'removed')
+        if new == cur:
+            flash(T('Decision saved. It is applied with the next scan.'), 'ok'); return redirect(url_for('review_page') + '#sonstiges')
+        rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+        os.makedirs(core.REPORT_DIR, exist_ok=True)
+        with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
+            f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': x['item'], 'key': x['key'], 'title': x['title'],
+                                'field': x['field'], 'old': cur, 'new': new, 'source': 'review_list', 'dry_run': True}, ensure_ascii=False) + '\n')
+        job_ = {'undo_args': ['--run', rid, '--apply'], 'label': f"Genre or tag removed from the review list: {x['value']} ({x['title']})", 'run_settings': {'ABS_BACKUP': False}}
+        new_id, err = core.RUNNER.start('apply', **job_)
+        if err:
+            core.pend_job('apply', job_)
+            flash(T('Saved. A scan is running right now: it is written for this book with the next scan.'), 'ok'); return redirect(url_for('review_page') + '#sonstiges')
+        return redirect(url_for('run_view', run_id=new_id))
     if action not in ('merge', 'keep', 'merge_as'): abort(400)
     if action == 'merge_as':  # merge, but the candidate's name becomes the target ('choose the target name')
         x = next((r for k in ('series', 'authors') for r in core.review().get(k, []) if r.get('id') == mid), None)
@@ -808,7 +832,7 @@ def review_action(mid, action):
         core.set_decision(mid, 'merge', target=x.get('series'))
     else: core.set_decision(mid, action)
     flash(T('Decision saved. It is applied with the next scan.'), 'ok')
-    return redirect(url_for('review_page') + ('#autoren' if mid.startswith('author|') else '#sonstiges' if mid.startswith('other|') else '#reihen'))
+    return redirect(url_for('review_page') + ('#autoren' if mid.startswith('author|') else '#sonstiges' if mid.startswith(('other|', 'outlier|')) else '#reihen'))
 
 
 # ---------------------------------------------------------------- runs

@@ -474,6 +474,13 @@ SERIES_ALIASES, SERIES_INDEX = {}, {}  # Loaded in main()
 AUD_GENRES = set()  # genres mapped from Audible categories (all runs, AUD_GENRES_FILE)
 GENRE_DROPS_FILE = os.path.join(SCRIPT_DIR, 'genre_drops.json')  # key -> genre keys Audible shows as off-genre for this book (2026-11-16)
 GENRE_DROPS = {}  # the series fill never adds them (else 'Cyberpunk' dropped by the book step came back from the other volumes)
+USER_DROPS_FILE = os.path.join(SCRIPT_DIR, 'user_drops.json')  # F128 (user 2026-12-01): {key: {'genres': [genre keys], 'tags': [tags]}} you removed on the review list
+USER_DROPS = {}  # never added again (Audible's categories, Hardcover's votes, the series fill)
+
+def user_dropped(key, kind):
+    e = USER_DROPS.get(key) if isinstance(USER_DROPS.get(key), dict) else {}
+    return {str(x).lower() for x in (e.get(kind) or [])}
+
 GENRE_SERIES_DROPS_FILE = os.path.join(SCRIPT_DIR, 'genre_series_drops.json')  # key -> big genre + sub-genres the series check removed
 GENRE_SERIES_DROPS = {}
 GENRE_LADDERS = {}
@@ -6468,7 +6475,7 @@ def process_queue(work_queue, history, failed, recheck):
                             hcv_ = GENRE_HC.get(key) or (HC_CACHE.get(key) or {}).get('gv')
                             from abs_series import modern_book as _mb
                             mod_ = _mb(meta.get('publishedYear'))  # F87: no 'Classics' on books first published since 2000 (user 2026-11-30)
-                            rebuilt_ = _rg(current_genres, lads_, GENRE_MAX or 6, set(GENRE_SERIES_DROPS.get(key) or ()) | ({'classics'} if mod_ else set()), hcv_)
+                            rebuilt_ = _rg(current_genres, lads_, GENRE_MAX or 6, set(GENRE_SERIES_DROPS.get(key) or ()) | ({'classics'} if mod_ else set()) | user_dropped(key, 'genres'), hcv_)
                             m_, sp_, drop_ = _gfa(lads_, current_genres, hcv_)
                             with IO_LOCK:
                                 GENRE_LADDERS[key] = lads_
@@ -6493,12 +6500,13 @@ def process_queue(work_queue, history, failed, recheck):
                             from abs_series import modern_book as _mb
                             added_genres = [g for g in new_genres_list if _gk(g) not in have_g and not have_g.add(_gk(g))
                                             and not (_gk(g) == 'epic' and 'epicfantasy' in have_g)  # the series task drops 'Epic' next to Epic Fantasy
-                                            and not (_gk(g) == 'classics' and _mb(meta.get('publishedYear')))]  # F87
+                                            and not (_gk(g) == 'classics' and _mb(meta.get('publishedYear')))  # F87
+                                            and _gk(g) not in user_dropped(key, 'genres')]  # F128: removed by you on the review list
                         with IO_LOCK: AUD_GENRES.update(new_genres_list)
                         from abs_series import theme_tag as _tt
                         cur_tags_ = [t_ for t_ in ((item_data.get('media') or {}).get('tags') or []) if isinstance(t_, str)]
                         th_ = [t_ for t_ in dict.fromkeys(_tt(map_genre(c.get('name'), aud_data.get('domain')) or '') for c in (md_raw.get('categories') or []) if c.get('name'))
-                               if t_ and t_ not in cur_tags_]
+                               if t_ and t_ not in cur_tags_ and t_.lower() not in user_dropped(key, 'tags')]  # F128
                         if th_ and abs_update(iid, key, title, {}, meta, 'theme_tags', tags=cur_tags_ + th_, old_tags=cur_tags_):
                             # user 2026-11-15: Audible's theme categories ('Dragons & Mythical Creatures') are tags, not genres
                             logging.info(f"        🔖 Tags: +{th_} (themes from Audible's categories)")
@@ -7340,12 +7348,15 @@ def process_queue(work_queue, history, failed, recheck):
                     # >= 2 votes and >= 20 % of the top genre's; single votes are often junk like '["Fantasy"' or 'Calibre Import')
                     g_now = [g for g in ((locals().get('abs_updates') or {}).get('genres') or meta.get('genres') or []) if isinstance(g, str)]
                     add_ = hc_fill_genres(g_now, hc_data.get('genre_votes'), GENRE_MAX or 6, map_language(meta.get('language') or lang), known_genre_keys()) if 'lock_genres' not in tags else []
+                    from abs_series import genre_key as _gk2
+                    add_ = [g for g in add_ if _gk2(g) not in user_dropped(key, 'genres')]  # F128
                     if add_:
                         upd_['genres'] = g_now + add_
                         with IO_LOCK: AUD_GENRES.update(add_)  # like Audible's: never removed as 'only this book has it' (no ping-pong)
                     t_now = [t for t in ((item_data.get('media') or {}).get('tags') or []) if isinstance(t, str)]
                     t_now += [t for t in (locals().get('th_') or []) if t not in t_now]  # theme tags just added from Audible's categories
                     th2_ = hc_fill_theme_tags(t_now, hc_data.get('genre_votes')) if not ({'lock_tags', 'lock_all'} & set(tags)) else []
+                    th2_ = [t for t in th2_ if t.lower() not in user_dropped(key, 'tags')]  # F128
                     if th2_ and abs_update(iid, key, title, {}, meta, 'theme_tags', tags=t_now + th2_, old_tags=t_now):
                         logging.info(f"        🔖 Tags: +{th2_} (themes from Hardcover's genres){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                     if upd_ and abs_update(iid, key, title, upd_, meta, 'hardcover_meta'):
@@ -7885,6 +7896,7 @@ def main():
     SERIES_INDEX.update(rw_json(SERIES_INDEX_FILE))
     AUD_GENRES.update((rw_json(AUD_GENRES_FILE) or {}).get('genres') or [])
     GENRE_DROPS.update(rw_json(GENRE_DROPS_FILE) or {})
+    USER_DROPS.update(rw_json(USER_DROPS_FILE) or {})  # F128
     NEW_PENDING.update(rw_json(NEW_PENDING_FILE) or [])
     GENRE_SERIES_DROPS.update(rw_json(GENRE_SERIES_DROPS_FILE) or {})
     GENRE_LADDERS.update(rw_json(GENRE_LADDERS_FILE) or {})
@@ -7974,7 +7986,7 @@ def main():
                 'decisions_file': os.path.join(SCRIPT_DIR, 'merge_decisions.json'), 'merges_file': os.path.join(SCRIPT_DIR, 'merges.json'),
                 'review_file': os.path.join(SCRIPT_DIR, 'merge_review.json'), 'shared_desc_file': SHARED_DESC_FILE, 'summary_index': SUMMARY_INDEX,
                 'author_links': {n: sorted(a) for n, a in AUTHOR_LINKS.items()},
-                'remove_role_credits': REMOVE_ROLE_CREDITS, 'new_rules_library': NEW_RULES_LIBRARY, 'new_book_days': NEW_BOOK_DAYS, 'genre_cleanup': GENRE_CLEANUP, 'audible_genres': AUD_GENRES, 'genre_drops': GENRE_DROPS, 'genre_series_drops': GENRE_SERIES_DROPS, 'genre_ladders': GENRE_LADDERS, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3),
+                'remove_role_credits': REMOVE_ROLE_CREDITS, 'new_rules_library': NEW_RULES_LIBRARY, 'new_book_days': NEW_BOOK_DAYS, 'genre_cleanup': GENRE_CLEANUP, 'audible_genres': AUD_GENRES, 'genre_drops': GENRE_DROPS, 'genre_series_drops': GENRE_SERIES_DROPS, 'user_genre_drops': {k_: v_.get('genres') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('genres')}, 'genre_ladders': GENRE_LADDERS, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3),
                 'genre_hc': {**{k_: v_['gv'] for k_, v_ in HC_CACHE.items() if isinstance(v_, dict) and v_.get('gv')}, **GENRE_HC}, 'genre_max': GENRE_MAX, 'book_languages': list(BOOK_LANGUAGES), 'remove_empty_authors': REMOVE_EMPTY_AUTHORS, 'role_names': sorted(ROLE_NAMES), 'journal': journal_change,
                 'audible_series_names': set(SERIES_ASINS),
                 'new_book_days': NEW_BOOK_DAYS,

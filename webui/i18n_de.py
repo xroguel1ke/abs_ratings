@@ -604,3 +604,8 @@ add({'%(n)s older changes': '%(n)s ältere Änderungen', 'Written to ABS unless 
 add({'Chapters': 'Kapitel'})
 add({'today %(t)s': 'heute %(t)s', 'tomorrow %(t)s': 'morgen %(t)s', 'Next scheduled scan': 'Nächster geplanter Scan'})
 add({'Advanced settings': 'Erweiterte Einstellungen', 'Back to the default: %(v)s (save to keep it)': 'Zurück zum Standard: %(v)s (zum Übernehmen speichern)'})
+add({'Genre or tag only this volume has': 'Genre oder Tag, das nur dieser Band hat',
+     'Audience genres (Young Adult, Children) or Tie-In on ONE volume of a series, while at least 3 other volumes never have it - often a wrong Audible category. Removed values are never added again.':
+     'Zielgruppen-Genres (Young Adult, Kinder) oder Tie-In bei EINEM Band einer Reihe, während mindestens 3 andere Bände es nie haben – oft eine falsche Audible-Kategorie. Entfernte Werte werden nie wieder gesetzt.',
+     'none of the other %(n)s volumes': 'keiner der anderen %(n)s Bände'})
+add({'Genre or tag removed (review list): %(t)s': 'Genre oder Tag entfernt (Prüfliste): %(t)s'})

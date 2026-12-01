@@ -258,6 +258,37 @@ def pair_info(a, b):
 
 def merge_id(kind, lib, member, target): return f"{kind}|{lib}|{member}->{target}"
 
+OUTLIER_GENRES = {'youngadult', 'teen', 'teenyoungadult', 'childrensaudiobooks', 'children', 'kinder', 'jugend', 'kinderundjugendliche'}
+OUTLIER_TAGS = {'tiein'}
+
+
+def series_outliers(records, decisions=None):
+    """Review list 'Other' (user 2026-12-01, 'The Fifth Realm': Audible files it under 'Teen & Young Adult > Movie, TV & Video Game Tie-ins'
+    -> Young Adult / Tie-In on ONE volume of a military LitRPG): an audience genre (Young Adult, Children's) or the Tie-In tag that only this
+    volume of a series has while at least 3 other volumes never have it. Nothing is changed automatically; you decide (remove - it is
+    never added again - or keep)."""
+    decisions = decisions or {}
+    by = defaultdict(dict)
+    for r in records:
+        for s in r['series']:
+            if s.get('name'): by[(r['lib'], series_key(s['name']))].setdefault(r['id'], (r, s['name']))
+    out = []
+    for (lib, _k), books in by.items():
+        if len(books) < 4: continue
+        for rid, (r, sname) in books.items():
+            vals = [('genres', g) for g in r.get('genres') or [] if isinstance(g, str) and genre_key(g) in OUTLIER_GENRES]
+            vals += [('tags', t) for t in r.get('tags') or [] if isinstance(t, str) and genre_key(t) in OUTLIER_TAGS]
+            for field, v in vals:
+                if r['tags'] & {'lock_all', 'lock_metadata', 'lock_genres' if field == 'genres' else 'lock_tags'}: continue
+                others = [o for oid, (o, _) in books.items() if oid != rid]
+                if any(genre_key(v) in {genre_key(x) for x in (o.get(field) or []) if isinstance(x, str)} for o in others): continue
+                mid = f"outlier|{lib}|{rid}|{genre_key(v)}"
+                if decisions.get(mid, {}).get('action') in ('keep', 'removed'): continue
+                out.append({'id': mid, 'kind': 'outlier', 'lib': lib, 'key': f"{lib}_{rid}", 'item': rid, 'title': r['title'], 'series': sname,
+                            'field': field, 'value': v, 'others': len(others), 'authors': r['authors'][:2]})
+    return sorted(out, key=lambda x: (x['series'].lower(), x['title'].lower()))
+
+
 def foreign_series_books(records, decisions=None):
     """Review list 'Other': a book in a series (>= 3 books) whose authors share NOBODY with the other books, while those all share the
     series' main author ('Bury Our Bones in the Midnight Soil' (Schwab) in 'The Age of Madness' (Abercrombie)). Often a wrong series - or
@@ -1002,7 +1033,7 @@ def series_genre_fill(ctx, records):
     # the other volumes are filed under it by Audible, and only on weak evidence (old data, no Audible data, or Audible names it without a
     # sub-category), loses it with its sub-genres ('Science Fiction' on Malice / The Wise Man's Fear / Drizzt, 'Fantasy' on All Systems
     # Red). Judged from Audible's static data only (counting current genres made volumes flip each other) and remembered for the book step.
-    sdrops = {}
+    sdrops = {k: {str(x).lower() for x in v} for k, v in (ctx.get('user_genre_drops') or {}).items() if v}  # F128: removed by you - never filled again
 
     def series_check():
         """returns True when it removed something (re-run after each fill round: a book that just got 'LitRPG' from its series judges
@@ -2191,6 +2222,7 @@ def run(ctx):
             if ctx['decisions'].get(mid, {}).get('action') in ('keep', 'undone'): continue
             series_review.append(dict(r, id=mid, kind='series'))
     other_review = foreign_series_books(records, ctx['decisions'])
+    outlier_review = series_outliers(records, ctx['decisions'])  # F128
     # F113: a decision made in the web UI WHILE the task ran took its entry off the list - writing the list built from the start copy
     # brought it back until the next run: entries decided by now stay off
     now_dec_ = _load(ctx.get('decisions_file')) if ctx.get('decisions_file') else {}
@@ -2199,8 +2231,9 @@ def run(ctx):
         series_review = [x for x in series_review if not done_(x)]
         author_review = [x for x in author_review if not done_(x)]
         other_review = [x for x in other_review if not done_(x)]
+        outlier_review = [x for x in outlier_review if not done_(x)]
     _save(ctx.get('merges_file'), ctx['merge_history'])
-    _save(ctx.get('review_file'), {'series': series_review, 'authors': author_review, 'other': other_review,
+    _save(ctx.get('review_file'), {'series': series_review, 'authors': author_review, 'other': other_review, 'outliers': outlier_review,
                                    'languages': wrong_languages(records, ctx.get('book_languages') or []),
                                    'generated': datetime.now().strftime('%Y-%m-%d %H:%M')})
     if not ctx['dry_run']:

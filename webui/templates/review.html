@@ -89,6 +89,12 @@
  {% if abs_base %}<a href="{{ abs_base }}/item/{{ x.key.split('_', 1)[-1] }}" target="_blank">ABS {{ icon('arrow-up-right', 14) }}</a>{% endif %}
  {% if not x.locked %}{% for l in secs.sonstiges.lang_choices %}<form method="post" action="{{ url_for('set_language', key=x.key, lang_name=l) }}" style="display:inline"><button class="small">{{ _('Set %(l)s', l=l) }}</button></form>{% endfor %}{% endif %}</div>
 {% else %}<div class="muted small">{{ _('None.') }}</div>{% endfor %}</div>
+<div class="card"><h3 style="margin-top:0">{{ _('Genre or tag only this volume has') }} ({{ secs.sonstiges.outliers|length }})</h3>
+<p class="muted small" style="margin-top:-8px">{{ _('Audience genres (Young Adult, Children) or Tie-In on ONE volume of a series, while at least 3 other volumes never have it - often a wrong Audible category. Removed values are never added again.') }}</p>
+{% for x in secs.sonstiges.outliers[:300] %}<div class="row small" style="justify-content:space-between"><span><a href="{{ url_for('problem', key=x.key) }}"><b>{{ x.title }}</b></a> – {{ x.series }} · <code>{{ x.value }}</code> ({{ _('none of the other %(n)s volumes', n=x.others) }})</span>
+ <span class="row" style="flex-wrap:nowrap"><form method="post" action="{{ url_for('review_action', mid=x.id, action='remove_outlier') }}"><button class="primary small">{{ _('Remove') }}</button></form>
+ <form method="post" action="{{ url_for('review_action', mid=x.id, action='keep') }}"><button class="small">{{ _('Keep') }}</button></form></span></div>
+{% else %}<div class="muted small">{{ _('None.') }}</div>{% endfor %}</div>
 <h3>{{ _('Book in a series of another author') }} ({{ secs.sonstiges.foreign|length }})</h3>
 {% for x in secs.sonstiges.foreign %}<div class="card mcard"><div class="row" style="justify-content:space-between">
  <div class="small"><a href="{{ url_for('problem', key=x.key) }}"><b>{{ x.title }}</b></a> – {{ x.authors|join(', ') }}<br>
