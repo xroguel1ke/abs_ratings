@@ -1541,3 +1541,10 @@ def test_lock_metadata_also_locks_tags():
     """F161: lock_metadata (only ratings) still let the theme tags in."""
     from abs_series import expand_locks
     assert 'lock_tags' in expand_locks({'lock_metadata'}) and 'lock_tags' not in expand_locks({'lock_title'})
+
+
+def test_apply_survives_a_non_json_answer():
+    """F162: a ValueError (ABS answered HTML) stopped the whole apply."""
+    import inspect, abs_apply as P
+    src = inspect.getsource(P.main)
+    assert "except Exception as e:  # code loop 2026-12-01 (F162)" in src

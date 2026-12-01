@@ -130,6 +130,9 @@ def main():
                     res['would'] += len(updates); logging.info(f"  ✓ {title}: would write {', '.join(updates)}")
         except A.requests.exceptions.RequestException as e:
             res['failed'] += len(changes); logging.warning(f"  ⚠️ {changes[0].get('title')}: not applied ({type(e).__name__}) - apply again later")
+        except Exception as e:  # code loop 2026-12-01 (F162): a non-JSON ABS answer (ValueError) stopped the apply like F104 - rest unapplied,
+            # last_written.json unsaved (the next scan took the values just written for 'changed outside')
+            res['failed'] += len(changes); logging.exception(f"  ⚠️ {changes[0].get('title')}: not applied ({type(e).__name__}) - apply again later")
     if a.apply and res['applied']: A.rw_json(A.LAST_WRITTEN_FILE, A.LAST_WRITTEN)
     logging.info(f"SUMMARY: {dict(res)}" + (f" | undo: python3 abs_undo.py --run {A.RUN_ID} --apply" if a.apply else ''))
     return 0 if not res['failed'] else 1
