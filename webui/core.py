@@ -631,9 +631,14 @@ def _load_json(path, default):
 
 
 def _save_json(path, data):
-    tmp = path + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f: json.dump(data, f, indent=1, ensure_ascii=False)
-    os.replace(tmp, path)
+    # code loop 2026-12-01 (F132): the series task (another process) writes merge_decisions.json / merge_review.json too - one shared
+    # '<file>.tmp' let two writers truncate and replace each other's half-written temp file. A temp name per process and thread.
+    tmp = f"{path}.tmp{os.getpid()}_{threading.get_ident()}"
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f: json.dump(data, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp): os.remove(tmp)
 
 
 def parse_env_summary():

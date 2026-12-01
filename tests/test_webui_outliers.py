@@ -20,3 +20,11 @@ def test_dashboard_tile_counts_outliers():
     """F129: the dashboard tile 'Other' left out F128's outlier list."""
     import inspect, webui.app as W
     assert "len(rv.get('outliers') or [])" in inspect.getsource(W.dashboard)
+
+
+def test_save_json_uses_its_own_temp_name(tmp_path):
+    """F132: one temp file name per process and thread."""
+    import inspect
+    assert "path + '.tmp'" not in inspect.getsource(C._save_json)
+    p = str(tmp_path / 'y.json'); C._save_json(p, {'b': 2})
+    assert C._load_json(p, None) == {'b': 2} and [f.name for f in tmp_path.iterdir()] == ['y.json']

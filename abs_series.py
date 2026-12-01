@@ -2159,10 +2159,13 @@ def _write_atomic(path, text):
 
 def _save(path, data):
     if not path: return
+    tmp = f"{path}.tmp{os.getpid()}"  # F132: the web UI writes the same files - never one shared temp name
     try:
-        with open(path + '.tmp', 'w', encoding='utf-8') as f: json.dump(data, f, indent=1, ensure_ascii=False)
-        os.replace(path + '.tmp', path)
+        with open(tmp, 'w', encoding='utf-8') as f: json.dump(data, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, path)
     except OSError as e: logging.error(f"   Could not write {path}: {e}")
+    finally:
+        if os.path.exists(tmp): os.remove(tmp)
 
 
 def run(ctx):

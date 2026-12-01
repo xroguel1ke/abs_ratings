@@ -1282,3 +1282,11 @@ def test_light_novel_keeps_the_original_year(monkeypatch):
     src = inspect.getsource(A)
     assert "not is_light_novel(meta.get('genres')) and (hy_m_ := hc_majority_year(" in src
     assert "and int(hy_) > int(str(meta.get('publishedYear')).strip())) \\" in src  # never later for a light novel
+
+
+def test_shared_files_never_use_one_temp_name(tmp_path):
+    """F132: web UI and series task wrote merge_decisions.json / merge_review.json through the same '<file>.tmp'."""
+    import inspect, abs_series as S
+    assert "path + '.tmp'" not in inspect.getsource(S._save)
+    p = str(tmp_path / 'x.json'); S._save(p, {'a': 1})
+    import json as J; assert J.load(open(p)) == {'a': 1} and [f.name for f in tmp_path.iterdir()] == ['x.json']
