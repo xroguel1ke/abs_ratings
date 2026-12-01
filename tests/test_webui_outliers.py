@@ -180,3 +180,17 @@ def test_api_status_reads_the_newest_logs_by_time(monkeypatch, tmp_path):
     old.write_text('Hardcover daily limit left: 11 (x)', encoding='utf-8'); new.write_text('Hardcover daily limit left: 4999 (x)', encoding='utf-8')
     os.utime(old, (T_.time() - 3600, T_.time() - 3600))
     assert C.api_status()['hc_left'] == 4999
+
+
+def test_run_progress_incremental_equals_full_read(tmp_path):
+    """I10: the run log is parsed incrementally - the numbers equal a fresh full read."""
+    lines = ['2026-12-01 10:00:0%d,1 - INFO - (%d/10) [ETA: 1m] Book %d [ASIN: B0%08d] (Try 1/5)\n' % (i, i, i, i) for i in range(1, 9)]
+    lines += ['2026-12-01 10:00:09,1 - INFO -         -> ✅ SUCCESS on www.audible.com\n', '2026-12-01 10:00:09,1 - INFO -   -> Title: x\n']
+    p = tmp_path / 'run_x.log'; p.write_text('', encoding='utf-8')
+    for l in lines:
+        with open(p, 'a', encoding='utf-8') as f: f.write(l)
+        C._prog_cache.clear(); C.run_progress(str(p))
+    C._prog_cache.clear(); a = C.run_progress(str(p))
+    C._prog_cache.clear(); C._prog_state.clear(); b = C.run_progress(str(p))
+    a.pop('finish', None); b.pop('finish', None)
+    assert a == b and a['n'] == 8 and a['audible_found'] == 1 and a['titles'] == 1

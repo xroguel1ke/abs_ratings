@@ -1363,25 +1363,52 @@ def safe_path(kind, name):
 RE_PROG = re.compile(r'\((\d+)/(\d+)\) \[ETA: ([^\]]*)\] (.+?) \[ASIN: ([^\]]*)\]')
 _prog_cache = {}
 
+_PROG_PATS = {'audible_found': r'SUCCESS on', 'no_audible': r'No Audible data', 'hardcover': r'✅ Hardcover via',
+              'goodreads': r'✅ Goodreads via|Found via cached URL', 'new_asin': r'NEW ASIN', 'reviews': r'added to the review list|review list\)',
+              'errors': r' - (?:ERROR|WARNING) - .*(?:Error|Traceback)', 'titles': r'-> Title: ', 'series': r'-> Series: ',
+              'covers': r'Cover (?:replaced|added|set)', 'merges': r'🔗 MERGE'}
+_RE_PROG_TS = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),\d+ - INFO - \((\d+)/\d+\) \[ETA', re.M)
+_prog_state = {}
+
+
+def _prog_read(log_path, st):
+    """improvement 2026-12-01 (I10): the run log is parsed INCREMENTALLY - every 1.5 s the whole log (4 MB = 0.4 s) was read and searched
+    15 times while a scan ran. Only complete new lines are read; every pattern is line-local, so the numbers are the same."""
+    s_ = _prog_state.get(log_path)
+    if not s_ or st.st_size < s_['off'] or s_.get('ino') != st.st_ino:
+        s_ = _prog_state[log_path] = {'off': 0, 'ino': st.st_ino, 'cnt': dict.fromkeys(_PROG_PATS, 0), 'pos': None, 'ts': [],
+                                      'blocked': False, 'mp': None, 'times': {'start': None, 'books_end': None, 'series': None, 'missing': None, 'end': None}}
+    if st.st_size > s_['off']:
+        with open(log_path, 'rb') as f:
+            f.seek(s_['off']); raw = f.read(st.st_size - s_['off'])
+        cut = raw.rfind(b'\n') + 1
+        if cut:
+            txt = raw[:cut].decode('utf-8', errors='replace'); s_['off'] += cut
+            for k, pat in _PROG_PATS.items(): s_['cnt'][k] += len(re.findall(pat, txt))
+            if pos := RE_PROG.findall(txt): s_['pos'] = pos[-1]
+            s_['ts'] = (s_['ts'] + _RE_PROG_TS.findall(txt))[-150:]
+            s_['blocked'] = s_['blocked'] or bool(re.search(r'Goodreads still blocks|Bot challenge', txt))
+            for m_ in re.finditer(r'… (\d+)/(\d+) series checked', txt): s_['mp'] = (int(m_.group(1)), int(m_.group(2)))
+            t_ = _log_times(txt)
+            for k in ('start', 'series', 'missing', 'end'):
+                if s_['times'][k] is None: s_['times'][k] = t_[k]
+            if t_['books_end']: s_['times']['books_end'] = t_['books_end']
+    return s_
+
+
 def run_progress(log_path, run=None):
     """Live numbers parsed from the run log: position, ETA, current book and counters."""
     try: st = os.stat(log_path)
     except OSError: return {}
     hit = _prog_cache.get(log_path)
     if hit and hit[0] == (st.st_size, st.st_mtime): return _with_tail(hit[1], run)
-    try: txt = open(log_path, encoding='utf-8', errors='replace').read()
+    try: s_ = _prog_read(log_path, st)
     except OSError: return {}
-    pos = RE_PROG.findall(txt)
-    n, total, eta, title, asin = pos[-1] if pos else (0, 0, '', '', '')
+    n, total, eta, title, asin = s_['pos'] if s_['pos'] else (0, 0, '', '', '')
     n, total = int(n), int(total)
-    cnt = lambda pat: len(re.findall(pat, txt))
-    d = {'n': n, 'total': total, 'pct': round(100 * n / total, 1) if total else 0, 'eta': eta, 'title': title,
-         'audible_found': cnt(r'SUCCESS on'), 'no_audible': cnt(r'No Audible data'), 'hardcover': cnt(r'✅ Hardcover via'),
-         'goodreads': cnt(r'✅ Goodreads via|Found via cached URL'), 'new_asin': cnt(r'NEW ASIN'), 'reviews': cnt(r'added to the review list|review list\)'),
-         'errors': cnt(r' - (?:ERROR|WARNING) - .*(?:Error|Traceback)'), 'goodreads_blocked': bool(re.search(r'Goodreads still blocks|Bot challenge', txt)),
-         'titles': cnt(r'-> Title: '), 'series': cnt(r'-> Series: '), 'covers': cnt(r'Cover (?:replaced|added|set)'), 'merges': cnt(r'🔗 MERGE')}
+    d = {'n': n, 'total': total, 'pct': round(100 * n / total, 1) if total else 0, 'eta': eta, 'title': title, **s_['cnt'], 'goodreads_blocked': s_['blocked']}
     # speed and expected end: from the timestamps of the progress lines (books FINISHED per minute over the last ~150 books)
-    ts = re.findall(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),\d+ - INFO - \((\d+)/\d+\) \[ETA', txt, re.M)
+    ts = s_['ts']
     if len(ts) >= 5:
         try:
             t = [(datetime.strptime(x, '%Y-%m-%d %H:%M:%S'), int(k)) for x, k in ts[-150:]]
@@ -1392,11 +1419,7 @@ def run_progress(log_path, run=None):
                 if d['speed'] > 0 and left > 0:
                     d['finish'] = (datetime.now() + timedelta(minutes=left / d['speed'])).strftime('%H:%M')
         except ValueError: pass
-    try:
-        m_ = None
-        for m_ in re.finditer(r'… (\d+)/(\d+) series checked', txt): pass
-        d['_t'], d['_mp'] = _log_times(txt), ((int(m_.group(1)), int(m_.group(2))) if m_ else None)
-    except Exception: d['_t'], d['_mp'] = None, None
+    d['_t'], d['_mp'] = dict(s_['times']), s_['mp']
     _prog_cache[log_path] = ((st.st_size, st.st_mtime), d)
     return _with_tail(d, run)
 
