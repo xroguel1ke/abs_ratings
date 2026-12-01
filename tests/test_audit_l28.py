@@ -1268,3 +1268,17 @@ def test_lock_tags_stops_audible_theme_tags():
     src = inspect.getsource(A)
     i = src.index("(themes from Audible's categories)")
     assert "if 'lock_tags' in tags: th_ = []" in src[i - 1500:i]
+
+
+def test_light_novel_keeps_the_original_year(monkeypatch):
+    """F131 (user 2026-12-01): translated light novels carry the Japanese first release - the majority rule (many English editions) and the
+    'translation-only year' rule must not move it to the English edition."""
+    import inspect, abs_ratings as A
+    assert A.is_light_novel(['Fantasy', 'Light Novel']) and not A.is_light_novel(['Fantasy'])
+    monkeypatch.setattr(A, 'hc_query', lambda q, v: {'editions': [{'release_date': '2014-05-31', 'language': {'language': 'Japanese'}}]})
+    hc = {'id': 1, 'edition_years': [2014, 2018, 2018, 2019]}
+    assert A.hc_year_language_ok(hc, 2014, 'English', True) is True
+    assert A.hc_year_language_ok(hc, 2014, 'English', False) is False
+    src = inspect.getsource(A)
+    assert "not is_light_novel(meta.get('genres')) and (hy_m_ := hc_majority_year(" in src
+    assert "and int(hy_) > int(str(meta.get('publishedYear')).strip())) \\" in src  # never later for a light novel

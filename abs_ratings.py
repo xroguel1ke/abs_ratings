@@ -4003,10 +4003,21 @@ def hc_editions_first_year(year, edition_years, min_eds=3):
         if sum(1 for y in ys if y == y0) >= min_eds and sum(1 for y in ys if y == y0) > sum(1 for y in ys if abs(y - year) <= 1): return y0
     return None
 
-def hc_year_language_ok(hc_data, year, book_lang):
+ASIAN_ORIGINAL_LANGS = {'japanese', 'korean', 'chinese', 'mandarin'}
+
+
+def is_light_novel(genres):
+    """F131 (user 2026-12-01: translated light novels carry the ORIGINAL release year, 'Tanya the Evil' 1 = 2013 in Japan, not the 2018
+    English edition): the book is a light novel (genre 'Light Novel')."""
+    from abs_series import genre_key as _gk
+    return any(isinstance(g, str) and _gk(g) == 'lightnovel' for g in genres or [])
+
+
+def hc_year_language_ok(hc_data, year, book_lang, light_novel=False):
     """An English book's first-release year must come from an edition that is not only a translation (audit 2026-11-28, 'The Crown
     Tower': Hardcover's 2011 = one Polish paperback dated 2011-01-01, every English edition 2013). Asked only when ONE edition carries
-    that year (one extra Hardcover request); no answer = no change (F68)."""
+    that year (one extra Hardcover request); no answer = no change (F68). F131: for a light novel the Japanese / Korean / Chinese
+    original edition IS the first release."""
     if book_lang != 'English' or not hc_data or not hc_data.get('id') or not str(year).isdigit(): return True
     if sum(1 for y in hc_data.get('edition_years') or [] if y == int(year)) != 1: return True
     d = hc_query("query($id:Int!){ editions(where:{book_id:{_eq:$id}}, limit:60){ release_date language{ language } } }", {'id': int(hc_data['id'])})
@@ -4017,6 +4028,7 @@ def hc_year_language_ok(hc_data, year, book_lang):
     eds = [e for e in ((d or {}).get('editions') or []) if str((e or {}).get('release_date') or '')[:4] == str(year)]
     langs = {str(((e or {}).get('language') or {}).get('language') or '').strip().lower() for e in eds}
     if not eds or '' in langs or 'english' in langs: return True
+    if light_novel and langs & ASIAN_ORIGINAL_LANGS: return True  # F131: the original edition of a translated light novel
     logging.info(f"        ⏭️ Year {year} not taken: Hardcover has it only from a {', '.join(sorted(langs))} edition")
     return False
 
@@ -7306,7 +7318,8 @@ def process_queue(work_queue, history, failed, recheck):
                         if lib_ok_ and (hy_e_ := hc_editions_first_year(hy_, hc_data.get('edition_years'))):
                             logging.info(f"        ℹ️ Hardcover's first release {hy_} does not fit its editions: {hy_e_} taken ({sum(1 for y in hc_data.get('edition_years') or [] if y == hy_e_)} editions)")
                             hy_ = hy_e_
-                        elif lib_ok_ and (hy_m_ := hc_majority_year(hy_, hc_data.get('edition_years'), ay_)):
+                        elif lib_ok_ and not is_light_novel(meta.get('genres')) and (hy_m_ := hc_majority_year(hy_, hc_data.get('edition_years'), ay_)):
+                            # (F131: not for a light novel - its many English editions are the translation, the few Japanese ones the original)
                             logging.info(f"        ℹ️ Hardcover's first release {hy_} rests on {sum(1 for y in hc_data.get('edition_years') or [] if abs(y - int(hy_)) <= 1)} edition(s), "
                                          f"{sum(1 for y in hc_data.get('edition_years') or [] if hy_m_ - 1 <= y <= hy_m_ + 1)} say {hy_m_}: {hy_m_} taken")
                             hy_ = hy_m_
@@ -7316,14 +7329,18 @@ def process_queue(work_queue, history, failed, recheck):
                         hy_ok = hc_data.get('source') in ('ASIN', 'ISBN', 'manual link') or max(title_similarity(title, hc_data.get('title') or ''),
                                                                                                   title_similarity(aud_data.get('title_raw') or '', hc_data.get('title') or '') if aud_data else 0) >= 0.75 \
                             or search_match_score(title, hc_data.get('title') or '', None) >= 0.85  # loop 2026-11-29 'Syl: Catalysis' = 'Syl: Catalysis: A Monster ...'
+                        # F131: a light novel's year never moves LATER - Hardcover often lists only the English translation ('Reign of the Seven
+                        # Spellblades' 2: 2019 in ABS, Hardcover's only edition the English one of 2021); the original is earlier
                         if hy_ and hy_ok and str(hy_).isdigit() and 1400 < int(hy_) <= datetime.now().year and (not ay_ or int(hy_) <= int(ay_)) \
                                 and hc_year_plausible(hy_, hc_data.get('edition_years')) \
+                                and not (is_light_novel(meta.get('genres')) and str(meta.get('publishedYear') or '').strip().isdigit()
+                                         and int(hy_) > int(str(meta.get('publishedYear')).strip())) \
                                 and str(hy_) != str(meta.get('publishedYear') or '').strip() and 'lock_year' not in tags and not skip_meta \
-                                and hc_year_language_ok(hc_data, hy_, map_language(meta.get('language') or lang)) \
+                                and hc_year_language_ok(hc_data, hy_, map_language(meta.get('language') or lang), is_light_novel(meta.get('genres'))) \
                                 and abs_update(iid, key, title, {'publishedYear': str(hy_)}, meta, 'book_year'):
                             logging.info(f"        📅 Year: '{meta.get('publishedYear')}' -> '{hy_}' (first release of the book, Hardcover){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                         elif lib_ok_ and hy_ and hy_ok and str(hy_) == str(meta.get('publishedYear') or '').strip() and 'lock_year' not in tags and not skip_meta \
-                                and not hc_year_plausible(hy_, hc_data.get('edition_years')) \
+                                and not hc_year_plausible(hy_, hc_data.get('edition_years')) and not is_light_novel(meta.get('genres')) \
                                 and (fy_ := hc_plausible_year(hy_, hc_data.get('edition_years'), ay_)) \
                                 and abs_update(iid, key, title, {'publishedYear': str(fy_)}, meta, 'book_year'):
                             # loop 2026-11-29 (The Traitor 1998, every edition 2023; Skull Road 1990 / BuyMort: Closing Time 2016 from ONE stray
