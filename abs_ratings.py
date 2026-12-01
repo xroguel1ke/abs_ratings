@@ -4315,6 +4315,13 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
             # Several near-equal titles (duplicates on Hardcover): take the one with the most ratings
             score, doc = max((c for c in cands if c[0] >= top - 0.05), key=lambda c: (c[1].get('ratings_count') or 0, c[0]))
             logging.info(f"        🔍 Hardcover search '{q}': '{doc.get('title')}' accepted (score {score:.2f}, {len(hits)} hits)")
+            if 'editions' in HC_BOOK_FIELDS and not doc.get('editions'):
+                # import check 2026-12-01 (F123, 'The Invisible Library': year 2021 -> 2005): a search hit is the search index's document -
+                # no editions, so every edition check of the year (majority, plausibility) saw nothing and Hardcover's wrong 2005 was taken
+                # (15 of 21 editions say 2014). One request adds the book's year + editions
+                ed_ = hc_query("query($id:Int!){ books(where:{id:{_eq:$id}}, limit:1){ release_year editions(limit:60){ release_date } } }", {'id': doc['id']})
+                b_ = ((ed_ or {}).get('books') or [None])[0]
+                if b_: doc = dict(doc, editions=b_.get('editions') or [], release_year=b_.get('release_year') or doc.get('release_year'))
             return hc_result(doc, 'search')
         logging.info(f"        🔍 Hardcover search '{q}': no matching hit ({len(hits)} hits)")
     if eds:

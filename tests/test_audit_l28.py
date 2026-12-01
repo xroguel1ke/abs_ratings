@@ -1154,3 +1154,13 @@ def test_check_without_audio_never_closes_a_replaced_file_entry():
     src = inspect.getsource(CC.main)
     ok_line = next(l for l in src.splitlines() if "st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud)" in l and 'continue' in l)
     assert 'settled' not in ok_line
+
+
+def test_hardcover_search_hit_gets_its_editions(monkeypatch):
+    """F123: a Hardcover search hit (search index document) had no editions - every edition check of the year saw nothing
+    ('The Invisible Library': Hardcover's wrong 2005 taken, 15 of 21 editions say 2014)."""
+    import inspect, abs_ratings as A
+    src = inspect.getsource(A._hardcover_lookup)
+    assert "release_year editions(limit:60){ release_date }" in src and "doc = dict(doc, editions=" in src
+    d = A.hc_result({'id': 1, 'title': 'T', 'release_year': 2005, 'editions': [{'release_date': '2014-12-01'}] * 15 + [{'release_date': '2005-10-25'}]}, 'search')
+    assert A.hc_majority_year(d['year'], d['edition_years'], 2021) == 2014
