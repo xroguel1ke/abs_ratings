@@ -228,6 +228,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F137 (code loop): planned-changes files of web UI actions (book page, review list, series page) are named to the microsecond - two clicks in one second shared one file.
   F138 (code loop): the scheduler plans the next scan first and runs its helpers (waiting jobs, quick mode, weekly summary, log cleanup) each on its own - one that kept failing stopped every scheduled scan.
   F139 (code loop): a failing weekly summary is retried at most hourly (it re-read the whole 100+ MB journal every 20 s all Monday).
+  F140 (code loop): book_silences - a file that vanished between the listing and the measurement (swap / m4b conversion) gives no pause evidence instead of an error.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

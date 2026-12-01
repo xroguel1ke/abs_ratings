@@ -97,7 +97,10 @@ def book_silences(item_data, cache_dir):
     os.makedirs(cache_dir, exist_ok=True)
     out, off = [], 0.0
     for path, dur in files:
-        st = os.stat(path)
+        # code loop 2026-12-01 (F140): a file moved away under the run (in-place swap by the chain, nightly m4b conversion: ABS still lists
+        # the old parts) raised here - a book error + strike instead of 'no pause evidence now' (asked again next time)
+        try: st = os.stat(path)
+        except OSError: return None
         ck = os.path.join(cache_dir, hashlib.sha1(f"{path}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest() + '.json')
         sil = None
         try:

@@ -1318,3 +1318,11 @@ def test_learned_caches_not_saved_over_after_a_failed_read(tmp_path, monkeypatch
     assert open(p).read() == '{"x": ["A1"]'
     import inspect
     assert '_RW_BLOCKED.add(SERIES_ASIN_FILE)' in inspect.getsource(A) and '_RW_BLOCKED.add(AUTHOR_LINKS_FILE)' in inspect.getsource(A)
+
+
+def test_pause_analysis_of_a_moved_file_is_no_error(tmp_path, monkeypatch):
+    """F140: a file moved away under the run (in-place swap, m4b conversion) raised FileNotFoundError in book_silences."""
+    import chapter_audio as CA
+    monkeypatch.setattr(CA, 'FFMPEG', '/usr/bin/ffmpeg')
+    monkeypatch.setattr(CA, 'audio_files', lambda item: [(str(tmp_path / 'gone.mp3'), 100.0)])
+    assert CA.book_silences({}, str(tmp_path / 'cache')) is None
