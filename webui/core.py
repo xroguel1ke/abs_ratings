@@ -1023,7 +1023,15 @@ def start_scheduler():
 
 
 # ---------------------------------------------------------------- data readers
-def results(): return _load_json(os.path.join(CONFIG_DIR, 'results.json'), {})
+def results():
+    """results.json (10+ MB). improvement 2026-12-01 (I2): read once per page view - the dashboard read it 5 times (0.7 s of 0.9 s)."""
+    try:
+        from flask import g, has_request_context
+        if has_request_context():
+            if '_results' not in g: g._results = _load_json(os.path.join(CONFIG_DIR, 'results.json'), {})
+            return g._results
+    except ImportError: pass
+    return _load_json(os.path.join(CONFIG_DIR, 'results.json'), {})
 def overrides(): return _load_json(os.path.join(CONFIG_DIR, 'overrides.json'), {})
 def merges(): return _load_json(os.path.join(CONFIG_DIR, 'merges.json'), {})
 def review(): return _load_json(os.path.join(CONFIG_DIR, 'merge_review.json'), {'series': [], 'authors': []})

@@ -106,3 +106,16 @@ def test_page_reads_never_raise_on_a_refused_save():
     import inspect
     assert "except (OSError, RuntimeError): pass  # F144" in inspect.getsource(C.coverage)
     assert "except (OSError, RuntimeError): pass  # F144" in inspect.getsource(C.RunManager._reconcile)
+
+
+def test_results_read_once_per_request(monkeypatch):
+    """I2: results.json (10+ MB) was read 5 times per dashboard view."""
+    from flask import Flask
+    n = []
+    real = C._load_json
+    monkeypatch.setattr(C, '_load_json', lambda p, d: (n.append(p) if p.endswith('results.json') else None) or real(p, d))
+    with Flask('t').test_request_context('/'):
+        C.results(); C.results(); C.results()
+    assert len(n) == 1
+    C.results(); C.results()  # outside a request: as before
+    assert len(n) == 3
