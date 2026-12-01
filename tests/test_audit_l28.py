@@ -1179,3 +1179,34 @@ def test_names_in_another_script_are_no_wildcard():
     lane = lambda n, i: A._author_lane({'id': i, 'media': {'metadata': {'authorName': n}}})
     assert lane('川原 礫', 'a') == lane('川原 礫', 'b') != lane('長月達平', 'c')
     assert lane('Brandon Sanderson', 'a') == lane('Brandon Sanderson', 'b') == 'brandonsanderson'
+
+
+def test_apply_skips_empty_authors_and_stops_without_owner_list(monkeypatch, tmp_path):
+    """F126: a full dry run journals removed empty authors (item 'author:<id>', key '') - 'apply all' listed library '' (404 HTML),
+    .json() raised and the whole apply stopped before writing anything. Tags compare as a set."""
+    import json as J, sys as S_, abs_apply as P, abs_ratings as A
+    lib = 'L1'
+    plan = [{'run': 'r1', 'item': 'author:x', 'key': '', 'title': 'Tom', 'field': 'author', 'old': 'Tom', 'new': None},
+            {'run': 'r1', 'item': 'i1', 'key': f'{lib}_i1', 'title': 'Book', 'field': 'publisher', 'old': 'Old', 'new': 'New'},
+            {'run': 'r1', 'item': 'i1', 'key': f'{lib}_i1', 'title': 'Book', 'field': 'tags', 'old': ['b', 'a'], 'new': ['a', 'b', 'lock_year']}]
+    (tmp_path / 'planned_changes_r1.jsonl').write_text('\n'.join(J.dumps(e) for e in plan), encoding='utf-8')
+    monkeypatch.setattr(A, 'REPORT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'LAST_WRITTEN_FILE', str(tmp_path / 'lw.json'))
+    monkeypatch.setattr(A, 'setup_logging', lambda: None); monkeypatch.setattr(A, 'ABS_URL', 'http://abs')
+    class R:
+        def __init__(s, code, j): s.status_code, s._j = code, j
+        def json(s):
+            if s._j is None: raise ValueError('no JSON')
+            return s._j
+    urls, ok = [], {'v': True}
+    def get(url, **kw):
+        urls.append(url)
+        if url.endswith(f'/libraries/{lib}/items'): return R(200, {'results': []}) if ok['v'] else R(404, None)
+        if url.endswith('/items/i1'): return R(200, {'id': 'i1', 'media': {'tags': ['a', 'b'], 'metadata': {'publisher': 'Old'}}})
+        return R(404, None)
+    monkeypatch.setattr(A.abs_session, 'get', get)
+    monkeypatch.setattr(S_, 'argv', ['abs_apply.py', '--run', 'r1'])
+    assert P.main() == 0
+    assert not any('/libraries//' in u or 'author:' in u for u in urls)
+    assert P.norm('tags', ['b', 'a']) == P.norm('tags', ['a', 'b'])
+    ok['v'] = False
+    assert P.main() == 3

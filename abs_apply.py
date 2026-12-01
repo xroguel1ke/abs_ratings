@@ -26,7 +26,7 @@ LOCK = {'chapters': 'lock_chapters', 'asin': 'lock_asin', 'title': 'lock_title',
 def norm(field, v):
     """Comparable form of an ABS value / journal value."""
     if field == 'description': return A.normalize_desc(v or '')
-    if field in ('authors', 'narrators', 'genres'):
+    if field in ('authors', 'narrators', 'genres', 'tags'):  # code loop 2026-12-01 (F126): tags as a set too (like abs_undo)
         return sorted(str((x.get('name') if isinstance(x, dict) else x) or '').strip().lower() for x in (v or []))
     if field == 'chapters':
         return [(round(float(c.get('start') or 0), 1), str(c.get('title') or '')) for c in (v or [])]
@@ -56,13 +56,25 @@ def main():
         plan = [e for e in plan if e['_n'] in sel]
     only = {k for k in a.keys.split(',') if k}
     if only: plan = [e for e in plan if e.get('key') in only]
+    # code loop 2026-12-01 (F126): the series task journals removed EMPTY AUTHORS (item 'author:<id>', no key) - no book to write;
+    # their library '' made the owner listing below fail with a JSON error and the whole apply stopped before writing anything
+    authors_ = [e for e in plan if e.get('field') == 'author' or not e.get('key')]
+    if authors_:
+        logging.info(f"  ⏭️ {len(authors_)} empty author(s) skipped - the next real run of the series task removes them (after its own re-check)")
+        plan = [e for e in plan if e not in authors_]
     logging.info(f"{'APPLY' if a.apply else 'CHECK (nothing written)'} dry run {a.run}: {len(plan)} planned changes, {len({e['item'] for e in plan})} books")
     if a.apply and A.ABS_BACKUP and not A.create_abs_backup():
         logging.error("ABS backup failed - nothing was written."); return 3
     # who owns which ASIN NOW (an ASIN is never given to a second book)
     owners = {}
     for lib in {e['key'].partition('_')[0] for e in plan}:
-        for it in A.abs_session.get(f"{A.ABS_URL}/api/libraries/{lib}/items").json().get('results') or []:
+        try:
+            r_ = A.abs_session.get(f"{A.ABS_URL}/api/libraries/{lib}/items", timeout=120)
+            items_ = r_.json().get('results') if r_.status_code == 200 else None
+        except (A.requests.exceptions.RequestException, ValueError, AttributeError): items_ = None
+        if not isinstance(items_, list):  # without the owners no ASIN may be written - nothing is written (F126)
+            logging.error(f"Could not list library {lib} (ASIN owners) - nothing was written, apply again later."); return 3
+        for it in items_:
             x = ((it.get('media') or {}).get('metadata') or {}).get('asin')
             if x: owners.setdefault(x, set()).add(f"{lib}_{it['id']}")
     by_item, res = {}, Counter()
