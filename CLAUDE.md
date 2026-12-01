@@ -251,6 +251,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F152 (code loop): abs_undo skips (and counts) unreadable journal lines - one cut-off line stopped every undo.
   F153 (code loop): jsonl readers skip broken lines one by one (web UI undone ids / book changes, the FILLED_NARR journal scan) - one broken line emptied the whole result.
   I9 (improvement): /api/whatsnew reads the time stamp from the journal line before parsing it - only newer lines are parsed (0.7 s per dashboard view).
+  F154 (code loop): scan dialog list - a bare item id gets the library of its known result (always the first library before).
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

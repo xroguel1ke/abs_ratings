@@ -163,3 +163,10 @@ def test_whatsnew_counts_only_newer_changes():
     with c.session_transaction() as s: s['auth'] = True
     j = c.get('/api/whatsnew?since=2026-12-01T00:00:00').get_json()
     assert j['changes'] == 1 and j['books'] == 1
+
+
+def test_list_selection_finds_the_library_of_a_bare_item_id(monkeypatch):
+    """F154: a bare item id in the scan list always got the first library."""
+    monkeypatch.setattr(C, 'results', lambda: {'L2_11111111-2222-3333-4444-555555555555': {'title': 'X'}})
+    keys, _ = C.select_items({'LIBRARY_IDS': 'L1,L2'}, 'list', '11111111-2222-3333-4444-555555555555\n99999999-2222-3333-4444-555555555555')
+    assert keys == ['L2_11111111-2222-3333-4444-555555555555', 'L1_99999999-2222-3333-4444-555555555555']

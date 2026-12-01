@@ -1550,14 +1550,16 @@ def select_items(s, mode, text='', limit=300):
             except (requests.RequestException, ValueError): pass
         return keys[:limit], f"{len(keys)} never checked books" + (f", the first {limit}" if len(keys) > limit else '')
     if mode == 'list':
-        by_title = {}
-        for k, r in res.items(): by_title.setdefault((r.get('title') or '').strip().lower(), []).append(k)
+        by_title, by_id = {}, {}
+        for k, r in res.items():
+            by_title.setdefault((r.get('title') or '').strip().lower(), []).append(k); by_id[k.split('_', 1)[-1]] = k
         keys, unknown = [], []
         for line in (text or '').splitlines():
             t = line.strip()
             if not t: continue
             if '_' in t and t.split('_', 1)[0] in libs: keys.append(t)
-            elif re.fullmatch(r'[0-9a-f-]{36}', t) and libs: keys.append(f"{libs[0].strip()}_{t}")
+            # code loop 2026-12-01 (F154): a bare item id always got the FIRST library - a book of another library was skipped as 'not in ABS'
+            elif re.fullmatch(r'[0-9a-f-]{36}', t) and libs: keys.append(by_id.get(t) or f"{libs[0].strip()}_{t}")
             elif t.lower() in by_title: keys += by_title[t.lower()]
             else: unknown.append(t)
         keys = list(dict.fromkeys(keys))
