@@ -1145,3 +1145,12 @@ def test_numbered_audible_list_keeps_the_files_chapter_names(monkeypatch):
     assert new is None and 'named chapters are kept' in why
     monkeypatch.setattr(CA, 'decide_lists', lambda *a: (aud_new[:5], "aligned; 3 of the file's own marks start after its end"))
     assert CA.decide(own, 10100.0, None, None)[0] == aud_new[:5]  # another edition's list: Audible's numbered one
+
+
+def test_check_without_audio_never_closes_a_replaced_file_entry():
+    """F122 (night 2026-12-01): the non-audio 'ok' branch closed 15 'replaced_file' entries (chain dropped the jobs), the audio recheck
+    reopened them - only an audio check may close that entry."""
+    import inspect, chapter_check as CC
+    src = inspect.getsource(CC.main)
+    ok_line = next(l for l in src.splitlines() if "st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud)" in l and 'continue' in l)
+    assert 'settled' not in ok_line

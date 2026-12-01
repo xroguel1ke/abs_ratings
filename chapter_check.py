@@ -211,7 +211,10 @@ def main():
             if changed: replaced.add(key)
             if what == 'ok':  # (a file without Audible's bonus excerpt / end credits is no redownload: Witch King, Holly ... 2026-11-26)
                 if fix_tail(d, key, title, chs0, dur, aud, f"{title} [{len(chs0)} chapters, {why}]", st): st['ok'] -= 1  # (counted as written)
-                st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud); settled(key); continue
+                # night 2026-12-01 (F122): no settled() here - 'marks at Audible's starts' says nothing about the REPLACED file's audio. The
+                # night run closed 15 'replaced_file' entries this way (the chain dropped their jobs at 02:25), the audio recheck reopened
+                # them at 02:56 (old chapters at 7-30 % of the new file's pauses). Only an audio check closes that entry
+                st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud); continue
             todo.append((key, d, title, chs0, dur, aud, why))
         except Exception:
             st['failed'] = st.get('failed', 0) + 1
