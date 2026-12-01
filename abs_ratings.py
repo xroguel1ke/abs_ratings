@@ -7527,8 +7527,14 @@ def process_queue(work_queue, history, failed, recheck):
                     # Only fill an empty ISBN, and only with a real ISBN (never an ASIN). Goodreads has the print
                     # edition's ISBN, so an existing ISBN is never overwritten.
                     new_id = normalize_isbn(gr_data.get('isbn'))
+                    # code loop 2026-12-01 (F146): the Goodreads ISBN skipped the checks of the Hardcover path - a wrong check digit, or an ISBN
+                    # another library book owns (an ISBN is never given to a second book)
+                    if new_id and (not isbn_checksum_ok(new_id) or (ISBN_OWNERS.get(new_id, set()) - {key})):
+                        logging.info(f"        ⛔ Goodreads ISBN {new_id} not taken ({'check digit wrong' if not isbn_checksum_ok(new_id) else 'it belongs to another book'})")
+                        new_id = None
                     if new_id and 'lock_isbn' in tags: logging.info("        🔒 ISBN Update Skipped (Locked)")
                     elif new_id and abs_update(iid, key, title, {'isbn': new_id}, meta, 'goodreads_isbn'):
+                        ISBN_OWNERS.setdefault(new_id, set()).add(key)
                         logging.info(f"        🔧 ISBN added{' (DRY_RUN, not saved)' if DRY_RUN else ''}: {new_id}")
                         stats['isbn_added'] += 1
                         isbn_written = True

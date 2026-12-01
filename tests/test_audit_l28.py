@@ -1360,3 +1360,11 @@ def test_match_author_empty_parts_and_suffixes():
     assert A.match_author(['Martin Luther King Jr.'], 'Martin Luther King, Jr.')
     assert A.match_author(['J.R.R. Tolkien'], 'J. R. R. Tolkien') and A.match_author(['R. Rowe'], 'Rob Rowe')
     assert A.match_author(['Brandon Sanderson'], 'Brandon Sanderson, Michael Kramer')
+
+
+def test_goodreads_isbn_has_the_same_checks():
+    """F146: the Goodreads ISBN fill skipped the check digit and the owner check of the Hardcover path."""
+    import inspect, abs_ratings as A
+    src = inspect.getsource(A)
+    i = src.index("'goodreads_isbn'")
+    assert "not isbn_checksum_ok(new_id) or (ISBN_OWNERS.get(new_id, set()) - {key})" in src[i - 1200:i]
