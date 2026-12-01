@@ -20,7 +20,9 @@ from abs_series import expand_locks
 LOCK = {'chapters': 'lock_chapters', 'asin': 'lock_asin', 'title': 'lock_title', 'subtitle': 'lock_title', 'series': 'lock_series', 'language': 'lock_language',
         'genres': 'lock_genres', 'publisher': 'lock_publisher', 'publishedYear': 'lock_year', 'narrators': 'lock_narrators',
         'authors': 'lock_authors', 'cover': 'lock_cover', 'explicit': 'lock_explicit', 'abridged': 'lock_abridged',
-        'isbn': 'lock_isbn', 'description': 'lock_description'}
+        'isbn': 'lock_isbn', 'description': 'lock_description', 'tags': 'lock_tags'}
+# code loop 2026-12-01 (F161): a lock set AFTER the dry run was not seen for tags (lock_tags) and subtitles (lock_subtitle) - only lock_title
+EXTRA_LOCK = {'subtitle': 'lock_subtitle'}
 
 
 def norm(field, v):
@@ -88,7 +90,7 @@ def main():
             updates, old_meta = {}, {}
             for e in changes:
                 f = e['field']
-                if LOCK.get(f) in tags or 'lock_all' in tags or ('lock_metadata' in tags and f != 'cover'):
+                if LOCK.get(f) in tags or EXTRA_LOCK.get(f) in tags or 'lock_all' in tags or ('lock_metadata' in tags and f != 'cover'):
                     logging.info(f"  🔒 {title}: {f} locked since the dry run - skipped"); res['locked'] += 1; continue
                 if f == 'cover':
                     has_cover = bool((item.get('media') or {}).get('coverPath'))

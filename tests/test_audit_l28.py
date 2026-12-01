@@ -1527,3 +1527,17 @@ def test_number_chain_title_is_no_box_set():
     import abs_ratings as A
     assert not A.is_boxset_title('11-22-63')
     assert A.is_boxset_title('Die Chroniken 1-3') and A.is_boxset_title('Books 1-3') and A.is_boxset_title("Legend: Publisher's Pack 2")
+
+
+def test_apply_respects_lock_tags_and_lock_subtitle():
+    """F161: apply checked no lock for tags and only lock_title for subtitles."""
+    import abs_apply as P
+    assert P.LOCK['tags'] == 'lock_tags' and P.EXTRA_LOCK['subtitle'] == 'lock_subtitle'
+    import inspect
+    assert "EXTRA_LOCK.get(f) in tags" in inspect.getsource(P)
+
+
+def test_lock_metadata_also_locks_tags():
+    """F161: lock_metadata (only ratings) still let the theme tags in."""
+    from abs_series import expand_locks
+    assert 'lock_tags' in expand_locks({'lock_metadata'}) and 'lock_tags' not in expand_locks({'lock_title'})

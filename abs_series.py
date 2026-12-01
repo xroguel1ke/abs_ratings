@@ -43,7 +43,8 @@ def expand_locks(tags):
     also the description / tags - code loop 2026-11-30 (F94): only the scan skipped it, chapter_check, series merges, author fixes and the
     rating-symbol / remove-ratings passes still wrote such a book."""
     if 'lock_all' in tags: return set(tags) | METADATA_LOCKS | {'lock_metadata', 'lock_description', 'lock_tags', 'lock_subtitle'}
-    return tags | METADATA_LOCKS if 'lock_metadata' in tags else tags
+    # code loop 2026-12-01 (F161): 'lock_metadata' = only ratings (README) - the Audible / Hardcover theme tags were still added
+    return tags | METADATA_LOCKS | {'lock_tags'} if 'lock_metadata' in tags else tags
 
 
 def series_variant(name):
