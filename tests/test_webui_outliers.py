@@ -41,3 +41,23 @@ def test_broken_settings_are_never_replaced_by_defaults():
     assert open(p).read() == '{"ABS_URL": "http://abs", "secret_key": "x"'
     C.save_settings(dict(s, ABS_URL='http://new'), force=True)  # your own save
     assert C.load_settings()['ABS_URL'] == 'http://new'
+
+
+def test_unreadable_decision_files_are_not_wiped(tmp_path, monkeypatch):
+    """F134: a decision file that could not be read counted as empty - the next decision replaced all earlier ones."""
+    import pytest
+    p = str(tmp_path / 'd.json')
+    open(p, 'w').write('{"a": 1, "b"')  # broken JSON
+    assert C._load_json(p, {}) == {} and os.path.exists(p + '.broken-' + __import__('datetime').datetime.now().strftime('%Y%m%d'))
+    C._save_json(p, {'c': 3})  # the broken file was copied aside: writing is allowed
+    q = str(tmp_path / 'e.json'); open(q, 'w').write('{"x": 1}')
+    real_open = open
+    def bad_open(f, *a, **k):
+        if f == q and (not a or 'r' in a[0]): raise PermissionError('I/O')
+        return real_open(f, *a, **k)
+    monkeypatch.setattr('builtins.open', bad_open)
+    assert C._load_json(q, {}) == {}
+    with pytest.raises(RuntimeError): C._save_json(q, {'only': 1})
+    monkeypatch.setattr('builtins.open', real_open)
+    assert C._load_json(q, {}) == {'x': 1}
+    C._save_json(q, {'x': 1, 'y': 2})

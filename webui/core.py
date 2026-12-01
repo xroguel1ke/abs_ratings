@@ -651,15 +651,32 @@ def weekly_summary(s):
 
 
 # ---------------------------------------------------------------- runs
+_UNREADABLE = set()  # F134: files that exist but could not be READ (I/O error) - never overwritten until a later read works
+
+
 def _load_json(path, default):
+    # code loop 2026-12-01 (F134): every decision save is read-modify-write (set_decision, save_override, user drops, hidden groups ...). A file
+    # that could not be read counted as empty and the save replaced it with ONE entry - all your earlier decisions gone. Now: a broken
+    # (not JSON) file is copied aside once before it can be replaced; a file that could not be read at all is not written until it can.
     try:
-        with open(path, encoding='utf-8') as f: return json.load(f)
-    except (OSError, ValueError): return default
+        with open(path, encoding='utf-8') as f: out = json.load(f)
+        _UNREADABLE.discard(path); return out
+    except FileNotFoundError: _UNREADABLE.discard(path); return default
+    except ValueError as e:
+        try:
+            bk = f"{path}.broken-{datetime.now():%Y%m%d}"
+            if not os.path.exists(bk):
+                import shutil; shutil.copy2(path, bk)
+                import logging; logging.getLogger('webui').error(f"{os.path.basename(path)} is no valid JSON ({e}) - copy kept as {os.path.basename(bk)}")
+        except OSError: _UNREADABLE.add(path)
+        return default
+    except OSError: _UNREADABLE.add(path); return default
 
 
 def _save_json(path, data):
     # code loop 2026-12-01 (F132): the series task (another process) writes merge_decisions.json / merge_review.json too - one shared
     # '<file>.tmp' let two writers truncate and replace each other's half-written temp file. A temp name per process and thread.
+    if path in _UNREADABLE: raise RuntimeError(f"{os.path.basename(path)} could not be read - not overwritten (F134), try again")
     tmp = f"{path}.tmp{os.getpid()}_{threading.get_ident()}"
     try:
         with open(tmp, 'w', encoding='utf-8') as f: json.dump(data, f, indent=1, ensure_ascii=False)
