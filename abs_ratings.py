@@ -1367,6 +1367,10 @@ def listing_value(field, v):
     if isinstance(v, str): pass  # already the listing form ('A #1, B #2' / 'Name, Name'); iterating it gave '' for series (2026-11-08)
     elif field in ('authors', 'narrators'):
         v = ', '.join((x.get('name') if isinstance(x, dict) else str(x)) for x in (v or []) if x)
+    elif field == 'genres' and isinstance(v, (list, tuple)):
+        # code loop 2026-12-01 (F164): genres compared as str(list) - undone genres in ANOTHER ORDER were written again (undo rule);
+        # only the undo rule uses genres here (no watch field)
+        v = ', '.join(sorted(str(x).strip().lower() for x in v if x))
     elif field == 'series':
         v = ', '.join(f"{x.get('name')} #{x.get('sequence')}" if x.get('sequence') not in (None, '') else str(x.get('name')) for x in (v or []) if isinstance(x, dict) and x.get('name'))
     return re.sub(r'\s+', ' ', str(v)).strip().lower()

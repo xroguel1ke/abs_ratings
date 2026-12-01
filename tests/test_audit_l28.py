@@ -1564,3 +1564,9 @@ def test_undone_tags_are_not_added_again(monkeypatch):
     assert seen == [('tags', ['A', 'LitRPG'])]
     seen.clear()
     assert A.abs_update('x', 'L_x', 'T', {}, {}, 'review_list', tags=['A', 'Tie-In'], old_tags=['A']) and seen == [('tags', ['A', 'Tie-In'])]
+
+
+def test_undone_genres_in_another_order_are_not_written_again():
+    """F164: the undo rule compared genres as str(list) - another order counted as a new value."""
+    import abs_ratings as A
+    assert A.listing_value('genres', ['Horror', 'Fantasy']) == A.listing_value('genres', ['fantasy', 'Horror'])
