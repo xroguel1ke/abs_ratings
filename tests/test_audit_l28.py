@@ -1548,3 +1548,19 @@ def test_apply_survives_a_non_json_answer():
     import inspect, abs_apply as P
     src = inspect.getsource(P.main)
     assert "except Exception as e:  # code loop 2026-12-01 (F162)" in src
+
+
+def test_undone_tags_are_not_added_again(monkeypatch):
+    """F163: tags you undid came back with the next scan (the undo rule skipped tags)."""
+    import abs_ratings as A
+    monkeypatch.setattr(A, 'DRY_RUN', True)
+    monkeypatch.setattr(A, 'journal_last', lambda *a: None)
+    monkeypatch.setattr(A, 'journal_change', lambda *a, **k: None)
+    monkeypatch.setitem(A._UNDONE_TAGS, 'L_x', {'tie-in'})
+    assert A.abs_update('x', 'L_x', 'T', {}, {}, 'theme_tags', tags=['A', 'Tie-In'], old_tags=['A']) is False
+    seen = []
+    monkeypatch.setattr(A, 'journal_change', lambda iid, key, title, field, old, new, *a, **k: seen.append((field, new)))
+    assert A.abs_update('x', 'L_x', 'T', {}, {}, 'theme_tags', tags=['A', 'Tie-In', 'LitRPG'], old_tags=['A'])
+    assert seen == [('tags', ['A', 'LitRPG'])]
+    seen.clear()
+    assert A.abs_update('x', 'L_x', 'T', {}, {}, 'review_list', tags=['A', 'Tie-In'], old_tags=['A']) and seen == [('tags', ['A', 'Tie-In'])]

@@ -1388,6 +1388,16 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
             logging.info(f"        ↩️ {f_}: '{listing_value(f_, updates[f_])}' was undone by you before - not written again (lock_{f_} to keep it for good)")
             updates = {k_: v_ for k_, v_ in updates.items() if k_ != f_}
         if not updates and tags is None: return False
+    if tags is not None and key and not str(source).startswith(('applied:', 'review', 'manual', 'series_page', 'book_page')):
+        # code loop 2026-12-01 (F163): the rule above skipped tags - theme tags YOU undid came back with the next scan
+        journal_last(key, 'asin')
+        gone_ = _UNDONE_TAGS.get(key) or set()
+        had_ = {str(t).lower() for t in (old_tags or [])}
+        if gone_ and (drop_ := [t for t in tags if str(t).lower() in gone_ and str(t).lower() not in had_]):
+            logging.info(f"        ↩️ tags {drop_} were undone by you before - not added again")
+            tags = [t for t in tags if t not in drop_]
+            if sorted(map(str, tags)) == sorted(map(str, old_tags or [])): tags = None
+        if not updates and tags is None: return False
     if not DRY_RUN:
         payload = {}
         if updates: payload['metadata'] = updates
@@ -5284,6 +5294,7 @@ _JOURNAL_LAST = {}
 _BLOCK_KEYS = {}  # key -> our last description write had a rating block (filled with _JOURNAL_LAST)
 _OWN_TS = {}  # key -> time of our last real write (any task: scan, apply, symbol rewrite...) - not a 'manual update' in the next run
 _UNDONE_VAL = {}  # (key, field) -> values of writes YOU undid: never written again (abs_update)
+_UNDONE_TAGS = {}  # key -> tags (lower case) a tags write YOU undid had added (F163)
 
 
 def _undone_ids():
@@ -5320,6 +5331,8 @@ def journal_last(key, field):
                     if e.get('ts') and e.get('key') and e['ts'] > _OWN_TS.get(e['key'], ''): _OWN_TS[e['key']] = e['ts']
                     if e.get('field') not in ('description', 'cover', 'tags') and f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in _undone_ids():
                         _UNDONE_VAL.setdefault((e.get('key'), e['field']), set()).add(listing_value(e['field'], e.get('new')))
+                    if e.get('field') == 'tags' and f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in _undone_ids():
+                        _UNDONE_TAGS.setdefault(e.get('key'), set()).update(str(t).lower() for t in set(e.get('new') or []) - set(e.get('old') or []))
                     if e.get('field') == 'description':  # did our last description write carry a rating block? (block_lost)
                         _BLOCK_KEYS[e.get('key')] = 'Infos' in str(e.get('new') or '') and 'undo' not in str(e.get('source') or '')
                     if e.get('field') not in REAPPLY_FIELDS + ('asin', 'genres', 'chapters'): continue  # genres / chapters: who decided them last (F59)
