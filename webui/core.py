@@ -1112,8 +1112,13 @@ def coverage_trend():
 def api_status():
     """Hardcover daily limit / Goodreads state from the newest run logs, cache sizes, open review items."""
     st = {'hc_left': None, 'hc_when': '', 'gr': 'unknown', 'caches': {}, 'queue': len(open_queue())}
+    # code loop 2026-12-01 (F155): 'newest' by NAME mixed the name schemes ('run_goodreads-...' > 'run_f131-...' > 'run_20261201-...') -
+    # the status could come from an old or a test run. Newest = last modified
+    def _mt(f):
+        try: return os.path.getmtime(os.path.join(LOG_DIR, f))
+        except OSError: return 0
     try:
-        logs = sorted((f for f in os.listdir(LOG_DIR) if f.startswith('run_') and f.endswith('.log')), reverse=True)
+        logs = sorted((f for f in os.listdir(LOG_DIR) if f.startswith('run_') and f.endswith('.log')), key=_mt, reverse=True)
     except OSError: logs = []
     for f in logs[:8]:
         try: txt = open(os.path.join(LOG_DIR, f), encoding='utf-8', errors='replace').read()

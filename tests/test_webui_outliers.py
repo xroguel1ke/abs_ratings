@@ -170,3 +170,13 @@ def test_list_selection_finds_the_library_of_a_bare_item_id(monkeypatch):
     monkeypatch.setattr(C, 'results', lambda: {'L2_11111111-2222-3333-4444-555555555555': {'title': 'X'}})
     keys, _ = C.select_items({'LIBRARY_IDS': 'L1,L2'}, 'list', '11111111-2222-3333-4444-555555555555\n99999999-2222-3333-4444-555555555555')
     assert keys == ['L2_11111111-2222-3333-4444-555555555555', 'L1_99999999-2222-3333-4444-555555555555']
+
+
+def test_api_status_reads_the_newest_logs_by_time(monkeypatch, tmp_path):
+    """F155: the 'newest' run logs were sorted by name ('run_goodreads-...' before 'run_20261201-...')."""
+    import time as T_
+    monkeypatch.setattr(C, 'LOG_DIR', str(tmp_path))
+    old, new = tmp_path / 'run_goodreads-1.log', tmp_path / 'run_20261201-100000.log'
+    old.write_text('Hardcover daily limit left: 11 (x)', encoding='utf-8'); new.write_text('Hardcover daily limit left: 4999 (x)', encoding='utf-8')
+    os.utime(old, (T_.time() - 3600, T_.time() - 3600))
+    assert C.api_status()['hc_left'] == 4999
