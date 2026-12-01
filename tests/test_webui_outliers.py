@@ -134,3 +134,10 @@ def test_history_is_cached_until_the_journal_changes(monkeypatch):
     open(p, 'a', encoding='utf-8').write(J.dumps({'run': 'r2', 'item': 'i', 'field': 'title', 'ts': '2026-12-01T11:00:00'}) + '\n')
     c = C.history()
     assert len(n) == 2 and len(c) == 2
+
+
+def test_book_page_series_uses_the_scan_rules():
+    """F149: the book page showed Audible's raw series name ('The Ten Realms: A Military Portal Fantasy LitRPG Series') - 'Take Audible'
+    would write back what the scan removes."""
+    import inspect
+    assert "'name': _ssf(x.get('title'))" in inspect.getsource(C.book_detail)

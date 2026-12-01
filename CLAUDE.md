@@ -243,6 +243,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   I5 (improvement): stale Audible series lists are asked in bulk (50 series products per request, same relationships) before the missing-volumes loop; a product the bulk answer lacks is asked singly as before.
   F148 (code loop): audible_chapters returns None when no entry has a length (an empty list made match_chapters fail).
   I6 (improvement): plain_key / genre_key cached (lru_cache on the string form) - the series task called it 6.7 million times for a few hundred names; series task 32 s -> 18 s, identical result.
+  F149 (code loop): book page - Audible's series names go through strip_series_format like the scan (format labels, F127 marketing tail); "Take Audible" wrote the raw name back.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

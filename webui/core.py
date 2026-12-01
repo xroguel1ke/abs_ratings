@@ -446,6 +446,7 @@ def book_detail(key, domain=None):
     """Book page: every ABS field next to Audible's value for the ASIN (Audible answer cached 1 day). -> (rows, tags, item) or (None, ...)."""
     import time
     s = load_settings(); iid = key.split('_', 1)[-1]
+    from abs_series import strip_series_format as _ssf
     if not s.get('ABS_URL') or not s.get('API_TOKEN'): return None, [], {}
     try: it = abs_get(s, f'/api/items/{iid}?expanded=1', timeout=15).json()
     except Exception: return None, [], {}
@@ -468,7 +469,8 @@ def book_detail(key, domain=None):
                     aud = {'title': p.get('title'), 'subtitle': p.get('subtitle'),
                            'authors': [a['name'] for a in p.get('authors') or [] if not re.search(r' - (translator|illustrator|editor|introduction|foreword|afterword|Übersetzer)', a.get('name') or '', re.I)],
                            'narrators': [n['name'] for n in p.get('narrators') or []],
-                           'series': [{'name': x.get('title'), 'sequence': x.get('sequence') or None} for x in p.get('series') or [] if x.get('title')],
+                           # code loop 2026-12-01 (F149): the scan's series name rules (format label, F127 marketing tail) - 'Take Audible' wrote them back
+                           'series': [{'name': _ssf(x.get('title')), 'sequence': x.get('sequence') or None} for x in p.get('series') or [] if x.get('title')],
                            'language': LANG_NAMES.get(str(p.get('language') or '').lower(), p.get('language')), 'publisher': p.get('publisher_name'),
                            'publishedYear': (p.get('release_date') or '')[:4] or None, 'asin': md['asin'], 'description': p.get('publisher_summary'), 'store': dom}
                     os.makedirs(os.path.dirname(cache), exist_ok=True); _save_json(cache, aud); break
