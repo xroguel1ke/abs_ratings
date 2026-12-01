@@ -1489,3 +1489,12 @@ def test_failed_listing_stops_single_book_mode_and_the_missing_report(monkeypatc
     monkeypatch.setattr(A, 'SERIES_MEMBERS_FILE', str(tmp_path / 'sm.json'))
     A.missing_in_series_task()
     assert rep.read_text(encoding='utf-8') == '{"series": [], "keep": 1}'
+
+
+def test_big_caches_written_compact(tmp_path):
+    """I8: audible_chapters.json etc. were written with indent=4 (22 MB instead of 6.4 MB); state files stay readable as before."""
+    import abs_ratings as A, json as J
+    c, n = tmp_path / 'audible_chapters.json', tmp_path / 'results.json'
+    A.rw_json(str(c), {'a': [1, 2], 'b': {'c': 'd'}}); A.rw_json(str(n), {'a': [1, 2]})
+    assert '\n' not in c.read_text(encoding='utf-8') and J.loads(c.read_text(encoding='utf-8')) == {'a': [1, 2], 'b': {'c': 'd'}}
+    assert '\n' in n.read_text(encoding='utf-8')

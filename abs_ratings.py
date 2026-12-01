@@ -1792,6 +1792,7 @@ def runtime_mismatch(abs_sec, aud_sec):
     return diff > RUNTIME_TOLERANCE_MIN * 60 and diff > float(aud_sec) * RUNTIME_TOLERANCE_PCT / 100
 
 _CORRUPT_KEPT = set()  # paths whose unreadable content was already copied aside in this process
+COMPACT_JSON = frozenset({'audible_chapters.json', 'series_members.json', 'summary_index.json'})  # I8: caches written without indentation
 _RW_BLOCKED = set()   # F135: paths that could not be read AND not be copied aside - not written until a read works again
 
 def redownload_flag(key, item_data, kind, reason, **extra):
@@ -1918,8 +1919,10 @@ def rw_json(path, data=None):
             with IO_LOCK:  # parallel books: one writer at a time, and a dict changed by another thread is dumped again
                 merged = path in _merged_files() and isinstance(data, dict)
                 out_ = _merge_onto_file(path, data) if merged else data
+                # improvement 2026-12-01 (I8): big pure caches compact (audible_chapters.json 22 MB -> 6.4 MB, written ~14x per chapter run)
+                compact_ = os.path.basename(path) in COMPACT_JSON
                 for _try in range(5):
-                    try: payload = json.dumps(out_, indent=4, ensure_ascii=False); break
+                    try: payload = json.dumps(out_, ensure_ascii=False, separators=(',', ':')) if compact_ else json.dumps(out_, indent=4, ensure_ascii=False); break
                     except RuntimeError: time.sleep(0.01)
                 else: return None
                 tmp_path = path + f".tmp{threading.get_ident()}"
