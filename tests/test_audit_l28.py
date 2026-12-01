@@ -1506,3 +1506,17 @@ def test_undo_skips_a_broken_journal_line(tmp_path):
     p = tmp_path / 'changes.jsonl'
     p.write_text('{"run": "r", "item": "i", "field": "title", "ts": "t"}\n{"run": "r", "it\n', encoding='utf-8')
     assert [e['item'] for e in U.load(str(p))] == ['i']
+
+
+def test_series_task_stops_when_a_single_item_did_not_load(monkeypatch):
+    """F158: a book whose full item failed to load was left out - the series task worked on a partial library."""
+    import abs_series as S
+    class R:
+        def __init__(self, d): self.d = d
+        def json(self): return self.d
+    class Sess:
+        def get(self, url, **k): return R({'results': [{'id': 'a'}, {'id': 'b'}]})
+    monkeypatch.setattr(S, 'load_full_items', lambda sess, url, items, w=3: [(items[0], {'id': 'a', 'media': {'metadata': {'title': 'A'}}}, None), (items[1], None, 'not loaded')])
+    ctx = {'session': Sess(), 'abs_url': 'http://x', 'library_ids': ['L']}
+    recs = S.collect_records(ctx)
+    assert [r['id'] for r in recs] == ['a'] and ctx.get('_load_failed')
