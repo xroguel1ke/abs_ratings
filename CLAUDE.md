@@ -230,6 +230,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F139 (code loop): a failing weekly summary is retried at most hourly (it re-read the whole 100+ MB journal every 20 s all Monday).
   F140 (code loop): book_silences - a file that vanished between the listing and the measurement (swap / m4b conversion) gives no pause evidence instead of an error.
   F141 (code loop): chapter_check - the write step per book (chapters, review list, redownload) has its own try: one ABS timeout stopped the whole check and its fingerprints were not saved.
+  F142 (code loop): export_review (review.json = the chain's order list) is not written when redownload.json or review_queue.json came back empty although the file has content (unreadable) - the chain would drop all orders.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

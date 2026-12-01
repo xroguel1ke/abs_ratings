@@ -1334,3 +1334,18 @@ def test_chapter_check_survives_a_write_error():
     src = inspect.getsource(CC.main)
     loop = src[src.index('for job, sil, new, why in ex.map(work, todo):'):]
     assert loop.split('\n')[1].strip().startswith('try:') and "chapter check failed while writing" in loop
+
+
+def test_chain_order_list_not_written_from_an_unreadable_source(tmp_path, monkeypatch):
+    """F142: an unreadable redownload.json came back empty - review.json lost every download order and the chain dropped them."""
+    import abs_ratings as A, json as J
+    rd, rv, ex = tmp_path / 'redownload.json', tmp_path / 'review_queue.json', tmp_path / 'review.json'
+    rd.write_text('{"L_1": {"kind": "incomplete"', encoding='utf-8')  # broken
+    rv.write_text('[]', encoding='utf-8'); ex.write_text(J.dumps({'L_1': {'fix': 'download'}}), encoding='utf-8')
+    monkeypatch.setattr(A, 'DRY_RUN', False); monkeypatch.setattr(A, 'REDOWNLOAD_FILE', str(rd)); monkeypatch.setattr(A, 'REVIEW_FILE', str(rv))
+    monkeypatch.setattr(A, 'REVIEW_EXPORT_FILE', str(ex)); monkeypatch.setattr(A, 'RESULTS_FILE', str(tmp_path / 'results.json'))
+    A.export_review()
+    assert J.loads(ex.read_text(encoding='utf-8')) == {'L_1': {'fix': 'download'}}  # unchanged
+    rd.write_text(J.dumps({'L_2': {'kind': 'incomplete'}}), encoding='utf-8')
+    A.export_review()
+    assert list(J.loads(ex.read_text(encoding='utf-8'))) == ['L_2']

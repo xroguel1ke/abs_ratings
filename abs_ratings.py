@@ -1822,7 +1822,15 @@ def export_review():
     if DRY_RUN: return
     with IO_LOCK:
         rd = rw_json(REDOWNLOAD_FILE) or {}
-        q = [x for x in (rw_json(REVIEW_FILE) or []) if isinstance(x, dict) and x.get('status', 'open') == 'open' and x.get('key')]
+        q_raw = rw_json(REVIEW_FILE) or []
+        # code loop 2026-12-01 (F142): a source that could not be read came back empty - review.json (the chain's order list) was written
+        # without its download orders and the chain dropped them all. Not exported unless both sources were read
+        for p_, v_ in ((REDOWNLOAD_FILE, rd), (REVIEW_FILE, q_raw)):
+            try: big_ = os.path.getsize(p_) > 2
+            except OSError: big_ = False
+            if (not v_ and big_) or not isinstance(v_, (dict, list)):
+                logging.warning(f"        ⚠️ review.json not written: {os.path.basename(p_)} could not be read (the chain keeps its orders)"); return
+        q = [x for x in q_raw if isinstance(x, dict) and x.get('status', 'open') == 'open' and x.get('key')]
         res = rw_json(RESULTS_FILE) or {}
         out = {k: dict(v, fix='download', review=[]) for k, v in rd.items()}
         for x in q:
