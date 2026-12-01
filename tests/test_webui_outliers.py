@@ -208,3 +208,26 @@ def test_nicety_caches_never_break_book_page_or_quick_mode():
     import inspect
     assert "except (OSError, RuntimeError): pass  # F157" in inspect.getsource(C.book_detail)
     assert "except (OSError, RuntimeError): pass  # (never in the way of the new books" in inspect.getsource(C.quick_poll)
+
+
+def test_quick_mode_retries_a_failed_cover(monkeypatch, tmp_path):
+    """User 2026-12-01: a failed cover download is retried by quick mode (10 min / 1 h / 6 h), once per failed try."""
+    import json as J, time as T_
+    from datetime import datetime as D, timedelta as TD, timezone as TZ
+    monkeypatch.setattr(C, 'CONFIG_DIR', str(tmp_path)); monkeypatch.setattr(C, 'CHAPTER_FILES', str(tmp_path / 'cf.json'))
+    old = (D.now(TZ.utc) - TD(minutes=11)).isoformat(timespec='seconds')
+    (tmp_path / 'cover_retry.json').write_text(J.dumps({'L_a': {'n': 1, 'ts': old}, 'L_b': {'n': 1, 'ts': old}, 'L_c': {'n': 4, 'ts': old}}))
+    (tmp_path / 'rating_history.json').write_text(J.dumps({'L_a': 1, 'L_b': 1, 'L_c': 1}))
+    items = [{'id': 'a', 'media': {}}, {'id': 'b', 'media': {'coverPath': '/x.jpg'}}, {'id': 'c', 'media': {}}]
+    class R:
+        def json(self): return {'results': items}
+    monkeypatch.setattr(C, 'abs_get', lambda *a, **k: R())
+    monkeypatch.setattr(C.RUNNER, 'running', lambda: False)
+    started = []
+    monkeypatch.setattr(C.RUNNER, 'start', lambda kind, **k: started.append((kind, k.get('only_items'))) or ('x', None))
+    C._quick.update(t=0, cover={})
+    C.quick_poll({'QUICK_MODE_MINUTES': 5, 'LIBRARY_IDS': 'L'})
+    assert started == [('full', ['L_a'])]        # b has a cover now, c is past its last retry
+    C._quick['t'] = 0; started.clear()
+    C.quick_poll({'QUICK_MODE_MINUTES': 5, 'LIBRARY_IDS': 'L'})
+    assert started == []                          # the same failed try is not retried twice

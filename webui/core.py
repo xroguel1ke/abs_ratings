@@ -961,7 +961,7 @@ def scheduler_loop():
         time.sleep(20)
 
 
-_quick = {'t': 0, 'tried': {}}
+_quick = {'t': 0, 'tried': {}, 'cover': {}}  # cover: key -> failed-try count a retry was started for
 
 def file_print(item):
     """= chapter_audio.file_print (the web UI does not import the script modules; tests/test_chapter_files.py keeps both equal)."""
@@ -978,12 +978,15 @@ def quick_poll(s):
     hist = _load_json(os.path.join(CONFIG_DIR, 'rating_history.json'), {})
     failed = _load_json(os.path.join(CONFIG_DIR, 'failed_history.json'), {})
     prints = _load_json(CHAPTER_FILES, {})
-    new, changed, add = [], [], {}
+    new, changed, add, cover_due = [], [], {}, []
+    retry = _load_json(os.path.join(CONFIG_DIR, 'cover_retry.json'), {})
+    retry = retry if isinstance(retry, dict) else {}
     for lib in [l.strip() for l in (s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if l.strip()]:
         try:
             for it in abs_get(s, f'/api/libraries/{lib}/items', timeout=60).json().get('results') or []:
                 k = f"{lib}_{it['id']}"
                 if k not in hist and k not in failed: new.append(k)
+                elif (r_ := retry.get(k)) and not (it.get('media') or {}).get('coverPath') and _cover_retry_due(k, r_): cover_due.append(k)
                 fp = file_print(it)
                 if not fp: continue
                 if k not in prints: add[k] = fp  # first sight: the file the book has now
@@ -1000,6 +1003,21 @@ def quick_poll(s):
         changed = changed[:int(s.get('BATCH_SIZE') or 300)]
         _quick['tried'].update(changed)
         RUNNER.start('chapters', trigger='quick', only_items=[k for k, _ in changed], label=f'Quick mode: chapters of {len(changed)} replaced audio file(s)')
+    elif cover_due:
+        for k in cover_due: _quick['cover'][k] = (retry.get(k) or {}).get('n')
+        RUNNER.start('full', trigger='quick', only_items=cover_due[:int(s.get('BATCH_SIZE') or 300)], label=f'Quick mode: cover retry for {len(cover_due)} book(s)')
+
+
+_COVER_RETRY_WAIT = {1: 600, 2: 3600, 3: 6 * 3600}  # seconds after the n-th failed try; after the 4th the regular check takes over
+
+
+def _cover_retry_due(k, r):
+    """A failed cover download (abs_ratings.py, cover_retry.json) is due for its retry - once per failed try (a run that ends before the
+    cover step does not loop every few minutes)."""
+    try: n, ts = int(r.get('n') or 0), datetime.fromisoformat(r['ts'])
+    except (KeyError, TypeError, ValueError, AttributeError): return False
+    if n not in _COVER_RETRY_WAIT or _quick['cover'].get(k) == n: return False
+    return (datetime.now(timezone.utc) - ts).total_seconds() >= _COVER_RETRY_WAIT[n]
 
 
 _last_cleanup = {'t': 0}

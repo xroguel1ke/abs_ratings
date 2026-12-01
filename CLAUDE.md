@@ -256,6 +256,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   I10 (improvement): run_progress parses the run log incrementally (only new complete lines; all patterns line-local) - 0.35 s -> 0.015 s per poll on a 4 MB log, identical numbers (checked on 6 real logs).
   F156 (code loop): RunManager.start - a refused runs.json save no longer keeps the waiter thread from starting (the run end went unrecorded).
   F157 (code loop): the book page's Audible cache and quick mode's fingerprint save also catch RuntimeError (F134) - niceties never break the page / the new-book scan.
+  I11 (user 2026-12-01): failed cover download of a book without a cover -> cover_retry.json; quick mode retries it after 10 min / 1 h / 6 h (once per failed try, stops when the book has a cover).
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

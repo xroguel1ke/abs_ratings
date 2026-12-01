@@ -262,6 +262,11 @@ FILL_COVERS = os.getenv('FILL_COVERS', 'true').lower() == 'true'      # Set Audi
 UPDATE_COVERS = os.getenv('UPDATE_COVERS', 'true').lower() == 'true'  # Replace an existing cover by the Audible cover when the book is VERIFIED (same recording); old cover backed up for undo
 COVER_STATE_FILE = os.path.join(SCRIPT_DIR, "cover_state.json")  # item id -> ASIN whose Audible cover was set (no re-upload every run)
 COVER_STATE = {}
+# user 2026-12-01 ('The Road Virus Heads North': ABS could not download the Audible cover for a moment - the book stayed without a cover
+# until its next refresh days later): a failed cover download of a book WITHOUT a cover is retried by quick mode (web UI) after
+# 10 min / 1 h / 6 h. key -> {'n': failed tries, 'ts': UTC time of the last try}
+COVER_RETRY_FILE = os.path.join(SCRIPT_DIR, "cover_retry.json")
+COVER_RETRY = {}
 cover_token = lambda asin: f"{asin}@orig"  # '@orig' = the original-size cover (2026-11-15); a plain ASIN = the old 1215 px one -> replaced once
 FILLED_NARR_FILE = os.path.join(SCRIPT_DIR, "filled_narrators.json")  # item keys whose narrators WE copied from Audible (no self-confirmation)
 FILLED_NARR = set()
@@ -1859,7 +1864,7 @@ def redownload_clear(key, kinds=None):
 _LOADED = {}  # path -> {key: fingerprint} of a shared per-book state file as THIS process read it last
 
 def _merged_files():
-    return {RESULTS_FILE, SOURCE_STATE_FILE, HISTORY_FILE, FAILED_FILE, RECHECK_FILE, GR_CACHE_FILE, HC_CACHE_FILE, COVER_STATE_FILE}
+    return {RESULTS_FILE, SOURCE_STATE_FILE, HISTORY_FILE, FAILED_FILE, RECHECK_FILE, GR_CACHE_FILE, HC_CACHE_FILE, COVER_STATE_FILE, COVER_RETRY_FILE}
 
 def _fp(v):
     try: return json.dumps(v, sort_keys=True, ensure_ascii=False, default=str)
@@ -7217,6 +7222,8 @@ def process_queue(work_queue, history, failed, recheck):
                     # Cover: set when ABS has none; REPLACED when the book is verified as the same recording (runtime ±2 min + narrator,
                     # or an ASIN confirmed by this run's search + runtime ±2 min). cover_state.json avoids re-uploading the same cover every run.
                     has_cover = bool((item_data.get('media') or {}).get('coverPath'))
+                    if has_cover and key in COVER_RETRY and not DRY_RUN:
+                        with IO_LOCK: COVER_RETRY.pop(key, None)  # the book has a cover now (set elsewhere): nothing to retry
                     rt_exact = bool(abs_dur and aud_data.get('runtime_sec') and abs(abs_dur - aud_data['runtime_sec']) <= 120)
                     cover_verified = (same_recording(abs_dur, meta.get('narrators'), aud_data) and key not in FILLED_NARR) or (asin_from_search and rt_exact) \
                         or id_switch \
@@ -7241,7 +7248,14 @@ def process_queue(work_queue, history, failed, recheck):
                                                                   fallback=u == aud_data['cover_url'] and bool(aud_data.get('cover_url_small')) and aud_data['cover_url_small'] != u)), None):
                             stats['cover_added'] += 1
                             COVER_STATE[iid] = cover_token(asin)
+                            if not DRY_RUN:
+                                with IO_LOCK: COVER_RETRY.pop(key, None)
                             logging.info(f"        🖼️ Cover {'would be ' if DRY_RUN else ''}{'replaced (verified book)' if has_cover else 'set'} from Audible: {cover_used}")
+                        elif not has_cover and not DRY_RUN:
+                            with IO_LOCK:
+                                n_ = int((COVER_RETRY.get(key) or {}).get('n', 0)) + 1
+                                COVER_RETRY[key] = {'n': n_, 'ts': datetime.now(timezone.utc).isoformat(timespec='seconds')}
+                            logging.info(f"        🔁 Cover download failed (try {n_}): quick mode retries it" + (" later" if n_ < 4 else " no more - the next regular check does"))
 
                     # Chapters (user 2026-11-10): Audible's chapters for poorly chaptered files of the SAME recording, only when they fit reliably
                     chs0_ = (item_data.get('media') or {}).get('chapters') or []
@@ -8021,6 +8035,7 @@ def main():
         logging.info(f"Series aliases: {sum(len(v) for v in SERIES_ALIASES.values())} | Known series: {sum(len(v) for v in SERIES_INDEX.values())}")
     RESULTS.update(rw_json(RESULTS_FILE)); OVERRIDES.update(rw_json(OVERRIDES_FILE))
     COVER_STATE.update(rw_json(COVER_STATE_FILE))
+    COVER_RETRY.update(rw_json(COVER_RETRY_FILE) or {})
     ROLE_NAMES.update(rw_json(ROLE_NAMES_FILE) or [])
     HC_USAGE.update(rw_json(HC_USAGE_FILE) or {})
     SOURCE_STATE.update(rw_json(SOURCE_STATE_FILE) or {})
@@ -8080,7 +8095,7 @@ def main():
         save_reports()
         if AUTHOR_NOTES: rw_json(os.path.join(REPORT_DIR, "author_variants.json"), AUTHOR_NOTES)
         rw_json(RESULTS_FILE, RESULTS)  # also in DRY_RUN: it is the web UI's view of the last check
-        if not DRY_RUN: rw_json(COVER_STATE_FILE, COVER_STATE)
+        if not DRY_RUN: rw_json(COVER_STATE_FILE, COVER_STATE); rw_json(COVER_RETRY_FILE, COVER_RETRY)
         rw_json(ROLE_NAMES_FILE, sorted(ROLE_NAMES))  # knowledge, also from dry runs
         rw_json(HC_USAGE_FILE, HC_USAGE)  # real requests count in dry runs too
         if not DRY_RUN: rw_json(LAST_WRITTEN_FILE, LAST_WRITTEN); rw_json(MANUAL_FIELDS_FILE, MANUAL_FIELDS)
