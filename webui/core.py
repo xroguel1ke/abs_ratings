@@ -1203,11 +1203,22 @@ def remove_alias(lib, member):
         if a.get(lib, {}).pop(member, None) is not None: _save_json(path, a)
 
 
-def _undone_ids():
+def _json_lines(path):
+    """code loop 2026-12-01 (F153): the dicts of a .jsonl file - a broken line is skipped (it used to empty the whole result)."""
+    out = []
     try:
-        with open(os.path.join(CONFIG_DIR, 'undone.jsonl'), encoding='utf-8') as f:
-            return {json.loads(l).get('id') for l in f if l.strip()}
-    except (OSError, ValueError): return set()
+        with open(path, encoding='utf-8') as f:
+            for l in f:
+                if not l.strip(): continue
+                try: e = json.loads(l)
+                except ValueError: continue
+                if isinstance(e, dict): out.append(e)
+    except OSError: pass
+    return out
+
+
+def _undone_ids():
+    return {e.get('id') for e in _json_lines(os.path.join(CONFIG_DIR, 'undone.jsonl'))}
 
 
 def entry_id(e): return f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}"  # same id as abs_undo.py
@@ -1295,11 +1306,7 @@ def history_search(q='', field='', source='', since='', until='', limit=500):
 
 def book_changes(key, limit=200):
     """All journal entries of one book: applied changes (changes.jsonl, with undo state) + the newest planned-changes file."""
-    out, undone = [], set()
-    try:
-        with open(os.path.join(CONFIG_DIR, 'undone.jsonl'), encoding='utf-8') as f:
-            undone = {json.loads(l).get('id') for l in f if l.strip()}
-    except (OSError, ValueError): pass
+    out, undone = [], _undone_ids()  # F153
     planned = sorted(glob.glob(os.path.join(REPORT_DIR, 'planned_changes_*.jsonl')))[-1:]
     for path in [os.path.join(CONFIG_DIR, 'changes.jsonl')] + planned:
         try:

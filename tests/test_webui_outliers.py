@@ -141,3 +141,10 @@ def test_book_page_series_uses_the_scan_rules():
     would write back what the scan removes."""
     import inspect
     assert "'name': _ssf(x.get('title'))" in inspect.getsource(C.book_detail)
+
+
+def test_undone_ids_survive_a_broken_line():
+    """F153: one broken line in undone.jsonl emptied the whole undone set (history showed undone changes as open)."""
+    p = os.path.join(C.CONFIG_DIR, 'undone.jsonl')
+    open(p, 'w', encoding='utf-8').write('{"id": "a"}\n{"id": "b\n{"id": "c"}\n')
+    assert C._undone_ids() == {'a', 'c'}

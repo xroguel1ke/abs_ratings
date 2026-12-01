@@ -8032,8 +8032,12 @@ def main():
     SUMMARY_INDEX.update(rw_json(SUMMARY_INDEX_FILE) or {})
     try:  # also every narrator fill already in the journal (runs before this file existed)
         with open(CHANGES_FILE, encoding='utf-8') as f_:
-            FILLED_NARR.update(json.loads(l)['key'] for l in f_ if '"field": "narrators"' in l and json.loads(l).get('source') == 'audible_meta')
-    except (OSError, ValueError, KeyError): pass
+            for l in f_:
+                if '"field": "narrators"' not in l or 'audible_meta' not in l: continue
+                try: e_ = json.loads(l)  # F153: one broken line stopped the whole scan of the journal (and every line was parsed twice)
+                except ValueError: continue
+                if isinstance(e_, dict) and e_.get('source') == 'audible_meta' and e_.get('key'): FILLED_NARR.add(e_['key'])
+    except OSError: pass
     logging.getLogger().addHandler(ITEM_LOG)
     if GR_BACKGROUND:  # the web UI's Goodreads background mode: no backup, no scan, no summary (last_run.env stays the last scan's)
         if not GOODREADS_ENABLED:
