@@ -114,3 +114,14 @@ def test_bad_key_and_core_never_raises():
     assert not ok and n is None and 'JSON' in err and core.calendar_state()['ok'] is False
     ok, n, err = core.calendar_sync({})
     assert not ok and 'needed' in err
+
+
+def test_no_report_no_sync(monkeypatch):
+    """F120: a missing / unreadable missing-volumes report meant 'no event wanted' - every future release event was deleted."""
+    from webui import core as C
+    calls = []
+    monkeypatch.setattr(gcal, 'session', lambda key: (object(), 'x@y'))
+    monkeypatch.setattr(gcal, 'sync', lambda *a, **k: calls.append(1) or {'deleted': 54})
+    monkeypatch.setattr(C, '_load_json', lambda path, default: default)  # no report file
+    ok, counts, err = C.calendar_sync({'GCAL_KEY': '{}', 'GCAL_CALENDAR_ID': 'cal'}, dry=True)
+    assert not ok and calls == [] and 'report' in err

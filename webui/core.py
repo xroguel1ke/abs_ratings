@@ -1462,6 +1462,10 @@ def calendar_sync(s, dry=False, key=None, cal=None):
         if not key or not cal: raise gcal.CalendarError('calendar ID and service account key are needed')
         sess, _email = gcal.session(key)
         rep = _load_json(os.path.join(REPORT_DIR, 'missing_in_series.json'), {})
+        # code loop 2026-12-01 (F120): no (readable) report = 'no event wanted' - every future release event was deleted until the next
+        # good report. Without the report's series list nothing is synced
+        if not isinstance(rep, dict) or not isinstance(rep.get('series'), list):
+            raise gcal.CalendarError('the missing-volumes report is not there (yet) - calendar left as it is')
         wanted = gcal.wanted_events(rep, missing_hidden())
         res = (True, dict(gcal.sync(sess, cal, wanted, dry=dry), wanted=len(wanted)), '')
     except gcal.CalendarError as e: res = (False, None, str(e))
