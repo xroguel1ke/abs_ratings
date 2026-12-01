@@ -91,3 +91,11 @@ def test_weekly_summary_retries_at_most_hourly(monkeypatch):
     s = {'notify_events': ['weekly'], 'weekly_sent': ''}
     C.weekly_summary(s); C.weekly_summary(s); C.weekly_summary(s)
     assert len(calls) == 1
+
+
+def test_run_end_never_leaves_the_runner_busy():
+    """F143: a failing save at the run end (F134 refuses runs.json it could not read) left RUNNER.current set - no scan could start."""
+    import inspect
+    src = inspect.getsource(C.RunManager._wait)
+    assert "finally: self.current = None" in src
+    assert "except (OSError, RuntimeError): pass" in inspect.getsource(C.calendar_sync)

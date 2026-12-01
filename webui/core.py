@@ -831,8 +831,11 @@ class RunManager:
                    status_reason=summary.get('ABS_HEADER', '') if summary.get('ABS_ICON') in ('warning', 'alert') else '',
                    summary=summary.get('ABS_REPORT_BODY', ''), subject=summary.get('ABS_SUBJECT', ''))
         if run['kind'] == 'undo' and rc == 0: run['status'] = 'ok'
-        self._save_run(run)
-        self.current = None
+        # code loop 2026-12-01 (F143): a save that fails (F134: runs.json could not be read) must never leave the run 'current' for good -
+        # no scan could start again
+        try: self._save_run(run)
+        except Exception: _loop_error('Run end (runs.json)')
+        finally: self.current = None
         if run['kind'] in ('full', 'series'):
             notify_run(s, run)
             if s.get('GCAL_ENABLED'): calendar_sync(load_settings())  # never raises: a calendar problem must not touch the run
@@ -1547,7 +1550,8 @@ def calendar_sync(s, dry=False, key=None, cal=None):
     except gcal.CalendarError as e: res = (False, None, str(e))
     except Exception as e: res = (False, None, f'{type(e).__name__}: {e}')
     if not dry:
-        _save_json(CALENDAR_STATE_FILE, {'at': datetime.now().isoformat(timespec='seconds'), 'ok': res[0], 'counts': res[1], 'error': res[2]})
+        try: _save_json(CALENDAR_STATE_FILE, {'at': datetime.now().isoformat(timespec='seconds'), 'ok': res[0], 'counts': res[1], 'error': res[2]})
+        except (OSError, RuntimeError): pass  # F143: 'never raises' (F134 refuses a file it could not read)
         if not res[0]:
             import logging; logging.getLogger('webui').warning(f"Release calendar: {res[2]}")
     return res
