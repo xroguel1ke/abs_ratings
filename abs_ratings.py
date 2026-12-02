@@ -6551,10 +6551,12 @@ def process_queue(work_queue, history, failed, recheck):
                     # user 2026-11-28 ("so, wie die Metadaten sauberer werden"): a subtitle that only says what kind of book it is ('A Novel',
                     # 'A Thriller', 'A Novella') carries no information - it goes (the file-tag guard below keeps it when ABS would restore it)
                     gen_s = abs_updates.get('subtitle', meta.get('subtitle')) or ''
-                    if lib_ok_ and gen_s and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip()) and not ({'lock_subtitle', 'lock_title'} & set(tags)):
+                    from abs_series import marketing_subtitle as _mks
+                    if lib_ok_ and gen_s and (RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip()) or _mks(gen_s)) and not ({'lock_subtitle', 'lock_title'} & set(tags)):
+                        # F170: also a series' marketing tail ('A Military Portal Fantasy LitRPG Series' - Audible's own subtitle of The Second Realm)
                         abs_updates['subtitle'] = ''
                         log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
-                        if meta.get('subtitle'): log_updates.append(f"Subtitle: '{meta.get('subtitle')}' -> '' (only says what kind of book it is)")
+                        if meta.get('subtitle'): log_updates.append(f"Subtitle: '{meta.get('subtitle')}' -> '' ({'a series marketing tail' if _mks(gen_s) else 'only says what kind of book it is'})")
                         else: abs_updates.pop('subtitle', None)
 
                     # recording details come only from the SAME recording: runtime within EDITION_FILL_MIN (unknown ABS runtime: as before)

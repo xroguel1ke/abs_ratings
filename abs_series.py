@@ -64,6 +64,13 @@ def strip_marketing_tail(name):
     return n if len(n.strip()) >= 2 else str(name or '')
 
 
+
+def marketing_subtitle(sub):
+    """F170 (import 2026-12-02, 'The Second Realm': Audible's subtitle 'A Military Portal Fantasy LitRPG Series'): a subtitle that is only a
+    series' marketing tail (the F127 rule) - no information about the book."""
+    m = SERIES_MARKETING_TAIL.search(': ' + str(sub or '').strip()) if sub and str(sub).strip() else None
+    return bool(m and m.start() == 0)
+
 def series_key(name):
     """Normalized series name: no edition markers, punctuation, leading article or generic words."""
     n = unicodedata.normalize('NFC', strip_marketing_tail(name)).lower()  # F91: None-safe; F92: decomposed umlauts == composed; F127

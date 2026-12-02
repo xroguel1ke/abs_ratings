@@ -271,7 +271,7 @@ def test_generic_subtitles_and_chapter_title_cleanup():
         assert A.RE_GENERIC_SUBTITLE.fullmatch(x), x
     for x in ('A Novel of the Samurai Era', 'A LitRPG Adventure', 'The Town of Strife I', 'Novel Approaches'):
         assert not A.RE_GENERIC_SUBTITLE.fullmatch(x), x
-    assert "if lib_ok_ and gen_s and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())" in SRC
+    assert "if lib_ok_ and gen_s and (RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip()) or _mks(gen_s))" in SRC
     assert "'chapter_titles_cleaned'" in SRC
 
 
@@ -1635,3 +1635,11 @@ def test_redownload_never_for_a_duplicated_file(monkeypatch, tmp_path):
     it['media']['audioFiles'] = [{'ino': '1'}]
     A.redownload_flag('L_x', it, 'chapters', 'why')
     assert 'L_x' in J.loads((tmp_path / 'r.json').read_text())
+
+
+def test_marketing_tail_subtitle_is_dropped():
+    """F170: 'A Military Portal Fantasy LitRPG Series' as subtitle (Audible's own) is a series' marketing tail."""
+    from abs_series import marketing_subtitle
+    assert marketing_subtitle('A Military Portal Fantasy LitRPG Series')
+    assert marketing_subtitle('An Isekai LitRPG Adventure')
+    assert not marketing_subtitle('The Ten Realms, Book 2') and not marketing_subtitle('A Novel of the Expanse') and not marketing_subtitle('')
