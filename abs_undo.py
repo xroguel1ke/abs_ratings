@@ -121,7 +121,9 @@ def main():
             print('     (empty author removed - nothing to undo)'); continue
         if e['field'] != 'cover' and not a.force:
             cur = now_value(e['item'], e['field'])
-            if cur != '__unknown__' and norm(e['field'], cur) != norm(e['field'], e.get('new')):
+            if cur == '__unknown__':  # F183 (parallel review 2026-12-02): the current value could not be read - no blind write over a newer one
+                print("     ⏭️ current value not readable (ABS busy?) - skipped, undo again later (or --force)"); skipped += 1; continue
+            if norm(e['field'], cur) != norm(e['field'], e.get('new')):
                 # a NEWER change (another run, you, an ABS rescan) is in the field: undoing this old one would overwrite it
                 print(f"     ⏭️ changed again since this change - skipped (newer value kept; undo the newer change first or use --force)"); skipped += 1; continue
         try:

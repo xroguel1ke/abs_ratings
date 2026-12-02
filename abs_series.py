@@ -269,6 +269,13 @@ def pair_info(a, b):
 
 def merge_id(kind, lib, member, target): return f"{kind}|{lib}|{member}->{target}"
 
+
+def kept_apart(decisions, kind, lib, a, b):
+    """F178 (parallel review 2026-12-02): 'keep separate' / 'undone' holds in BOTH directions - the id names member->target, and which side is
+    the target (more books) can flip when new books arrive; the merge then came back against your decision."""
+    d = decisions or {}
+    return any(d.get(merge_id(kind, lib, x, y), {}).get('action') in ('keep', 'undone') for x, y in ((a, b), (b, a)))
+
 OUTLIER_GENRES = {'youngadult', 'teen', 'teenyoungadult', 'childrensaudiobooks', 'children', 'kinder', 'jugend', 'kinderundjugendliche'}
 OUTLIER_TAGS = {'tiein'}
 
@@ -333,7 +340,8 @@ def merge_check(group, cand, decisions=None):
     target = group[0]
     rel = name_relation(target, cand)
     dec = (decisions or {}).get(merge_id('series', getattr(cand, 'lib', ''), cand.name, target.name), {}).get('action')
-    if dec in ('keep', 'undone'): return False, rel or 'manual', 'kept separate (your decision)'
+    if dec in ('keep', 'undone') or kept_apart(decisions, 'series', getattr(cand, 'lib', ''), cand.name, target.name):
+        return False, rel or 'manual', 'kept separate (your decision)'
     if dec == 'merge': return True, 'your decision', 'ok'
     loose = False
     if not rel:
@@ -577,6 +585,10 @@ def apply_merges(ctx, merges):
                           tags=new_tags, old_tags=r['media_tags'] if new_tags is not None else None,
                           extra={'merge_id': mid} if mid else None):
                 changed += 1
+                # F177 (parallel review 2026-12-02): later steps (tidy, duplicates, folder numbers, review lists) built on the OLD names and
+                # wrote the merge back - the book flipped in every run
+                if updates.get('series'): r['series'] = new_series
+                if new_tags is not None: r['media_tags'] = new_tags; r['tags'] = r['tags'] | {'lock_series'}
     return changed
 
 
@@ -613,14 +625,14 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
     for key, spellings in count.items():
         for sp in spellings:
             bare = CREDIT_PREFIX_RE.sub('', sp).strip()
-            if bare != sp and len(bare.split()) >= 2 and decisions.get(merge_id('author', '', sp, bare), {}).get('action') not in ('keep', 'undone'):
+            if bare != sp and len(bare.split()) >= 2 and not kept_apart(decisions, 'author', '', sp, bare):
                 fixes[sp] = bare
     for key, spellings in count.items():
         if len(spellings) < 2: continue
         # the spelling WITH accents wins over the accent-less one ('Gablé' over 'Gable': the accent is information), then the most used one
         canon = sorted(spellings.items(), key=lambda x: (0 if fold_accents(x[0]) != x[0] else 1, -x[1], x[0]))[0][0]
         for sp in spellings:
-            if sp != canon and sp not in fixes and decisions.get(merge_id('author', '', sp, canon), {}).get('action') not in ('keep', 'undone'):
+            if sp != canon and sp not in fixes and not kept_apart(decisions, 'author', '', sp, canon):
                 fixes[sp] = canon
     # Proof 1: the same Audible author record (author ASIN) was seen behind both spellings (single-author books only, see abs_ratings.note_author_links).
     by_asin = defaultdict(set)
@@ -700,7 +712,7 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
                     for sp in count[big]: fixes[sp] = variant
                 elif act == 'merge':
                     for sp in count[small]: fixes[sp] = canon
-                elif act not in ('keep', 'undone'):
+                elif act not in ('keep', 'undone') and not kept_apart(decisions, 'author', '', variant, canon):
                     review.append({'id': mid, 'kind': 'author', 'lib': '', 'series': variant, 'other': canon,
                                    'reason': 'first name vs. initial', 'series_books': total[small], 'other_books': total[big],
                                    'series_titles': sorted({r['title'] for r in records if variant in r['authors']})[:15],
@@ -1159,13 +1171,14 @@ def series_genre_fill(ctx, records):
         moved = series_check() or moved
         for r in records:
             o, k_ = orig.get(id(r)), key_(r)
-            if o is None or k_ not in lads_all: continue
+            # F176 (parallel review 2026-12-02): this loop rebuilt the genres of books with lock_genres / lock_all / lock_metadata too
+            if o is None or k_ not in lads_all or (r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'}): continue
             hc_ = (ctx.get('genre_hc') or {}).get(k_)
             new_ = rebuild_genres(r['genres'], lads_all[k_], gmax, sdrops.get(k_), hc_)
             if drops is not None:
                 dr_ = genres_from_audible(lads_all[k_], new_, hc_)[2]
                 if dr_: drops[k_] = sorted(set(drops.get(k_) or ()) | dr_)
-            if new_ != r['genres']: r['genres'] = new_; moved = True
+            if new_ and new_ != r['genres']: r['genres'] = new_; moved = True  # F176: never an empty genre list
         if not moved: break
     # user 2026-11-30 (F87): 'Classics' only on books first published before 2000 - also for books without Audible ladders; remembered in
     # the series drops so the book step does not add it back (never a book without any genre)
@@ -1177,7 +1190,8 @@ def series_genre_fill(ctx, records):
     if isinstance(ctx.get('genre_series_drops'), dict): ctx['genre_series_drops'].update({k: sorted(v) for k, v in sdrops.items()})
     for r in records:
         o = orig.get(id(r))
-        if o is not None and r['genres'] != o and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'genres': r['genres']}, {'genres': o}, 'genre_series'):
+        if r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'}: continue  # F176: safety net
+        if o is not None and r['genres'] != o and r['genres'] and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'genres': r['genres']}, {'genres': o}, 'genre_series'):
             changed += 1
             add_l, gone_l = [g for g in r['genres'] if g not in o], [g for g in o if g not in r['genres']]
             logging.info(f"   🏷️ GENRES{' (DRY_RUN)' if dry else ''}: '{r['title']}': {' '.join(['+' + g for g in add_l] + ['-' + g for g in gone_l])} (series / Audible check)")
@@ -1220,7 +1234,7 @@ def covered_by_series(name, seq, series):
 def strip_series_format(name):
     """'Spice and Wolf (Light Novel)' / 'How a Realist Hero Rebuilt the Kingdom Light Novel' / 'The Sword of Shannara (Unabridged)' ->
     the name without the format label (user 2026-11-15: '(Light Novel)' out of series names too)."""
-    n = re.sub(r'(?i)\s*\((?:light\s*novels?|unabridged|ungek(?:ü|ue)rzt|abridged)\)', '', name or '')
+    n = re.sub(r'(?i)\s*\((?:light\s*novels?|unabridged|ungek(?:ü|ue)rzt)\)', '', name or '')  # F179: '(Abridged)' is an edition (VARIANT_MARKERS) - it stays
     n = re.sub(r'(?i)\s+light\s*novels?\s*$', '', n)
     n = strip_marketing_tail(n)  # F127: 'The Ten Realms: A Military Portal Fantasy LitRPG Series' -> 'The Ten Realms'
     return re.sub(r'\s{2,}', ' ', n).strip() or (name or '')
@@ -2153,7 +2167,6 @@ table{{border-collapse:collapse;width:100%;display:block;overflow-x:auto}} td,th
 <h2>Books without series number ({len(rep['series_without_number'])})</h2>{table(rep['series_without_number'], ['series', 'title'])}
 <h2>Duplicate ASINs ({len(rep['duplicate_asins'])})</h2>{table([{'asin': d['asin'], 'titles': ' | '.join(d['titles'])} for d in rep['duplicate_asins']], ['asin', 'titles'])}
 <h2>Duplicate recordings ({len(rep.get('duplicate_recordings', []))}) - the same book twice (same author, narrator, length within 2 s)</h2>{table([{'titles': ' | '.join(d['titles']), 'seconds': d['seconds'], 'asins': ' | '.join(str(a) for a in d['asins'])} for d in rep.get('duplicate_recordings', [])], ['titles', 'seconds', 'asins'])}
-<h2>Duplicate recordings ({len(rep.get('duplicate_recordings', []))}) – the same book twice (same author, narrator, length within 2 s)</h2>{table([{'titles': ' | '.join(d['titles']), 'seconds': d['seconds'], 'asins': ' | '.join(str(a) for a in d['asins'])} for d in rep.get('duplicate_recordings', [])], ['titles', 'seconds', 'asins'])}
 <h2>Author spellings unified ({len(rep['author_fixes'])})</h2>{table(rep['author_fixes'], ['from', 'to'])}
 <h2>Author spelling ABS vs Audible ({len(rep['author_variants_audible'])})</h2>{table([{'title': n['title'], 'abs': ', '.join(n['abs']), 'audible': n['audible']} for n in rep['author_variants_audible']], ['title', 'abs', 'audible'])}
 <h2>Missing fields</h2>{miss}
@@ -2245,7 +2258,7 @@ def run(ctx):
     for r in rejected:
         if r['reason'].startswith(UNCERTAIN):
             mid = merge_id('series', r['lib'], r['series'], r['other'])
-            if ctx['decisions'].get(mid, {}).get('action') in ('keep', 'undone'): continue
+            if kept_apart(ctx['decisions'], 'series', r['lib'], r['series'], r['other']): continue  # F178
             series_review.append(dict(r, id=mid, kind='series'))
     other_review = foreign_series_books(records, ctx['decisions'])
     outlier_review = series_outliers(records, ctx['decisions'])  # F128

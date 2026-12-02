@@ -1871,7 +1871,7 @@ def export_review():
             if (not v_ and big_) or not isinstance(v_, (dict, list)):
                 logging.warning(f"        ⚠️ review.json not written: {os.path.basename(p_)} could not be read (the chain keeps its orders)"); return
         q = [x for x in q_raw if isinstance(x, dict) and x.get('status', 'open') == 'open' and x.get('key')]
-        res = rw_json(RESULTS_FILE) or {}
+        res = rw_json(RESULTS_FILE, track=False) or {}
         out = {k: dict(v, fix='download', review=[]) for k, v in rd.items()}
         for x in q:
             k = x['key']; e_ = {'kind': x.get('kind'), 'reason': x.get('reason'), 'candidate': x.get('candidate')}
@@ -1920,14 +1920,16 @@ def _merge_onto_file(path, data):
     for k in [k for k in data if k not in cur]: data.pop(k, None)
     return cur
 
-def rw_json(path, data=None):
+def rw_json(path, data=None, track=True):
+    # F171 (parallel review 2026-12-02): track=False = an incidental read (export_review): it must not move the merge base of this
+    # process - the next write took the other process's new books for 'removed by us'
     try:
         if data is None:
             if not os.path.exists(path): return {}
             try:
                 with open(path, 'r', encoding='utf-8') as f: out_ = json.load(f)
                 with IO_LOCK: _RW_BLOCKED.discard(path)
-                if isinstance(out_, dict) and path in _merged_files():
+                if track and isinstance(out_, dict) and path in _merged_files():
                     with IO_LOCK: _LOADED[path] = {k: _fp(v) for k, v in out_.items()}
                 return out_
             except Exception as e:
@@ -1935,16 +1937,16 @@ def rw_json(path, data=None):
                 # replace it, so a copy is kept and the problem is logged (module logger: never configures logging before main())
                 kept = ''
                 with IO_LOCK:
+                    # code loop 2026-12-01 (F135): a READ error (I/O) could not be copied either - the next write replaced review.json /
+                    # redownload.json with the few entries of this run. Such a file is not written until a later read works.
+                    # F174 (parallel review 2026-12-02): an OLD .corrupt copy of an earlier incident no longer counts - only a copy made
+                    # by THIS process (_CORRUPT_KEPT holds successful copies only)
                     if path not in _CORRUPT_KEPT:
-                        _CORRUPT_KEPT.add(path)
                         try:
                             kept = f"{path}.corrupt-{datetime.now():%Y%m%d-%H%M%S}"
-                            import shutil; shutil.copy2(path, kept)
+                            import shutil; shutil.copy2(path, kept); _CORRUPT_KEPT.add(path)
                         except OSError: kept = ''
-                    # code loop 2026-12-01 (F135): a READ error (I/O) could not be copied either - the next write replaced review.json /
-                    # redownload.json with the few entries of this run. Such a file is not written until a later read works
-                    if not kept and not any(x.startswith(os.path.basename(path) + '.corrupt-') for x in os.listdir(os.path.dirname(path) or '.')):
-                        _RW_BLOCKED.add(path)
+                        if not kept: _RW_BLOCKED.add(path)
                 logging.getLogger('abs_ratings').warning(f"⚠️ {os.path.basename(path)} not readable ({type(e).__name__}: {e}) - used as empty" + (f", copy kept: {os.path.basename(kept)}" if kept else ''))
                 return {}
         else:
@@ -2051,7 +2053,7 @@ def parse_release_year(rel_date):
     elif parts[-1].isdigit() and len(parts[-1]) == 2:
         yy = int(parts[-1])
         # Pivot: years up to the current year's two digits are 20xx, everything above is 19xx
-        year = str((2000 if yy <= datetime.now().year % 100 else 1900) + yy)
+        year = str((2000 if yy <= datetime.now().year % 100 + 2 else 1900) + yy)  # F173: pre-orders ('-27' in 2026) are 20xx, like the +2 window below
     else: return None
     return year if 1900 <= int(year) <= datetime.now().year + 2 else None
 
@@ -2272,7 +2274,9 @@ def match_author(abs_authors, web_author):
         abs_clean = fold_accents(abs_auth).strip().lower()
         if not re.search(r'[a-z0-9]', abs_clean): continue
         for wa in web_clean:
-            if abs_clean in wa or wa in abs_clean: return True
+            # F172 (parallel review 2026-12-02): a plain substring made 'Ian Banks' = 'Brian Banks' - whole words only
+            _w = lambda s_: ' ' + re.sub(r'[^a-z0-9]+', ' ', s_).strip() + ' '
+            if _w(abs_clean).strip() and (_w(abs_clean) in _w(wa) or _w(wa) in _w(abs_clean)): return True
             if len(sq := re.sub(r'[^a-z0-9]', '', abs_clean)) >= 6 and sq == re.sub(r'[^a-z0-9]', '', wa): return True  # 'Inadvisably Compelled' = 'InadvisablyCompelled'
             a_tok = {t for t in re.split(r'[^a-z0-9]+', abs_clean) if t and t not in _NAME_SUFFIX_TOK}
             wa_tok = {t for t in re.split(r'[^a-z0-9]+', wa) if t and t not in _NAME_SUFFIX_TOK}
@@ -2816,6 +2820,11 @@ def save_series_asins():
     if SERIES_ASIN_FILE in _RW_BLOCKED: return  # F136: the file could not be read at the start - the few names of this run never replace it
     try:
         os.makedirs(os.path.dirname(SERIES_ASIN_FILE) or '.', exist_ok=True)
+        # F175 (parallel review 2026-12-02): every process dumped ITS copy at exit - the last one erased what the others learned. Union with the file
+        try:
+            for t, a in (json.load(open(SERIES_ASIN_FILE, encoding='utf-8')) if os.path.exists(SERIES_ASIN_FILE) else {}).items():
+                SERIES_ASINS.setdefault(t, set()).update(a)
+        except (OSError, ValueError, AttributeError, TypeError): pass
         _atomic_dump(SERIES_ASIN_FILE, {t: sorted(a) for t, a in list(SERIES_ASINS.items())})
     except OSError: pass
 atexit.register(save_series_asins)
@@ -2838,6 +2847,10 @@ def note_author_links(abs_authors, aud_data):
 def save_author_links():
     if AUTHOR_LINKS_FILE in _RW_BLOCKED: return  # F136
     try:
+        try:  # F175: union with what other processes saved meanwhile
+            for n, a in (json.load(open(AUTHOR_LINKS_FILE, encoding='utf-8')) if os.path.exists(AUTHOR_LINKS_FILE) else {}).items():
+                AUTHOR_LINKS.setdefault(n, set()).update(a)
+        except (OSError, ValueError, AttributeError, TypeError): pass
         _atomic_dump(AUTHOR_LINKS_FILE, {n: sorted(a) for n, a in list(AUTHOR_LINKS.items())})
     except OSError: pass
 atexit.register(save_author_links)
@@ -5202,7 +5215,10 @@ def build_queue(lib_id, history, recheck):
     count_fresh = len(items) - count_locked - len(work_queue)
     if fp_skipped: logging.info(f"   {fp_skipped} book(s) with a newer ABS time stamp but unchanged metadata (scan / file move): no manual update")
     if not DRY_RUN:  # the state seen now is the reference for the next run (also after our own writes of this run: they are stamped)
-        fp_store.update({f"{lib_id}_{it['id']}": meta_fingerprint(it) for it in items})
+        # F187 (parallel review 2026-12-02): a manual update that is queued but not processed in this run (batch full, source down, abort)
+        # kept its new fingerprint as the reference - it never counted as a manual update again. Its old reference stays until processed
+        manual_ = {f"{lib_id}_{it['id']}" for it in work_queue if it.get('_manual_trigger')}
+        fp_store.update({f"{lib_id}_{it['id']}": meta_fingerprint(it) for it in items if f"{lib_id}_{it['id']}" not in manual_ or not fp_store.get(f"{lib_id}_{it['id']}")})
         rw_json(META_FP_FILE, fp_store)
     logging.info(f"Due: {count_new} New, {count_manual} Manual Updates, {count_due} Due, {count_recheck} Re-checks, {count_rating} only missing ratings ({count_locked} locked via lock_all). "
                  f"{count_fresh} books are up to date (refreshed within the last {REFRESH_DAYS} days).")
@@ -5891,6 +5907,7 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"      -> 🧹 Title '{search_title}' is the author's name; searching with the series name '{meta['series'][0].get('name')}' instead")
                     search_title = meta['series'][0].get('name') or search_title
                 asin_from_search = False
+                aud_rejected_ = False  # F185: this run decided the product behind the ASIN is another book / edition
                 folder_fix = None  # set by folder_volume_conflict() below
                 num_conflict = False  # set below: ABS and Audible title = the same series title with another number
                 narr_override = None  # narrators from the book folder when ABS narrator + ASIN belong to another recording
@@ -6175,18 +6192,22 @@ def process_queue(work_queue, history, failed, recheck):
                     if found:
                         if found != asin:
                             logging.info(f"        ✨ NEW ASIN Found: {found}")
-                            ASIN_OWNERS.setdefault(found, set()).add(key)
+                            # F184 (parallel review 2026-12-02): a REFUSED write (an ASIN you undid before, an ABS error) still made the run use
+                            # the rejected product - its cover, rating line and metadata were written. Only a written ASIN is used
                             if abs_update(iid, key, title, {'asin': found}, {'asin': asin}, 'asin_search'):
                                 logging.info(f"        💾 ASIN {'would be updated (DRY_RUN)' if DRY_RUN else 'updated in ABS'}.")
-                            asin, stats['asin_found'] = found, stats['asin_found'] + 1
-                            stats['asin_migrated'] += 1
-                            asin_from_search = True
-                            if lang_target: lang = lang_target
-                            elif not target_is_german: lang = "English" 
-                            aud_data = get_audible_data(asin, lang)
-                            if aud_data and aud_data.get('meta_raw'):
-                                raw_l = aud_data['meta_raw'].get('language')
-                                if raw_l: new_lang_detected = map_language(raw_l)
+                                with IO_LOCK: ASIN_OWNERS.setdefault(found, set()).add(key)  # (the old ASIN stays 'shared' for this run: that marks a
+                                # wrongly duplicated ASIN for the other book's search - golden 'Reborn to Master the Blade' vol 3)
+                                asin, stats['asin_found'] = found, stats['asin_found'] + 1
+                                stats['asin_migrated'] += 1
+                                asin_from_search = True
+                                if lang_target: lang = lang_target
+                                elif not target_is_german: lang = "English"
+                                aud_data = get_audible_data(asin, lang)
+                                if aud_data and aud_data.get('meta_raw'):
+                                    raw_l = aud_data['meta_raw'].get('language')
+                                    if raw_l: new_lang_detected = map_language(raw_l)
+                            else: logging.info(f"        ⏭️ ASIN {found} not written - nothing is taken from that product in this run")
                         else:
                             logging.info(f"        ℹ️ Search returned same ASIN. Keeping fallback data.")
                             if folder_fix and LAST_MATCH.get('asin') == found and LAST_MATCH.get('confirmed'):
@@ -6197,11 +6218,11 @@ def process_queue(work_queue, history, failed, recheck):
                     # replaced ASIN lost its Audible data, got a strike and a wrong review entry ('Secrets of the Deep', 2026-11-24)
                     if plaus == "wrong" and not asin_from_search:
                         add_review(key, title, "asin", asin, "ASIN belongs to another book and no safe replacement was found", plaus_why)
-                        aud_data, skip_meta = None, True
+                        aud_data, skip_meta = None, True; aud_rejected_ = True
                     if num_conflict and not asin_from_search and aud_data and title_number_conflict(title, meta.get('series'), aud_data.get('title_raw')):
                         logging.info(f"      -> ⏭️ No product of this volume found: nothing is taken from '{aud_data.get('title_raw')}' (another volume), ASIN stays for a manual look")
                         add_review(key, title, "asin", asin, f"ASIN belongs to another volume ('{aud_data.get('title_raw')}') and no safe replacement was found")
-                        aud_data, skip_meta = None, True
+                        aud_data, skip_meta = None, True; aud_rejected_ = True
                     rel = LAST_SEARCH.get('related')
                     if rel and not (max(title_similarity(search_title, rel.get('title_raw') or ''), title_similarity(title, rel.get('title_raw') or ''),
                                         search_match_score(title, rel.get('title_raw') or '', rel.get('subtitle_raw'))) >= 0.8
@@ -6225,7 +6246,7 @@ def process_queue(work_queue, history, failed, recheck):
                         stats['other_edition'] += 1
 
                 if lang_conflict_pre and aud_data and not aud_data.get('related_edition') and not book_lang_allowed((aud_data.get('meta_raw') or {}).get('language')):
-                    aud_data, skip_meta = None, True  # neither metadata nor ratings of a product in another language
+                    aud_data, skip_meta = None, True; aud_rejected_ = True  # neither metadata nor ratings of a product in another language
                     logging.info(f"      -> ⏭️ No edition in your book languages found: nothing is taken from the {(asin or '')} product (ASIN stays as it is)")
                 elif lang_conflict and aud_data and map_language((aud_data.get('meta_raw') or {}).get('language')) not in (None, lang_target):
                     skip_meta = True
@@ -6241,7 +6262,7 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"      -> ⛔ ASIN {asin} is another book: Audible '{aud_data.get('title_raw')}' by {', '.join(aud_data.get('authors_raw') or [])}, "
                                  f"runtime {format_time(aud_data['runtime_sec'])} vs ABS {format_time(abs_dur)}. Nothing is taken from it (ASIN stays for a manual look)")
                     add_review(key, title, "asin", asin, "ASIN belongs to another book (other author and runtime) and no safe replacement was found", plaus_why)
-                    aud_data, skip_meta = None, True
+                    aud_data, skip_meta = None, True; aud_rejected_ = True
                 elif aud_data and runtime_mismatch(abs_dur, aud_data.get('runtime_sec')):
                     skip_meta = True
                     logging.info(f"      -> ⏭️ Metadata sync skipped: runtime still differs (ABS {format_time(abs_dur)} vs Audible {format_time(aud_data['runtime_sec'])}). Only ratings are used.")
@@ -6675,7 +6696,11 @@ def process_queue(work_queue, history, failed, recheck):
                         th_ = [t_ for t_ in dict.fromkeys(_tt(map_genre(c.get('name'), aud_data.get('domain')) or '') for c in (md_raw.get('categories') or []) if c.get('name'))
                                if t_ and t_ not in cur_tags_ and t_.lower() not in user_dropped(key, 'tags')]  # F128
                         if 'lock_tags' in tags: th_ = []  # code loop 2026-12-01 (F130): lock_tags kept Hardcover's themes and the tag cleanup away, not these
+                        journal_last(key, 'asin')
+                        th_ = [t_ for t_ in th_ if t_.lower() not in (_UNDONE_TAGS.get(key) or set())]  # F186: what abs_update would drop anyway
+                        th_ok_ = []
                         if th_ and abs_update(iid, key, title, {}, meta, 'theme_tags', tags=cur_tags_ + th_, old_tags=cur_tags_):
+                            th_ok_ = list(th_)
                             # user 2026-11-15: Audible's theme categories ('Dragons & Mythical Creatures') are tags, not genres
                             logging.info(f"        🔖 Tags: +{th_} (themes from Audible's categories)")
                         if GENRE_MAX and len(current_genres) >= GENRE_MAX: added_genres = []  # full: the series task chose these (no ping-pong)
@@ -7542,7 +7567,8 @@ def process_queue(work_queue, history, failed, recheck):
                         upd_['genres'] = g_now + add_
                         with IO_LOCK: AUD_GENRES.update(add_)  # like Audible's: never removed as 'only this book has it' (no ping-pong)
                     t_now = [t for t in ((item_data.get('media') or {}).get('tags') or []) if isinstance(t, str)]
-                    t_now += [t for t in (locals().get('th_') or []) if t not in t_now]  # theme tags just added from Audible's categories
+                    # F186 (parallel review 2026-12-02): only the theme tags really written - a dropped (undone) one came back as 'present'
+                    t_now += [t for t in (locals().get('th_ok_') or []) if t not in t_now]  # theme tags just added from Audible's categories
                     th2_ = hc_fill_theme_tags(t_now, hc_data.get('genre_votes')) if not ({'lock_tags', 'lock_all'} & set(tags)) else []
                     th2_ = [t for t in th2_ if t.lower() not in user_dropped(key, 'tags')]  # F128
                     if th2_ and abs_update(iid, key, title, {}, meta, 'theme_tags', tags=t_now + th2_, old_tags=t_now):
@@ -7591,12 +7617,14 @@ def process_queue(work_queue, history, failed, recheck):
                     via = hc_audio_asin(hc_data, abs_dur, authors, hc_targets, meta.get('narrators') or [], lang)
                     if via and via[0] != asin:
                         logging.info(f"        ✨ NEW ASIN via Hardcover edition: {via[0]} (evidence: {', '.join(via[1])})")
-                        ASIN_OWNERS.setdefault(via[0], set()).add(key)
-                        if abs_update(iid, key, title, {'asin': via[0]}, {'asin': asin}, 'hardcover_asin'):
+                        ok_hc_ = abs_update(iid, key, title, {'asin': via[0]}, {'asin': asin}, 'hardcover_asin')  # F184: only a written ASIN counts
+                        if ok_hc_:
                             logging.info(f"        💾 ASIN {'would be updated (DRY_RUN)' if DRY_RUN else 'updated in ABS'}.")
-                        asin, aud_data = via[0], via[2]
-                        stats['asin_found'] += 1; stats['asin_migrated'] += 1
-                        if not DRY_RUN and not item.get('_second_pass'):
+                            with IO_LOCK: ASIN_OWNERS.setdefault(via[0], set()).add(key)
+                            asin, aud_data = via[0], via[2]
+                            stats['asin_found'] += 1; stats['asin_migrated'] += 1
+                        else: logging.info(f"        ⏭️ ASIN {via[0]} not written - nothing is taken from that product in this run")
+                        if ok_hc_ and not DRY_RUN and not item.get('_second_pass'):
                             # new-books test 2026-11-16: the metadata sync ran before Hardcover - the book is processed once more at the end
                             # of the book step with its new ASIN (title, series, narrators, cover in ONE run)
                             with IO_LOCK: SECOND_PASS.append(item)
@@ -7692,6 +7720,9 @@ def process_queue(work_queue, history, failed, recheck):
                     old_blocks = parse_rating_block(cur_desc)
                     if (hc_wrong or hc_kin_) and not hc_data and old_blocks.pop('Hardcover', None):  # 2026-11-27 The Remaining: Trust kept the rejected book's 4.5
                         logging.info("        🧹 Old Hardcover rating removed: it belonged to another book")
+                    # F185 (parallel review 2026-12-02): the rejected product's (or the replaced ASIN's) Audible line was put back from the old block
+                    if (aud_rejected_ or (asin_from_search and not source_lines('Audible', aud_data))) and old_blocks.pop('Audible', None):
+                        logging.info("        🧹 Old Audible rating removed: it belonged to another product")
                     # Empty description (apart from our rating block): use Audible's summary
                     # code loop 2026-11-30 (F93): lock_metadata = 'only ratings' (README): the rating block is renewed, the text itself stays
                     body_lock_ = 'lock_metadata' in tags

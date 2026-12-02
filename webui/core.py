@@ -786,7 +786,7 @@ class RunManager:
             while run_id in known:  # two quick runs in the same second (review list clicks): never share logs / the run entry
                 time.sleep(1); run_id = datetime.now().strftime('%Y%m%d-%H%M%S')
             dry = s['DRY_RUN'] if dry_run is None else dry_run
-            if kind == 'apply': dry = False
+            if kind in ('apply', 'undo'): dry = False  # F194: an undo writes (--apply) - never shown as a test run
             extra = {'RUN_ID': run_id, 'DRY_RUN': 'true' if dry else 'false'}
             if kind == 'series': extra['SERIES_ONLY'] = 'true'
             if kind == 'item' or (kind == 'full' and only_items): extra['ONLY_ITEMS'] = ','.join(only_items or [])
@@ -821,7 +821,12 @@ class RunManager:
             # end was never recorded and the caller got an error page)
             try: self._save_run(run)
             except Exception: _loop_error('Run start (runs.json)')
-            threading.Thread(target=self._wait, args=(run, out, s, list(after or [])), daemon=True).start()
+            # F200 (parallel review 2026-12-02): the follow-up jobs lived only in memory - a container restart while the first one ran lost them
+            # (their decisions were saved, nothing was written). They wait in the pending file; start_pending starts them one by one
+            for k_, kw_ in (after or []):
+                try: pend_job(k_, kw_)
+                except Exception: _loop_error('Pending jobs')
+            threading.Thread(target=self._wait, args=(run, out, s, []), daemon=True).start()
             return run_id, None
 
     def _wait(self, run, out, s, after=()):
@@ -844,7 +849,8 @@ class RunManager:
         # no scan could start again
         try: self._save_run(run)
         except Exception: _loop_error('Run end (runs.json)')
-        finally: self.current = None
+        finally:
+            if self.current is run: self.current = None  # F198: never the NEXT run's record
         if run['kind'] in ('full', 'series'):
             notify_run(s, run)
             if s.get('GCAL_ENABLED'): calendar_sync(load_settings())  # never raises: a calendar problem must not touch the run
@@ -855,11 +861,17 @@ class RunManager:
                 for k2_, kw2_ in after: pend_job(k2_, kw2_)
 
     def stop(self):
-        if self.running():
+        # F197 (parallel review 2026-12-02): a run started OUTSIDE the web UI made running() true, but self.proc was None (500 error) or an
+        # old finished process ('being stopped' while the run went on). Own process: its group; otherwise the outside script processes
+        if self.proc is not None and self.proc.poll() is None:
             try: os.killpg(self.proc.pid, signal.SIGTERM)
             except (ProcessLookupError, PermissionError): self.proc.terminate()
             return True
-        return False
+        pids = other_script_pids(None)
+        for p in pids:
+            try: os.kill(p, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError): pass
+        return bool(pids)
 
 
 RUNNER = RunManager()
@@ -917,10 +929,11 @@ def start_pending():
         if j['kind'] == 'item': j['kw']['label'] = f"{len(j['kw'].get('only_items') or [])} books from the review list (waited for a scan)"
     # code loop 2026-12-01 (F124): RUNNER.start takes RUNNER.lock and then _lock (_save_run) - calling it while holding _lock could
     # deadlock against a start from a web request (RUNNER.lock -> _lock). Started outside _lock; only the started jobs leave the list
-    new_id, err = RUNNER.start(p[0]['kind'], after=[(j['kind'], j['kw']) for j in p[1:]], **p[0]['kw'])
+    new_id, err = RUNNER.start(p[0]['kind'], **p[0]['kw'])  # F200: one job at a time - the others stay in the file
     if not err:
         with _lock:
-            rest_ = [j for j in _load_json(PENDING_FILE, []) if isinstance(j, dict) and json.dumps(j, sort_keys=True) not in started_]
+            first_ = started_[0]
+            rest_ = [j for j in _load_json(PENDING_FILE, []) if isinstance(j, dict) and json.dumps(j, sort_keys=True) != first_]
             _save_json(PENDING_FILE, rest_)
     return new_id
 
@@ -1246,6 +1259,15 @@ def set_decision(mid, action, **extra):
             _save_json(os.path.join(CONFIG_DIR, 'merge_review.json'), rv)
 
 
+def drop_review_entry(section, key):
+    """F193: one entry of a review section (by book key) off merge_review.json right away."""
+    with _lock:
+        rv = review()
+        if isinstance(rv.get(section), list):
+            n_ = len(rv[section]); rv[section] = [x for x in rv[section] if x.get('key') != key]
+            if len(rv[section]) != n_: _save_json(os.path.join(CONFIG_DIR, 'merge_review.json'), rv)
+
+
 def remove_alias(lib, member):
     path = os.path.join(CONFIG_DIR, 'series_aliases.json')
     with _lock:
@@ -1414,6 +1436,7 @@ _PROG_PATS = {'audible_found': r'SUCCESS on', 'no_audible': r'No Audible data', 
               'covers': r'Cover (?:replaced|added|set)', 'merges': r'🔗 MERGE'}
 _RE_PROG_TS = re.compile(r'^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d),\d+ - INFO - \((\d+)/\d+\) \[ETA', re.M)
 _prog_state = {}
+_PROG_LOCK = threading.Lock()  # F196 (parallel review 2026-12-02)
 
 
 def _prog_read(log_path, st):
@@ -1447,7 +1470,8 @@ def run_progress(log_path, run=None):
     except OSError: return {}
     hit = _prog_cache.get(log_path)
     if hit and hit[0] == (st.st_size, st.st_mtime): return _with_tail(hit[1], run)
-    try: s_ = _prog_read(log_path, st)
+    try:
+        with _PROG_LOCK: s_ = _prog_read(log_path, st)  # F196: two polls at once counted the new lines twice
     except OSError: return {}
     n, total, eta, title, asin = s_['pos'] if s_['pos'] else (0, 0, '', '', '')
     n, total = int(n), int(total)
@@ -1688,7 +1712,7 @@ class GoodreadsBackground:
     def running(self): return self.proc is not None and self.proc.poll() is None
 
     def wanted(self, s):
-        return bool(s.get('GOODREADS_ENABLED') and s.get('ABS_URL') and s.get('API_TOKEN'))
+        return bool(s.get('GOODREADS_ENABLED') and s.get('ABS_URL') and s.get('API_TOKEN') and str(s.get('LIBRARY_IDS') or '').strip())
 
     @staticmethod
     def fingerprint(s): return json.dumps(s, sort_keys=True, default=str)
@@ -1717,6 +1741,7 @@ class GoodreadsBackground:
                 self.proc.wait()
             if self.out: self.out.close()
             self.proc = self.out = None
+            if hasattr(self, '_bo'): self._bo['stopped'] = True  # F195: stopped by us (scan / settings) - no back-off
 
     def loop(self):
         time.sleep(30)  # let the web UI come up first
@@ -1727,8 +1752,17 @@ class GoodreadsBackground:
                 elif self.running() and self.started_with != self.fingerprint(s):
                     self.stop()  # settings changed (e.g. minutes per book): the next round starts it with the new ones
                 elif not self.running():
-                    with RUNNER.lock:  # RunManager.start() holds this lock while it stops us and starts its script
-                        if not RUNNER.running(): self.start(s)
+                    # F195 (parallel review 2026-12-02): a process that ended by itself within a minute (ABS down, wrong token) was started again
+                    # every 20 s - each start overwrote last_run.env and the debug bundle. Growing pause: 5 min, 10, 20 ... 1 h
+                    st_ = getattr(self, '_bo', {'t': 0.0, 'n': 0, 'until': 0.0})
+                    if st_['t'] and time.time() - st_['t'] < 60 and not st_.get('stopped'):
+                        st_['n'] += 1; st_['until'] = time.time() + min(300 * 2 ** (st_['n'] - 1), 3600); st_['t'] = 0.0
+                    elif st_['t'] and time.time() - st_['t'] >= 60: st_['n'] = 0
+                    self._bo = st_
+                    if time.time() >= st_['until']:
+                        with RUNNER.lock:  # RunManager.start() holds this lock while it stops us and starts its script
+                            if not RUNNER.running():
+                                self.start(s); st_['t'] = time.time(); st_['stopped'] = False
             except Exception: _loop_error('Goodreads mode')
             time.sleep(20)
 

@@ -97,7 +97,7 @@ def test_run_end_never_leaves_the_runner_busy():
     """F143: a failing save at the run end (F134 refuses runs.json it could not read) left RUNNER.current set - no scan could start."""
     import inspect
     src = inspect.getsource(C.RunManager._wait)
-    assert "finally: self.current = None" in src
+    assert "if self.current is run: self.current = None" in src  # F198
     assert "except (OSError, RuntimeError): pass" in inspect.getsource(C.calendar_sync)
 
 
@@ -258,3 +258,23 @@ def test_quick_mode_records_why_it_did_not_start(monkeypatch, tmp_path):
     C.quick_poll({'QUICK_MODE_MINUTES': 5, 'LIBRARY_IDS': 'L'})
     st = J.loads((tmp_path / 'cache' / 'quick_state.json').read_text())
     assert st['outcome'] == 'busy' and st['pids'] == [123]
+
+
+def test_parallel_review_webui_batch():
+    """F189-F200 (parallel review 2026-12-02)."""
+    import inspect
+    app_src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'webui', 'app.py'), encoding='utf-8').read()
+    assert "core.save_override(key, {'asin': '', 'goodreads': '', 'hardcover': '', 'identity': ''})" in app_src  # F189
+    assert "cant_ += 1; continue" in app_src and "unread_ += 1; continue" in app_src  # F190 / F191
+    assert "raw_.replace('Z', '+00:00')" in app_src and "core.drop_review_entry('languages', key)" in app_src  # F192 / F193
+    assert "if kind in ('apply', 'undo'): dry = False" in inspect.getsource(C.RunManager.start)  # F194
+    assert "LIBRARY_IDS" in inspect.getsource(C.GoodreadsBackground.wanted)  # F195
+    assert "with _PROG_LOCK" in inspect.getsource(C.run_progress)  # F196
+    assert "other_script_pids(None)" in inspect.getsource(C.RunManager.stop)  # F197
+
+
+def test_runner_stop_without_own_process(monkeypatch):
+    """F197: Stop with a run started outside the web UI raised AttributeError (self.proc None)."""
+    r = C.RunManager()
+    monkeypatch.setattr(C, 'other_script_pids', lambda own=None: [])
+    assert r.stop() is False

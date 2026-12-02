@@ -203,9 +203,13 @@ def main():
             if not c or (time.time() - c.get('ts', 0)) > AUD_CACHE_DAYS * 86400:
                 dom = (results.get(key) or {}).get('domain') or 'www.audible.com'
                 aud = A.audible_chapters(asin, dom)
-                c = cache[asin] = {'ts': int(time.time()), 'aud': aud}
+                # F181 (parallel review 2026-12-02): no list (or an Audnexus error / rate limit) was cached for 30 days - asked again after 1 day
+                c = cache[asin] = {'ts': int(time.time()) if aud else int(time.time() - (AUD_CACHE_DAYS - 1) * 86400), 'aud': aud}
             aud = c.get('aud')
-            if not aud or not aud[0]: st['no_audible'] += 1; continue
+            if not aud or not aud[0]:
+                st['no_audible'] += 1
+                if changed: seen.pop(key, None)  # F180: a replaced file that was not checked keeps its old print (checked again)
+                continue
             if (po := parts_out_of_order(chs0, aud)):
                 # F83: no chapter list can fix audio whose parts play in the wrong order - the chain gets a new copy
                 st['redownload'] += 1
@@ -223,6 +227,7 @@ def main():
                 st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud); continue
             todo.append((key, d, title, chs0, dur, aud, why))
         except Exception:
+            seen.pop(f"{lib}_{d.get('id')}", None)  # F180
             st['failed'] = st.get('failed', 0) + 1
             logging.exception(f"   {(((d.get('media') or {}).get('metadata') or {}).get('title') or d.get('id'))}: chapter comparison failed")
     A.rw_json(AUD_CACHE_FILE, cache)
@@ -254,7 +259,9 @@ def main():
                 key, d, title, chs0, dur, aud, why0 = job
                 done += 1
                 pre = f"({done}/{len(todo)}) {title} [{len(chs0)} chapters, {why0}]"
-                if sil is None: st['unreadable'] += 1; logging.info(f"{pre}: ⚠️ {why}"); continue
+                if sil is None:
+                    # F180 (parallel review 2026-12-02): the new file's print was saved although its audio was never read - never checked again
+                    st['unreadable'] += 1; seen.pop(key, None); logging.info(f"{pre}: ⚠️ {why}"); continue
                 # (0.5 s, not 3 s - loop 2026-11-29: The Bare Hunt's list 1.3 s off the pauses was kept; a start 1-3 s late cuts the chapter's
                 # first words. Only the 'moved' list below uses 3 s: it moves the old chapters by the file's own marks, which sit at no pause)
                 if new and A.same_chapters(new, chs0):
@@ -314,14 +321,15 @@ def main():
                 if A.abs_set_chapters(d['id'], key, title, new, chs0, 'chapter_check'):
                     st['written'] += 1
                     logging.info(f"{pre}: 📑 {'would take' if A.DRY_RUN else 'took'} {len(new)} chapters from Audible ({why})")
-                    kept_t = {c['title'] for c in new}
-                    lost = [c[2] for c in aud[0] if c[2] not in kept_t and not RE_EXTRA.search(c[2] or '')]  # story chapters the file lacks
+                    # F182 (parallel review 2026-12-02): by POSITION - with the file's own chapter names kept, no Audible title was 'kept'
+                    lost = [c[2] for c in aud[0][len(new):] if not RE_EXTRA.search(c[2] or '')]  # story chapters the file lacks
                     gone = len(lost); miss = round((sum(float(c[1]) for c in aud[0]) - dur) / 60)
                     if gone > 0 and miss >= 5:  # Audible's last chapters are not in the file: it lacks its end
                         flag(key, d, 'incomplete', f"Audible's last {gone} chapter(s) are not in the file, about {miss} min shorter than Audible's edition", pre, missing_min=miss)
                         st['redownload'] += 1
                     else: clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
             except Exception as e_:
+                seen.pop(job[0], None)  # F180
                 st['failed'] = st.get('failed', 0) + 1; logging.exception(f"   {job[2]}: chapter check failed while writing ({type(e_).__name__})")
     if not A.DRY_RUN and seen:
         cur = A.rw_json(FILES_FILE) or {}; cur.update(seen); A.rw_json(FILES_FILE, cur)

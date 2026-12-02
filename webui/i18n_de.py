@@ -612,3 +612,7 @@ add({'Genre or tag removed (review list): %(t)s': 'Genre oder Tag entfernt (Prü
 add({'ABS lists the same audio file twice: %(f)s': 'ABS führt dieselbe Audiodatei doppelt: %(f)s',
      'A known ABS scan glitch after a folder move: ABS shows twice the length. The file itself is fine; the script counts it once.':
          'Ein bekannter ABS-Scanfehler nach dem Verschieben eines Ordners: ABS zeigt die doppelte Länge. Die Datei selbst ist in Ordnung; das Skript zählt sie nur einmal.'})
+add({'%(n)s entries cannot be applied automatically (fix them in ABS or discard them) - they stay on the list.':
+         '%(n)s Einträge lassen sich nicht automatisch übernehmen (in ABS korrigieren oder verwerfen) - sie bleiben auf der Liste.',
+     'ABS not reachable: %(n)s entries stay on the list - process them again later.':
+         'ABS nicht erreichbar: %(n)s Einträge bleiben auf der Liste - später erneut verarbeiten.'})

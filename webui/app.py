@@ -352,6 +352,8 @@ def problem(key):
             data.update({k: v for k, v in parsed.items() if k in ('asin', 'goodreads', 'hardcover')})
         if not data and action != 'retry':
             flash(T('Please enter an ASIN or a link.'), 'error'); return redirect(url_for('problem', key=key))
+        if not data and action == 'retry':  # F189 (parallel review 2026-12-02): a tested wrong ASIN / link stayed for good - 'without override' drops it
+            core.save_override(key, {'asin': '', 'goodreads': '', 'hardcover': '', 'identity': ''})
         if data: core.save_override(key, data)
         run_id, err = core.RUNNER.start('item', dry_run=(action == 'test'), only_items=[key],
                                         label=f"Single book: {res.get('title')}", run_settings={'ABS_BACKUP': False})
@@ -473,8 +475,9 @@ def history_search():
 @login_required
 def history_run(run_id):
     q, field = request.args.get('q', ''), request.args.get('field', '')
-    entries = core.history_entries(run_id, q, field)
-    fields = sorted({e.get('field') for e in core.history_entries(run_id)})
+    all_ = core.history_entries(run_id)  # F199: the journal (100+ MB) read once per view, not twice
+    entries = [e for e in all_ if (not q or q.lower() in (e.get('title') or '').lower()) and (not field or e.get('field') == field)]
+    fields = sorted({e.get('field') for e in all_})
     return render_template('history_run.html', run_id=run_id, entries=entries, q=q, field=field, fields=fields)
 
 
@@ -633,9 +636,13 @@ def _queue_process(accept, reject):
     if accept and core.RUNNER.running():
         flash(T('A scan is running right now - nothing was changed. Your marks are kept; process them when it is done.'), 'error')
         return redirect(url_for('review_page') + '#buecher')
-    planned, keys, bad = [], [], []
+    planned, keys, bad, cant_, unread_ = [], [], [], 0, 0
     for x in reject: core.set_queue_decision(x['id'], 'reject')
     for x in accept:
+        # F190 (parallel review 2026-12-02): 'apply' on a kind nothing writes (chapters, incomplete, description, ...) silently took the entry
+        # off the list for good - it stays open (only 'discard' removes it)
+        if not x.get('candidate') or x.get('kind') not in ('asin', 'hardcover', 'title', 'authors', 'isbn'):
+            cant_ += 1; continue
         if x.get('candidate'):
             if x.get('kind') in ('asin', 'hardcover'):
                 ov_ = {x['kind']: x['candidate']}
@@ -646,12 +653,15 @@ def _queue_process(accept, reject):
                 if x['kind'] == 'isbn' and not core.isbn_valid(x['candidate']): bad.append(x['candidate']); continue
                 iid = x['key'].split('_', 1)[1]
                 try: old = ((core.abs_get(core.load_settings(), f'/api/items/{iid}').json().get('media') or {}).get('metadata') or {}).get(x['kind'])
-                except Exception: old = None
+                except Exception:  # F191: ABS not readable - the entry stays open (a plan with old=None was skipped as 'conflict')
+                    unread_ += 1; continue
                 if x['kind'] == 'title': old = x.get('title')
                 new = [{'name': n.strip()} for n in x['candidate'].split(',') if n.strip()] if x['kind'] == 'authors' else x['candidate']
                 planned.append({'item': iid, 'key': x['key'], 'title': x.get('title'), 'field': x['kind'], 'old': old, 'new': new})
         core.set_queue_decision(x['id'], 'accept')
     if bad: flash(T('%(c)s is no valid ISBN - nothing written.', c=', '.join(bad)), 'error')
+    if cant_: flash(T('%(n)s entries cannot be applied automatically (fix them in ABS or discard them) - they stay on the list.', n=cant_), 'error')
+    if unread_: flash(T('ABS not reachable: %(n)s entries stay on the list - process them again later.', n=unread_), 'error')
     jobs = []
     if planned:
         rid = 'review-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')  # F137
@@ -780,6 +790,7 @@ def set_language(key, lang_name):
                             'field': 'language', 'old': md.get('language'), 'new': lang_name, 'source': 'review_list', 'dry_run': True}, ensure_ascii=False) + '\n')
     new_id, err = core.RUNNER.start('apply', undo_args=['--run', rid, '--apply'], label=f"Language from the review list: {md.get('title')}", run_settings={'ABS_BACKUP': False})
     if err: flash(T(err), 'error'); return redirect(url_for('review_page') + '#sonstiges')
+    core.drop_review_entry('languages', key)  # F193 (parallel review 2026-12-02): the entry stayed (a second click started another apply)
     return redirect(url_for('run_view', run_id=new_id))
 
 
@@ -983,11 +994,16 @@ def sw():
 @login_required
 def api_whatsnew():
     """Overview banner: what happened since the last visit (browser time, ISO)."""
-    since = (request.args.get('since') or '')[:19]
+    raw_ = (request.args.get('since') or '').strip()
+    since = raw_[:19]
     if not since: return jsonify(changes=0, books=0, review=0, volumes=0)
     from datetime import timezone as _tz
-    try: since_utc = datetime.fromisoformat(since).astimezone(_tz.utc).isoformat()[:19] if 'T' in since else since
-    except ValueError: since_utc = since
+    # F192 (parallel review 2026-12-02): the browser sends UTC ('...Z'); cutting the 'Z' read it as local time - every banner was 1-2 h off
+    try:
+        dt_ = datetime.fromisoformat(raw_.replace('Z', '+00:00')) if 'T' in raw_ else None
+        since_utc = dt_.astimezone(_tz.utc).isoformat()[:19] if dt_ else since
+        since_local = dt_.astimezone().strftime('%Y-%m-%d %H:%M') if dt_ else since[:16].replace('T', ' ')
+    except ValueError: since_utc, since_local = since, since[:16].replace('T', ' ')
     ch, books = 0, set()
     try:
         with open(os.path.join(core.CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') as f:
@@ -1002,7 +1018,7 @@ def api_whatsnew():
     except OSError: pass
     rv = sum(1 for x in core.open_queue() if str(x.get('ts') or '')[:19] > since_utc)
     rep = core._load_json(os.path.join(core.REPORT_DIR, 'missing_in_series.json'), {})
-    vol = sum(1 for s in rep.get('series') or [] for m in s.get('missing') or [] if m.get('new')) if (rep.get('generated') or '') > since[:16].replace('T', ' ') else 0
+    vol = sum(1 for s in rep.get('series') or [] for m in s.get('missing') or [] if m.get('new')) if (rep.get('generated') or '') > since_local else 0
     return jsonify(changes=ch, books=len(books), review=rv, volumes=vol)
 
 

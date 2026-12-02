@@ -101,7 +101,7 @@ def test_restart_keeps_the_pace(monkeypatch, tmp_path):
 def test_settings_change_restarts_the_mode(monkeypatch):
     """A changed setting (e.g. minutes per book) stops the running process; the loop starts it again with the new values."""
     bg = core.GoodreadsBackground()
-    s = {'GOODREADS_ENABLED': True, 'ABS_URL': 'http://abs', 'API_TOKEN': 't', 'GR_MODE_MINUTES': 7}
+    s = {'GOODREADS_ENABLED': True, 'ABS_URL': 'http://abs', 'API_TOKEN': 't', 'GR_MODE_MINUTES': 7, 'LIBRARY_IDS': 'L'}  # F195: LIBRARY_IDS needed
     calls = []
     monkeypatch.setattr(bg, 'running', lambda: True)
     monkeypatch.setattr(bg, 'stop', lambda *a: calls.append('stop'))

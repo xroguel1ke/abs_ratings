@@ -41,9 +41,9 @@ def test_saved_decisions_wait_as_jobs(monkeypatch):
     C.pend_items(['L_d']); C.pend_items(['L_e'])
     assert C.start_pending() == 'r2'
     kind, kw = started[0]
-    assert kind == 'apply' and kw['undo_args'][1] == 'review-1'
-    after = kw['after']
-    assert len(after) == 1 and after[0][0] == 'item' and after[0][1]['only_items'] == ['L_d', 'L_e']
+    assert kind == 'apply' and kw['undo_args'][1] == 'review-1' and 'after' not in kw
+    rest = C._load_json(C.PENDING_FILE, [])  # F200: the rest waits in the file (started one by one), never only in memory
+    assert len(rest) == 1 and rest[0]['kind'] == 'item' and rest[0]['kw']['only_items'] == ['L_d', 'L_e']
 
 
 def test_merge_undo_and_review_writes_use_the_waiting_list():
@@ -72,4 +72,4 @@ def test_start_pending_does_not_hold_the_file_lock(monkeypatch):
     C.pend_items(['L_z']); C.pend_job('apply', {'undo_args': ['--run', 'x', '--apply'], 'label': 'X'})
     assert C.start_pending() == 'r9'
     assert seen == [False] or seen == [None]
-    assert C._load_json(C.PENDING_FILE, None) == []  # the started jobs left the list (label rewrite does not matter)
+    assert len(C._load_json(C.PENDING_FILE, None)) == 1  # F200: only the started job left the list (label rewrite does not matter)

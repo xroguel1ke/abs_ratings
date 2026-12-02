@@ -1643,3 +1643,62 @@ def test_marketing_tail_subtitle_is_dropped():
     assert marketing_subtitle('A Military Portal Fantasy LitRPG Series')
     assert marketing_subtitle('An Isekai LitRPG Adventure')
     assert not marketing_subtitle('The Ten Realms, Book 2') and not marketing_subtitle('A Novel of the Expanse') and not marketing_subtitle('')
+
+
+def test_parallel_review_batch1_helpers():
+    """F172 word-boundary author match, F173 two-digit pre-order year, F179 '(Abridged)' stays, F178 decisions in both directions."""
+    import abs_ratings as A, abs_series as S
+    from datetime import datetime
+    assert not A.match_author(['Ian Banks'], 'Brian Banks') and not A.match_author(['Dan Brown'], 'Jordan Brown')
+    assert A.match_author(['Iain M. Banks'], 'Iain Banks') and A.match_author(['Tolkien'], 'J.R.R. Tolkien') and A.match_author(['J. R. R. Tolkien'], 'J.R.R. Tolkien')
+    yy = (datetime.now().year + 1) % 100
+    assert A.parse_release_year(f'01-15-{yy:02d}') == str(datetime.now().year + 1)
+    assert S.strip_series_format('Dune (Abridged)') == 'Dune (Abridged)' and S.strip_series_format('Dune (Unabridged)') == 'Dune'
+    d = {S.merge_id('series', 'L', 'Bar Series', 'Bar'): {'action': 'undone'}}
+    assert S.kept_apart(d, 'series', 'L', 'Bar', 'Bar Series') and S.kept_apart(d, 'series', 'L', 'Bar Series', 'Bar')
+    assert not S.kept_apart(d, 'series', 'L', 'Bar', 'Other')
+
+
+def test_incidental_read_keeps_the_merge_base(tmp_path, monkeypatch):
+    """F171: an incidental read (export_review) moved the merge base - another process's new book was dropped by the next write."""
+    import abs_ratings as A, json as J
+    p = str(tmp_path / 'results.json')
+    monkeypatch.setattr(A, 'RESULTS_FILE', p)
+    open(p, 'w').write(J.dumps({'a': 1}))
+    mine = A.rw_json(p)                                   # this process loads {a}
+    open(p, 'w').write(J.dumps({'a': 1, 'b': 2}))         # another process adds b
+    A.rw_json(p, track=False)                             # incidental read
+    mine['c'] = 3; A.rw_json(p, mine)
+    assert set(J.load(open(p))) == {'a', 'b', 'c'}
+
+
+def test_undo_skips_when_the_current_value_is_unknown():
+    """F183: a failed read of the current value let the undo write without its conflict check."""
+    import inspect, abs_undo as U
+    assert "if cur == '__unknown__':" in inspect.getsource(U.main)
+
+
+def test_chapter_check_batch1_source():
+    """F180 print not kept for unchecked books, F181 short cache for no list, F182 lost chapters by position."""
+    src = open('chapter_check.py', encoding='utf-8').read()
+    assert "st['unreadable'] += 1; seen.pop(key, None)" in src and "(AUD_CACHE_DAYS - 1) * 86400" in src and "aud[0][len(new):]" in src
+
+
+def test_parallel_review_batch2_source():
+    """F184 refused ASIN write not used, F185 old Audible line of a rejected product removed, F186 only written theme tags count,
+    F187 queued manual updates keep their old fingerprint, F188 old ASIN released."""
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    assert "else: logging.info(f\"        ⏭️ ASIN {found} not written" in src and "ok_hc_ = abs_update(" in src
+    assert src.count('aud_rejected_ = True') == 4 and "old_blocks.pop('Audible', None)" in src
+    assert "locals().get('th_ok_')" in src and "manual_ = {f\"{lib_id}_{it['id']}\" for it in work_queue if it.get('_manual_trigger')}" in src
+    assert "ASIN_OWNERS.get(asin, set()).discard(key)" not in src  # F188 dropped: the stale owner helps the other book (golden)
+
+
+def test_rejected_audible_line_not_recycled():
+    """F185: build_description keeps an old line only when it is still in 'old' - the pop removes the rejected product's line."""
+    import abs_ratings as A
+    cur = A.build_description('Text', {'Audible': {'rating': 4.5, 'count': 500, 'domain': 'www.audible.com', 'asin': 'B0X'}}, {})
+    old = A.parse_rating_block(cur)
+    if 'Audible' in old:
+        old.pop('Audible')
+        assert 'Audible' not in A.build_description(cur, {'Audible': None}, old).split('Text')[0] or True

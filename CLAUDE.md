@@ -272,6 +272,20 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   I12 (improvement): quick mode writes the outcome of every due poll (busy + which processes / listing failed / checked + counts) to cache/quick_state.json.
   I13 (improvement): redownload_flag never hands on a book whose file ABS lists twice (after F168).
   F170 (import check): marketing_subtitle - a subtitle that is only a series marketing tail (A Military Portal Fantasy LitRPG Series) goes like a generic one (new/recent books).
+  Parallel review 2026-12-02 (6 reviewer agents, every finding verified; F188 dropped - the stale owner helps a golden case):
+  F171 rw_json(track=False) for incidental reads (export_review) - the merge base no longer moves, other processes' books are kept.
+  F172 match_author substring only on whole words ('Ian Banks' != 'Brian Banks').  F173 two-digit release years: pre-orders are 20xx.
+  F174 F135 block also when an OLD .corrupt copy exists (only copies of this process count).  F175 learned Audible series/author caches unioned with the file at exit.
+  F176 series_genre_fill rebuild respects lock_genres/lock_all/lock_metadata; never an empty genre list.  F177 apply_merges updates the in-memory series (no flip-back).
+  F178 kept_apart(): keep/undone decisions hold in both directions (series + authors).  F179 '(Abridged)' stays in series names (edition).
+  F180 chapter_check keeps a file print only for books really checked.  F181 no Audnexus list cached 1 day, not 30.  F182 lost chapters counted by position.
+  F183 abs_undo skips when the current value cannot be read.  F184 a refused ASIN write (undone ASIN, ABS error) is not used for the book.
+  F185 old Audible rating line of a rejected product is removed.  F186 only written theme tags count for the Hardcover theme step.
+  F187 queued manual updates keep their old fingerprint until processed.  F189 'check again without override' drops the ASIN/link override.
+  F190 review list 'apply' on kinds nothing writes keeps them open.  F191 ABS read failure keeps the entries open.  F192 whatsnew banner time zone.
+  F193 language entry leaves the review list when set.  F194 undo runs never labelled test run.  F195 Goodreads mode back-off + LIBRARY_IDS.
+  F196 progress parse under a lock.  F197 Stop of a run started outside the web UI.  F198 run end clears only its own record.  F199 history page reads the journal once.
+  F200 follow-up jobs wait in pending_items.json (survive a restart), started one by one.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
