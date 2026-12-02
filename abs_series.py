@@ -353,10 +353,14 @@ def merge_check(group, cand, decisions=None):
     target = group[0]
     rel = name_relation(target, cand)
     dec = (decisions or {}).get(merge_id('series', getattr(cand, 'lib', ''), cand.name, target.name), {}).get('action')
-    if dec in ('keep', 'undone') or kept_apart(decisions, 'series', getattr(cand, 'lib', ''), cand.name, target.name):
+    # F341 (parallel review round 9): your decisions against ANY series of the group - a decision names the target of its day, which can be a
+    # member now (a bigger series appeared): 'The Foo' kept apart from 'Foo' was merged with it into 'Foo Saga'
+    lib_ = getattr(cand, 'lib', '')
+    if dec in ('keep', 'undone') or any(kept_apart(decisions, 'series', lib_, cand.name, g.name) for g in group):
         return False, rel or 'manual', 'kept separate (your decision)'
     # F207 (parallel review round 2): a 'merge' decision saved the other way round (the bigger series swapped since) counts too
-    if dec == 'merge' or (decisions or {}).get(merge_id('series', getattr(cand, 'lib', ''), target.name, cand.name), {}).get('action') == 'merge':
+    if dec == 'merge' or any((decisions or {}).get(merge_id('series', lib_, x, y), {}).get('action') == 'merge'
+                             for g in group for x, y in ((cand.name, g.name), (g.name, cand.name))):
         return True, 'your decision', 'ok'
     loose = False
     if not rel:
@@ -565,24 +569,30 @@ def apply_merges(ctx, merges):
         record_merge(ctx, 'series', m['lib'], tgt.name, [(s.name, fmt_seqs(s.seqs), len(s.entries), s.relation, series_info(s)) for s in m['members']],
                      fmt_seqs(tgt.seqs), series_info(tgt))
         if not dry:
-            for n in member_names: aliases.setdefault(m['lib'], {})[n] = tgt.name; ctx.setdefault('aliases_added', set()).add(n)  # (F240)
+            al_ = aliases.setdefault(m['lib'], {})
+            for n in member_names: al_[n] = tgt.name; ctx.setdefault('aliases_added', set()).add(n)  # (F240)
+            # F341: no cycle / dead chain when a merge direction flips ('Reborn to Master the Blade ...' <-> '... Light Novel' in the live file)
+            al_.pop(tgt.name, None)
+            for k_ in [k_ for k_, v_ in al_.items() if v_ in member_names]: al_[k_] = tgt.name
         group_records = {r['id']: r for s in [tgt] + m['members'] for r, _ in s.entries}
         # spellings that differ from the target only in upper/lower case: empty them first (see find_merges)
         case_names = {s.name for s in m['members'] if s.name.strip().lower() == tgt.name.strip().lower()}
+        orig_ = {}  # F341: the book's series BEFORE the case step - the merge step builds on it, its journal 'old' is the case step's result
         for rid, r in group_records.items():
             if 'lock_series' in r['tags'] or not any(x['name'] in case_names for x in r['series']): continue
             first = [x for x in r['series'] if x['name'] not in case_names]
             logging.info(f"        ✏️ '{r['title']}': leaves '{next(x['name'] for x in r['series'] if x['name'] in case_names)}' first (ABS ignores upper/lower case in names)")
             mid = next((mid_of[x['name']] for x in r['series'] if x['name'] in mid_of), None)
-            abs_update(r['id'], f"{r['lib']}_{rid}", r['title'], {'series': first}, {'series': r['series']}, 'series_merge',
-                       extra={'merge_id': mid} if mid else None)
+            if abs_update(r['id'], f"{r['lib']}_{rid}", r['title'], {'series': first}, {'series': r['series']}, 'series_merge',
+                          extra={'merge_id': mid} if mid else None) or dry:
+                orig_[rid] = r['series']; r['series'] = first  # F341: write 2 journaled old=orig -> an applied dry run dropped the book
         for rid, r in group_records.items():
             key = f"{r['lib']}_{rid}"
             if 'lock_series' in r['tags'] and any(x['name'] in member_names for x in r['series']):
                 logging.info(f"        🔒 '{r['title']}' has lock_series, not changed")
                 continue
             new_series, seen = [], {}
-            for x in r['series']:
+            for x in orig_.get(rid, r['series']):  # F341
                 name = tgt.name if x['name'] in member_names else x['name']
                 if name in seen:  # Same series twice after renaming: keep the entry with a number
                     if not new_series[seen[name]]['sequence'] and x.get('sequence'): new_series[seen[name]]['sequence'] = x['sequence']

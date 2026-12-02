@@ -130,9 +130,6 @@ def main():
             current.setdefault((iid, field), None)
         return current[(iid, field)]
     pos = {id(x): i for i, x in enumerate(changes)}
-    newer_cover = {}  # F335: newest not-undone cover write per item (a cover undo must not overwrite a newer cover)
-    for x in changes:
-        if x.get('field') == 'cover' and entry_id(x) not in done: newer_cover[x['item']] = max(newer_cover.get(x['item'], ''), x['ts'])
     sel_ids = {id(x) for x in sel}
     def mark_done(e):
         with open(UNDONE_FILE, 'a', encoding='utf-8') as f: f.write(json.dumps({'id': entry_id(e)}) + "\n")
@@ -180,7 +177,16 @@ def main():
                     sorted(str((x or {}).get('name') if isinstance(x, dict) else x) for x in e['old']) == sorted(str((x or {}).get('name') if isinstance(x, dict) else x) for x in e['new']):
                 # F335: an ORDER change - one PATCH keeps ABS's link order (F218): first author alone, then the whole old list
                 r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['old'][:1]}}, timeout=30)
-                if r.status_code == 200: r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['old']}}, timeout=30)
+                if r.status_code == 200:
+                    for i_ in range(3):  # F340: like abs_author_order - never leave the book with only its first author
+                        try:
+                            r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['old']}}, timeout=30)
+                            if r.status_code == 200: break
+                        except requests.RequestException as ex_: r = None; print(f"     ⚠️ {ex_} - retry")
+                    if r is None or r.status_code != 200:  # the co-authors back as they were (the newer order) - nothing lost
+                        try: sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['new']}}, timeout=30)
+                        except requests.RequestException: pass
+                        if r is None: fail += 1; print("     ❌ author order not undone (ABS not reachable) - co-authors linked again"); continue
             else:
                 r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {e['field']: e['old']}}, timeout=30)
             if r.status_code == 200:

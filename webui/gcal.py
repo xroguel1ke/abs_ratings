@@ -128,7 +128,7 @@ def sync(sess, cal, wanted, today=None, dry=False):
     for eid, e in have.items():
         if eid in wanted: continue
         start = (e.get('start') or {}).get('date') or ''
-        if start < today.isoformat(): continue  # past events stay as history
+        if start <= today.isoformat(): continue  # past events stay as history; F339: also TODAY's (the release-day run deleted it)
         if not dry:
             r = sess.delete(f'{url}/{eid}', timeout=30)
             if r.status_code not in (200, 204, 404, 410): _check(r, f"delete '{e.get('summary')}'")

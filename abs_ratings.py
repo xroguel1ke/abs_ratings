@@ -1870,7 +1870,7 @@ def abs_set_chapters(iid, key, title, new, old, source):
             or any(float(b.get('start') or 0) < float(a.get('start') or 0) for a, b in zip(new, new[1:])):
         logging.warning(f"        ⚠️ Chapters for '{title}' not written: the new list has times that go back or below 0 s ({source})"); return False
     if key and not str(source).startswith(('applied:', 'review', 'manual', 'book_page')) and undone_before(key, 'chapters', new):
-        logging.info(f"        ↩️ Chapters for '{title}' not written: you undid this chapter list before ({source})"); return False  # F236
+        logging.info(f"        ↩️ Chapters for '{title}' not written: you undid this chapter list before ({source})"); return None  # F236; F340: None = a rule skip (falsy)
     if not DRY_RUN:
         r = abs_session.post(f"{ABS_URL}/api/items/{iid}/chapters", json={'chapters': new})
         if r.status_code != 200:
@@ -2059,16 +2059,21 @@ def update_report(src, key, title, author, ident, reason, success):
 def save_reports():
     for k, v in reports.items(): rw_json(os.path.join(REPORT_DIR, f"missing_{k}.json"), sorted(v.values(), key=lambda x: x['title']))
 
+TASK_FAILED = set()  # F339: library tasks that crashed in this run (run summary = error)
+
 def write_env_file(log_file, start_time, error=None):
     dur = f"{int((datetime.now() - start_time).total_seconds() // 60)}m {int((datetime.now() - start_time).total_seconds() % 60)}s"
     if error: sub, icon, head = "ABS Ratings: Start failed ❌", "alert", "Error"
     elif stats['aborted_ratelimit']: sub, icon, head = "ABS Ratings: Aborted 🛑", "alert", "Rate Limit detected!"
     elif SOURCE_DOWN: sub, icon, head = "ABS Ratings: Source problem ⚠️", "alert", f"{', '.join(s.capitalize() for s in SOURCE_DOWN)} switched off"
+    elif LISTING_FAILED or TASK_FAILED:  # F339 (parallel review round 9): reported as 'Success' / 'No changes' - no error push
+        sub, icon, head = "ABS Ratings: Error ❌", "alert", '; '.join(([f"library {', '.join(sorted(LISTING_FAILED))} not loaded"] if LISTING_FAILED else []) + sorted(TASK_FAILED))
     elif stats['failed'] > 0 and stats['failed'] == stats['failed_transient']:
         # loop 2026-11-15: a timeout of ABS / a source on single books is no error of the run - those books are retried in the next run
         sub, icon, head = "ABS Ratings: Warning ⚠️", "warning", f"{stats['failed']} book(s) hit a network timeout - retried in the next run"
     elif stats['failed'] > 0: sub, icon, head = "ABS Ratings: Error ❌", "alert", "Error occurred!"
-    elif any(stats[k] > 0 for k in ['success', 'recycled', 'asin_found', 'asin_migrated', 'isbn_added', 'meta_updated', 'series_merged']): sub, icon, head = "ABS Ratings: Success ✅", "normal", "Update complete"
+    elif any(stats[k] > 0 for k in ['success', 'recycled', 'asin_found', 'asin_migrated', 'isbn_added', 'meta_updated', 'series_merged']):
+        sub, icon, head = ("ABS Ratings: Test run 🧪", "normal", "Test run - nothing written") if DRY_RUN else ("ABS Ratings: Success ✅", "normal", "Update complete")  # F339
     else: sub, icon, head = "ABS Ratings: Info ℹ️", "normal", "No changes"
     
     body = f"Proc: {stats['processed']} | New: {stats['success']} | ManUpd: {stats['manual_retrigger']} | MetaUpd: {stats['meta_updated']} | ASIN+: {stats['asin_found']} | Mig: {stats['asin_migrated']} | ISBN+: {stats['isbn_added']} | Fix: {stats['isbn_repaired']} | NoRatYet: {stats['no_ratings_yet']} | GR-: {stats['gr_missing']} | Cover+: {stats['cover_added']} | Series merged: {stats['series_merged']} | Err: {stats['failed']}"
@@ -5342,6 +5347,7 @@ def build_queue(lib_id, history, recheck):
             count_locked += 1
             r_ = RESULTS.setdefault(key, {'lib': lib_id, 'id': item['id'], 'title': ((item.get('media') or {}).get('metadata') or {}).get('title'),
                                           'status': 'ignored', 'reason': 'lock_all'})
+            r_.update(status='ignored', reason='lock_all')  # F339: also an EXISTING entry (the Goodreads mode asked the book again every cycle)
             r_['locks'] = sorted(t for t in item_tags(item) if t.startswith('lock_'))  # lock report (status page)
             continue
         
@@ -5831,8 +5837,9 @@ def missing_in_series_task():
         # F336 (parallel review round 8): the title must be held by a book of the SAME author - 'Crucible' (Awaken Online) hid Beastborne #4,
         # 'Champion' (Victor of Tucson) Legend #3: 12 real gaps
         auth_ = {b.get('author') for b in books if b.get('author')}
+        # F340: only for a one-author series - shared worlds (Horus Heresy, Star Wars) have volumes by authors with no other tagged book
         miss = [m for m in miss if not ASIN_OWNERS.get(m.get('asin')) and not any(
-            a_ in auth_ or not auth_ for _, a_ in TITLE_OWNERS.get((lib, normalize_title_text(m.get('title') or '')), set()))]
+            a_ in auth_ or len(auth_) != 1 for _, a_ in TITLE_OWNERS.get((lib, normalize_title_text(m.get('title') or '')), set()))]
         for m in miss:
             # 'new' = NEWLY RELEASED since the last report: announced there, or released after it (14 days slack for late listings).
             # Only on the list for the first time (a series checked for the first time, a better match rule) is no news (user 2026-11-09).
@@ -6078,7 +6085,9 @@ def goodreads_background():
         GR_STATE.update(blocked=False, cooldowns=0, searches=0, pages=0, pages_blocked=False, cool_until=0)
         before, url_before = len(OUR_WRITTEN), (RESULTS.get(key) or {}).get('goodreads')
         try:
-            rating_only_pass({'id': iid, '_lib': lib, '_rating_only': ['goodreads']}, key, st['today'], GR_MODE_DAILY)
+            # F339 (parallel review round 9): a pass that records nothing (lock_all, skipped) or a DRY_RUN (no state written) picked the
+            # SAME book every cycle - the whole daily budget on one book. Each book once per process then
+            if not rating_only_pass({'id': iid, '_lib': lib, '_rating_only': ['goodreads']}, key, st['today'], GR_MODE_DAILY) or DRY_RUN: bad.add(key)
         except Exception as e:  # e.g. the book is gone from ABS: not again in this process
             logging.warning(f"   Goodreads background mode: {key} skipped ({type(e).__name__}: {e})", extra={'now': True})
             bad.add(key)
@@ -8578,15 +8587,17 @@ def main():
         except ImportError:
             logging.error("abs_series.py not found next to abs_ratings.py - series task skipped.")
         except Exception as e:
-            logging.exception(f"Series task failed: {e}")
+            logging.exception(f"Series task failed: {e}"); TASK_FAILED.add('series task failed')
     try: refresh_own_fingerprints()
     except Exception as e: logging.warning(f"Fingerprint refresh failed: {e}")
     if MISSING_SERIES and (not ONLY_ITEMS or FOLLOW_UP_TASKS) and USE_AUDIBLE_API and 'audible' not in SOURCE_DOWN:
         # the library task may have merged / renamed series in THIS run: the series of the listing loaded at the start are stale
         # (2026-11-15: 'Spice and Wolf' and 'Spice and Wolf (Light Novel)' both on the list right after their merge) -> reload
-        if series_result: SERIES_BOOKS.clear()
+        # F339: also a single-book run (quick mode with follow-up tasks) - its listing holds only that book's library: the report (and the
+        # calendar sync after it) lost the other library's series
+        if series_result or ONLY_ITEMS: SERIES_BOOKS.clear()
         try: missing_in_series_task()
-        except Exception as e: logging.exception(f"Missing-volumes report failed: {e}")
+        except Exception as e: logging.exception(f"Missing-volumes report failed: {e}"); TASK_FAILED.add('missing-volumes report failed')
     if not ONLY_ITEMS:  # source traffic light for the web UI overview (user 2026-11-09)
         st_ = lambda s_, on: ({'status': 'off', 'why': SOURCE_DOWN[s_]} if s_ in SOURCE_DOWN else {'status': 'ok' if on else 'disabled'})
         sh_ = {'ts': datetime.now().strftime('%Y-%m-%d %H:%M'), 'audible': st_('audible', USE_AUDIBLE_API),

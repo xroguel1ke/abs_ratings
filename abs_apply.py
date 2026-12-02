@@ -88,7 +88,8 @@ def main():
             r = A.abs_session.get(f"{A.ABS_URL}/api/items/{iid}", params={'expanded': 1})
             if r.status_code == 404: logging.warning(f"  ⚠️ {changes[0]['title']}: not in ABS any more - skipped"); res['missing'] += len(changes); continue
             if r.status_code != 200:  # F334 (parallel review round 8): ABS busy (500/502/503) is no 'missing' book - failed, apply again
-                logging.warning(f"  ⚠️ {changes[0]['title']}: ABS answered HTTP {r.status_code} - not applied, apply again later"); res['failed'] += len(changes); continue
+                logging.warning(f"  ⚠️ {changes[0]['title']}: ABS answered HTTP {r.status_code} - not applied, apply again later"); res['failed'] += len(changes)
+                failed_keys.add(changes[0].get('key')); continue  # F340: the 'continue' skipped the failed_keys line after the try
             item = r.json(); meta = (item.get('media') or {}).get('metadata') or {}
             tags = expand_locks(A.item_tags(item)); key, title = changes[0]['key'], changes[0]['title']
             updates, old_meta = {}, {}
@@ -102,7 +103,10 @@ def main():
                         logging.info(f"  ⏭️ {title}: cover - ABS has a cover by now - skipped (conflict)"); res['conflict'] += 1; continue
                     if not a.apply: res['would'] += 1
                     elif e.get('cover_move'):  # F334: the folder cover copied to /metadata - no URL download (ABS 400 'Failed to download image')
-                        if A.cover_to_metadata(iid, key, title, (item.get('media') or {}).get('coverPath')): res['applied'] += 1
+                        cp_ = str((item.get('media') or {}).get('coverPath') or '')
+                        if cp_.startswith('/metadata/') or (e.get('old') and cp_ != str(e.get('old'))):  # F340: moved already / changed since
+                            logging.info(f"  ⏭️ {title}: cover moved or changed since the dry run - skipped"); res['conflict'] += 1
+                        elif A.cover_to_metadata(iid, key, title, cp_): res['applied'] += 1
                         else: res['failed'] += 1
                     elif A.abs_set_cover(iid, key, title, e['new'], 'applied:' + a.run, replace=has_cover): res['applied'] += 1
                     else: res['failed'] += 1  # F334: a failed cover write ended green (rc 0)
@@ -112,7 +116,8 @@ def main():
                     if norm(f, cur_c) != norm(f, e.get('old')):
                         logging.info(f"  ⏭️ {title}: chapters changed since the dry run - skipped (conflict)"); res['conflict'] += 1; continue
                     if not a.apply: res['would'] += 1
-                    elif A.abs_set_chapters(iid, key, title, [dict(c, id=i) for i, c in enumerate(e['new'])], cur_c, 'applied:' + a.run): res['applied'] += 1
+                    elif (w_ := A.abs_set_chapters(iid, key, title, [dict(c, id=i) for i, c in enumerate(e['new'])], cur_c, 'applied:' + a.run)): res['applied'] += 1
+                    elif w_ is None: res['conflict'] += 1  # F340: 'you undid this chapter list before' is a skip, no failure
                     else: res['failed'] += 1  # F334
                     continue
                 cur = meta.get(f)

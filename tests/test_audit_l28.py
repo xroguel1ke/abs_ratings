@@ -1732,7 +1732,7 @@ def test_parallel_review_round2_rest():
     assert A.clean_title_sim('Dune', 'Dune: Book One') > 0.9
     # (F209 taken back in round 4: no effect on its case)
     import inspect
-    assert "merge_id('series', getattr(cand, 'lib', ''), target.name, cand.name)" in inspect.getsource(S.merge_check)  # F207
+    assert "for x, y in ((cand.name, g.name), (g.name, cand.name))" in inspect.getsource(S.merge_check)  # F207 / F341
     # F213 opening credits: chapter 1 keeps its own name when the file lacks Audible's opening credits
     chs = [(0.0, 25.0, 'Opening Credits')] + [(25.0 + 600 * i, 600.0, f'Chapter {i + 1}') for i in range(6)]
     own = [{'start': 600.0 * i, 'end': 600.0 * (i + 1), 'title': f'{i + 1:02d}'} for i in range(7)]
@@ -1899,3 +1899,18 @@ def test_round8_chapters():
     import chapter_audio as CA
     assert CA.numbered_parts([{'title': 'Slewfoot'}] * 5) and not CA.numbered_parts([{'title': 'Chapter 1'}, {'title': 'Prologue'}, {'title': 'Chapter 2'}])
     assert 'F338' in open('chapter_check.py', encoding='utf-8').read()
+
+
+def test_round9():
+    """F339-F340."""
+    g = open('webui/gcal.py', encoding='utf-8').read(); assert "if start <= today.isoformat(): continue" in g  # F339
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    assert 'TASK_FAILED' in src and "if series_result or ONLY_ITEMS: SERIES_BOOKS.clear()" in src and 'len(auth_) != 1' in src
+    ap = open('abs_apply.py', encoding='utf-8').read(); assert 'F340' in ap and "failed_keys.add(changes[0].get('key')); continue" in ap
+    assert 'F340' in open('abs_undo.py', encoding='utf-8').read() and "'few pauses' in why" in open('chapter_check.py', encoding='utf-8').read()
+
+
+def test_round9_merges():
+    """F341."""
+    src = open('abs_series.py', encoding='utf-8').read()
+    assert 'any(kept_apart(decisions' in src and "al_.pop(tgt.name, None)" in src and "orig_.get(rid, r['series'])" in src

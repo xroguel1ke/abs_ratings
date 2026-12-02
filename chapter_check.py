@@ -297,7 +297,7 @@ def main():
                             logging.info(f"{pre}: 📑 {'would move' if A.DRY_RUN else 'moved'} the {len(moved)} chapters onto the new file ({mwhy})"); continue
                     # F338 (parallel review round 8): also when only Audible's EXTRA chapters (preview, credits) make the difference - Servant of the
                     # Shard / Legends & Lattes fell through to a download order for complete files
-                    if poor == 'chapters run past the end of the file' and ('kept' in why or sh >= 0.6) and (abs(tot - dur) <= 300 or abs(core_len(aud) - dur) <= 300):
+                    if poor == 'chapters run past the end of the file' and ('kept' in why or 'few pauses' in why or sh >= 0.6) and (abs(tot - dur) <= 300 or abs(core_len(aud) - dur) <= 300):  # F340: F338's new wording
                         # the own marks sit at the file's pauses, only the last one ends after the (complete) file: its end is cut to the file's
                         # end (2026-11-26 'Stardust': the chain's better file is 1.6 min shorter than the old one - no redownload for that)
                         cut = [dict(c, end=min(float(c.get('end') or 0), dur)) for c in chs0 if float(c.get('start') or 0) < dur - 1]
