@@ -973,7 +973,10 @@ CHAPTER_FILES = os.path.join(CONFIG_DIR, 'cache', 'chapter_files.json')  # writt
 def quick_poll(s):
     """Quick mode: every QUICK_MODE_MINUTES look for books that were never checked and process them at once (1 ABS listing request)."""
     every = int(s.get('QUICK_MODE_MINUTES') or 0)
-    if every <= 0 or time.time() - _quick['t'] < every * 60 or RUNNER.running(): return
+    if every <= 0 or time.time() - _quick['t'] < every * 60: return
+    if RUNNER.running():
+        _quick_state('busy', pids=other_script_pids(RUNNER.proc.pid if RUNNER.proc else None), own=bool(RUNNER.proc and RUNNER.proc.poll() is None))
+        return
     _quick['t'] = time.time()
     hist = _load_json(os.path.join(CONFIG_DIR, 'rating_history.json'), {})
     failed = _load_json(os.path.join(CONFIG_DIR, 'failed_history.json'), {})
@@ -991,7 +994,9 @@ def quick_poll(s):
                 if not fp: continue
                 if k not in prints: add[k] = fp  # first sight: the file the book has now
                 elif prints[k] != fp and _quick['tried'].get(k) != fp: changed.append((k, fp))
-        except (requests.RequestException, ValueError): return
+        except (requests.RequestException, ValueError) as e_:
+            _quick_state('listing failed', error=f"{type(e_).__name__}: {e_}"[:200]); return
+    _quick_state('checked', new=len(new), changed=len(changed), cover=len(cover_due))
     if add:
         prints.update(add)
         try: os.makedirs(os.path.dirname(CHAPTER_FILES), exist_ok=True); _save_json(CHAPTER_FILES, prints)
@@ -1008,6 +1013,17 @@ def quick_poll(s):
             n_, prev_ = (retry.get(k) or {}).get('n'), _quick['cover'].get(k)
             _quick['cover'][k] = (n_, time.time(), (prev_[2] + 1) if prev_ and prev_[0] == n_ else 1)
         RUNNER.start('full', trigger='quick', only_items=cover_due[:int(s.get('BATCH_SIZE') or 300)], label=f'Quick mode: cover retry for {len(cover_due)} book(s)')
+
+
+def _quick_state(outcome, **kw):
+    """improvement 2026-12-02 (I12): quick mode said nothing when it did not start a run - 'Unsouled' waited an hour without a trace.
+    The last outcome of a due poll (time, busy with which processes / listing error / what was found) -> cache/quick_state.json."""
+    try:
+        p = os.path.join(CONFIG_DIR, 'cache', 'quick_state.json')
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p + '.tmp', 'w', encoding='utf-8') as f: json.dump({'ts': datetime.now().isoformat(timespec='seconds'), 'outcome': outcome, **kw}, f)
+        os.replace(p + '.tmp', p)
+    except OSError: pass
 
 
 _COVER_RETRY_WAIT = {1: 600, 2: 3600, 3: 6 * 3600}  # seconds after the n-th failed try; after the 4th the regular check takes over

@@ -269,6 +269,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F167 (import check): joined_authors_split - author names joined in one field (Cressida Cowell/David Tennant) are split on new/recent books; narrator parts dropped, the rest must be Audible's authors.
   F168 (night task): duplicate_audio - ABS listing the same file (inode) twice after a folder move: abs_ratings counts it once + review (duplicate_file), chapter_check skips the book (no redownload).
   F169 (code loop): chapter_audio.audio_files returns None for a duplicated file (no doubled pause timeline).
+  I12 (improvement): quick mode writes the outcome of every due poll (busy + which processes / listing failed / checked + counts) to cache/quick_state.json.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

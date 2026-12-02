@@ -246,3 +246,15 @@ def test_cover_retry_repeats_a_try_whose_run_ended_early(monkeypatch):
     assert C._cover_retry_due('k', r)                          # its run ended early: again after the next wait step
     C._quick['cover']['k'] = (1, T_.time() - 99999, 3)
     assert not C._cover_retry_due('k', r)                      # at most 3 starts per try
+
+
+def test_quick_mode_records_why_it_did_not_start(monkeypatch, tmp_path):
+    """I12: quick mode writes its last outcome (busy / listing failed / checked) to cache/quick_state.json."""
+    import json as J
+    monkeypatch.setattr(C, 'CONFIG_DIR', str(tmp_path)); monkeypatch.setattr(C, 'CHAPTER_FILES', str(tmp_path / 'cf.json'))
+    monkeypatch.setattr(C.RUNNER, 'running', lambda: True)
+    monkeypatch.setattr(C, 'other_script_pids', lambda own=None: [123])
+    C._quick.update(t=0)
+    C.quick_poll({'QUICK_MODE_MINUTES': 5, 'LIBRARY_IDS': 'L'})
+    st = J.loads((tmp_path / 'cache' / 'quick_state.json').read_text())
+    assert st['outcome'] == 'busy' and st['pids'] == [123]
