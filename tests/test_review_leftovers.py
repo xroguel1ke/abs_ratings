@@ -41,6 +41,6 @@ def test_replaced_wrong_asin_keeps_the_new_products_data():
 
 def test_hardcover_identifier_to_another_book_searches_by_title():
     assert "hc_data.get('source') in ('ASIN', 'ISBN') and not ov.get('hardcover')" in SRC
-    assert "if not other_: add_review(key, title, 'hardcover'" in SRC  # another book of the same author: no question
+    assert "if not other_ and not ('other volume' in cc_why" in SRC  # another book of the same author: no question
     assert "({'description'} if 'lock_description' not in tags else set())" in SRC
     assert "if not summary and base_desc == cur_desc and (other_d := description_of_other_book(" in SRC

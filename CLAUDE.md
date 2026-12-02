@@ -321,6 +321,15 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F264 Stop sends no error push.  F265 schedule time validated, next_run_time never raises.  F266 header pill for outside runs.  F267 German field names in history search.
   F268 dashboard review count like the review list.  F269 Hardcover cross-check: titles equal up to their numbers = another volume.  F270 series-label subtitles dropped on new books.
   F271 ISBN groups: English books only 978-0/1, 979-8.  F272 Goodreads ISBN group check.  F273 late co-authors start from the written authors.
+  Parallel review round 5 (Hardcover/Goodreads, description logic, two data audits, own diff):
+  F274 Goodreads: another volume is never the book's page (page + list path); a cached page that no longer verifies is dropped with its old line.  F275 Goodreads redirect hit checked like a page.
+  F276 a Hardcover candidate you discarded on the review list is never used.  F277 a dropped Hardcover hit is no 'found' (re-checked), rating-only pass drops cache + old line.
+  F278 a CACHED Hardcover id waives only the title, not the number / volume checks (German books).  F279 one half-up rounding for number and symbols (89 blocks showed 4 1/2 stars at 4.2).
+  F280 no 'Goodreads (0):' header.  F281 recycled lines follow current labels / symbols; below the minimum count no old line.  F282 legacy '**Audible**' remover anchored.
+  F283 rewrite-symbols rebuilds the symbols from the number (5 places).  F284 remove-ratings replaces only the block.  F285 block_lost uses the block regex.
+  F286 F170 / F270 subtitle rules only for RECENTLY ADDED books (lib_ok_ included NEW_RULES_LIBRARY: ~305 library subtitles would have been cleared at the next full scan).
+  F287 hidden series 'lib|name' in 'new volumes'.  F288 subtitle lock display with lock_title.  F289 locked case-only author spellings leave the per-book fixes too.
+  F290 Hardcover other volume / discarded: no review question.  F291 Goodreads line without cache goes after 2 misses.  F292 single-book runs only in configured libraries.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

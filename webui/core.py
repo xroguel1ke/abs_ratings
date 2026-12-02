@@ -498,7 +498,7 @@ def book_detail(key, domain=None):
         lock = 'lock_subtitle' if f == 'subtitle' else ('lock_year' if f == 'publishedYear' else f'lock_{f}')  # F242: own lock (lock_title still covers it)
         same_ = norm(RE_RATING_BLOCK_W.sub('', cur.get(f) or '').strip()) == norm((a or '').strip()) if f == 'description' else norm(cur.get(f)) == norm(a)  # F245
         rows.append({'field': f, 'abs': cur.get(f), 'aud': a, 'same': same_ or a in (None, '', []),
-                     'can_apply': f in aud and a not in (None, '', []) and f not in ('asin',), 'lock': lock, 'locked': lock in tags or 'lock_all' in tags or 'lock_metadata' in tags})
+                     'can_apply': f in aud and a not in (None, '', []) and f not in ('asin',), 'lock': lock, 'locked': lock in tags or (f == 'subtitle' and 'lock_title' in tags) or 'lock_all' in tags or 'lock_metadata' in tags})  # F288
     return rows, tags, it
 
 

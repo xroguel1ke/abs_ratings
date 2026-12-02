@@ -41,7 +41,7 @@ def test_yellow_stars_and_old_frame():
     sw = {c: A.RATING_SYMBOL_SETS['hearts'][i] for st in A.RATING_SYMBOL_SETS.values() for i, c in enumerate(st) if c}
     sw.update({c: A.RATING_SYMBOL_SETS['hearts'][i] for i, c in enumerate(A.RATING_SYMBOL_SETS['hearts']) if c})
     blk = A.RE_RATING_BLOCK.search(old).group(0); nb = A.rewrite_block(blk, sw)
-    assert nb.startswith('─── Ratings & Infos ───<br>') and '🏆 ❤️❤️❤️❤️💗 4.6' in nb and '🏆 ❤️❤️❤️❤️ 4.1' in nb and nb.rstrip('<br>').endswith('───────────────'), nb
+    assert nb.startswith('─── Ratings & Infos ───<br>') and '🏆 ❤️❤️❤️❤️💗 4.6' in nb and '🏆 ❤️❤️❤️❤️🤍 4.1' in nb and nb.rstrip('<br>').endswith('───────────────'), nb
     for k in ('hearts', 'traffic', 'green_squares', 'orange_circles'): assert k in A.RATING_SYMBOL_SETS, k
 
 

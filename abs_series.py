@@ -753,6 +753,7 @@ def merge_case_variant_authors(ctx, fixes, records=None):
     # F251 (parallel review round 4): the entry rename changes EVERY book of that spelling - also locked ones, unjournaled. A spelling held by
     # a book with lock_authors / lock_all / lock_metadata is left to the per-book fix (which respects locks and is journaled)
     locked_ = {a for r in (records or []) if r['tags'] & {'lock_authors', 'lock_all', 'lock_metadata'} for a in r['authors']}
+    for v in [v for v in case_only if v in locked_]: fixes.pop(v, None)  # F289: a per-book fix of a case-only spelling flips back (ABS matches case-blind)
     case_only = {v: c for v, c in case_only.items() if v not in locked_}
     if not case_only or ctx['dry_run'] or not ctx.get('session'): return set()  # test run: the per-book plan shows it as before
     done = set()

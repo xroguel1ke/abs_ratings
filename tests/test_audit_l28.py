@@ -271,7 +271,7 @@ def test_generic_subtitles_and_chapter_title_cleanup():
         assert A.RE_GENERIC_SUBTITLE.fullmatch(x), x
     for x in ('A Novel of the Samurai Era', 'A LitRPG Adventure', 'The Town of Strife I', 'Novel Approaches'):
         assert not A.RE_GENERIC_SUBTITLE.fullmatch(x), x
-    assert "if lib_ok_ and gen_s and (RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip()) or _mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip()))" in SRC
+    assert "(lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip()))" in SRC
     assert "'chapter_titles_cleaned'" in SRC
 
 
@@ -1781,3 +1781,24 @@ def test_parallel_review_round4():
     assert S.rebuild_genres(['Romance', 'Space Opera'], [['Romance', 'Fantasy']], 6) == S.rebuild_genres(S.rebuild_genres(['Romance', 'Space Opera'], [['Romance', 'Fantasy']], 6), [['Romance', 'Fantasy']], 6)  # F252
     src = open('abs_ratings.py', encoding='utf-8').read()
     for t in ('F255', 'F256', 'F258', 'F259', 'F260', 'F262', 'F263', 'F271', 'F272', 'F273'): assert t in src, t
+
+
+def test_parallel_review_round5_ratings():
+    """F274 GR volume check, F278 cached HC keeps number checks, F279 one rounding, F281 recycled lines refreshed, F283 rewrite from number."""
+    import abs_ratings as A
+    ok, _, _ = A.gr_page_matches({'name': 'Reincarnated as the Last of My Kind, Volume 1', 'author': 'X Y'}, 'Reincarnated as the Last of My Kind: Volume 2', ['X Y'])
+    assert not ok
+    assert A.r1(4.25) == 4.3 and A.r1(4.24) == 4.2
+    line = A.source_lines('Hardcover', {'val': 4.25, 'count': 58})
+    assert line and ' 4.3 / 5' in line[1]
+    assert A.source_lines('Goodreads', {'val': 4.5, 'count': 0}) is None
+    ok2, why2 = A.hc_audible_crosscheck({'title': 'Die Zwerge', 'series': [('Die Zwerge', 1)], 'authors': ['Markus Heitz'], 'alts': [], 'source': 'cache'},
+                                        {'title_raw': 'Der Krieg der Zwerge', 'authors_raw': ['Markus Heitz'], 'meta_raw': {'language': 'german', 'series': [{'name': 'Die Zwerge', 'part': '2'}]}})
+    assert not ok2, why2
+
+
+def test_round5_subtitle_rules_only_for_new_books():
+    """F286: F170 / F270 only for recently added books (NEW_RULES_LIBRARY made them library-wide)."""
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    assert "(recent_ and (_mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())))" in src
+    for t in ('F287', 'F290', 'F291', 'F292'): assert t in src, t

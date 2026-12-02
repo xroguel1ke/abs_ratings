@@ -181,6 +181,17 @@ NEW_RELEASE = ((int(os.getenv('NEW_RELEASE_DAYS', 90)), int(os.getenv('NEW_RELEA
                if os.getenv('NEW_RELEASE_REFRESH', 'false').lower() == 'true' else None)
 
 
+_HC_REJ = {}
+
+
+def hc_rejected(key, url):
+    """F276: you discarded this Hardcover candidate for this book on the review list (review_decisions.json)."""
+    if not url: return False
+    if '_' not in _HC_REJ: _HC_REJ['_'] = rw_json(os.path.join(SCRIPT_DIR, 'review_decisions.json'), track=False) or {}
+    d = _HC_REJ['_'].get(f"hardcover|{key}|{url}")
+    return (d.get('action') if isinstance(d, dict) else d) == 'reject'
+
+
 def rating_removed(key, src):
     """F237 (parallel review round 3): you removed this source's rating on the book page ('remove ratings') and it is not due again -
     it is neither asked nor written back (a single-book run / manual edit brought it back at once)."""
@@ -2078,8 +2089,8 @@ def normalize_title_text(t):
     t = RE_NOISE.sub('', t)
     return re.sub(r'\s+', ' ', t).strip()
 
-def moon_rating(v):
-    full_s, half_s, empty_s = RATING_SYMBOL_SETS.get(RATING_ICONS, RATING_SYMBOL_SETS['moons'])
+def moon_rating(v, syms=None):
+    full_s, half_s, empty_s = syms or RATING_SYMBOL_SETS.get(RATING_ICONS, RATING_SYMBOL_SETS['moons'])
     try: v = min(5.0, max(0.0, safe_float(v)))  # code loop 2026-12-01 (F115): -1 gave six symbols, 'x' raised - always 5 places
     except ValueError: v = 0.0
     if v == 0: return empty_s * 5
@@ -3678,6 +3689,10 @@ def gr_page_matches(d, title, authors):
     t = max(title_similarity(clean_title(title), clean_title(d.get('name') or d.get('page_title') or '')),
             search_match_score(title, d.get('name') or d.get('page_title') or '', ''))
     a_ok = match_author(authors, d['author']) if d.get('author') else None
+    # F274 (parallel review round 5): another VOLUME of the same series passed (Reincarnated ... Vol. 2-5 all on Volume 1's page, Shield Hero 1
+    # on 11, Spice and Wolf 2 on 24) - both name a volume and they share none: another book
+    tv_, pv_ = extract_volume(title or ''), extract_volume(d.get('name') or d.get('page_title') or '')
+    if tv_ and pv_ and not (tv_ & pv_): return False, t, a_ok
     return t >= 0.8 and a_ok is not False, t, a_ok
 
 def _gr_budget_left():
@@ -3884,7 +3899,7 @@ def _search_goodreads(isbn, title, authors, prim_auth, known_ids=None, list_only
             if LOOKUP_HITS['goodreads'] is not None: LOOKUP_HITS['goodreads'] += 1
             if list_only:  # redirected to a book page: read it (it is loaded anyway), but this is what Goodreads blocks
                 logging.info(f"        ↪️ GR search '{q}' redirected to a book page")
-            if d := scrape_gr_details(r.url): 
+            if (d := scrape_gr_details(r.url)) and gr_page_matches(d, title, authors)[0] and d.get('count'):  # F275: a redirect is checked like any page
                 d['source'] = 'Text Search (Direct Hit)'
                 logging.info(f"        ✅ Found via Text Search (Direct) (Count: {d.get('count')}, Rating: {round(safe_float(d.get('val')), 2)})")
                 return d
@@ -3910,8 +3925,7 @@ def _search_goodreads(isbn, title, authors, prim_auth, known_ids=None, list_only
                 t_score = difflib.SequenceMatcher(None, norm_target, norm_found).ratio()
                 if (len(norm_target) > 3 and norm_target in norm_found) or (len(norm_found) > 3 and norm_found in norm_target): t_score += 0.15
                 f_nums, t_nums = extract_volume(found_title), extract_volume(title)
-                if (f_nums and t_nums and not f_nums & t_nums): 
-                    if t_score < 0.9: continue
+                if (f_nums and t_nums and not f_nums & t_nums): continue  # F274: another volume, whatever the title score
                 if not match_author(authors, found_auth): continue
                 gid = (RE_GR_BOOK_ID.search(found_url) or [None, None])[1]
                 if gid in known_ids and t_score > 0.6 and found_rating:  # the id Hardcover / an earlier run named, author matches
@@ -4071,12 +4085,13 @@ def hc_audible_crosscheck(hc, aud):
     nn_ = lambda x: re.sub(r'\s+', ' ', re.sub(r'\d+', ' ', normalize_title_text(x or ''))).strip()
     num_diff_ = bool(nn_(hc.get('title')) and nn_(hc.get('title')) == nn_(aud.get('title_raw'))
                      and re.findall(r'\d+', normalize_title_text(hc.get('title') or '')) != re.findall(r'\d+', normalize_title_text(aud.get('title_raw') or '')))
-    if other_n and not same_series and not tied and not non_english and (t < 0.95 or num_diff_) and not (hw and aw and hw <= aw):
+    tied_id_ = tied and hc.get('source') in ('ISBN', 'ASIN', 'manual link')  # F278: a CACHED id waives only the title, not the number checks
+    if other_n and not same_series and not tied_id_ and not (non_english and not tied) and (t < 0.95 or num_diff_ or tied) and not (hw and aw and hw <= aw):
         return False, why + f", other number of the same series on Hardcover (#{'/'.join(other_n)})"
     # another volume (2026-11-09, library: 'Throne Hunters 4' cached as 'Throne Hunters: Throne Hunters, Book 1'): both titles carry a
     # volume number and they share none -> not the same book, whatever the title score says (containment counts 'Throne Hunters')
     va, vh = extract_volume(aud.get('title_raw') or ''), extract_volume(hc.get('title') or '')
-    if va and vh and not (va & vh) and not same_series and not tied and not alt_hit:
+    if va and vh and not (va & vh) and not same_series and not tied_id_ and not alt_hit:  # F278
         return False, why + f", other volume ({'/'.join(sorted(vh))} vs {'/'.join(sorted(va))})"
     if tied: why += ', tied by ' + hc['source']
     elif contained and t < 0.7: why += ', title words contained'
@@ -4779,6 +4794,13 @@ def parse_rating_block(desc):
         elif cur and line: out[cur].append(line)
     return {k: '<br>'.join(v) for k, v in out.items()}
 
+def r1(v):
+    """F279 (parallel review round 5): ONE rounding (half up) for the number AND the symbols - round(4.25, 1) gave 4.2 while the symbols
+    showed 4 1/2 (89 books)."""
+    from decimal import Decimal, ROUND_HALF_UP
+    try: return float(Decimal(str(safe_float(v))).quantize(Decimal('0.1'), ROUND_HALF_UP))
+    except Exception: return 0.0
+
 def source_lines(src, d):
     """Rating lines of one source, or None if it has no usable rating."""
     if not d: return None
@@ -4787,13 +4809,13 @@ def source_lines(src, d):
     if src == 'Audible':
         if int(d.get('count', 0) or 0) <= 0: return None
         lines = [f"Audible ({d.get('count')}):"]
-        if v := d.get('overall'): lines.append(f"🏆 {moon_rating(v)} {round(safe_float(v), 1)} / 5 - {L['overall']}")
-        if v := d.get('performance'): lines.append(f"🎙️ {moon_rating(v)} {round(safe_float(v), 1)} / 5 - {L['performance']}")
-        if v := d.get('story'): lines.append(f"📖 {moon_rating(v)} {round(safe_float(v), 1)} / 5 - {L['story']}")
+        if v := d.get('overall'): lines.append(f"🏆 {moon_rating(r1(v))} {r1(v)} / 5 - {L['overall']}")
+        if v := d.get('performance'): lines.append(f"🎙️ {moon_rating(r1(v))} {r1(v)} / 5 - {L['performance']}")
+        if v := d.get('story'): lines.append(f"📖 {moon_rating(r1(v))} {r1(v)} / 5 - {L['story']}")
         return lines
-    if src == 'Hardcover' and (not d.get('count') or not is_valid_rating(d.get('val'))): return None
+    if src in ('Hardcover', 'Goodreads') and (not d.get('count') or not is_valid_rating(d.get('val'))): return None  # F280: no 'Goodreads (0):' header
     lines = [f"{src} ({d.get('count', 0)}):"]
-    if (v := d.get('val')) and is_valid_rating(v): lines.append(f"🏆 {moon_rating(v)} {round(safe_float(v), 1)} / 5 - {L['rating']}")
+    if (v := d.get('val')) and is_valid_rating(v): lines.append(f"🏆 {moon_rating(r1(v))} {r1(v)} / 5 - {L['rating']}")
     return lines
 
 # user 2026-11-17 ("very carefully, it must not break my descriptions"): advertising lines in FRONT of Audible's text. Only the FIRST
@@ -4837,17 +4859,27 @@ def strip_promo_lead(html):
         out = rest
     return out
 
+def _refresh_line(text):
+    """F281 (parallel review round 5): a recycled rating line kept its old labels (EN after a switch to DE) and symbols - both follow the
+    current settings; symbols from the line's own number (also repairs old half-up rounding rows)."""
+    L = LABELS.get(RATING_LABELS, LABELS['en'])
+    for o in LABELS.values():
+        for k_ in ('overall', 'performance', 'story', 'rating'):
+            if o[k_] != L[k_]: text = re.sub(rf'(/ 5 - ){re.escape(o[k_])}(?=$|<)', lambda m_: m_.group(1) + L[k_], text)
+    return re.sub(r'((?:🏆|🎙️|🎙|📖) )(\S+?) (\d+(?:\.\d+)?)(?= / 5)', lambda m_: f"{m_.group(1)}{moon_rating(r1(m_.group(3)))} {r1(m_.group(3))}", text)
+
 def build_description(current_desc, fresh, old):
     """fresh: {source: data from this run}, old: {source: text from the existing block} (kept if nothing new).
     Sources appear in RATING_ORDER."""
     lines = [f"{BLOCK_RULE} {LABELS.get(RATING_LABELS, LABELS['en'])['head']} {BLOCK_RULE}"]
     for src in RATING_ORDER:
         if new := source_lines(src, fresh.get(src)): lines += new
+        elif fresh.get(src) and RATING_MIN_COUNT and int(fresh[src].get('count', 0) or 0) < RATING_MIN_COUNT: continue  # F281: below the minimum now - no old line
         elif old.get(src):
-            stats['recycled'] += 1; lines.append(old[src])
+            stats['recycled'] += 1; lines.append(_refresh_line(old[src]))  # F281: current labels and symbols
 
     clean_d = RE_RATING_BLOCK.sub('', current_desc)
-    clean_d = re.sub(r'(?s)\*\*Audible\*\*.*?---\s*\n*', '', clean_d)
+    clean_d = re.sub(r'(?s)^\s*\*\*Audible\*\*.*?---\s*\n*', '', clean_d)  # F282: only the old block at the start, never the user's text
     clean_d = re.sub(r'^(?:\s|<br\s*/?>)+', '', clean_d, flags=re.I).strip()
     clean_d = clean_d.replace('\\r\\n', '<br>').replace('\\n', '<br>')  # description loop 2026-11-15: a literal '\n' from a source text
     clean_d = re.sub(r'(?:<br\s*/?>\s*){3,}', '<br><br>', clean_d, flags=re.I)  # 2026-11-16: Audible's '<br /><br /><br />' = an empty line too many
@@ -4956,6 +4988,9 @@ def run_libraries(history, failed, recheck):
     """Collect the due books of ALL libraries into one pool, shuffle it and process BATCH_SIZE random books."""
     if ONLY_ITEMS:  # single-book mode (web UI fix / single book): exactly these books, due or not
         batch, listed = [], {}
+        if LIBRARY_IDS and (bad_ := [k for k in ONLY_ITEMS if k.partition('_')[0] not in LIBRARY_IDS]):
+            # F292 (parallel review round 5): a single-book run wrote to a library that is not configured (an e-book got a rating block)
+            logging.warning(f"Single-book mode: {len(bad_)} book(s) of a library that is not configured - left out"); ONLY_ITEMS[:] = [k for k in ONLY_ITEMS if k not in bad_]
         for lib_id in {k.partition('_')[0] for k in ONLY_ITEMS}:  # duplicate-ASIN guard needs the whole library, also in single-book mode
             try:
                 load_series_names(lib_id)
@@ -5332,7 +5367,9 @@ def rewrite_block(block, swap):
     # 5 symbols in a row ('🌕🌕🌕🌗🌑'): only those runs are swapped, never a symbol in the user's own text
     tok = '(?:' + '|'.join(re.escape(k) for k in sorted(swap, key=len, reverse=True)) + ')'  # emoji may be 2 code points (❤️)
     # the symbols of one rating line: after the line icon (🏆 🎙️ 📖), before the value - 1-5 of them (sets without an empty one)
-    nb = re.sub(f'((?:🏆|🎙️|🎙|📖) )((?:{tok}){{1,5}})(?= \\d)', lambda x: x.group(1) + ''.join(swap[t] for t in re.findall(tok, x.group(2))), block)
+    # F283 (parallel review round 5): symbol-for-symbol left 1-4 symbols when the old set had no empty one - rebuilt from the line's number
+    tgt_ = next((t_ for t_ in RATING_SYMBOL_SETS.values() if set(swap.values()) <= set(t_)), None)  # the set the symbols go to
+    nb = re.sub(f'((?:🏆|🎙️|🎙|📖) )((?:{tok}){{1,5}}) (\\d+(?:\\.\\d+)?)(?= /)', lambda x: f"{x.group(1)}{moon_rating(r1(x.group(3)), tgt_)} {r1(x.group(3))}", block)
     # the old '⭐' frame becomes the line frame (head and end line)
     nb = re.sub(r'^((?:<br\s*/?>\s*)*)⭐\s*((?:Ratings|Bewertungen)[^<]*?)\s*(?=<br)', lambda x: f"{x.group(1)}{BLOCK_RULE} {x.group(2)} {BLOCK_RULE}", nb)
     nb = re.sub(r'(<br\s*/?>\s*)⭐(?=\s*(?:<|$))', lambda x: x.group(1) + BLOCK_END, nb)
@@ -5400,7 +5437,9 @@ def remove_ratings_pass():
         if not gone: continue
         if 'lock_description' in expand_locks(item_tags(it)):
             n_locked += 1; logging.info(f"  🔒 {meta.get('title')}: description locked, ratings kept"); continue
-        todo.append((key, meta, gone, build_description(cur, {}, {k: v for k, v in old.items() if k not in REMOVE_RATINGS})))
+        nb_ = build_description('', {}, {k: v for k, v in old.items() if k not in REMOVE_RATINGS})
+        m_ = RE_RATING_BLOCK.search(cur)  # F284 (parallel review round 5): only the block is replaced - the text around it stays byte for byte
+        todo.append((key, meta, gone, (cur[:m_.start()] + (nb_ + '<br>' if nb_ and m_.start() == 0 else nb_) + cur[m_.end():]) if m_ else cur))
     def write(t):
         key, meta, gone, new = t
         try: ok_ = abs_update(key.partition('_')[2], key, meta.get('title'), {'description': new}, meta, 'ratings_removed')
@@ -5482,7 +5521,7 @@ def journal_last(key, field):
                     if e.get('field') == 'tags' and f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in _undone_ids():
                         _UNDONE_TAGS.setdefault(e.get('key'), set()).update(str(t).lower() for t in set(e.get('new') or []) - set(e.get('old') or []))
                     if e.get('field') == 'description':  # did our last description write carry a rating block? (block_lost)
-                        _BLOCK_KEYS[e.get('key')] = 'Infos' in str(e.get('new') or '') and 'undo' not in str(e.get('source') or '')
+                        _BLOCK_KEYS[e.get('key')] = bool(RE_RATING_BLOCK.search(str(e.get('new') or ''))) and 'undo' not in str(e.get('source') or '')  # F285
                     if e.get('field') not in REAPPLY_FIELDS + ('asin', 'genres', 'chapters'): continue  # genres / chapters: who decided them last (F59)
                     if 'undo' in str(e.get('source') or ''): _JOURNAL_LAST.pop((e.get('key'), e['field']), None); continue
                     if f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in _undone_ids(): continue  # F226: an undone write does not count
@@ -5702,7 +5741,8 @@ def missing_in_series_task():
             if m['upcoming'] or first_report or m.get('asin') in prev_rel: continue
             if m.get('asin') in prev_up or (new_since and (m.get('release') or '')[:10] >= new_since):
                 m['new'] = True
-                if m.get('asin') not in hidden_v_ and name not in hidden_s_: NEW_VOLUMES.append(f"{name} #{m['num']}")  # F244: volumes / series you hid
+                if m.get('asin') not in hidden_v_ and f"{lib}|{name}" not in hidden_s_ and name not in hidden_s_:  # F244 / F287: the web UI stores 'lib|name'
+                    NEW_VOLUMES.append(f"{name} #{m['num']}")
         if miss: out.append({'lib': lib, 'series': name, 'author': books[0].get('author_name') or books[0].get('author'), 'language': lang, 'have': len(books), 'store': store, 'missing': miss})
     rw_json(SERIES_MEMBERS_FILE, cache)
     rw_json(os.path.join(REPORT_DIR, 'missing_in_series.json'), {'generated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'series': out, 'checked': sorted(set(checked))})
@@ -5815,22 +5855,27 @@ def rating_only_pass(item, key, idx, total):
     logging.info(f"({idx+1}/{total}) {title} [ASIN: {meta.get('asin')}] [Only missing ratings: {', '.join(due)}]")
     stats['processed'] += 1; stats['rating_only'] += 1
     hc_data = gr_data = None
+    hc_drop_ = gr_gone_ = False
     if 'hardcover' in due:
         targets = hc_target_titles(aud, title, title, meta.get('subtitle'))
         hc_data, hc_status = get_hardcover_data(key, targets, list(dict.fromkeys([*authors, *(aud.get('authors_raw') or [])])), meta.get('asin'), meta.get('isbn'),
                                                 ov.get('hardcover'), use_cache=True, abs_series=[(x.get('name'), x.get('sequence')) for x in (meta.get('series') or [])], lang=meta.get('language'), abs_title=title)
         if hc_data and aud.get('title_raw'):  # the same cross-check as in a full pass, against the remembered Audible product
             cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud)
+            if cc_ok and hc_rejected(key, hc_data.get('url')): cc_ok, cc_why = False, 'you discarded this Hardcover book on the review list'  # F276
             if not cc_ok:
                 logging.info(f"        ⚠️ Hardcover '{hc_data.get('title')}' does not look like Audible '{aud.get('title_raw')}' ({cc_why}): Hardcover ratings are NOT used (review list)")
-                add_review(key, title, 'hardcover', hc_data.get('url'), f"Hardcover book differs from the Audible product ({cc_why})")
-                hc_data, LOOKUP_HITS['hardcover'] = None, None
+                if not ('other number of the same series' in cc_why or 'other volume' in cc_why or 'discarded' in cc_why):  # F290: certain - no review question
+                    add_review(key, title, 'hardcover', hc_data.get('url'), f"Hardcover book differs from the Audible product ({cc_why})")
+                # F277 (parallel review round 5): the cache kept the wrong id and its old rating line came back; and the book counted as 'found'
+                if HC_CACHE.get(key, {}).get('id') == hc_data.get('id') and not DRY_RUN: HC_CACHE.pop(key, None)
+                hc_data, LOOKUP_HITS['hardcover'], hc_status, hc_drop_ = None, None, 'not_found', True
             else:
                 logging.info(f"        ✓ Hardcover cross-check against Audible: {cc_why}")
                 hc_learn_roles(hc_data)
         elif hc_data:  # nothing to cross-check against: not used
             logging.info("        ⚠️ No remembered Audible product to cross-check the Hardcover hit: not used (next full check)")
-            hc_data, LOOKUP_HITS['hardcover'] = None, None
+            hc_data, LOOKUP_HITS['hardcover'], hc_status = None, None, 'not_found'  # F277: not 'found' (no re-check for 90 days)
         if HARDCOVER_ENABLED: stats['hc_found' if hc_data else 'hc_missing'] += 1
         sst_record(key, 'hardcover', 'found' if hc_data else hc_status, LOOKUP_HITS['hardcover'])
         if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = {'id': hc_data['id'], 'slug': hc_data.get('slug')}
@@ -5842,11 +5887,16 @@ def rating_only_pass(item, key, idx, total):
         if not gr_data and gr_status not in ('deferred', 'blocked', 'disabled'): stats['gr_missing'] += 1
         sst_record(key, 'goodreads', gr_status, LOOKUP_HITS['goodreads'])
         if gr_data and gr_data.get('url') and not DRY_RUN: GR_CACHE[key] = gr_data['url']
+        gr_gone_ = not gr_data and gr_status == 'not_found' and not ov.get('goodreads') and (bool(GR_CACHE.get(key)) or int(((SOURCE_STATE.get(key) or {}).get('goodreads') or {}).get('misses', 0) or 0) >= 2)  # F291: also a line with no cache behind it after 2 misses (Mushoku Tensei)
+        if gr_gone_ and not DRY_RUN:  # F274: the cached page no longer verifies (another volume): link and its old rating line go
+            with IO_LOCK: GR_CACHE.pop(key, None)
     if (hc_data or gr_data) and 'lock_description' not in tags:
         cur = meta.get('description') or ''
         fresh_ = {'Goodreads': gr_data, 'Hardcover': hc_data}
         old_ = parse_rating_block(cur)
         for src_ in [s_ for s_ in ('Goodreads', 'Hardcover') if rating_removed(key, s_)]: fresh_[src_] = None; old_.pop(src_, None)  # F237
+        if locals().get('hc_drop_'): old_.pop('Hardcover', None)  # F277
+        if locals().get('gr_gone_'): old_.pop('Goodreads', None)  # F274
         final = build_description(cur, fresh_, old_)  # Audible line stays as it is
         if normalize_desc(final) != normalize_desc(cur) and abs_update(iid, key, title, {'description': final}, meta, 'ratings'):
             logging.info(f"      -> ✅ {'WOULD UPDATE (DRY_RUN)' if DRY_RUN else 'SUCCESS'}: ratings block (+{', '.join(n for n, d in (('Goodreads', gr_data), ('Hardcover', hc_data)) if d)})")
@@ -6710,8 +6760,10 @@ def process_queue(work_queue, history, failed, recheck):
                     # 'A Thriller', 'A Novella') carries no information - it goes (the file-tag guard below keeps it when ABS would restore it)
                     gen_s = abs_updates.get('subtitle', meta.get('subtitle')) or ''
                     from abs_series import marketing_subtitle as _mks
-                    if lib_ok_ and gen_s and (RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip()) or _mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())) \
-                            and not ({'lock_subtitle', 'lock_title'} & set(tags)):
+                    # F286 (parallel review round 5): F170 / F270 are for NEWLY ADDED books only - lib_ok_ includes NEW_RULES_LIBRARY (on), the next
+                    # full scan would have cleared ~305 library subtitles ('A LitRPG Adventure', 'Dragonlady of Pern: ...'). Generic ones as before
+                    if gen_s and not ({'lock_subtitle', 'lock_title'} & set(tags)) and (
+                            (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or (recent_ and (_mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())))):
                         # F170: also a series' marketing tail ('A Military Portal Fantasy LitRPG Series' - Audible's own subtitle of The Second Realm)
                         abs_updates['subtitle'] = ''
                         log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
@@ -7645,6 +7697,8 @@ def process_queue(work_queue, history, failed, recheck):
                                                                 lang=lang, abs_title=search_title)
                         if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = {'id': hc_data['id'], 'slug': hc_data.get('slug')}
                         cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud_data) if hc_data else (True, '')
+                    if hc_data and cc_ok and hc_rejected(key, hc_data.get('url')):
+                        cc_ok, cc_why = False, 'you discarded this Hardcover book on the review list'  # F276 (parallel review round 5): the decision was ignored
                     if hc_data and not cc_ok:
                         m_cc = re.search(r'title ([\d.]+), author (\S+)', cc_why)
                         other_ = bool(m_cc and float(m_cc.group(1)) < 0.5 and m_cc.group(2) == '✓') \
@@ -7655,9 +7709,10 @@ def process_queue(work_queue, history, failed, recheck):
                         # for book 2, 'The Blood Mirror' for 'Düsterer Ruhm' - you rejected it): no question, simply no Hardcover rating
                         logging.info(f"        ⚠️ Hardcover '{hc_data.get('title')}' does not look like Audible '{aud_data.get('title_raw')}' ({cc_why}): Hardcover ratings are NOT used"
                                      f"{' (another book of the author)' if other_ else ' (review list)'}")
-                        if not other_: add_review(key, title, 'hardcover', hc_data.get('url'), f"Hardcover book differs from the Audible product ({cc_why})")
+                        if not other_ and not ('other volume' in cc_why or 'discarded' in cc_why):  # F290
+                            add_review(key, title, 'hardcover', hc_data.get('url'), f"Hardcover book differs from the Audible product ({cc_why})")
                         if HC_CACHE.get(key, {}).get('id') == hc_data.get('id'): HC_CACHE.pop(key, None)
-                        hc_data = None; LOOKUP_HITS['hardcover'] = None; hc_wrong = True
+                        hc_data = None; LOOKUP_HITS['hardcover'] = None; hc_wrong = True; hc_status = 'not_found'  # F277
                     elif hc_data:
                         logging.info(f"        ✓ Hardcover cross-check against Audible: {cc_why}")
                         hc_learn_roles(hc_data)
@@ -7850,6 +7905,9 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"      -> ⏭️ Goodreads not asked: {source_note(key, 'goodreads')}")
                 sst_record(key, 'goodreads', gr_status, LOOKUP_HITS['goodreads'])
                 if gr_data and gr_data.get('url') and not DRY_RUN: GR_CACHE[key] = gr_data['url']
+                gr_gone_ = not gr_data and gr_status == 'not_found' and not (OVERRIDES.get(key) or {}).get('goodreads') and (bool(GR_CACHE.get(key)) or int(((SOURCE_STATE.get(key) or {}).get('goodreads') or {}).get('misses', 0) or 0) >= 2)  # F291
+                if gr_gone_ and not DRY_RUN:  # F274: the cached page no longer verifies (another volume): link + old line go
+                    with IO_LOCK: GR_CACHE.pop(key, None)
                 
                 if gr_data and not meta.get('isbn') and not isbn_written:
                     # Only fill an empty ISBN, and only with a real ISBN (never an ASIN). Goodreads has the print
@@ -7880,6 +7938,7 @@ def process_queue(work_queue, history, failed, recheck):
                     if (hc_wrong or hc_kin_) and not hc_data and old_blocks.pop('Hardcover', None):  # 2026-11-27 The Remaining: Trust kept the rejected book's 4.5
                         logging.info("        🧹 Old Hardcover rating removed: it belonged to another book")
                     # F185 (parallel review 2026-12-02): the rejected product's (or the replaced ASIN's) Audible line was put back from the old block
+                    if locals().get('gr_gone_') and old_blocks.pop('Goodreads', None): logging.info("        🧹 Old Goodreads rating removed: its page is another book")  # F274
                     if (aud_rejected_ or (asin_from_search and not source_lines('Audible', aud_data))) and old_blocks.pop('Audible', None):
                         logging.info("        🧹 Old Audible rating removed: it belonged to another product")
                     # Empty description (apart from our rating block): use Audible's summary
