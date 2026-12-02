@@ -1597,3 +1597,12 @@ def test_group_confirm_journals_the_old_asin():
     import inspect, abs_ratings as A
     assert "old['asin'] = asin_, c.get('abs_asin')" in inspect.getsource(A.group_confirm)
     assert "'abs_asin': meta.get('asin')" in inspect.getsource(A)
+
+
+def test_joined_author_names_are_split():
+    """F167: 'Cressida Cowell/David Tennant' (author + narrator in one field) -> 'Cressida Cowell'."""
+    import abs_ratings as A
+    assert A.joined_authors_split(['Cressida Cowell/David Tennant'], ['Cressida Cowell'], ['David Tennant']) == ['Cressida Cowell']
+    assert A.joined_authors_split(['Terry Pratchett; Neil Gaiman'], ['Terry Pratchett', 'Neil Gaiman'], ['X']) == ['Terry Pratchett', 'Neil Gaiman']
+    assert A.joined_authors_split(['Cressida Cowell'], ['Cressida Cowell'], ['David Tennant']) is None          # nothing joined
+    assert A.joined_authors_split(['A Person/Other Person'], ['Cressida Cowell'], ['Narr']) is None               # not Audible's authors

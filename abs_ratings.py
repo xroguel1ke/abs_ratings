@@ -1080,6 +1080,17 @@ def exclude_temp_tracks(iid, key, title, item_data):
         except requests.RequestException as e: logging.warning(f"        Track list not updated: {e}")
     return dur
 
+def joined_authors_split(authors, aud_authors, narrators):
+    """F167: author names joined in ONE field ('Cressida Cowell/David Tennant', 'A; B') -> the real authors, or None. Parts that are the
+    book's narrators are dropped; every remaining part must match one of Audible's authors of the same product."""
+    parts = [p.strip() for a in authors or [] for p in re.split(r'\s*[/;]\s*', str(a or '')) if p.strip()]
+    if len(parts) <= len(authors or []): return None  # nothing joined
+    narr_k = {k for n in narrators or [] if (k := name_key(n))}
+    real = list(dict.fromkeys(p for p in parts if name_key(p) not in narr_k))
+    aud_s = ', '.join(aud_authors or [])
+    if not real or not aud_s or not all(match_author([p], aud_s) for p in real): return None
+    return real
+
 def verified_recording(abs_dur, abs_narrators, abs_authors, aud):
     """Same recording, also for NEW books whose file tags lack the narrator (2026-11-15: 'Among the Burning Flowers' had only author and
     title, so its cover was never replaced): runtime ±2 min and a shared narrator - or, WITHOUT any ABS narrator, a matching author
@@ -7102,6 +7113,12 @@ def process_queue(work_queue, history, failed, recheck):
                             # Audible 'Cixin Liu, Ken Liu - translator'); a real author stays and agrees with Audible
                             abs_updates['authors'] = [{'name': a_} for a_ in keep_]
                             log_updates.append(f"Authors: {authors} -> {keep_} (Audible lists {', '.join(a_ for a_ in authors if a_ not in keep_)} with a role)")
+                    if lib_ok_ and aud_auth and authors and 'lock_authors' not in tags and not abs_updates.get('authors') \
+                            and (split_ := joined_authors_split(authors, aud_auth, (meta.get('narrators') or []) + list(aud_data.get('narrators_raw') or []))):
+                        # import 2026-12-02 ('How to Steal a Dragon's Sword': ABS author 'Cressida Cowell/David Tennant' from the file tag):
+                        # names joined with '/' or ';' are split; a part that is the book's narrator goes, the rest must be Audible's authors
+                        abs_updates['authors'] = [{'name': n} for n in split_]
+                        log_updates.append(f"Authors: {authors} -> {split_} (names joined in one field split; narrators are no authors)")
                     if aud_auth and not authors:
                         if 'lock_authors' in tags: logging.info(f"        🔒 Authors Update Skipped (Locked): {aud_auth}")
                         else:
