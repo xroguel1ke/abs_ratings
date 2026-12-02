@@ -61,8 +61,8 @@ def record(state, key, source, outcome, now=None, why=''):
     old = book.get(source) or {}
     if outcome == 'found':
         e = {'st': 'found', 'ts': now_s}
-    elif outcome == 'absent':
-        e = {'st': 'paused', 'ts': now_s, 'why': why or 'not listed'}
+    elif outcome == 'absent':  # F308: counts as a miss (the strongest evidence never reached F291's 2 misses)
+        e = {'st': 'paused', 'ts': now_s, 'why': why or 'not listed', 'misses': (old.get('misses', 0) or 0) + 1}
     else:
         n = (old.get('misses', 0) if old.get('st') == 'missing' else 0) + 1
         e = {'st': 'paused', 'ts': now_s, 'misses': n, 'why': f'{n} misses in a row'} if n >= MAX_MISSES else \

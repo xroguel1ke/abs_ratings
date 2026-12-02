@@ -1255,7 +1255,7 @@ def open_queue():
 
 def redownload_list(): return _load_json(os.path.join(CONFIG_DIR, 'redownload.json'), {})
 def redownload_status(): return _load_json(os.path.join(CONFIG_DIR, 'redownload_status.json'), {})
-CHAIN_GAVE_UP = ('no_asin', 'given_up')  # statuses after which the user has to look ('not_better' = the chain keeps searching)
+CHAIN_GAVE_UP = ('no_asin', 'given_up', 'skipped', 'not_better')  # F296: the chain writes 'skipped' (path not found / held); 'not_better' is shown to you (CLAUDE.md)  # statuses after which the user has to look ('not_better' = the chain keeps searching)
 
 
 def chain_split(queue):
@@ -1270,7 +1270,9 @@ def chain_split(queue):
         if isinstance(c_.get('ts'), (int, float)):  # the chain writes epoch seconds
             c_['ts'] = datetime.fromtimestamp(c_['ts']).strftime('%Y-%m-%d %H:%M')
         e = dict(v, key=k, chain=c_)
-        (gave_up if e['chain'].get('status') in CHAIN_GAVE_UP else busy).append(e)
+        # F296 (parallel review round 6): 'replaced' with an order updated AFTER the swap = the file is still bad - nobody works on it
+        stale_ = c_.get('status') == 'replaced' and str(v.get('updated') or '') > str(c_.get('ts') or '')
+        (gave_up if c_.get('status') in CHAIN_GAVE_UP or stale_ else busy).append(e)
     hidden = {e['key'] for e in busy}
     return [x for x in queue if not (x.get('kind') in ('chapters', 'incomplete') and x.get('key') in hidden)], busy, gave_up
 

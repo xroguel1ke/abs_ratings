@@ -1800,5 +1800,38 @@ def test_parallel_review_round5_ratings():
 def test_round5_subtitle_rules_only_for_new_books():
     """F286: F170 / F270 only for recently added books (NEW_RULES_LIBRARY made them library-wide)."""
     src = open('abs_ratings.py', encoding='utf-8').read()
-    assert "(recent_ and (_mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())))" in src
+    assert "((recent_ or not meta.get('subtitle')) and (_mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())))" in src
     for t in ('F287', 'F290', 'F291', 'F292'): assert t in src, t
+
+
+def test_round6_search_and_chain():
+    """F293-F301 (parallel review round 6)."""
+    assert A.extract_volume('Classroom of the Elite, Vol. 4.5') == {'4.5'}  # F298
+    assert A.extract_volume('Vol. 02') == {'2'} and A.extract_volume('Fahrenheit 451') == {'451'}
+    assert A.narr_keys(['Full Cast', 'John Lee']) == {'johnlee'} and A.narr_keys(['Various']) == set()  # F297
+    import chapter_check as CC
+    aud = ([(0, 3600.0, 'Chapter 1'), (3600, 1800.0, 'Preview of Another Book'), (5400, 600.0, 'End Credits')],)
+    assert CC.core_len(aud) == 3600.0  # F294
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    for t in ('F293', 'F295', 'F299', 'F300'): assert t in src, t
+    assert 'F301' in open('abs_series.py', encoding='utf-8').read() and S.canonical_genre('Military Sci-Fi') == 'Military Science Fiction'
+
+
+def test_round6_own_diff_review():
+    """F302-F308: Goodreads volume check only on volume words; remove-ratings splice; F292 keeps ONLY_ITEMS."""
+    assert not A.gr_volume_conflict('Metro 2033', 'Metro 2033 (Metro, #1)')
+    assert not A.gr_volume_conflict('The Path of Ascension 10.5', 'The Path of Ascension 10.5 (Path of Ascension, #10.5)')
+    assert A.gr_volume_conflict('Spice and Wolf, Vol. 2', 'Spice and Wolf, Vol. 24')
+    F = {'Audible': {'val': 4.5, 'count': 100}, 'Hardcover': {'val': 4.1, 'count': 20}}
+    keep = A.RATING_POSITION
+    try:
+        for pos in ('top', 'bottom'):
+            A.RATING_POSITION = pos
+            d = A.build_description('Some text.', F, {}); m = A.RE_RATING_BLOCK.search(d)
+            old = A.parse_rating_block(d); old.pop('Hardcover'); nb = A.build_description('', {}, old)
+            new = (d[:m.start()] + nb + d[m.end():]) if m.start() == 0 else (d[:m.start()] + ('<br><br>' + nb if nb else '') + d[m.end():])
+            assert new == A.build_description('Some text.', {'Audible': F['Audible']}, {}), pos
+    finally: A.RATING_POSITION = keep
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    assert 'ONLY_ITEMS[:] =' not in src and "GR_CTX['cache_rejected']" in src
+    for t in ('F302', 'F304', 'F305', 'F306', 'F307'): assert t in src, t

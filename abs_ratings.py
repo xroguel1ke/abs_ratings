@@ -447,7 +447,7 @@ BLOCK_RULE = '─' * 3
 BLOCK_END = '─' * 15
 RE_RATING_BLOCK = re.compile(r'(?s)(?:<br\s*/?>\s*)*(?:⭐|─{3,})\s*(?:Ratings|Bewertungen)\b.*?<br\s*/?>\s*(?:⭐|─{3,})(?=\s*(?:<|$))(?:\s|<br\s*/?>)*')  # top or bottom, EN or DE head
 RE_CLEAN_TITLE = re.compile(r'(?i)\b(unabridged|abridged|audiobook|graphic audio|dramatized adaptation)\b|[\(\[].*?[\)\]]')
-RE_VOL = re.compile(r'(?i)(?:\b(?:book|vol\.?|volume|part|no\.?)|#)\s*(\d+)')
+RE_VOL = re.compile(r'(?i)(?:\b(?:book|vol\.?|volume|part|no\.?)|#)\s*(\d+(?:\.\d+)?)')  # F298: 'Vol. 4.5' is ONE volume (was {4, 5})
 RE_TEXT_RATING = re.compile(r'([0-9]+[.,]?[0-9]*)\s*(?:out of|von)\s*5\s*(?:stars|Sternen)', re.IGNORECASE)
 RE_TEXT_COUNT = re.compile(r'\((?:[0-9]{1,3}(?:[.,][0-9]{3})*|[0-9]+)\s*(?:ratings|Bewertungen|votes)?\)', re.IGNORECASE)
 
@@ -779,7 +779,7 @@ def folder_narrators(item_data):
         # user 2026-11-15: new folders '3 - The Hyena and the Hawk {Nicholas Guy Smith}' - the narrators in braces at the end
         # (one or several: '{Suzie Yeung} {Stephen Fu}', '{A, B}'); braces are the narrator syntax, a folder number is not needed
         raw = [x.strip() for g in re.findall(r'\{([^{}]+)\}', br.group(0)) for x in re.split(r'\s*\+\s*|\s*,\s*|\s+&\s+', g)]
-        names = [_rbase(n) if _irc(n) else n for n in raw if n and not re.search(r'(?i)full cast', n)]
+        names = [_rbase(n) if _irc(n) else n for n in raw if n and not re.search(r'(?i)full cast|^\s*various\s*$', n)]  # F297: '{Various}' no narrator
         return names if names and all(person(n) for n in names) else []
     if len(parts) < 3 or not re.match(r'^(?:book\s*)?\d', parts[0], re.I): return []
     # everything after the title: '... - Brian Sutherland + Donald Katz - introduction' (a role suffix splits at ' - ' too, batch 84)
@@ -1878,6 +1878,7 @@ def redownload_flag(key, item_data, kind, reason, **extra):
     """Hand a book whose audio FILE is the problem (incomplete, damaged, chapters that fit no Audible edition) to the audiobook chain for a
     redownload (user 2026-11-26). {key: {item_id, title, authors, narrators, asin, path, kind, reason, since, updated}} in REDOWNLOAD_FILE;
     nothing in ABS changes. Not in a test run."""
+    full_ = extra.pop('full', False)  # F295: the caller knows the file is full length (never stored in the order)
     if DRY_RUN: return
     from chapter_audio import duplicate_audio as _dupa
     if (dup_ := _dupa(item_data)):
@@ -1887,7 +1888,9 @@ def redownload_flag(key, item_data, kind, reason, **extra):
     with IO_LOCK:
         cur = rw_json(REDOWNLOAD_FILE) or {}
         old = cur.get(key) or {}
-        if old.get('kind') == 'incomplete' and kind != 'incomplete':
+        if old.get('kind') == 'incomplete' and kind != 'incomplete' and full_:
+            old = {}  # F295 (parallel review round 6): the file is full length now - the stale 'incomplete' order (missing_min) becomes this kind
+        elif old.get('kind') == 'incomplete' and kind != 'incomplete':
             # code loop 2026-11-30 (F107): one entry per book - a 'chapters' flag replaced the 'incomplete' order, and once the chapters fit
             # (clear_ok, file still short) the whole order was gone. A complete new file fixes both: the incomplete order stays
             logging.info(f"      -> the book is on the redownload list as incomplete already - kept (a complete file fixes the {kind} problem too)")
@@ -1926,7 +1929,9 @@ def export_review():
                 r = res.get(k) or {}
                 out[k] = {'item_id': k.split('_', 1)[-1], 'title': x.get('title') or r.get('title'), 'authors': [r['author']] if r.get('author') else [],
                           'narrators': [], 'asin': r.get('asin'), 'path': None, 'kind': x.get('kind'), 'reason': x.get('reason'),
-                          'fix': 'download' if x.get('kind') in FIX_BY_DOWNLOAD and r.get('asin') else 'user',
+                          # F293 (parallel review round 6): 'chapters / replaced_file' (the chain's own swap, old chapters shifted) is for the user -
+                          # as a download order the chain loaded the book again after its own swap (18 books, 5 downloaded twice)
+                          'fix': 'download' if x.get('kind') in FIX_BY_DOWNLOAD and r.get('asin') and x.get('candidate') != 'replaced_file' else 'user',
                           'since': str(x.get('ts') or '')[:16].replace('T', ' '), 'updated': str(x.get('ts') or '')[:16].replace('T', ' '), 'review': []}
             out[k]['review'].append(e_)
         rw_json(REVIEW_EXPORT_FILE, out)
@@ -2289,7 +2294,7 @@ def title_similarity(a, b):
 
 def extract_volume(text):
     text = str(text or "")  # code loop 2026-11-30 (F91): None (a product without title) must not stop the book
-    raw = set(RE_VOL.findall(text)) | ({m.group(1)} if (m := re.search(r'\b(\d+)$', text.strip())) else set())
+    raw = set(RE_VOL.findall(text)) | ({m.group(1)} if (m := re.search(r'(?<![\d.])(\d+(?:\.\d+)?)$', text.strip())) else set())  # F298
     return {strip_lead0(x) for x in raw}  # 'Vol. 02' == 'Vol. 2'
 
 def volume_of(title, sub):
@@ -2305,6 +2310,9 @@ def format_time(seconds):
         return f"{hours}h {minutes}m"
     return f"{int(seconds // 60)}m {int(seconds % 60)}s"
 
+NARR_PLACEHOLDERS = frozenset({'fullcast', 'afullcast', 'thefullcastfamily', 'various', 'variousnarrators', 'multiplenarrators', 'variousreaders',
+                               'libraryofcongressrecording', 'unknown', 'unknownnarrator'})
+
 def narr_keys(names):
     """Comparable narrator keys; a joint credit counts per person too: 'Bridget & Jake Bordeaux' (Audible) = 'Bridget' + 'Jake Bordeaux'
     (book folder 'Bridget & Jake Bordeaux' split at '&', batch 93) - the full name AND its parts."""
@@ -2312,6 +2320,9 @@ def narr_keys(names):
     for n in names or []:
         if not n: continue
         k = name_key(n)
+        # F297 (parallel review round 6): 'Full Cast' / 'Various' are no person - as narrator 'evidence' they vetoed the right product
+        # (Sea of Tranquility, Gemina, Exhalation ... ABS 'Full Cast', Audible the cast's names) and matched two GraphicAudio products
+        if k in NARR_PLACEHOLDERS: continue
         if k: out.add(k)
         parts = re.split(r'\s+(?:&|and|und)\s+', n)
         if len(parts) > 1: out |= {name_key(x) for x in parts if len(x.strip()) >= 3}
@@ -3363,9 +3374,12 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                     and (not series_seq_unconfirmed(abs_series, (p.get("meta_raw") or {}).get("series"))
                          or (t_score >= 0.99 and any(an is not None and cn is not None and an == cn and an >= 2  # exact title + same number, series named differently
                                                      for _, an in _series_pairs(abs_series) for _, cn in _series_pairs((p.get("meta_raw") or {}).get("series"))))):
-                rel, diff = LAST_SEARCH['related'], abs((duration or 0) - (p.get('runtime_sec') or 0))
+                # F299 (parallel review round 6): without a runtime the 'closest' edition was the SHORTEST (a GraphicAudio half 'Part 1 of 2'):
+                # then the most rated listing, never a split part
+                rel, diff = LAST_SEARCH['related'], (abs(duration - (p.get('runtime_sec') or 0)) if duration else -int(p.get('count') or 0))
+                if not duration and re.search(r'(?i)\(part \d+ of \d+\)', found_title or ''): diff = None
                 pl_ = map_language((p.get('meta_raw') or {}).get('language')) if (p.get('meta_raw') or {}).get('language') else None
-                if (rel is None or diff < rel['_diff']) and not (lang and pl_ and book_lang_allowed(lang) and pl_ != map_language(lang)):
+                if diff is not None and (rel is None or diff < rel['_diff']) and not (lang and pl_ and book_lang_allowed(lang) and pl_ != map_language(lang)):
                     LAST_SEARCH['related'] = dict(p, _diff=diff)  # F262: never the ratings of an edition in another language
             # Author written in another script (ABS 'Rifujin na Magonote' vs Audible '理不尽な孫の手'): no contradiction if narrator and runtime (+-2 min) agree
             if not auth_ok and a_narr and c_narr and a_narr & c_narr and duration and p.get('runtime_sec') and abs(duration - p['runtime_sec']) <= 120:
@@ -3684,6 +3698,12 @@ def get_goodreads_data(isbn, title, authors, prim_auth, cached_url=None, hc_ids=
             logging.warning(f"        🛑 Goodreads still blocks requests: {e}. Skipping Goodreads for the rest of this run.")
             return None, 'blocked'
 
+def gr_volume_conflict(a, b):
+    """F303 (parallel review round 6): both name a volume WORD (Vol./Book/Part/#) and share none. A bare trailing number is part of the
+    title ('Metro 2033' vs Goodreads 'Metro 2033 (Metro, #1)', 'Catch-22', 'Agent 6') - extract_volume took it as volume 2033."""
+    ka, kb = ({strip_lead0(x) for x in RE_VOL.findall(str(s or ''))} for s in (a, b))
+    return bool(ka and kb and not ka & kb)
+
 def gr_page_matches(d, title, authors):
     """The Goodreads page must be THIS book: title similar and (author matches or page lists no author)."""
     t = max(title_similarity(clean_title(title), clean_title(d.get('name') or d.get('page_title') or '')),
@@ -3691,8 +3711,7 @@ def gr_page_matches(d, title, authors):
     a_ok = match_author(authors, d['author']) if d.get('author') else None
     # F274 (parallel review round 5): another VOLUME of the same series passed (Reincarnated ... Vol. 2-5 all on Volume 1's page, Shield Hero 1
     # on 11, Spice and Wolf 2 on 24) - both name a volume and they share none: another book
-    tv_, pv_ = extract_volume(title or ''), extract_volume(d.get('name') or d.get('page_title') or '')
-    if tv_ and pv_ and not (tv_ & pv_): return False, t, a_ok
+    if gr_volume_conflict(title, d.get('name') or d.get('page_title')): return False, t, a_ok  # F303
     return t >= 0.8 and a_ok is not False, t, a_ok
 
 def _gr_budget_left():
@@ -3709,7 +3728,7 @@ def _gr_book_pages(isbn, title, authors, hc_ids, cached_url):
     or the ISBN page. Every page counts against GOODREADS_PAGES_PER_RUN; Goodreads guards these pages more strictly
     than the search (measured 2026-11-04: challenge after 3-7 pages), so the budget stays small.
     Raises SourceBlockedException on a bot challenge (the caller then falls back to the search list)."""
-    cands = []
+    cands = []; GR_CTX['cache_rejected'] = False
     if cached_url: cands.append((cached_url, 'Cache'))
     cands += [(f"https://www.goodreads.com/book/show/{g}", 'Hardcover-ID') for g in (hc_ids or [])[:GR_ID_TRIES]]
     if q := normalize_isbn(isbn): cands.append((f"https://www.goodreads.com/book/isbn/{q}", 'ISBN Lookup'))
@@ -3727,6 +3746,7 @@ def _gr_book_pages(isbn, title, authors, hc_ids, cached_url):
         d = scrape_gr_details(url, require_book_page=True)
         if not d: continue
         ok, t, a_ok = gr_page_matches(d, title, authors)
+        if src == 'Cache' and not ok: GR_CTX['cache_rejected'] = True  # F304: the only proof for dropping the cached link
         logging.info(f"        🔗 Goodreads page via {src}: '{d.get('name') or d.get('page_title')}' title {t:.2f}, author {'?' if a_ok is None else '✓' if a_ok else '✗'}")
         if ok and d.get('count'):
             d['source'] = src
@@ -3924,10 +3944,9 @@ def _search_goodreads(isbn, title, authors, prim_auth, known_ids=None, list_only
                 norm_found = normalize_title_text(found_title)
                 t_score = difflib.SequenceMatcher(None, norm_target, norm_found).ratio()
                 if (len(norm_target) > 3 and norm_target in norm_found) or (len(norm_found) > 3 and norm_found in norm_target): t_score += 0.15
-                f_nums, t_nums = extract_volume(found_title), extract_volume(title)
-                if (f_nums and t_nums and not f_nums & t_nums): continue  # F274: another volume, whatever the title score
                 if not match_author(authors, found_auth): continue
                 gid = (RE_GR_BOOK_ID.search(found_url) or [None, None])[1]
+                if gid not in known_ids and gr_volume_conflict(title, found_title): continue  # F274/F303: another volume (an id Hardcover named stays)
                 if gid in known_ids and t_score > 0.6 and found_rating:  # the id Hardcover / an earlier run named, author matches
                     d = {'url': found_url, 'val': found_rating[0], 'count': found_rating[1], 'source': 'Text Search (known id)'}
                     logging.info(f"        ✅ Found via Text Search (known Goodreads id {gid}, no page load) (Count: {d['count']}, Rating: {round(safe_float(d['val']), 2)})")
@@ -4990,8 +5009,11 @@ def run_libraries(history, failed, recheck):
         batch, listed = [], {}
         if LIBRARY_IDS and (bad_ := [k for k in ONLY_ITEMS if k.partition('_')[0] not in LIBRARY_IDS]):
             # F292 (parallel review round 5): a single-book run wrote to a library that is not configured (an e-book got a rating block)
-            logging.warning(f"Single-book mode: {len(bad_)} book(s) of a library that is not configured - left out"); ONLY_ITEMS[:] = [k for k in ONLY_ITEMS if k not in bad_]
-        for lib_id in {k.partition('_')[0] for k in ONLY_ITEMS}:  # duplicate-ASIN guard needs the whole library, also in single-book mode
+            logging.warning(f"Single-book mode: {len(bad_)} book(s) of a library that is not configured - left out")
+            # F302 (parallel review round 6): ONLY_ITEMS stays as it is - emptied, main() took the run for a FULL run (library tasks with writes)
+            if not [k for k in ONLY_ITEMS if k not in bad_]: return
+        only_ = [k for k in ONLY_ITEMS if not (LIBRARY_IDS and k.partition('_')[0] not in LIBRARY_IDS)]
+        for lib_id in {k.partition('_')[0] for k in only_}:  # duplicate-ASIN guard needs the whole library, also in single-book mode
             try:
                 load_series_names(lib_id)
                 for it in abs_session.get(f"{ABS_URL}/api/libraries/{lib_id}/items").json()['results']:
@@ -5002,10 +5024,10 @@ def run_libraries(history, failed, recheck):
                 # import) was processed anyway. Stopped; the web UI / quick mode starts it again
                 logging.error(f"Could not load the library {lib_id} (ASIN owners for the duplicate guard): {e} - books NOT processed, next run")
                 LISTING_FAILED.add(lib_id); return
-        for k in ONLY_ITEMS:
+        for k in only_:
             lib, _, iid = k.partition('_')
             batch.append(dict(listed.get(k) or {'id': iid, 'media': {}}, _lib=lib))
-        logging.info(f"Single-book mode: {', '.join(ONLY_ITEMS)}")
+        logging.info(f"Single-book mode: {', '.join(only_)}")
         return process_queue(batch, history, failed, recheck)
     pool = []
     for lib in LIBRARY_IDS: pool += build_queue(lib, history, recheck)
@@ -5439,7 +5461,9 @@ def remove_ratings_pass():
             n_locked += 1; logging.info(f"  🔒 {meta.get('title')}: description locked, ratings kept"); continue
         nb_ = build_description('', {}, {k: v for k, v in old.items() if k not in REMOVE_RATINGS})
         m_ = RE_RATING_BLOCK.search(cur)  # F284 (parallel review round 5): only the block is replaced - the text around it stays byte for byte
-        todo.append((key, meta, gone, (cur[:m_.start()] + (nb_ + '<br>' if nb_ and m_.start() == 0 else nb_) + cur[m_.end():]) if m_ else cur))
+        # F306 (parallel review round 6): the block regex takes the <br>s BEFORE a bottom block - they come back; at the top no extra <br>
+        todo.append((key, meta, gone, ((cur[:m_.start()] + nb_ + cur[m_.end():]) if m_.start() == 0 else
+                                       (cur[:m_.start()] + ('<br><br>' + nb_ if nb_ else '') + cur[m_.end():])) if m_ else cur))
     def write(t):
         key, meta, gone, new = t
         try: ok_ = abs_update(key.partition('_')[2], key, meta.get('title'), {'description': new}, meta, 'ratings_removed')
@@ -5887,10 +5911,13 @@ def rating_only_pass(item, key, idx, total):
         if not gr_data and gr_status not in ('deferred', 'blocked', 'disabled'): stats['gr_missing'] += 1
         sst_record(key, 'goodreads', gr_status, LOOKUP_HITS['goodreads'])
         if gr_data and gr_data.get('url') and not DRY_RUN: GR_CACHE[key] = gr_data['url']
-        gr_gone_ = not gr_data and gr_status == 'not_found' and not ov.get('goodreads') and (bool(GR_CACHE.get(key)) or int(((SOURCE_STATE.get(key) or {}).get('goodreads') or {}).get('misses', 0) or 0) >= 2)  # F291: also a line with no cache behind it after 2 misses (Mushoku Tensei)
+        # F304 (parallel review round 6): 'not_found' also after a network error / used-up page budget - a cached link goes only when its page
+        # was LOADED and is another book; a line without a cache after 2 real misses (F291)
+        gr_gone_ = not gr_data and gr_status == 'not_found' and not ov.get('goodreads') and LOOKUP_HITS['goodreads'] is not None and (
+            (bool(GR_CACHE.get(key)) and bool(GR_CTX.get('cache_rejected'))) or (not GR_CACHE.get(key) and int(((SOURCE_STATE.get(key) or {}).get('goodreads') or {}).get('misses', 0) or 0) >= 2))
         if gr_gone_ and not DRY_RUN:  # F274: the cached page no longer verifies (another volume): link and its old rating line go
             with IO_LOCK: GR_CACHE.pop(key, None)
-    if (hc_data or gr_data) and 'lock_description' not in tags:
+    if (hc_data or gr_data or hc_drop_ or gr_gone_) and 'lock_description' not in tags:  # F305: a dropped line goes also without a new rating
         cur = meta.get('description') or ''
         fresh_ = {'Goodreads': gr_data, 'Hardcover': hc_data}
         old_ = parse_rating_block(cur)
@@ -6763,7 +6790,7 @@ def process_queue(work_queue, history, failed, recheck):
                     # F286 (parallel review round 5): F170 / F270 are for NEWLY ADDED books only - lib_ok_ includes NEW_RULES_LIBRARY (on), the next
                     # full scan would have cleared ~305 library subtitles ('A LitRPG Adventure', 'Dragonlady of Pern: ...'). Generic ones as before
                     if gen_s and not ({'lock_subtitle', 'lock_title'} & set(tags)) and (
-                            (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or (recent_ and (_mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())))):
+                            (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or ((recent_ or not meta.get('subtitle')) and (_mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())))):  # F307: also a subtitle this run adds
                         # F170: also a series' marketing tail ('A Military Portal Fantasy LitRPG Series' - Audible's own subtitle of The Second Realm)
                         abs_updates['subtitle'] = ''
                         log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
@@ -6804,6 +6831,10 @@ def process_queue(work_queue, history, failed, recheck):
                         if new_year and not meta.get('publishedYear'):
                             abs_updates['publishedYear'] = new_year
                             log_updates.append(f"Year: '{meta.get('publishedYear')}' -> '{new_year}'")
+                        elif new_year and (iso_ := re.match(r'\s*(\d{4})-\d\d-\d\d', str(meta.get('publishedYear')))) and int(iso_.group(1)) <= int(new_year):
+                            # F300 (parallel review round 6): '2017-01-01' became Audible's later '2024' - a full date keeps its own year
+                            abs_updates['publishedYear'] = iso_.group(1)
+                            log_updates.append(f"Year: '{meta.get('publishedYear')}' -> '{iso_.group(1)}' (the year of the date)")
                         elif new_year and not re.fullmatch(r'\s*\d{4}\s*', str(meta.get('publishedYear'))):
                             abs_updates['publishedYear'] = new_year  # 'April 27, 2018 (07-16-24)' from file tags is no year
                             log_updates.append(f"Year: '{meta.get('publishedYear')}' -> '{new_year}' (not a year)")
@@ -7905,7 +7936,8 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"      -> ⏭️ Goodreads not asked: {source_note(key, 'goodreads')}")
                 sst_record(key, 'goodreads', gr_status, LOOKUP_HITS['goodreads'])
                 if gr_data and gr_data.get('url') and not DRY_RUN: GR_CACHE[key] = gr_data['url']
-                gr_gone_ = not gr_data and gr_status == 'not_found' and not (OVERRIDES.get(key) or {}).get('goodreads') and (bool(GR_CACHE.get(key)) or int(((SOURCE_STATE.get(key) or {}).get('goodreads') or {}).get('misses', 0) or 0) >= 2)  # F291
+                gr_gone_ = not gr_data and gr_status == 'not_found' and not (OVERRIDES.get(key) or {}).get('goodreads') and LOOKUP_HITS['goodreads'] is not None and (
+                    (bool(GR_CACHE.get(key)) and bool(GR_CTX.get('cache_rejected'))) or (not GR_CACHE.get(key) and int(((SOURCE_STATE.get(key) or {}).get('goodreads') or {}).get('misses', 0) or 0) >= 2))  # F291/F304
                 if gr_gone_ and not DRY_RUN:  # F274: the cached page no longer verifies (another volume): link + old line go
                     with IO_LOCK: GR_CACHE.pop(key, None)
                 

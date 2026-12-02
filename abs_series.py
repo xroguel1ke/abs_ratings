@@ -831,6 +831,7 @@ _GENRE_SYN = {
     # user 2026-11-15: one name per genre, no '&' names (except the established 'Sword & Sorcery'), no umbrella categories
     'Humorous': ['Humor', 'Humour', 'comedy', 'Comedy & Humor', 'Humorous Fiction', 'Humour fiction', 'Humor & Satire'],  # 'Humor & Satire': 'Space 1969' 2026-11-27
     'Science Fiction': ['Science fiction', 'Sci-fi', 'Sci-Fi', 'SciFi', 'Science-Fiction'],
+    'Military Science Fiction': ['Military Sci-Fi', 'Military SciFi', 'Military Sci Fi'],  # F301
     'LitRPG': ['litrpg', 'LitRpg', 'Lit RPG', 'GameLit', 'gamelit', 'Fantasy LitRPG'],
     'Young Adult': ['Young Adult Fiction', 'Teen & Young Adult', 'Young adult fantasy', 'teen', 'YA', 'Jugendliche & Heranwachsende'],
     'Dystopian': ['Dystopia', 'Dystopias'],
@@ -1408,6 +1409,9 @@ def normalize_genres(ctx, records):
         if {'epic', 'epicfantasy'} <= {genre_key(g) for g in out if isinstance(g, str)}:
             # user 2026-11-15: 'Epic' next to 'Epic Fantasy' is a duplicate -> Epic Fantasy stays; 'Epic' alone stays 'Epic'
             out = [g for g in out if not (isinstance(g, str) and genre_key(g) == 'epic')]
+        if 'historical' in {genre_key(g) for g in out if isinstance(g, str)} and \
+                {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery'} & {genre_key(g) for g in out if isinstance(g, str)}:
+            out = [g for g in out if not (isinstance(g, str) and genre_key(g) == 'historical')]  # F301: same rule as Epic (13 books)
         if gmax and out:
             # user 2026-11-15: at most GENRE_MAX genres (Audible's first, then the others in their order) and no genre that only this
             # book has (unless it came from Audible) - at least 3 genres stay

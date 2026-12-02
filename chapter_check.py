@@ -108,17 +108,23 @@ def parts_out_of_order(chs, aud):
     now, srt = fit([l for _, l in segs]), fit([l for _, l in sorted(segs)])
     return (now, srt, len(segs)) if srt >= 0.7 * len(segs) and now <= 0.4 * len(segs) else None
 
+def core_len(aud):
+    """F294 (parallel review round 6): Audible's length WITHOUT extra chapters (a preview of another book, end credits) - 'Servant of the
+    Shard' (30 min preview) and 'Legends & Lattes' (57 min credits) were 'incomplete' orders for complete files that could never clear."""
+    return sum(float(c[1]) for c in (aud[0] if aud else None) or [] if not RE_EXTRA.search(c[2] or ''))
+
+
 def clear_ok(key, dur, aud):
     """The chapters fit: the book's redownload entry goes - 'incomplete' only when the file is as long as Audible's edition too (5 min,
     loop 2026-11-29: a chapter check would have dropped the chain's download order for 10 files 25-150 min short with fitting chapters)."""
-    full = bool(aud and aud[0] and dur and sum(float(c[1]) for c in aud[0]) - dur <= 300)
+    full = bool(aud and aud[0] and dur and core_len(aud) - dur <= 300)  # F294
     A.redownload_clear(key, None if full else {'chapters'})
 
 
 def complete(key, dur, aud):
     """The file is as long as Audible's edition (at most 5 min shorter, the limit of abs_ratings' 'incomplete' check): an open 'incomplete'
     entry of the review list is obsolete (2026-11-26: books whose file the chain replaced stayed on the list - and in review.json for the chain)."""
-    if aud and aud[0] and dur and sum(float(c[1]) for c in aud[0]) - dur <= 300: A.review_sweep(key, {'incomplete'})
+    if aud and aud[0] and dur and core_len(aud) - dur <= 300: A.review_sweep(key, {'incomplete'})  # F294
 
 
 def settled(key):
@@ -301,11 +307,11 @@ def main():
                         continue
                     if poor and poor != 'only numbered chapters without names' and 'too few chapters' not in why:  # ('Guns': one chapter is all there is)
                         # user 2026-11-26: unusable chapters that no Audible list fits - the FILE is the problem: handed to the chain
-                        miss = round((sum(float(c[1]) for c in aud[0]) - dur) / 60)
+                        miss = round((core_len(aud) - dur) / 60)  # F294
                         if miss >= 5:  # the file is shorter than Audible's edition: content is missing - the chain must check the runtime, not only chapters
                             # (2026-11-26 'Legends & Lattes': listed as 'chapters', the chain swapped in another 382-min file of a 439-min book)
                             flag(key, d, 'incomplete', f"the file is about {miss} min shorter than Audible's edition ({poor})", pre, missing_min=miss)
-                        else: flag(key, d, 'chapters', f"{poor}; {why}", pre)
+                        else: flag(key, d, 'chapters', f"{poor}; {why}", pre, full=True)  # F295: within 5 min of Audible's length
                         st['redownload'] += 1
                     else: clear_ok(key, dur, aud); complete(key, dur, aud)  # F215
                     if 'kept' in why or sh >= 0.6:  # the own marks sit at the file's pauses
@@ -323,7 +329,7 @@ def main():
                     logging.info(f"{pre}: 📑 {'would take' if A.DRY_RUN else 'took'} {len(new)} chapters from Audible ({why})")
                     # F182 (parallel review 2026-12-02): by POSITION - with the file's own chapter names kept, no Audible title was 'kept'
                     lost = [c[2] for c in [x for x in aud[0] if float(x[1] or 0) >= 0.5][len(new):] if not RE_EXTRA.search(c[2] or '')]  # story chapters the file lacks (F214: 0-s part markers are not aligned)
-                    gone = len(lost); miss = round((sum(float(c[1]) for c in aud[0]) - dur) / 60)
+                    gone = len(lost); miss = round((core_len(aud) - dur) / 60)  # F294
                     if gone > 0 and miss >= 5:  # Audible's last chapters are not in the file: it lacks its end
                         flag(key, d, 'incomplete', f"Audible's last {gone} chapter(s) are not in the file, about {miss} min shorter than Audible's edition", pre, missing_min=miss)
                         st['redownload'] += 1
