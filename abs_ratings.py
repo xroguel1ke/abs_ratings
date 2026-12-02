@@ -1832,6 +1832,10 @@ def redownload_flag(key, item_data, kind, reason, **extra):
     redownload (user 2026-11-26). {key: {item_id, title, authors, narrators, asin, path, kind, reason, since, updated}} in REDOWNLOAD_FILE;
     nothing in ABS changes. Not in a test run."""
     if DRY_RUN: return
+    from chapter_audio import duplicate_audio as _dupa
+    if (dup_ := _dupa(item_data)):
+        # improvement 2026-12-02 (I13, after F168): a file ABS lists twice is no reason for a redownload - whoever calls this, never handed on
+        logging.info(f"      -> not handed to the chain ({kind}): ABS lists {', '.join(dup_)} twice - the file itself is fine"); return
     md = ((item_data or {}).get('media') or {}).get('metadata') or {}
     with IO_LOCK:
         cur = rw_json(REDOWNLOAD_FILE) or {}

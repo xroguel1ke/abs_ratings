@@ -1623,3 +1623,15 @@ def test_audio_files_refuses_a_duplicated_file(tmp_path):
     f = {'ino': '1', 'duration': 10, 'metadata': {'path': str(p), 'filename': 'a.m4b'}}
     assert CA.audio_files({'media': {'audioFiles': [f]}}) == [(str(p), 10.0)]
     assert CA.audio_files({'media': {'audioFiles': [f, dict(f)]}}) is None
+
+
+def test_redownload_never_for_a_duplicated_file(monkeypatch, tmp_path):
+    """I13: a file ABS lists twice is never handed to the chain for a redownload."""
+    import abs_ratings as A, json as J
+    monkeypatch.setattr(A, 'DRY_RUN', False); monkeypatch.setattr(A, 'REDOWNLOAD_FILE', str(tmp_path / 'r.json'))
+    it = {'id': 'x', 'media': {'audioFiles': [{'ino': '1'}, {'ino': '1'}], 'metadata': {'title': 'T'}}}
+    A.redownload_flag('L_x', it, 'chapters', 'why')
+    assert not (tmp_path / 'r.json').exists()
+    it['media']['audioFiles'] = [{'ino': '1'}]
+    A.redownload_flag('L_x', it, 'chapters', 'why')
+    assert 'L_x' in J.loads((tmp_path / 'r.json').read_text())
