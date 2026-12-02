@@ -27,7 +27,8 @@ def numbered_parts(chs):
     ts = [str(c.get('title') or '') for c in chs or []]
     if len(ts) < 3: return False
     stripped = {re.sub(r'\s+', ' ', re.sub(r'\d+', '#', t)).strip().lower() for t in ts}
-    return len(stripped) == 1 and '#' in next(iter(stripped)) and bool(re.sub(r'[#\W]', '', next(iter(stripped))))
+    # F338 (parallel review round 8): also every mark with the SAME title ('Slewfoot' x 20: never poor, Audible's names never came)
+    return len(stripped) == 1 and bool(re.sub(r'[#\W]', '', next(iter(stripped))))
 
 
 def coarse_parts(abs_chs, n_new, dur):
@@ -497,6 +498,7 @@ def loose_chapters(abs_chs, dur, aud, sil, max_diff=LOOSE_SECONDS):
     2026-11-26): a file as long as Audible's chapter list (+-max_diff s) is the same master, so Audible's chapters are taken as listed;
     each start moves onto a pause within 3 s when there is one. (new or None, reason)"""
     chs = aud[0] if aud else None
+    if chs and len(core_ := [c for c in chs if float(c[1]) >= 0.5]) >= 4: chs = core_  # F338: 0-s part markers made the list 'not in order'
     if not chs or len(chs) < 4: return None, "Audible lists too few chapters"
     if len(abs_chs or []) > 1 and dur / len(abs_chs) <= 3 * 3600: return None, "the file has chapters of its own"
     diff = dur - sum(float(c[1]) for c in chs)
@@ -531,6 +533,8 @@ def decide(abs_chs, dur, aud, sil):
         if max(abs(x) for x in d) <= 120 and all(abs(y - x) <= 10 for x, y in zip(d, d[1:])):
             return [dict(c, title=str(a.get('title') or c['title'])) for c, a in zip(new, abs_chs)], why + "; the file's own chapter names kept"
     if 'start after its end' in why or 'file parts' in why: return new, why
+    if 'at a pause' in why:  # F338: own marks off the pauses - no 'kept' (it blocked the realign / replaced-file review of a swapped file)
+        return None, "Audible has only numbered chapters and the file's own names do not map one to one onto them; the named chapters stay, but their marks sit at few pauses"
     return None, "Audible has only numbered chapters and the file's own names do not map one to one onto them: the named chapters are kept"
 
 

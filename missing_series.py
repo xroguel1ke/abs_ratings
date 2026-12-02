@@ -12,7 +12,7 @@ from datetime import date
 
 BOX_RE = re.compile(r"\b\d+\s*[-–]\s*\d+\b|\b(box\s*set|boxed set|omnibus|sammelband|gesamtausgabe|bundle|publisher.?s pack|complete (series|collection)|"
                     r"collection|trilog(y|ie))\b|\bbooks?\s+\d+\s*(?:-|–|&|and|,)\s*\d+", re.I)
-EDITION_RE = re.compile(r"dramati[sz]ed|full[- ]cast|graphic\s*audio|radio (play|drama)|hörspiel|bbc radio", re.I)
+EDITION_RE = re.compile(r"dramati[sz]ed|full[- ]cast|graphic\s*audio|radio (play|drama)|hörspiel|bbc radio|\bmanga\b", re.I)  # F336: '(Manga) Vol. 9' is no light-novel volume
 
 
 def norm_title(t):

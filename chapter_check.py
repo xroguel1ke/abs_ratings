@@ -19,8 +19,7 @@ from abs_series import load_full_items, expand_locks
 AUD_CACHE_FILE = os.path.join(A.SCRIPT_DIR, 'cache', 'audible_chapters.json')
 AUD_CACHE_DAYS = 30
 # Audible chapters a file may lack without being incomplete (bonus material, credits; 2026-11-26: Witch King, Holly, Ascendant ...)
-RE_EXTRA = re.compile(r"(?i)credits|bonus|excerpt|preview|sneak peek|story continues|bloopers|teaser|about the author|acknowledg|"
-                      r"also by|coming soon|an interview|conversation (?:with|between)")
+RE_EXTRA = A.RE_CHAPTER_EXTRA  # F337: defined in abs_ratings (core_runtime needs it without importing chapter_check)
 WORKERS = max(1, int(os.getenv('CHAPTER_WORKERS', 3) or 3))
 # audio fingerprint per book at its last chapter check (CA.file_print): a replaced file is checked against its own pauses again, also when its
 # (old) chapters still match Audible's list; CHAPTER_RECHECK=true does that for every book of the run
@@ -296,7 +295,9 @@ def main():
                             st['written'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1
                             clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
                             logging.info(f"{pre}: 📑 {'would move' if A.DRY_RUN else 'moved'} the {len(moved)} chapters onto the new file ({mwhy})"); continue
-                    if poor == 'chapters run past the end of the file' and ('kept' in why or sh >= 0.6) and abs(tot - dur) <= 300:
+                    # F338 (parallel review round 8): also when only Audible's EXTRA chapters (preview, credits) make the difference - Servant of the
+                    # Shard / Legends & Lattes fell through to a download order for complete files
+                    if poor == 'chapters run past the end of the file' and ('kept' in why or sh >= 0.6) and (abs(tot - dur) <= 300 or abs(core_len(aud) - dur) <= 300):
                         # the own marks sit at the file's pauses, only the last one ends after the (complete) file: its end is cut to the file's
                         # end (2026-11-26 'Stardust': the chain's better file is 1.6 min shorter than the old one - no redownload for that)
                         cut = [dict(c, end=min(float(c.get('end') or 0), dur)) for c in chs0 if float(c.get('start') or 0) < dur - 1]

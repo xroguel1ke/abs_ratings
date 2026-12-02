@@ -1607,13 +1607,16 @@ def chapters_poor(chs, dur):
     if dur and dur / len(chs) > 3 * 3600: return 'only a few marks hours apart (file parts)'  # 2026-11-26: Reality Dysfunction 41 h, 'pt.1' / 'pt.2'
     return None
 
+RE_CHAPTER_EXTRA = re.compile(r"(?i)credits|bonus|excerpt|preview|sneak peek|story continues|bloopers|teaser|about the author|acknowledg|"
+                              r"also by|coming soon|an interview|conversation (?:with|between)")  # Audible chapters a file may lack (bonus, credits)
+
 def core_runtime(asin, aud):
     """F321 (parallel review round 7): Audible's length WITHOUT extra chapters (preview, credits) - the same measure as chapter_check's
     core_len (Legends & Lattes: 57 min end credits made every run flag 'incomplete' again, every chapter check cleared it)."""
     try:
-        from chapter_check import core_len
         ch = audible_chapters(asin, aud.get('domain'))
-        return (core_len(ch) if ch and ch[0] else 0) or float(aud.get('runtime_sec') or 0)
+        core_ = sum(float(c[1]) for c in (ch[0] if ch else None) or [] if not RE_CHAPTER_EXTRA.search(c[2] or ''))  # F337: no chapter_check import
+        return core_ or float(aud.get('runtime_sec') or 0)
     except Exception: return float(aud.get('runtime_sec') or 0)
 
 def audible_chapters(asin, domain):
@@ -1949,7 +1952,9 @@ def export_review():
         for k, v in out.items():  # F323 (parallel review round 7): from ALL entries, not the first one (order decided download / user)
             if k in rd: continue
             r = res.get(k) or {}
-            v['fix'] = 'download' if r.get('asin') and any(e.get('kind') in FIX_BY_DOWNLOAD and e.get('candidate') != 'replaced_file' for e in v['review']) else 'user'
+            dl_ = next((e for e in v['review'] if e.get('kind') in FIX_BY_DOWNLOAD and e.get('candidate') != 'replaced_file'), None)
+            v['fix'] = 'download' if r.get('asin') and dl_ else 'user'
+            if dl_: v['kind'], v['reason'] = dl_.get('kind'), dl_.get('reason')  # F337: the chain repairs by 'kind' ('authors' = unknown repair kind)
         rw_json(REVIEW_EXPORT_FILE, out)
 
 def redownload_clear(key, kinds=None):
@@ -3743,7 +3748,8 @@ def gr_volume_conflict(a, b):
     title ('Metro 2033' vs Goodreads 'Metro 2033 (Metro, #1)', 'Catch-22', 'Agent 6') - extract_volume took it as volume 2033."""
     # F320 (parallel review round 7): the bare trailing number counts again ('Defiance of the Fall 2' vs '3') - but a number that stands
     # anywhere in the other title is shared ('Metro 2033' vs 'Metro 2033 (Metro, #1)')
-    tok = lambda s: {strip_lead0(x) for x in re.findall(r'(?<![\d.])\d+(?:\.\d+)?(?![\d.])', str(s or ''))}
+    # F337: only the main title (before ' (') and no comma-grouped number ('Warhammer 40,000: Book 1' hid '#40' vs Book 1)
+    tok = lambda s: {strip_lead0(x) for x in re.findall(r'(?<![\d.,])\d+(?:\.\d+)?(?![\d.]|,\d)', str(s or '').split(' (')[0])}
     ka, kb = extract_volume(a), extract_volume(b)
     return bool(ka and kb and not ka & kb and not ka & tok(b) and not kb & tok(a))
 
@@ -5768,6 +5774,7 @@ def missing_in_series_task():
     for t, asins in list(SERIES_ASINS.items()): by_key.setdefault(_k(t), set()).update(asins)
     hosts = {'German': ['api.audible.de'], 'English': ['api.audible.com', 'api.audible.co.uk']}
     out, asked, checked, kept_ = [], 0, [], 0
+    NEW_ASINS_ = set()
     hid_ = rw_json(os.path.join(SCRIPT_DIR, 'missing_hidden.json'), track=False) or {}
     hidden_v_, hidden_s_ = set(hid_.get('volumes') or []), set(hid_.get('series') or [])  # F244
     # code loop 2026-12-01 (F165): a series whose Audible list could not be loaded THIS run (network / Audible error - not a 404) was
@@ -5801,10 +5808,18 @@ def missing_in_series_task():
         cands = [(h, sa) for h in hosts[lang] for sa in sorted(sasins)]
         cands.sort(key=lambda c: not (cache.get(f"v2|{c[0]}|{c[1]}") or {}).get('members'))  # stable: the old order otherwise
         unknown_ = False
+        # F336 (parallel review round 8): series names with the same key ('The Inheritance Cycle' / 'The Inheritance Trilogy', 'Die Zwerge
+        # Saga' / 'Die Zwerge') pool their lists - a list sharing NO book with the library series is used only when no other one does
+        lib_asins_ = {b.get('asin') for b in books if b.get('asin')}
+        lib_titles_ = {MS.norm_title(b.get('title')) for b in books if b.get('title')}
+        overlap_ = lambda m_: any(x.get('asin') in lib_asins_ or MS.norm_title(x.get('title')) in lib_titles_ for x in m_ or [])
+        fallback_ = None
         for h, sa in cands:
             m = series_members_full(h, sa, cache); asked += 1
-            if m: members, store = m, h.replace('api.', 'www.'); break
+            if m and (overlap_(m) or len(cands) == 1): members, store = m, h.replace('api.', 'www.'); break
+            if m and fallback_ is None: fallback_ = (m, h.replace('api.', 'www.'))
             unknown_ = unknown_ or m is None
+        if not members and fallback_: members, store = fallback_
         if not members:
             if unknown_ and (old_ := prev_by.get((lib, name))):
                 out.append(old_); kept_ += 1
@@ -5813,7 +5828,11 @@ def missing_in_series_task():
         checked.append(name)  # Audible knows this series: the series page can show 'complete'
         miss = MS.compare(books, members, _v(name), lang, MISSING_NOVELLAS)
         # a volume the library has OUTSIDE this series (other series name, no series, other ASIN) is no gap: ASIN or title anywhere
-        miss = [m for m in miss if not ASIN_OWNERS.get(m.get('asin')) and not TITLE_OWNERS.get((lib, normalize_title_text(m.get('title') or '')))]
+        # F336 (parallel review round 8): the title must be held by a book of the SAME author - 'Crucible' (Awaken Online) hid Beastborne #4,
+        # 'Champion' (Victor of Tucson) Legend #3: 12 real gaps
+        auth_ = {b.get('author') for b in books if b.get('author')}
+        miss = [m for m in miss if not ASIN_OWNERS.get(m.get('asin')) and not any(
+            a_ in auth_ or not auth_ for _, a_ in TITLE_OWNERS.get((lib, normalize_title_text(m.get('title') or '')), set()))]
         for m in miss:
             # 'new' = NEWLY RELEASED since the last report: announced there, or released after it (14 days slack for late listings).
             # Only on the list for the first time (a series checked for the first time, a better match rule) is no news (user 2026-11-09).
@@ -5821,7 +5840,8 @@ def missing_in_series_task():
             if m.get('asin') in prev_up or (new_since and (m.get('release') or '')[:10] >= new_since):
                 m['new'] = True
                 if m.get('asin') not in hidden_v_ and f"{lib}|{name}" not in hidden_s_ and name not in hidden_s_:  # F244 / F287: the web UI stores 'lib|name'
-                    NEW_VOLUMES.append(f"{name} #{m['num']}")
+                    if f"{name} #{m['num']}" not in NEW_VOLUMES and not (m.get('asin') and m['asin'] in NEW_ASINS_): NEW_VOLUMES.append(f"{name} #{m['num']}")  # F336: umbrella + sub-series once
+                    if m.get('asin'): NEW_ASINS_.add(m['asin'])
         if miss: out.append({'lib': lib, 'series': name, 'author': books[0].get('author_name') or books[0].get('author'), 'language': lang, 'have': len(books), 'store': store, 'missing': miss})
     rw_json(SERIES_MEMBERS_FILE, cache)
     rw_json(os.path.join(REPORT_DIR, 'missing_in_series.json'), {'generated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'series': out, 'checked': sorted(set(checked))})

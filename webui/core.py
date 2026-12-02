@@ -1063,8 +1063,8 @@ def quick_poll(s):
         try: os.makedirs(os.path.dirname(CHAPTER_FILES), exist_ok=True); _save_json(CHAPTER_FILES, prints)
         except (OSError, RuntimeError): pass  # (never in the way of the new books - F157: also a save F134 refuses)
     if new:
-        RUNNER.start('full', trigger='quick', only_items=new[:int(s.get('BATCH_SIZE') or 300)], label=f'Quick mode: {len(new)} new book(s)')
-        if s.get('DRY_RUN'): _quick['dry_new'].update(new[:int(s.get('BATCH_SIZE') or 300)])  # F317
+        res_n = RUNNER.start('full', trigger='quick', only_items=new[:int(s.get('BATCH_SIZE') or 300)], label=f'Quick mode: {len(new)} new book(s)')
+        if s.get('DRY_RUN') and not (isinstance(res_n, tuple) and len(res_n) > 1 and res_n[1]): _quick['dry_new'].update(new[:int(s.get('BATCH_SIZE') or 300)])  # F317 / F337: only a started run
     elif changed and s.get('MATCH_CHAPTERS') and not s.get('DRY_RUN'):
         # 2026-11-26: the audiobook chain replaces audio files in place (better quality / complete file) - ABS keeps the OLD chapter times;
         # the chapter check lays them on the new file's pauses (once per new file: also when that run finds nothing to change)
@@ -1316,7 +1316,12 @@ def reopen_failed_review(args):
                     except ValueError: continue
                     if e.get('source') == 'applied:' + rid: done.add((e.get('key'), e.get('field')))
     except OSError: return 0
-    back = [p['qid'] for p in plan if p.get('qid') and (p.get('key'), p.get('field')) not in done]
+    # F337: only books whose write FAILED (rc 1 also comes with conflicts - an entry you changed by hand meanwhile must not come back);
+    # no file (rc 3: the listing failed, nothing was applied) = every unjournaled entry
+    try:
+        with open(os.path.join(REPORT_DIR, f'planned_changes_{rid}.failed.json'), encoding='utf-8') as f: failed_ = set(json.load(f))
+    except (OSError, ValueError): failed_ = None
+    back = [p['qid'] for p in plan if p.get('qid') and (p.get('key'), p.get('field')) not in done and (failed_ is None or p.get('key') in failed_)]
     if back:
         with _lock:
             d = queue_decisions()

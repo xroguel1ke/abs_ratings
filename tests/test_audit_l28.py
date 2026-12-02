@@ -1881,3 +1881,21 @@ def test_round7_ui_and_texts():
     assert A.strip_promo_lead('<p>This title will be streaming in Audible Plus through September 1st, 2021. ' + txt + '</p>').startswith('<p>x')  # F332
     assert A.strip_promo_lead('<p><b>SOON TO BE A MAJOR MOTION PICTURE</b></p><p>' + txt + '</p>').startswith('<p>x')
     assert A.build_description('<p></p><p>Real</p>', {'Audible': {'val': 4.5, 'count': 100}}, {}).count('<p></p>') == 0  # F333
+
+
+def test_round8():
+    """F334-F337."""
+    assert A.gr_volume_conflict('Warhammer 40,000: Book 1', 'Horus Rising (The Horus Heresy #40)')  # F337
+    assert not A.gr_volume_conflict('Metro 2033', 'Metro 2033 (Metro, #1)')
+    g = lambda leaf: S.genres_from_audible([["Children's Audiobooks", 'Fairy Tales, Folk Tales & Myths', leaf]])[1]
+    assert 'Mythology' in g('Greek & Roman') and 'African' not in g('African') and 'Arthurian' not in g('Arthurian')
+    import chapter_check as CC, missing_series as MS
+    assert CC.RE_EXTRA is A.RE_CHAPTER_EXTRA and MS.EDITION_RE.search('Berserk of Gluttony (Manga) Vol. 9')
+    for f, t in (('abs_apply.py', 'F334'), ('abs_undo.py', 'F335'), ('abs_ratings.py', 'F336'), ('abs_apply.py', 'F337')): assert t in open(f, encoding='utf-8').read(), (f, t)
+
+
+def test_round8_chapters():
+    """F338."""
+    import chapter_audio as CA
+    assert CA.numbered_parts([{'title': 'Slewfoot'}] * 5) and not CA.numbered_parts([{'title': 'Chapter 1'}, {'title': 'Prologue'}, {'title': 'Chapter 2'}])
+    assert 'F338' in open('chapter_check.py', encoding='utf-8').read()

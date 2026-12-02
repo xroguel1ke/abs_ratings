@@ -118,24 +118,39 @@ def main():
     current = {}  # (item, field) -> value in ABS now (read once per book, then follows our own undo steps)
     def now_value(iid, field):
         if (iid, field) not in current:
+            r_status = None
             try:
-                r = sess.get(f"{url}/api/items/{iid}", timeout=30)
+                r = sess.get(f"{url}/api/items/{iid}", timeout=30); r_status = r.status_code
                 media = r.json().get('media') or {} if r.status_code == 200 else None
             except (requests.RequestException, ValueError): media = None
-            if media is None: return '__unknown__'
+            if media is None: return '__gone__' if r_status == 404 else '__unknown__'  # F335: a deleted book is no 'ABS busy'
             for f_, v_ in (media.get('metadata') or {}).items(): current.setdefault((iid, f_), v_)
             current.setdefault((iid, 'tags'), media.get('tags') or [])
             current.setdefault((iid, 'chapters'), media.get('chapters') or [])
             current.setdefault((iid, field), None)
         return current[(iid, field)]
-    for e in sorted(sel, key=lambda x: x['ts'], reverse=True):  # newest first
+    pos = {id(x): i for i, x in enumerate(changes)}
+    newer_cover = {}  # F335: newest not-undone cover write per item (a cover undo must not overwrite a newer cover)
+    for x in changes:
+        if x.get('field') == 'cover' and entry_id(x) not in done: newer_cover[x['item']] = max(newer_cover.get(x['item'], ''), x['ts'])
+    sel_ids = {id(x) for x in sel}
+    def mark_done(e):
+        with open(UNDONE_FILE, 'a', encoding='utf-8') as f: f.write(json.dumps({'id': entry_id(e)}) + "\n")
+    # F335 (parallel review round 8): newest first by time AND journal position - two writes of one field in the same second (19 pairs:
+    # folder_series + subseries_number, merge remove + add) were undone in file order: the older skipped, the field ended on the middle value
+    for e in sorted(sel, key=lambda x: (x['ts'], pos.get(id(x), 0)), reverse=True):  # newest first
         old_show = e['old'] if e['field'] != 'description' else f"<{len(e['old'] or '')} chars>"
         print(f"  [{e['run']}] {e['title']}: {e['field']} -> {json.dumps(old_show, ensure_ascii=False)[:120]}")
         if not a.apply: continue
         if e['field'] == 'author':  # an EMPTY author object was deleted (no book had it) - nothing to restore
-            print('     (empty author removed - nothing to undo)'); continue
+            print('     (empty author removed - nothing to undo)'); mark_done(e); continue  # F335: settled (the run stayed 'open' for good)
+        if e['field'] == 'cover' and not a.force and any(x['item'] == e['item'] and x.get('field') == 'cover' and x['ts'] > e['ts'] and id(x) not in sel_ids
+                                                         and entry_id(x) not in done for x in changes):
+            print("     ⏭️ a newer cover was set since - skipped (newer cover kept; undo the newer change first or use --force)"); skipped += 1; continue
         if e['field'] != 'cover' and not a.force:
             cur = now_value(e['item'], e['field'])
+            if cur == '__gone__':
+                print("     ℹ️ the book is no longer in ABS - nothing to undo"); mark_done(e); continue
             if cur == '__unknown__':  # F183 (parallel review 2026-12-02): the current value could not be read - no blind write over a newer one
                 print("     ⏭️ current value not readable (ABS busy?) - skipped, undo again later (or --force)"); skipped += 1; continue
             if norm(e['field'], cur) != norm(e['field'], e.get('new')):
@@ -161,6 +176,11 @@ def main():
                 r = sess.post(f"{url}/api/items/{e['item']}/chapters", json={'chapters': old_c}, timeout=30)
             elif e['field'] == 'tags':
                 r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"tags": e['old'] or []}, timeout=30)
+            elif e['field'] == 'authors' and isinstance(e.get('old'), list) and isinstance(e.get('new'), list) and e['old'] and \
+                    sorted(str((x or {}).get('name') if isinstance(x, dict) else x) for x in e['old']) == sorted(str((x or {}).get('name') if isinstance(x, dict) else x) for x in e['new']):
+                # F335: an ORDER change - one PATCH keeps ABS's link order (F218): first author alone, then the whole old list
+                r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['old'][:1]}}, timeout=30)
+                if r.status_code == 200: r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['old']}}, timeout=30)
             else:
                 r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {e['field']: e['old']}}, timeout=30)
             if r.status_code == 200:

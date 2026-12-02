@@ -918,7 +918,7 @@ NF_ROOTS = {'Arts & Entertainment', 'Sports & Outdoors', 'Relationships, Parenti
             'Business & Careers', 'Money & Finance', 'Politics & Social Sciences', 'Religion & Spirituality', 'Science & Engineering', 'Computers & Technology',
             'Home & Garden', 'Travel & Tourism', 'History', 'Biographies & Memoirs', 'Language Learning'}
 TOPIC_PARENTS = {'Animals & Nature', 'Animals', 'Difficult Situations', 'Family & Relationships', '20th Century', '19th Century', 'World Literature',
-                 'Geography & Cultures', 'Social Issues', 'People & Places'}
+                 'Fairy Tales, Folk Tales & Myths', 'Geography & Cultures', 'Social Issues', 'People & Places'}
 
 def genres_from_audible(ladders, cur=None, hc=None):
     """Audible's category ladders -> (main genres, specific genres, genres to drop) with context; themes are left to theme_tag().
@@ -949,7 +949,7 @@ def genres_from_audible(ladders, cur=None, hc=None):
             leaf_g = None if ctx is None else (ctx if ctx != '?' else canonical_genre(core[-1]))
             # F316 (parallel review round 6): a TOPIC leaf is no genre ('World War II & Holocaust' on The Pale Horseman, 'Rabbits' on Loamhedge,
             # 'Music' on Snow Crash, 'Dating & Sex' on The Raven Boys): unmapped leaves under a topic node or a non-fiction root of a fiction book
-            if ctx == '?' and (core[-2] in TOPIC_PARENTS or (n[0] in NF_ROOTS and fiction_)): leaf_g = None
+            if ctx == '?' and ((core[-2] in TOPIC_PARENTS and genre_key(leaf_g or '') != 'mythology') or (n[0] in NF_ROOTS and fiction_)): leaf_g = None  # F337: only Mythology passes ('African', 'Arthurian' did)
             if leaf_g and genre_key(leaf_g) in MAIN_GENRES and leaf_g != main_here and main_here:
                 leaf_g = None if genre_key(leaf_g) in ('fantasy', 'sciencefiction') else leaf_g  # nested big genre: no own main genre
         real = (bool(leaf_g) and genre_key(leaf_g) not in GENERIC_GENRES and leaf_g != main_here or theme_tag(core[-1]) is not None) \

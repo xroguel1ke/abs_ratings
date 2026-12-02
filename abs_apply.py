@@ -81,10 +81,14 @@ def main():
             if x: owners.setdefault(x, set()).add(f"{lib}_{it['id']}")
     by_item, res = {}, Counter()
     for e in plan: by_item.setdefault(e['item'], []).append(e)
+    failed_keys = set()  # F337: books with a failed write (the web UI reopens only their review entries)
     for iid, changes in by_item.items():
+        f0_ = res['failed']
         try:  # code loop 2026-11-30 (F104): one timed-out request stopped the apply - the rest unapplied and last_written.json unsaved
             r = A.abs_session.get(f"{A.ABS_URL}/api/items/{iid}", params={'expanded': 1})
-            if r.status_code != 200: logging.warning(f"  ⚠️ {changes[0]['title']}: not in ABS any more (HTTP {r.status_code}) - skipped"); res['missing'] += len(changes); continue
+            if r.status_code == 404: logging.warning(f"  ⚠️ {changes[0]['title']}: not in ABS any more - skipped"); res['missing'] += len(changes); continue
+            if r.status_code != 200:  # F334 (parallel review round 8): ABS busy (500/502/503) is no 'missing' book - failed, apply again
+                logging.warning(f"  ⚠️ {changes[0]['title']}: ABS answered HTTP {r.status_code} - not applied, apply again later"); res['failed'] += len(changes); continue
             item = r.json(); meta = (item.get('media') or {}).get('metadata') or {}
             tags = expand_locks(A.item_tags(item)); key, title = changes[0]['key'], changes[0]['title']
             updates, old_meta = {}, {}
@@ -96,15 +100,20 @@ def main():
                     has_cover = bool((item.get('media') or {}).get('coverPath'))
                     if e.get('old') is None and has_cover:
                         logging.info(f"  ⏭️ {title}: cover - ABS has a cover by now - skipped (conflict)"); res['conflict'] += 1; continue
-                    if a.apply and A.abs_set_cover(iid, key, title, e['new'], 'applied:' + a.run, replace=has_cover): res['applied'] += 1
-                    elif not a.apply: res['would'] += 1
+                    if not a.apply: res['would'] += 1
+                    elif e.get('cover_move'):  # F334: the folder cover copied to /metadata - no URL download (ABS 400 'Failed to download image')
+                        if A.cover_to_metadata(iid, key, title, (item.get('media') or {}).get('coverPath')): res['applied'] += 1
+                        else: res['failed'] += 1
+                    elif A.abs_set_cover(iid, key, title, e['new'], 'applied:' + a.run, replace=has_cover): res['applied'] += 1
+                    else: res['failed'] += 1  # F334: a failed cover write ended green (rc 0)
                     continue
                 if f == 'chapters':  # own endpoint (abs_set_chapters): compared and written on their own
                     cur_c = (item.get('media') or {}).get('chapters') or []
                     if norm(f, cur_c) != norm(f, e.get('old')):
                         logging.info(f"  ⏭️ {title}: chapters changed since the dry run - skipped (conflict)"); res['conflict'] += 1; continue
-                    if a.apply and A.abs_set_chapters(iid, key, title, [dict(c, id=i) for i, c in enumerate(e['new'])], cur_c, 'applied:' + a.run): res['applied'] += 1
-                    elif not a.apply: res['would'] += 1
+                    if not a.apply: res['would'] += 1
+                    elif A.abs_set_chapters(iid, key, title, [dict(c, id=i) for i, c in enumerate(e['new'])], cur_c, 'applied:' + a.run): res['applied'] += 1
+                    else: res['failed'] += 1  # F334
                     continue
                 cur = meta.get(f)
                 if f == 'tags': cur = (item.get('media') or {}).get('tags')
@@ -141,8 +150,13 @@ def main():
         except Exception as e:  # code loop 2026-12-01 (F162): a non-JSON ABS answer (ValueError) stopped the apply like F104 - rest unapplied,
             # last_written.json unsaved (the next scan took the values just written for 'changed outside')
             res['failed'] += len(changes); logging.exception(f"  ⚠️ {changes[0].get('title')}: not applied ({type(e).__name__}) - apply again later")
+        if res['failed'] > f0_: failed_keys.add(changes[0].get('key'))  # F337
     if a.apply and res['applied']: A.rw_json(A.LAST_WRITTEN_FILE, A.LAST_WRITTEN)
     logging.info(f"SUMMARY: {dict(res)}" + (f" | undo: python3 abs_undo.py --run {A.RUN_ID} --apply" if a.apply else ''))
+    if a.apply and failed_keys:
+        try:
+            with open(os.path.join(A.REPORT_DIR, f'planned_changes_{a.run}.failed.json'), 'w', encoding='utf-8') as f: json.dump(sorted(failed_keys), f)
+        except OSError: pass
     return 1 if res['failed'] else (2 if res['conflict'] or res['locked'] or res['missing'] else 0)  # F241: 2 = some skipped (warning)
 
 
