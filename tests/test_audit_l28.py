@@ -1614,3 +1614,12 @@ def test_duplicate_audio_file_is_detected():
     it = {'media': {'audioFiles': [{'ino': '1', 'metadata': {'filename': 'a.m4b'}}, {'ino': '1', 'metadata': {'filename': 'a.m4b'}}]}}
     assert CA.duplicate_audio(it) == ['a.m4b']
     assert CA.duplicate_audio({'media': {'audioFiles': [{'ino': '1'}, {'ino': '2'}]}}) == []
+
+
+def test_audio_files_refuses_a_duplicated_file(tmp_path):
+    """F168: a file ABS lists twice gave a doubled timeline for the pause analysis."""
+    import chapter_audio as CA
+    p = tmp_path / 'a.m4b'; p.write_bytes(b'x')
+    f = {'ino': '1', 'duration': 10, 'metadata': {'path': str(p), 'filename': 'a.m4b'}}
+    assert CA.audio_files({'media': {'audioFiles': [f]}}) == [(str(p), 10.0)]
+    assert CA.audio_files({'media': {'audioFiles': [f, dict(f)]}}) is None

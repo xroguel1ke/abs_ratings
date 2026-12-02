@@ -67,6 +67,8 @@ def available():
 
 def audio_files(item_data):
     """[(path, duration)] of the book's playable audio files in play order, or None when one of them cannot be read here."""
+    # F168: a file ABS lists twice would be laid out twice on the timeline (every pause shifted after it) - no pause evidence then
+    if duplicate_audio(item_data): return None
     afs = [a for a in ((item_data or {}).get('media') or {}).get('audioFiles') or [] if not a.get('exclude')]
     afs.sort(key=lambda a: a.get('index') or 0)
     out = []
