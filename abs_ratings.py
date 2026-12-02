@@ -2200,7 +2200,11 @@ def title_series_tail(title, series, aud_title=None):
             if nm and (m_ := re.match(r'^(.+?)\s*[:,]\s+(.+)$', h)) and _ssn(m_.group(2), nm) and len(n(m_.group(1))) >= 3: return m_.group(1).strip()
         return h
     # the label names the series ('Book 10' alone after 'Choose Your Enemies: Ciaphas Cain: Warhammer 40,000' would leave a half title)
-    named = lambda x: any(len(n(s_.get('name'))) >= 3 and f" {n(s_.get('name'))} " in f" {n(x)} " for s_ in series)
+    # F331 (parallel review round 7): 'Roar (Stormheart #1)' in 'The Stormheart Series' - the label names the series without 'The ... Series'
+    from abs_series import series_key
+    named = lambda x: any((len(n(s_.get('name'))) >= 3 and f" {n(s_.get('name'))} " in f" {n(x)} ")
+                          or (len(series_key(s_.get('name') or '')) >= 4 and series_key(re.sub(r'[\s,#:.-]*(?:book |vol\.? |volume |no\.? )?[\d.]+\s*$', '', x, flags=re.I)) == series_key(s_.get('name') or ''))
+                          for s_ in series)
     if (m := re.match(r'^(.+?)\s*\(([^()]+)\)\s*$', t)) and named(m.group(2)) and _sbl(m.group(2), series) and (h := ok_head(m.group(1))): return h
     for m in re.finditer(r'\s*[,:]\s+|\s+[-–—]\s+', t):
         tail = t[m.end():]
@@ -4893,6 +4897,11 @@ PROMO_SENTENCES = [re.compile(x, re.I) for x in (
     r"coming (?:soon|this (?:spring|summer|fall|autumn|winter|year)|in (?:january|february|march|april|may|june|july|august|september|october|november|december|\d{4}))"
     r"(?:[,:;]? [\w'’ ,-]{0,80})?",
     r"(?:pre-?order|available|out) (?:now|today)(?:[,:;!]? [\w'’ ,-]{0,60})?",
+    # F332 (parallel review round 7): 'SOON TO BE A MAJOR MOTION PICTURE' (Children of Blood and Bone, Dune Messiah), 'Preorder your copy today',
+    # 'This title will be streaming in Audible Plus through September 1st, 2021.' (7 Cradle books)
+    r"(?:[\w' :-]{2,60} )?soon to be an? (?:original |major |epic |hit |new )*(?:amazon |netflix |prime video |hbo |tv |television )*(?:series|show|film|movie|motion picture)",
+    r"pre-?order your copy (?:now|today)",
+    r"this title will be streaming in audible plus through [\w ,]{3,40}",
 )]
 
 def strip_promo_lead(html):
@@ -4905,6 +4914,10 @@ def strip_promo_lead(html):
         sents = [x.strip(' *•–—-') for x in re.split(r'(?<=[.!])\s+|\s+[•*]\s+', lead) if x.strip(' *•–—-')]
         return bool(sents) and all(any(pt.fullmatch(x.rstrip(' .!')) for pt in PROMO_SENTENCES) for x in sents)
     out = html
+    # F332: the Audible Plus note is the first SENTENCE of the text's paragraph (no own paragraph) - only this one exact sentence goes
+    if (m_ := re.match(r'(?is)(\s*(?:<p[^>]*>)?\s*)this title will be streaming in audible plus through [\w ,]{3,40}\.\s*', out)) \
+            and len(_plain_text(out[m_.end():])) >= DESC_MIN_LEN:
+        out = m_.group(1) + out[m_.end():]
     for _ in range(3):  # 'Brought to you by Penguin.' + 'Over 1 million Discworld audiobooks sold ...' as two leads
         mb = re.match(r'(?is)(\s*(?:<p[^>]*>)?\s*)<(b|strong)>((?:(?!</?(?:b|strong)>).){1,300}?)</\2>', out)
         mp = re.match(r'(?is)\s*(?:<p[^>]*>)?(.*?)(?:</p>|<br\s*/?>)\s*(?:<br\s*/?>)?', out)
@@ -4939,7 +4952,7 @@ def build_description(current_desc, fresh, old):
 
     clean_d = RE_RATING_BLOCK.sub('', current_desc)
     clean_d = re.sub(r'(?s)^\s*\*\*Audible\*\*.*?---\s*\n*', '', clean_d)  # F282: only the old block at the start, never the user's text
-    clean_d = re.sub(r'^(?:\s|<br\s*/?>)+', '', clean_d, flags=re.I).strip()
+    clean_d = re.sub(r'^(?:\s|<br\s*/?>|<p>\s*</p>)+', '', clean_d, flags=re.I).strip()  # F333: Audible's leading empty <p></p> (26 books)
     clean_d = clean_d.replace('\\r\\n', '<br>').replace('\\n', '<br>')  # description loop 2026-11-15: a literal '\n' from a source text
     clean_d = re.sub(r'(?:<br\s*/?>\s*){3,}', '<br><br>', clean_d, flags=re.I)  # 2026-11-16: Audible's '<br /><br /><br />' = an empty line too many
     if len(lines) == 1: return clean_d  # No ratings at all: don't write an empty rating block

@@ -277,11 +277,12 @@ def dashboard():
     if tab in ('queue', 'merged', 'review'):  # these moved to the review list page
         return redirect(url_for('review_page') + {'queue': '#buecher', 'merged': '#reihen', 'review': '#reihen'}[tab])
     res = core.results()
-    counts = Counter(r.get('status') for r in res.values())
+    ign_ = {k for k, v in core.overrides().items() if isinstance(v, dict) and v.get('ignore')}  # F328: 'Ignore' acts now, not after the next scan
+    counts = Counter('ignored' if k in ign_ and r.get('status') in PROBLEM_STATUS else r.get('status') for k, r in res.items())
     status_filter = request.args.get('status', '')
     q = (request.args.get('q') or '').lower()
     problems = [dict(r, key=k) for k, r in res.items()
-                if r.get('status') in PROBLEM_STATUS and (not status_filter or r['status'] == status_filter)
+                if r.get('status') in PROBLEM_STATUS and k not in ign_ and (not status_filter or r['status'] == status_filter)
                 and (not q or q in (r.get('title') or '').lower() or q in (r.get('author') or '').lower())]
     problems.sort(key=lambda r: (r.get('status') != 'not_found', r.get('title') or ''))
     dec = core.decisions()
@@ -663,7 +664,7 @@ def _queue_process(accept, reject):
                     unread_ += 1; continue
                 # (F241: the current ABS title read above is the 'old' value - the queue's stored title goes stale)
                 new = [{'name': n.strip()} for n in x['candidate'].split(',') if n.strip()] if x['kind'] == 'authors' else x['candidate']
-                planned.append({'item': iid, 'key': x['key'], 'title': x.get('title'), 'field': x['kind'], 'old': old, 'new': new})
+                planned.append({'item': iid, 'key': x['key'], 'title': x.get('title'), 'field': x['kind'], 'old': old, 'new': new, 'qid': x['id']})  # F329: qid
         core.set_queue_decision(x['id'], 'accept')
     if bad: flash(T('%(c)s is no valid ISBN - nothing written.', c=', '.join(bad)), 'error')
     if cant_: flash(T('%(n)s entries cannot be applied automatically (fix them in ABS or discard them) - they stay on the list.', n=cant_), 'error')
@@ -1091,10 +1092,11 @@ def series_rename():
     if not se: abort(404)
     rid = 'series-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')  # F137
     os.makedirs(core.REPORT_DIR, exist_ok=True)
+    unread_ = 0
     with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
         for b in se['books']:
             try: md = (core.abs_get(s, f"/api/items/{b['id']}").json().get('media') or {}).get('metadata') or {}
-            except Exception: continue
+            except Exception: unread_ += 1; continue
             cur = [{'name': x.get('name'), 'sequence': x.get('sequence')} for x in md.get('series') or []]
             newl, seen = [], set()
             for x in cur:
@@ -1104,6 +1106,9 @@ def series_rename():
             f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': b['id'], 'key': b['key'], 'title': b['title'],
                                 'field': 'series', 'old': cur, 'new': newl, 'source': 'series_page', 'dry_run': True}, ensure_ascii=False) + '\n')
     core._SERIES_CACHE['data'] = None
+    if unread_:  # F330 (parallel review round 7): books ABS could not read were silently left out - the series ended up split
+        flash(T('ABS not reachable: %(n)s entries stay on the list - process them again later.', n=unread_), 'error')
+        return redirect(url_for('series_page'))
     new_id, err = core.RUNNER.start('apply', undo_args=['--run', rid, '--apply'], label=f"Series renamed: {old} → {new}", run_settings={'ABS_BACKUP': False})
     if err: flash(T(err), 'error'); return redirect(url_for('series_page'))
     return redirect(url_for('run_view', run_id=new_id))
@@ -1185,7 +1190,10 @@ def settings():
                 raw_v = request.form.get(key, default)
                 if ftype in ('int', 'float') and not str(raw_v if raw_v is not None else '').strip():
                     continue  # F220 (parallel review round 2): an emptied number field saved 0 (ABS_TIMEOUT=0 broke every ABS request) - kept
-                try: s[key] = core.coerce(ftype, raw_v)
+                try:
+                    v_ = core.coerce(ftype, raw_v)
+                    if ftype in ('int', 'float') and not core.num_ok(key, v_): raise ValueError(key)  # F326
+                    s[key] = v_
                 except ValueError: flash(T('%(l)s: invalid value', l=T(label)), 'error')
         if 'Schedule' in groups_in:
             s['schedule_enabled'] = request.form.get('schedule_enabled') == 'on'
@@ -1198,7 +1206,9 @@ def settings():
             if s['schedule_mode'] == 'cron' and s['schedule_enabled'] and not core.next_run_time(s):
                 # 2026-11-15: '0 */6* * *' (a missing space) was saved and silently stopped every scheduled scan for a day
                 flash(T('Schedule: invalid cron expression "%(c)s" - not saved. It needs 5 fields separated by spaces: minute hour day month weekday, e.g. 0 */6 * * *', c=s['schedule_cron']), 'error')
-                return redirect(url_for('settings') + '#' + core.section_slug(sec))
+                # F327 (parallel review round 7): the redirect threw away the WHOLE section (DRY_RUN, BATCH_SIZE ...) - only the schedule stays old
+                old_ = core.load_settings()
+                for k_ in ('schedule_cron', 'schedule_mode', 'schedule_enabled'): s[k_] = old_.get(k_, False if k_ == 'schedule_enabled' else s.get(k_))
         if 'Notifications' in groups_in:
             s['apprise_url'] = (request.form.get('apprise_url') or '').strip()
             s['notify_events'] = [e for e in core.NOTIFY_EVENTS if request.form.get('ev_' + e) == 'on']

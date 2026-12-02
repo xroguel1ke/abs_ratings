@@ -121,7 +121,7 @@ function T(s) { return (window.I18N && window.I18N[s]) || s; }
       back.querySelector('p').textContent = msg;
       back.querySelector('[data-a=yes]').textContent = T(okText || 'Confirm');
       function close(v) { document.removeEventListener('keydown', key); back.remove(); resolve(v); }
-      function key(e) { if (e.key === 'Escape') close(false); if (e.key === 'Enter') close(true); }
+      function key(e) { if (e.key === 'Escape') close(false); if (e.key === 'Enter') { e.preventDefault(); var a_ = document.activeElement && document.activeElement.getAttribute('data-a'); close(a_ === 'yes'); } }  // F325: Enter on the focused Cancel confirmed
       back.addEventListener('click', function (e) { var a = e.target.getAttribute('data-a'); if (a) close(a === 'yes'); else if (e.target === back) close(false); });
       document.addEventListener('keydown', key);
       document.body.appendChild(back); back.querySelector('[data-a=no]').focus();

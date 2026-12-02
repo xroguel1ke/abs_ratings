@@ -1867,3 +1867,17 @@ def test_round7_own_diff_review():
     src = open('abs_ratings.py', encoding='utf-8').read(); core = open('webui/core.py', encoding='utf-8').read()
     for t in ('F321', 'F322', 'F323'): assert t in src, t
     assert 'F317' in core and 'F318' in core
+
+
+def test_round7_ui_and_texts():
+    """F325-F333."""
+    import webui.core as C
+    assert not C.num_ok('BATCH_SIZE', -300) and not C.num_ok('ABS_TIMEOUT', 0) and C.num_ok('BATCH_SIZE', 25) and C.num_ok('REFRESH_DAYS', 0)  # F326
+    assert "close(a_ === 'yes')" in open('webui/static/app.js', encoding='utf-8').read()  # F325
+    app_src = open('webui/app.py', encoding='utf-8').read()
+    for t in ('F327', 'F328', 'F329', 'F330'): assert t in app_src + open('webui/core.py', encoding='utf-8').read(), t
+    assert A.title_series_tail('Roar (Stormheart #1)', [{'name': 'The Stormheart Series', 'sequence': '1'}], 'Roar') == 'Roar'  # F331
+    txt = 'x ' * 150
+    assert A.strip_promo_lead('<p>This title will be streaming in Audible Plus through September 1st, 2021. ' + txt + '</p>').startswith('<p>x')  # F332
+    assert A.strip_promo_lead('<p><b>SOON TO BE A MAJOR MOTION PICTURE</b></p><p>' + txt + '</p>').startswith('<p>x')
+    assert A.build_description('<p></p><p>Real</p>', {'Audible': {'val': 4.5, 'count': 100}}, {}).count('<p></p>') == 0  # F333

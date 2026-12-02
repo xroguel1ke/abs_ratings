@@ -254,6 +254,7 @@ def settings_import(data):
             elif t in ('str', 'text', 'libraries') and not isinstance(v, str): v = None
         except (TypeError, ValueError): v = None
         if v is None and t: continue
+        if t in ('int', 'float') and not num_ok(k, v): continue  # F326
         if k == 'schedule_time' and not (isinstance(v, str) and re.fullmatch(r'([01]?\d|2[0-3]):[0-5]\d', v)): continue
         if k == 'schedule_days' and not (isinstance(v, list) and all(isinstance(d, int) and 0 <= d <= 6 for d in v)): continue
         if k in ('schedule_enabled',) and not isinstance(v, bool): continue
@@ -348,6 +349,13 @@ def check_password(s, pw): return check_password_hash(s['password_hash'], pw or 
 def set_password(s, pw):
     s['password_hash'] = generate_password_hash(pw); s['must_change_password'] = False; save_settings(s, force=True)
 
+
+NUM_MIN = {'BATCH_SIZE': 1, 'ABS_TIMEOUT': 1, 'GR_MODE_MINUTES': 1, 'GR_MODE_DAILY': 1}  # F326: every other number >= 0
+
+def num_ok(key, v):
+    """F326 (parallel review round 7): BATCH_SIZE=-300 sliced away the last 300 books (a scan of nearly the whole library), ABS_TIMEOUT=0
+    broke every ABS request."""
+    return not isinstance(v, (int, float)) or isinstance(v, bool) or v >= NUM_MIN.get(key, 0)
 
 def coerce(ftype, value):
     if ftype == 'bool': return value in (True, 'true', 'on', '1', 'yes')
@@ -862,6 +870,9 @@ class RunManager:
                    status_reason=summary.get('ABS_HEADER', '') if summary.get('ABS_ICON') in ('warning', 'alert') else '',
                    summary=summary.get('ABS_REPORT_BODY', ''), subject=summary.get('ABS_SUBJECT', ''))
         if run['kind'] == 'undo' and rc == 0: run['status'] = 'ok'
+        if run['kind'] == 'apply' and rc in (1, 3):
+            try: reopen_failed_review(list(getattr(self.proc, 'args', None) or []))
+            except Exception: _loop_error('Review apply failed (decisions reopened)')
         if run['kind'] in ('undo', 'apply') and rc == 2:  # F241: some changes skipped (changed again since / locked / conflict)
             run.update(status='warning', status_reason='some changes were skipped (changed since, locked or not readable) - see the log')
         # code loop 2026-12-01 (F143): a save that fails (F134: runs.json could not be read) must never leave the run 'current' for good -
@@ -1288,6 +1299,32 @@ def chain_split(queue):
 
 
 def isbn_report(): return _load_json(os.path.join(REPORT_DIR, 'missing_isbn.json'), [])
+def reopen_failed_review(args):
+    """F329 (parallel review round 7): the review list saves 'accept' BEFORE the apply job - a failed apply (ABS busy: rc 1, listing failed:
+    rc 3) lost the change for good (the script never raises a decided entry again). Entries of this apply that were not journaled reopen."""
+    rid = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == '--run'), '')
+    if not rid.startswith('review-'): return 0
+    try:
+        with open(os.path.join(REPORT_DIR, f'planned_changes_{rid}.jsonl'), encoding='utf-8') as f: plan = [json.loads(l) for l in f if l.strip()]
+    except (OSError, ValueError): return 0
+    done = set()
+    try:
+        with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') as f:
+            for l in f:
+                if rid in l:
+                    try: e = json.loads(l)
+                    except ValueError: continue
+                    if e.get('source') == 'applied:' + rid: done.add((e.get('key'), e.get('field')))
+    except OSError: return 0
+    back = [p['qid'] for p in plan if p.get('qid') and (p.get('key'), p.get('field')) not in done]
+    if back:
+        with _lock:
+            d = queue_decisions()
+            for q in back: d.pop(q, None)
+            _save_json(os.path.join(CONFIG_DIR, 'review_decisions.json'), d)
+    return len(back)
+
+
 def set_queue_decision(qid, action):
     with _lock:
         d = queue_decisions(); d[qid] = {'action': action, 'ts': datetime.now().isoformat(timespec='seconds')}
@@ -1743,7 +1780,8 @@ def select_items(s, mode, text='', limit=300):
     one per line). Returns (keys, note). 'all' = None (the script picks the due books itself)."""
     res = results()
     if mode == 'problems':
-        keys = [k for k, r in res.items() if r.get('status') in PROBLEM_STATUSES]
+        ign_ = {k for k, v in overrides().items() if isinstance(v, dict) and v.get('ignore')}  # F328
+        keys = [k for k, r in res.items() if r.get('status') in PROBLEM_STATUSES and k not in ign_]
         return keys[:limit], f"{len(keys)} problem books" + (f", the first {limit}" if len(keys) > limit else '')
     libs = [l for l in (s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if l.strip()]
     if mode == 'new':
