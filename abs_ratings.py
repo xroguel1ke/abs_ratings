@@ -3070,7 +3070,8 @@ def group_confirm():
             c, d, asin_ = es[0]['ctx'], data[k], asins[k]
             tags_ = set(c.get('tags') or [])
             updates, old = {}, {}
-            if any(e['kind'] == 'asin' for e in es) and 'lock_asin' not in tags_: updates['asin'], old['asin'] = asin_, None
+            # code loop 2026-12-02 (F166): 'old' was always None - undo then CLEARED an ASIN the book had before instead of restoring it
+            if any(e['kind'] == 'asin' for e in es) and 'lock_asin' not in tags_: updates['asin'], old['asin'] = asin_, c.get('abs_asin')
             if 'lock_title' not in tags_ and d.get('title_raw') and d['title_raw'] != es[0]['title']: updates['title'], old['title'] = d['title_raw'], es[0]['title']
             if updates and abs_update(c['iid'], k, es[0]['title'], updates, old, 'group_confirm'):
                 if 'asin' in updates: ASIN_OWNERS.setdefault(asin_, set()).add(k)
@@ -6127,6 +6128,7 @@ def process_queue(work_queue, history, failed, recheck):
                     if not found and weak_ and 'lock_asin' not in tags:
                         add_review(key, title, 'asin', weak_['asin'], f"runtime (to the minute) and narrator match '{weak_['title']}'; title similarity {weak_.get('title_score')}, author {'matches' if weak_.get('author_ok') else 'differs'} - not enough for an automatic change",
                                    ctx={'iid': iid, 'cand_asin': weak_['asin'], 'aud_title': weak_.get('title'), 'abs_series': [list(p) for p in _series_pairs(meta.get('series'))], 'tags': sorted(tags), 'lang': lang,
+                                        'abs_asin': meta.get('asin'),  # F166: the ASIN ABS had (journal 'old' -> undo restores it)
                                         'cand': weak_.get('cand'), 'abs': {'title': title, 'authors': authors, 'narrators': meta.get('narrators') or [],
                                                                          'runtime_min': round((abs_dur or 0) / 60), 'series': [f"{x.get('name')} #{x.get('sequence')}" if x.get('sequence') else x.get('name') for x in (meta.get('series') or [])]}})
                     if found and found != asin and (ASIN_OWNERS.get(found, set()) - {key}):

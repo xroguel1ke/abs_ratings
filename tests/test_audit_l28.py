@@ -1590,3 +1590,10 @@ def test_missing_volumes_keep_a_series_whose_list_failed(monkeypatch, tmp_path):
     monkeypatch.setattr(A, 'series_members_full', lambda h, sa, c: [])  # 404: Audible has no such series any more -> gone
     A.missing_in_series_task()
     assert J.loads((tmp_path / 'missing_in_series.json').read_text())['series'] == []
+
+
+def test_group_confirm_journals_the_old_asin():
+    """F166: group_confirm journaled old ASIN None - undo cleared the book's previous ASIN."""
+    import inspect, abs_ratings as A
+    assert "old['asin'] = asin_, c.get('abs_asin')" in inspect.getsource(A.group_confirm)
+    assert "'abs_asin': meta.get('asin')" in inspect.getsource(A)
