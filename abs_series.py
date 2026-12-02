@@ -160,7 +160,10 @@ def foreign_series_name(name):
     if not is_latin(name): return True
     w = re.findall(r"[a-zà-ÿ]+", (name or '').lower())
     f, e = sum(x in FOREIGN_WORDS for x in w), sum(x in ENDE_WORDS for x in w)
-    if re.search(r"(?:^|\s)[ld]['’][a-zà-ÿ]", (name or '').lower()): f += 2  # French elision: "L'Assassin royal", "d'Arkadie"
+    if re.search(r"(?:^|\s)[ld]['’][a-zà-ÿ]", (name or '').lower()):  # French elision: "L'Assassin royal", "d'Arkadie"
+        # F254 (parallel review round 4): "Louis L'Amour's Lost Treasures", "The D'Artagnan Romances" are English - an English word or
+        # possessive makes the elision count once only
+        f += 1 if (e or re.search(r"['’]s\b", (name or '').lower())) else 2
     return f >= 2 and f > e  # 'Il Ciclo di The Cosmere' (2 vs 1) is foreign; 'The Fall of La Ciudad' is not
 
 def distinct_works(titles):
@@ -742,11 +745,15 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
     return fixes, count, review
 
 
-def merge_case_variant_authors(ctx, fixes):
+def merge_case_variant_authors(ctx, fixes, records=None):
     """Spellings that differ only in case ('XKarnation' / 'Xkarnation') are two ABS author entries, but a book update with the other
     spelling is matched to the same entry: the per-book fix was written again in every run (check 2026-11-15, 6 runs). The entry is
     renamed instead - ABS then merges it into the existing one. Returns the variants handled this way."""
     case_only = {v: c for v, c in fixes.items() if v != c and v.lower() == c.lower()}
+    # F251 (parallel review round 4): the entry rename changes EVERY book of that spelling - also locked ones, unjournaled. A spelling held by
+    # a book with lock_authors / lock_all / lock_metadata is left to the per-book fix (which respects locks and is journaled)
+    locked_ = {a for r in (records or []) if r['tags'] & {'lock_authors', 'lock_all', 'lock_metadata'} for a in r['authors']}
+    case_only = {v: c for v, c in case_only.items() if v not in locked_}
     if not case_only or ctx['dry_run'] or not ctx.get('session'): return set()  # test run: the per-book plan shows it as before
     done = set()
     for lib in ctx.get('library_ids') or []:
@@ -766,7 +773,7 @@ def merge_case_variant_authors(ctx, fixes):
 def apply_author_fixes(ctx, records, fixes, count):
     abs_update, dry = ctx['abs_update'], ctx['dry_run']
     changed = 0
-    merged_ = merge_case_variant_authors(ctx, fixes)
+    merged_ = merge_case_variant_authors(ctx, fixes, records)
     if merged_:
         for r in records: r['authors'] = [fixes[a] if a in merged_ else a for a in r['authors']]
         fixes = {v: c for v, c in fixes.items() if v not in merged_}
@@ -1045,7 +1052,8 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
         return True
     # Fantasy / Science Fiction always in front (an old 'Fantasy' cut off at the end came back in front one run later: ping-pong)
     out = list(mains) + big_old
-    if 'fantasy' not in fm and 'sciencefiction' not in fm and any(genre_key(g) in FANTASY_SUBGENRES for g in spec + keep): out.append('Fantasy')
+    if 'fantasy' not in fm and 'sciencefiction' not in fm and any(genre_key(g) in FANTASY_SUBGENRES for g in spec + keep):
+        out.append('Fantasy'); fm = fm | {'fantasy'}  # F252 (parallel review round 4): ok() saw no Fantasy yet - 'Space Opera' went one pass later
     out += [g for g in spec if ok(g)] + [g for g in keep if ok(g)] + old_mains  # Audible's first; old main genres fill what is left
     seen, res = set(), []
     for g in out:
@@ -1502,7 +1510,8 @@ def fix_languages(ctx, records, allowed):
     if not allowed: return 0
     abs_update, dry = ctx['abs_update'], ctx['dry_run']
     lang = lambda r: LANG_NAMES.get(str(r.get('language') or '').strip().lower(), str(r.get('language') or '').strip())
-    nk = lambda xs: {_k_ for x in xs or [] if x and (_k_ := name_key(x))}
+    # F249: 'Full Cast' / 'Various' are no shared narrator (English and German productions both carry them)
+    nk = lambda xs: {_k_ for x in xs or [] if x and (_k_ := name_key(x)) and _k_ not in ('fullcast', 'various', 'variousnarrators', 'unknown', 'multiplenarrators')}
     by = {}
     for r in records:
         for s in r['series']: by.setdefault((r['lib'], series_key(s['name'])), []).append(r)
@@ -1510,6 +1519,15 @@ def fix_languages(ctx, records, allowed):
     for r in records:
         if 'lock_language' in r['tags'] or 'lock_all' in r['tags'] or 'lock_metadata' in r['tags']: continue
         cur = lang(r)
+        # F249 (parallel review round 4): the FIRST series that disagreed won, even when another series of the book confirms its language
+        from collections import Counter as _C
+        votes_ = []
+        for s in r['series']:
+            o_ = [o for o in by.get((r['lib'], series_key(s['name'])), []) if o['id'] != r['id'] and lang(o) in allowed]
+            if len(o_) >= 2:
+                t_, n2_ = _C(lang(o) for o in o_).most_common(1)[0]
+                if n2_ >= 0.9 * len(o_): votes_.append(t_)
+        if cur in votes_ or len(set(votes_)) > 1: continue
         for s in r['series']:
             others = [o for o in by.get((r['lib'], series_key(s['name'])), []) if o['id'] != r['id'] and lang(o) in allowed]  # 'und'/wrong ones don't vote
             if len(others) < 2: continue
@@ -1722,6 +1740,8 @@ def fill_folder_numbers(ctx, records):
         if 'lock_series' in r['tags'] or 'lock_all' in r['tags'] or 'lock_metadata' in r['tags']: continue
         parts = [p for p in str(r.get('path') or '').replace('\\', '/').split('/') if p.strip()]
         if len(parts) < 3 or not (m := FOLDER_NUM_RE.match(parts[-1])): continue
+        # F248 (parallel review round 4): '1636 - The Saxon Uprising' = the title '1636: The Saxon Uprising' - no series number 1636
+        if re.match(rf'^\s*0*{re.escape(m.group(1))}\b', r.get('title') or ''): continue
         num = _n(float(m.group(1)))
         if folder_nums.get((r['lib'], parts[-3].lower(), parts[-2].lower()), []).count(m.group(1)) != 1: continue
         new, did = [], None
@@ -1920,6 +1940,11 @@ def fill_from_subseries(ctx, records):
             subs.setdefault(sub[0][0], []).append((r, sub[0][2]))
         if not subs or len(subs) != 1: continue
         (ks, members), = subs.items()
+        # F250 (parallel review round 4): S must sit INSIDE U - every library book of S also holds U, none with a U number yet
+        # ('The Cosmere' #7 on The Alloy of Law made 'Mistborn #10')
+        all_s_ = [r for r in records if r['lib'] == lib and any(series_key(x['name']) == ks for x in r['series'])]
+        if not all(any(series_key(x['name']) == ku for x in r['series']) for r in all_s_): continue
+        if any(num(x.get('sequence')) is not None for r in all_s_ for x in r['series'] if series_key(x['name']) == ku): continue
         if any(yr(r) is None or yr(r) <= max(years_num) for r, _ in members): continue
         if any(q != int(q) for _, q in members) or len({q for _, q in members}) != len(members): continue
         for r, q in members:
@@ -1975,6 +2000,7 @@ def remove_role_credits(ctx, records, known_roles=()):
                           {'authors': [{'name': a} for a in r['authors']]}, 'role_note_removed'):
                 changed += 1
                 logging.info(f"   🎨 AUTHOR NOTE{' (DRY_RUN)' if dry else ''}: '{r['title']}': {r['authors']} -> {clean}")
+                r['authors'] = clean  # F253: later steps (review lists, report) used the old names
             continue
         drop = [a for i, a in enumerate(r['authors']) if is_role_credit(a) or (i > 0 and author_key(a) in roles and author_key(a) not in first)]
         keep = [a for a in r['authors'] if a not in drop]
@@ -1990,7 +2016,7 @@ def remove_role_credits(ctx, records, known_roles=()):
         if keep == r['authors'] or not keep: continue  # never leave a book without author
         if abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'authors': [{'name': a} for a in keep]},
                       {'authors': [{'name': a} for a in r['authors']]}, 'role_credit_removed'):
-            changed += 1
+            changed += 1; r_old_ = r['authors']; r['authors'] = keep  # F253
             logging.info(f"   🎨 ONLY AUTHORS{' (DRY_RUN)' if dry else ''}: '{r['title']}': removed {', '.join(drop)}")
     return changed
 

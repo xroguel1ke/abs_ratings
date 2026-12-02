@@ -271,7 +271,7 @@ def test_generic_subtitles_and_chapter_title_cleanup():
         assert A.RE_GENERIC_SUBTITLE.fullmatch(x), x
     for x in ('A Novel of the Samurai Era', 'A LitRPG Adventure', 'The Town of Strife I', 'Novel Approaches'):
         assert not A.RE_GENERIC_SUBTITLE.fullmatch(x), x
-    assert "if lib_ok_ and gen_s and (RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip()) or _mks(gen_s))" in SRC
+    assert "if lib_ok_ and gen_s and (RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip()) or _mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip()))" in SRC
     assert "'chapter_titles_cleaned'" in SRC
 
 
@@ -1708,7 +1708,7 @@ def test_parallel_review_round2_book_step():
     """F201 meta follows the written values, F202 NEW_PENDING only after a written sync, F203 FILLED_NARR after the write,
     F204 lock_subtitle net, F205 rating-only pass handles a deleted book."""
     src = open('abs_ratings.py', encoding='utf-8').read()
-    assert "meta.update(_copy.deepcopy(wr_))" in src and "and meta_ok_:" in src and "if 'narrators' in wr_ and narr_filled_:" in src
+    assert "meta.update(_copy.deepcopy({k_: v_ for k_, v_ in wr_.items()" in src and "and meta_ok_:" in src and "if 'narrators' in wr_ and narr_filled_:" in src
     assert "if 'lock_subtitle' in tags and 'subtitle' in abs_updates:" in src and src.count("narr_filled_ = True") == 3
     assert "F205" in src
 
@@ -1730,8 +1730,7 @@ def test_parallel_review_round2_rest():
     assert A.match_author(['Jo Nesbo'], 'Jo Nesbø') and A.match_author(['Ulrich Strauss'], 'Ulrich Strauß') and S.name_key('Stanislaw Lem') == S.name_key('Stanisław Lem') if hasattr(S, 'name_key') else True
     assert A.clean_title_sim('Mistborn: The Well of Ascension', 'Mistborn: The Hero of Ages') == 0.0
     assert A.clean_title_sim('Dune', 'Dune: Book One') > 0.9
-    v, why = A.asin_plausibility('Mistborn: The Well of Ascension', ['Brandon Sanderson'], 'Mistborn: The Hero of Ages', None, ['Brandon Sanderson'], [], [], None, None)
-    assert 'title 1.15' not in ' '.join(why)
+    # (F209 taken back in round 4: no effect on its case)
     import inspect
     assert "merge_id('series', getattr(cand, 'lib', ''), target.name, cand.name)" in inspect.getsource(S.merge_check)  # F207
     # F213 opening credits: chapter 1 keeps its own name when the file lacks Audible's opening credits
@@ -1767,3 +1766,18 @@ def test_perf_batch_i14_i18_same_results():
         assert (S.name_relation(N(a), N(b)) in ('similar', 'exact')) == (exp_sim is not None or a == b)
     src = open('abs_ratings.py', encoding='utf-8').read()
     assert "jit_ = 0.0 if source == 'hardcover'" in src and "_SUM_SH.get(a2)" in src
+
+
+def test_parallel_review_round4():
+    """F248-F273 (parallel review round 4)."""
+    import abs_ratings as A, abs_series as S
+    assert not A.match_author(['J.D. Robb'], 'J.D. Salinger') and not A.match_author(['J.R.R. Tolkien'], 'J.R. Ward')  # F261
+    assert A.match_author(['J. R. R. Tolkien'], 'J.R.R. Tolkien')
+    assert A.RE_SERIES_LABEL_SUB.fullmatch('Peter Grant, Book 2') and not A.RE_SERIES_LABEL_SUB.fullmatch('The Beginning of the Collapse')  # F270
+    ok, why = A.hc_audible_crosscheck({'title': 'Death: Genesis 7', 'series': [('Death: Genesis', 7)], 'authors': ['A'], 'alts': []},
+                                      {'title_raw': 'Death: Genesis 12', 'authors_raw': ['A'], 'meta_raw': {'series': [{'name': 'Death: Genesis', 'part': '12'}]}})
+    assert not ok  # F269
+    assert not S.foreign_series_name("Louis L'Amour's Lost Treasures") and S.foreign_series_name("L'Assassin royal")  # F254
+    assert S.rebuild_genres(['Romance', 'Space Opera'], [['Romance', 'Fantasy']], 6) == S.rebuild_genres(S.rebuild_genres(['Romance', 'Space Opera'], [['Romance', 'Fantasy']], 6), [['Romance', 'Fantasy']], 6)  # F252
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    for t in ('F255', 'F256', 'F258', 'F259', 'F260', 'F262', 'F263', 'F271', 'F272', 'F273'): assert t in src, t

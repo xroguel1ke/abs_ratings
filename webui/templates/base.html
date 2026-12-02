@@ -27,7 +27,7 @@
  q.addEventListener('keydown',e=>{ if(e.key==='Escape') box.hidden=true; });
 })();</script>
 </div>
-<span class="right">{% if running %}<a class="runpill" href="{{ url_for('run_view', run_id=current_run.id) }}" title="{{ current_run.label|run_label }}"><span class="badge running"><span class="live"></span>{{ _('Scan running') }}<span id="runpct"></span></span></a>
+<span class="right">{% if running and not current_run %}<a class="runpill" href="{{ url_for('runs') }}"><span class="badge running"><span class="live"></span>{{ _('Scan running') }}</span></a>{% elif running %}<a class="runpill" href="{{ url_for('run_view', run_id=current_run.id) }}" title="{{ current_run.label|run_label }}"><span class="badge running"><span class="live"></span>{{ _('Scan running') }}<span id="runpct"></span></span></a>
 <script>(function(){ const el=document.getElementById('runpct'); async function tick(){ try{ const j=await (await fetch("{{ url_for('api_run_progress', run_id=current_run.id) }}")).json();
  if(j.status!=='running'){ el.textContent=''; return; } el.textContent=j.total? ' · '+Math.round(j.pct||0)+' %' : ''; }catch(e){} setTimeout(tick, 5000); } tick(); })();</script>{% elif next_run %}<a class="nextpill" href="{{ url_for('runs') }}" title="{{ _('Next scheduled scan') }}: {{ next_run|dt }}"><span class="muted">{{ _('Next scan') }}</span> {{ next_run|when }}</a>{% endif %}
 <button type="button" class="iconbtn" id="theme-toggle" title="{{ _('Light / dark') }}">{{ icon('moon') }}</button>

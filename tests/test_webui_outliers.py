@@ -264,7 +264,7 @@ def test_parallel_review_webui_batch():
     """F189-F200 (parallel review 2026-12-02)."""
     import inspect
     app_src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'webui', 'app.py'), encoding='utf-8').read()
-    assert "core.save_override(key, {'asin': '', 'goodreads': '', 'hardcover': '', 'identity': ''})" in app_src  # F189
+    assert "core.save_override(key, {'asin': '', 'goodreads': '', 'hardcover': '', 'identity': '', 'test': ''})" in app_src  # F189
     assert "cant_ += 1; continue" in app_src and "unread_ += 1; continue" in app_src  # F190 / F191
     assert "raw_.replace('Z', '+00:00')" in app_src and "core.drop_review_entry('languages', key)" in app_src  # F192 / F193
     assert "if kind in ('apply', 'undo'): dry = False" in inspect.getsource(C.RunManager.start)  # F194

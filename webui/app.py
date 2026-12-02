@@ -298,7 +298,8 @@ def dashboard():
              'other_edition': counts.get('other_edition', 0), 'not_found': counts.get('not_found', 0),
              'no_ratings_yet': counts.get('no_ratings_yet', 0), 'ignored': counts.get('ignored', 0),
              'merged': len(merged), 'review': len(rv.get('series', [])) + len(rv.get('authors', [])),
-             'queue': len(queue), 'other': len(rv.get('languages') or []) + len(rv.get('other') or []) + len(rv.get('outliers') or []),  # F129: F128's list too
+             'queue': (lambda q_: len(q_[0]) + len(q_[2]))(core.chain_split(queue)),  # F268: as the review list counts (chain's books aside)
+             'other': len(rv.get('languages') or []) + len(rv.get('other') or []) + len(rv.get('outliers') or []),  # F129: F128's list too
              'history': core.history_count()}
     sources = core._load_json(os.path.join(core.CONFIG_DIR, 'source_health.json'), {})
     return render_template('dashboard.html', sources=sources, tab=tab, tiles=tiles, problems=problems, merged=merged, review=rv, queue=queue,
@@ -353,12 +354,12 @@ def problem(key):
         if not data and action != 'retry':
             flash(T('Please enter an ASIN or a link.'), 'error'); return redirect(url_for('problem', key=key))
         if not data and action == 'retry':  # F189 (parallel review 2026-12-02): a tested wrong ASIN / link stayed for good - 'without override' drops it
-            core.save_override(key, {'asin': '', 'goodreads': '', 'hardcover': '', 'identity': ''})
+            core.save_override(key, {'asin': '', 'goodreads': '', 'hardcover': '', 'identity': '', 'test': ''})
         if data:
-            # F238 (parallel review round 3): 'test run first' saved the ASIN for good - the next REAL scan wrote it. A test override is used
-            # by test runs only; applying it ('apply') makes it a normal override
-            data['test_only'] = True if action == 'test' else ''
-            core.save_override(key, data)
+            # F238/F255: 'test run first' keeps the entered values APART ('test') - only test runs use them; the book's real override
+            # (a manual ASIN, ignore, identity) stays as it is. 'apply' makes them the real override and drops the test values
+            if action == 'test': core.save_override(key, {'test': data})
+            else: core.save_override(key, dict(data, test=''))
         run_id, err = core.RUNNER.start('item', dry_run=(action == 'test'), only_items=[key],
                                         label=f"Single book: {res.get('title')}", run_settings={'ABS_BACKUP': False})
         if err: flash(T(err), 'error'); return redirect(url_for('problem', key=key))
@@ -1190,7 +1191,9 @@ def settings():
             s['schedule_enabled'] = request.form.get('schedule_enabled') == 'on'
             s['schedule_mode'] = 'cron' if request.form.get('schedule_mode') == 'on' else 'simple'
             s['schedule_days'] = [int(d) for d in request.form.getlist('schedule_days') if str(d).isdigit() and int(d) <= 6]  # F109
-            s['schedule_time'] = request.form.get('schedule_time') or '02:30'
+            t_ = request.form.get('schedule_time') or '02:30'  # F265 (parallel review round 4): '24:00' made every page a 500
+            if re.fullmatch(r'([01]?\d|2[0-3]):[0-5]\d', t_): s['schedule_time'] = t_
+            else: flash(T('%(l)s: invalid value', l=T('Time')), 'error')
             s['schedule_cron'] = (request.form.get('schedule_cron') or '').strip() or '30 2 * * *'
             if s['schedule_mode'] == 'cron' and s['schedule_enabled'] and not core.next_run_time(s):
                 # 2026-11-15: '0 */6* * *' (a missing space) was saved and silently stopped every scheduled scan for a day

@@ -938,7 +938,7 @@ def certainty_score(search_title, authors, narrators, abs_dur, publisher, year, 
     Deductions: ASIN found by search -5, ratings of another edition -20, open review entry -15. Returns (score, {part: points})."""
     if not aud or not aud.get('title_raw'): return 0, {'no Audible product': 0}
     parts = {}
-    t = max(search_match_score(search_title, aud['title_raw'], aud.get('subtitle_raw')), clean_title_sim(search_title, aud['title_raw']))  # F209
+    t = max(search_match_score(search_title, aud['title_raw'], aud.get('subtitle_raw')), title_similarity(clean_title(search_title), clean_title(aud['title_raw'])))  # (F209 taken back: no effect on its case, lower scores elsewhere)
     parts['title'] = round(25 * min(1.0, t))
     # 2026-11-29 (Howling Dark, 55): the file's tags had author and narrator swapped - the run fixes that, the score counted it as a
     # mismatch. A name the book carries in the other field is the same evidence: it counts (Audible's values are never copied in - that
@@ -965,7 +965,7 @@ def certainty_score(search_title, authors, narrators, abs_dur, publisher, year, 
 def asin_plausibility(abs_title, abs_authors, aud_title, aud_sub, aud_authors, abs_narrators=(), aud_narrators=(), abs_dur=None, aud_dur=None):
     """Deterministic check (no LLM): does the product behind the ASIN look like THIS book?
     Returns (verdict, reasons): 'wrong' = title AND author contradict (the ASIN belongs to another book), 'suspicious' = one of them is off, 'ok'."""
-    t = max(search_match_score(abs_title, aud_title, aud_sub), clean_title_sim(abs_title, aud_title or ""))  # F209
+    t = max(search_match_score(abs_title, aud_title, aud_sub), title_similarity(clean_title(abs_title), clean_title(aud_title or "")))
     auth = match_author(abs_authors, ", ".join(aud_authors or [])) if (abs_authors and aud_authors) else None  # None = cannot tell
     reasons = [f"title {t:.2f}", "author " + {True: "✓", False: "✗", None: "?"}[auth]]
     if t < 0.5 and auth is False:
@@ -1417,7 +1417,9 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
         for f_ in [f_ for f_, v_ in updates.items() if listing_value(f_, v_) in _UNDONE_VAL.get((key, f_), ())]:
             logging.info(f"        ↩️ {f_}: '{listing_value(f_, updates[f_])}' was undone by you before - not written again (lock_{f_} to keep it for good)")
             updates = {k_: v_ for k_, v_ in updates.items() if k_ != f_}
-        if not updates and tags is None: return False
+        if not updates and tags is None:
+            if written is not None: written['_undone'] = True  # F258: refused by the undo rule (not an ABS error)
+            return False
     if tags is not None and key and not str(source).startswith(('applied:', 'review', 'manual', 'series_page', 'book_page')):
         # code loop 2026-12-01 (F163): the rule above skipped tags - theme tags YOU undid came back with the next scan
         journal_last(key, 'asin')
@@ -2336,7 +2338,7 @@ def match_author(abs_authors, web_author):
             if len(sq := re.sub(r'[^a-z0-9]', '', abs_clean)) >= 6 and sq == re.sub(r'[^a-z0-9]', '', wa): return True  # 'Inadvisably Compelled' = 'InadvisablyCompelled'
             a_tok = {t for t in re.split(r'[^a-z0-9]+', abs_clean) if t and t not in _NAME_SUFFIX_TOK}
             wa_tok = {t for t in re.split(r'[^a-z0-9]+', wa) if t and t not in _NAME_SUFFIX_TOK}
-            if len(a_tok.intersection(wa_tok)) >= 2: return True
+            if len({t_ for t_ in a_tok & wa_tok if len(t_) >= 2}) >= 2: return True  # F261: 'J.D. Robb' != 'J.D. Salinger' (initials no shared words)
             if len(a_tok.intersection(wa_tok)) == 1 and len(a_tok) == 1: return True
             a_list, w_list = [t for t in re.split(r'[^a-z0-9]+', abs_clean) if t], [t for t in re.split(r'[^a-z0-9]+', wa) if t]
             if len(a_list) >= 2 and len(w_list) >= 2 and a_list[-1] == w_list[-1] and a_list[0] != w_list[0] and (
@@ -3351,8 +3353,9 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                          or (t_score >= 0.99 and any(an is not None and cn is not None and an == cn and an >= 2  # exact title + same number, series named differently
                                                      for _, an in _series_pairs(abs_series) for _, cn in _series_pairs((p.get("meta_raw") or {}).get("series"))))):
                 rel, diff = LAST_SEARCH['related'], abs((duration or 0) - (p.get('runtime_sec') or 0))
-                if rel is None or diff < rel['_diff']:
-                    LAST_SEARCH['related'] = dict(p, _diff=diff)
+                pl_ = map_language((p.get('meta_raw') or {}).get('language')) if (p.get('meta_raw') or {}).get('language') else None
+                if (rel is None or diff < rel['_diff']) and not (lang and pl_ and book_lang_allowed(lang) and pl_ != map_language(lang)):
+                    LAST_SEARCH['related'] = dict(p, _diff=diff)  # F262: never the ratings of an edition in another language
             # Author written in another script (ABS 'Rifujin na Magonote' vs Audible '理不尽な孫の手'): no contradiction if narrator and runtime (+-2 min) agree
             if not auth_ok and a_narr and c_narr and a_narr & c_narr and duration and p.get('runtime_sec') and abs(duration - p['runtime_sec']) <= 120:
                 cand_auth = ", ".join(p.get('authors_raw') or [])
@@ -3457,8 +3460,10 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                 if (strict or near_only) and not dur_ok and dur_near_n:  # keep looking: a candidate with exact runtime beats an approximate one
                     if near_pick is None: near_pick = (cand, dict(LAST_MATCH), msg)
                     continue
-                if t_score < 0.99:
-                    if best_pick is None or (round(t_score, 2), dur_ok) > best_pick[0]: best_pick = ((round(t_score, 2), dur_ok), cand, dict(LAST_MATCH), msg)
+                # F260 (parallel review round 4): a hit WITHOUT the author check (title + runtime only) ended the search and blocked the right
+                # book of the right author - it only ranks behind every confirmed hit
+                if t_score < 0.99 or not auth_ok:
+                    if best_pick is None or (bool(auth_ok), round(t_score, 2), dur_ok) > best_pick[0]: best_pick = ((bool(auth_ok), round(t_score, 2), dur_ok), cand, dict(LAST_MATCH), msg)
                     continue
                 if not pub_year and SEARCH_CTX.get('pub') and SEARCH_CTX.get('year'):
                     if pending_pick is None: pending_pick = (cand, dict(LAST_MATCH), msg)
@@ -4061,7 +4066,12 @@ def hc_audible_crosscheck(hc, aud):
     other_n = sorted({str(sp) for sn, sp in hc.get('series') or [] for cs in (aud.get('meta_raw') or {}).get('series') or []
                       if sn and sp is not None and (m_ := re.search(r'\d+(?:\.\d+)?', str(cs.get('part') or '')))
                       and float(m_.group(0)) != float(sp) and title_similarity(sn, cs.get('name') or '') >= 0.85})
-    if other_n and not same_series and not tied and not non_english and t < 0.95 and not (hw and aw and hw <= aw):
+    # F269 (parallel review round 4): 'Death: Genesis 7' vs 'Death: Genesis 12' scored 1.15 on the heads ('Death') - titles equal up to
+    # their numbers, the numbers different = another volume (its rating line stood in the book's description)
+    nn_ = lambda x: re.sub(r'\s+', ' ', re.sub(r'\d+', ' ', normalize_title_text(x or ''))).strip()
+    num_diff_ = bool(nn_(hc.get('title')) and nn_(hc.get('title')) == nn_(aud.get('title_raw'))
+                     and re.findall(r'\d+', normalize_title_text(hc.get('title') or '')) != re.findall(r'\d+', normalize_title_text(aud.get('title_raw') or '')))
+    if other_n and not same_series and not tied and not non_english and (t < 0.95 or num_diff_) and not (hw and aw and hw <= aw):
         return False, why + f", other number of the same series on Hardcover (#{'/'.join(other_n)})"
     # another volume (2026-11-09, library: 'Throne Hunters 4' cached as 'Throne Hunters: Throne Hunters, Book 1'): both titles carry a
     # volume number and they share none -> not the same book, whatever the title score says (containment counts 'Throne Hunters')
@@ -5447,6 +5457,12 @@ def undone_before(key, field, v):
     journal_last(key, 'asin')
     return bool(v) and _undo_sig(field, v) in _UNDONE_VAL.get((key, field + '_v'), ())
 
+# F270 (parallel review round 4): Audible's series LABEL as subtitle on new books ('Peter Grant, Book 2', 'Alcatraz, Book 3', 'A Novel in the
+# Safehold Series (#6)', "Gaunt's Ghosts: Warhammer 40,000, Book 5") - the series field says that; ~40 books since 24.11.
+RE_SERIES_LABEL_SUB = re.compile(r"(?i)(?:.{2,90}?,\s*(?:book|volume|vol\.?|part|band|teil)\s*(?:\d+(?:\.\d+)?|[ivxlc]+|one|two|three|four|five|six|seven|eight|nine|ten)"
+                                 r"|an?\s+novel\s+(?:in|of)\s+the\s+.{2,60}?\s+series(?:\s*\(#?\d+(?:\.\d+)?\))?"
+                                 r"|(?:book|volume|vol\.?|part)\s*\d+(?:\.\d+)?\s+(?:of|in)\s+(?:the\s+)?.{2,60}?)")
+
 def journal_last(key, field):
     """Our last real write of this field (changes.jsonl; undone writes don't count). Read once per run."""
     with IO_LOCK:
@@ -5492,10 +5508,11 @@ def reapply_reverted(item, iid, key, title, meta, tags):
             with IO_LOCK: accept_()  # F227 (parallel review round 3): the ASIN changed since - the normal rules decide; no re-check in every run
             continue
         logging.info(f"      -> ↩️ {field} is back at its value from before our change: '{listing_value(field, e.get('old'))}' -> '{listing_value(field, e.get('new'))}' written again ({src})")
-        if abs_update(iid, key, title, {field: e.get('new')}, {field: meta.get(field)}, f'reapply:{src}'):
+        w_ = {}
+        if abs_update(iid, key, title, {field: e.get('new')}, {field: meta.get(field)}, f'reapply:{src}', written=w_):
             done[field] = e.get('new')
-        else:
-            with IO_LOCK: accept_()  # F227: refused (undone by you / ABS error): the current value is accepted
+        elif w_.get('_undone'):
+            with IO_LOCK: accept_()  # F227/F258: refused because you undid it - accepted; an ABS error is retried next run
     return done
 
 def watch_changes(key, item):
@@ -5991,7 +6008,7 @@ def process_queue(work_queue, history, failed, recheck):
                 asin, lang = meta.get('asin'), meta.get('language')
                 authors = [a.get('name') if isinstance(a, dict) else a for a in meta.get('authors', [])]
                 ov = OVERRIDES.get(key) or {}
-                if ov.get('test_only') and not DRY_RUN: ov = {}  # F238: a test run's override never reaches a real run
+                if DRY_RUN and isinstance(ov.get('test'), dict): ov = {**ov, **ov['test']}  # F238/F255: test values only in test runs
                 if ov.get('asin') and ov['asin'] != asin:
                     # Manual ASIN from the web UI: written to ABS and protected like lock_asin
                     logging.info(f"      -> ✋ Manual ASIN {ov['asin']} (was {asin})")
@@ -6204,7 +6221,8 @@ def process_queue(work_queue, history, failed, recheck):
                     found = None
                     target_is_german = str(check_lang).lower() in GERMAN_LANG_CODES
                     
-                    if target_is_german:
+                    if plaus == 'wrong' or num_conflict: pass  # F263: never the alternate listing of a product judged another book / volume
+                    elif target_is_german:
                         if aud_data and aud_data.get('variant_asin_de'):
                              found = aud_data['variant_asin_de']
                              logging.info(f"        🔗 Found ASIN via HTML Link (hreflang='de-de'): {found}")
@@ -6220,7 +6238,8 @@ def process_queue(work_queue, history, failed, recheck):
                         # folder and ABS name different narrators: search for the folder's recording, runtime to 2 min (Fool's Errand flip 2026-11-09)
                         narr_override = fn_; SEARCH_CTX_need_exact = True
                     else: SEARCH_CTX_need_exact = False
-                    search_narr = narr_override or ([] if plaus == "wrong" else (meta.get("narrators") or []))
+                    # F259 (parallel review round 4): without an ABS narrator the folder's '{Narrator}' was ignored - another recording was taken
+                    search_narr = narr_override or ([] if plaus == "wrong" else (meta.get("narrators") or folder_narrators(item_data) or []))
                     SEARCH_CTX['dup_claim'] = bool(asin and (ASIN_OWNERS.get(asin, set()) - {key}))  # another ABS book has the same ASIN
                     SEARCH_CTX['pub'], SEARCH_CTX['year'] = meta.get('publisher'), meta.get('publishedYear')
                     SEARCH_CTX['key'] = key; SEARCH_CTX['has_asin'] = bool(asin)
@@ -6263,6 +6282,7 @@ def process_queue(work_queue, history, failed, recheck):
                                                       only_domain=None, narrators=[] if plaus == 'wrong' else search_narr,
                                                       abs_series=search_series(lib_id, meta.get("series")))
                     weak_ = LAST_SEARCH.get('weak')
+                    rel_main_ = LAST_SEARCH.get('related')  # F262: the main search's other-edition fallback (later searches reset it)
                     if not found and USE_AUDIBLE_API and meta.get('series') and abs_dur and not search_only and not folder_fix:
                         LAST_MATCH.clear()
                         found = find_missing_asin_via_series(search_title, authors, abs_dur, lang, raw_title=title, required_lang=lang_target,
@@ -6340,7 +6360,7 @@ def process_queue(work_queue, history, failed, recheck):
                         logging.info(f"      -> ⏭️ No product of this volume found: nothing is taken from '{aud_data.get('title_raw')}' (another volume), ASIN stays for a manual look")
                         add_review(key, title, "asin", asin, f"ASIN belongs to another volume ('{aud_data.get('title_raw')}') and no safe replacement was found")
                         aud_data, skip_meta = None, True; aud_rejected_ = True
-                    rel = LAST_SEARCH.get('related')
+                    rel = LAST_SEARCH.get('related') or locals().get('rel_main_')  # F262
                     if rel and not (max(title_similarity(search_title, rel.get('title_raw') or ''), title_similarity(title, rel.get('title_raw') or ''),
                                         search_match_score(title, rel.get('title_raw') or '', rel.get('subtitle_raw'))) >= 0.8
                                     and match_author(authors, ', '.join(rel.get('authors_raw') or []))):  # safety net: never the ratings of ANOTHER book
@@ -6690,7 +6710,8 @@ def process_queue(work_queue, history, failed, recheck):
                     # 'A Thriller', 'A Novella') carries no information - it goes (the file-tag guard below keeps it when ABS would restore it)
                     gen_s = abs_updates.get('subtitle', meta.get('subtitle')) or ''
                     from abs_series import marketing_subtitle as _mks
-                    if lib_ok_ and gen_s and (RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip()) or _mks(gen_s)) and not ({'lock_subtitle', 'lock_title'} & set(tags)):
+                    if lib_ok_ and gen_s and (RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip()) or _mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())) \
+                            and not ({'lock_subtitle', 'lock_title'} & set(tags)):
                         # F170: also a series' marketing tail ('A Military Portal Fantasy LitRPG Series' - Audible's own subtitle of The Second Realm)
                         abs_updates['subtitle'] = ''
                         log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
@@ -7433,7 +7454,9 @@ def process_queue(work_queue, history, failed, recheck):
                             # F201 (parallel review round 2): later writes (Hardcover year / genres, ISBN, language) compared against and journaled
                             # the PRE-run values - an undo restored the wrong value, undone genres came back via 'g_now'
                             import copy as _copy
-                            meta.update(_copy.deepcopy(wr_))
+                            # F256 (parallel review round 4): narrators just COPIED from Audible would prove 'same recording' against
+                            # themselves (description replacement, audio ISBN) - they stay out of meta
+                            meta.update(_copy.deepcopy({k_: v_ for k_, v_ in wr_.items() if not (k_ == 'narrators' and narr_filled_)}))
                             if 'narrators' in wr_ and narr_filled_:
                                 with IO_LOCK: FILLED_NARR.add(key)  # F203: only narrators really written
                     else: logging.info("        ✅ No metadata updates necessary.")
@@ -7729,7 +7752,7 @@ def process_queue(work_queue, history, failed, recheck):
                         if an in add_: logging.info(f"        ℹ️ {an}: a role name elsewhere, but this book's Hardcover entry credits them as author")
                     for an in co_late[1]:
                         if an not in add_: logging.info(f"        ℹ️ Not added as author: {an} ({hc_role_.get(author_key_s(an)) or 'translator / illustrator / editor'})")
-                    base_ = [x['name'] for x in (abs_updates.get('authors') or [])] or list(authors)
+                    base_ = [x.get('name') if isinstance(x, dict) else x for x in (meta.get('authors') or [])] or list(authors)  # F273: what ABS has (meta follows the written values, F201)
                     if add_:
                         order_ = [b_ for b_ in co_late[0] if b_ in add_ or match_author(base_, b_)]
                         lead_ = editor_lead(base_, order_, (aud_data or {}).get('authors_raw')) if lib_ok_ else []
@@ -7767,7 +7790,10 @@ def process_queue(work_queue, history, failed, recheck):
                     # German book, or the same ISBN on several different books (Ishura 2 = Overlord 9): replaced only by a verified ISBN below
                     l_c = map_language(meta.get('language')) if meta.get('language') else None
                     foreign_ = ('9782', '9783', '9784', '97884', '97888', '97890', '97894')
-                    if len(i_c) == 13 and ((l_c == 'English' and i_c.startswith(foreign_)) or (l_c == 'German' and i_c.startswith(tuple(x for x in foreign_ if x != '9783')))):
+                    # F271 (parallel review round 4): an English book takes only English groups (978-0/1, 979-8) - 979-10 (France), 978-602
+                    # (Indonesia) passed the short block list; a German book also loses 979-1x / 978-6xx (978-1 stays: Pottermore editions)
+                    if len(i_c) == 13 and ((l_c == 'English' and not i_c.startswith(ISBN_GROUPS['english'])) or
+                                           (l_c == 'German' and i_c.startswith(tuple(x for x in foreign_ if x != '9783') + ('9791', '9786')))):
                         bad_isbn = f"registration group {i_c[:4]} does not fit a {l_c} book"
                     elif (others_ := [o for o in ISBN_OWNERS.get(i_c, set()) - {key} if KEY_ASIN.get(o) and KEY_ASIN.get(o) != asin]):
                         own_fits = lambda l: bool(l) and str(i_c).startswith(ISBN_GROUPS.get(str(l).lower(), ('-',)))
@@ -7831,6 +7857,8 @@ def process_queue(work_queue, history, failed, recheck):
                     new_id = normalize_isbn(gr_data.get('isbn'))
                     # code loop 2026-12-01 (F146): the Goodreads ISBN skipped the checks of the Hardcover path - a wrong check digit, or an ISBN
                     # another library book owns (an ISBN is never given to a second book)
+                    if new_id and len(new_id) == 13 and not isbn_group_fits(new_id, map_language(meta.get('language') or lang)):
+                        logging.info(f"        ⛔ Goodreads ISBN {new_id} not taken (registration group does not fit the book language)"); new_id = None  # F272
                     if new_id and (not isbn_checksum_ok(new_id) or (ISBN_OWNERS.get(new_id, set()) - {key})):
                         logging.info(f"        ⛔ Goodreads ISBN {new_id} not taken ({'check digit wrong' if not isbn_checksum_ok(new_id) else 'it belongs to another book'})")
                         new_id = None

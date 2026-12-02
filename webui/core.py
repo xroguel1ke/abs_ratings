@@ -634,7 +634,7 @@ def notify_run(s, run):
     """After a full / library scan: one message with the lines of every chosen event that happened."""
     ev, summ = notify_events(s), run.get('summary') or ''
     lines = []
-    if 'errors' in ev and run['status'] != 'ok': lines.append(f"❌ {run.get('subject') or 'Error'}")
+    if 'errors' in ev and run['status'] not in ('ok', 'stopped'): lines.append(f"❌ {run.get('subject') or 'Error'}")  # F264: Stop is no error
     if 'source_off' in ev and 'switched off' in summ or ('source_off' in ev and ' off: ' in summ):
         lines += [p.strip() for p in summ.split('|') if ' off: ' in p]
     if 'volumes_new' in ev and 'New volumes' in summ: lines += [p.strip() for p in summ.split('|') if 'New volumes' in p]
@@ -917,7 +917,9 @@ def next_run_time(s, now=None):
         except Exception:
             return None
     days = [int(d) for d in (s.get('schedule_days') or [])]
-    try: hh, mm = [int(x) for x in (s.get('schedule_time') or '02:30').split(':')]
+    try:
+        hh, mm = [int(x) for x in (s.get('schedule_time') or '02:30').split(':')]
+        now.replace(hour=hh, minute=mm)  # F265: 24:00 / 7:60 raised in every page's header
     except ValueError: return None
     for add in range(0, 8):
         d = now + timedelta(days=add)
@@ -942,7 +944,9 @@ def pend_job(kind, kw, chain=None):
     here when a scan runs - before, the entry left the list and nothing was written. Single-book runs are merged into one."""
     with _lock:
         p = [j for j in _load_json(PENDING_FILE, []) if isinstance(j, dict) and j.get('kind')]
-        if kind == 'item' and (same := next((j for j in p if j['kind'] == 'item' and j.get('chain') == chain), None)):
+        run_key_ = (RUNNER.current or {}).get('pending_key')  # F257: the running job's entry gets no new books (they ran twice)
+        if kind == 'item' and (same := next((j for j in p if j['kind'] == 'item' and j.get('chain') == chain
+                                             and json.dumps(j, sort_keys=True) != run_key_), None)):
             same['kw']['only_items'] = list(dict.fromkeys(same['kw'].get('only_items', []) + list(kw.get('only_items') or [])))
         else: p.append(dict({'kind': kind, 'kw': kw}, **({'chain': chain} if chain else {})))
         _save_json(PENDING_FILE, p)

@@ -311,6 +311,16 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   I14 Hardcover without random extra wait (user OK 2026-12-02; ~12 min per full run).  I15 summary phrase sets cached (146 ms -> ~11 ms per call).
   I16 series_key lru_cache, name_relation / loosely_similar length bound first.  I17 journal offset index (book page 258 ms -> 1.6 ms, run history page too).
   I18 search box: cached row list instead of reading results.json per keystroke.
+  Parallel review round 4 (ASIN matching, per-field rules, series task, web UI, review of today's own diff):
+  F248 folder number that is part of the title ('1636 - ...') is no series number.  F249 language consensus: a series agreeing with the current language keeps it; 'Full Cast' no narrator evidence.
+  F250 sub-series continuation only for a real sub-series.  F251 case-variant author rename skips spellings held by locked books.  F252 rebuild_genres idempotent (implicit Fantasy).
+  F253 role-credit removal updates the in-memory authors.  F254 French elision does not make English names foreign.  F255 test-run values kept apart (ov['test']; replaces F238's test_only).
+  F256 narrators copied from Audible stay out of meta (no self-evidence).  F257 pend_job never merges into the running entry.  F258 F227 accepts only an undo refusal (ABS errors retried).
+  F209 taken back (no effect on its case, lower scores elsewhere).  F259 search uses the folder narrator when ABS has none.  F260 an unconfirmed hit never ends the search / beats a confirmed one.
+  F261 initials are no shared name words.  F262 other-edition ratings fallback: same language, kept across later searches.  F263 alternate-store link not for a product judged wrong.
+  F264 Stop sends no error push.  F265 schedule time validated, next_run_time never raises.  F266 header pill for outside runs.  F267 German field names in history search.
+  F268 dashboard review count like the review list.  F269 Hardcover cross-check: titles equal up to their numbers = another volume.  F270 series-label subtitles dropped on new books.
+  F271 ISBN groups: English books only 978-0/1, 979-8.  F272 Goodreads ISBN group check.  F273 late co-authors start from the written authors.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not
