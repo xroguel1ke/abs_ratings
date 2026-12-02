@@ -240,7 +240,7 @@ def settings_export():
 
 def settings_import(data):
     """Known keys only; tokens, password and notification URL are never imported. Returns the number of values taken."""
-    known = {f[0] for f in FIELDS} | {'schedule_enabled', 'schedule_mode', 'schedule_days', 'schedule_time', 'schedule_cron', 'notify_on', 'scan_form'}
+    known = {f[0] for f in FIELDS} | {'schedule_enabled', 'schedule_mode', 'schedule_days', 'schedule_time', 'schedule_cron', 'notify_on', 'scan_form', 'notify_events'}  # F222
     types = {f[0]: f[2] for f in FIELDS}
     s = load_settings(); n = 0
     for k, v in (data or {}).items() if isinstance(data, dict) else ():
@@ -257,6 +257,7 @@ def settings_import(data):
         if k == 'schedule_time' and not (isinstance(v, str) and re.fullmatch(r'([01]?\d|2[0-3]):[0-5]\d', v)): continue
         if k == 'schedule_days' and not (isinstance(v, list) and all(isinstance(d, int) and 0 <= d <= 6 for d in v)): continue
         if k in ('schedule_enabled',) and not isinstance(v, bool): continue
+        if k == 'notify_events' and not (isinstance(v, list) and all(x in NOTIFY_EVENTS for x in v)): continue  # F222
         s[k] = v; n += 1
     # F108: the form refuses a cron expression that never fires (it silently stopped every scheduled scan, 2026-11-15) - the import too
     if s.get('schedule_enabled') and s.get('schedule_mode') == 'cron' and not next_run_time(s):
@@ -1001,7 +1002,7 @@ def quick_poll(s):
         try:
             for it in abs_get(s, f'/api/libraries/{lib}/items', timeout=60).json().get('results') or []:
                 k = f"{lib}_{it['id']}"
-                if k not in hist and k not in failed: new.append(k)
+                if k not in hist and k not in failed and 'lock_all' not in ((it.get('media') or {}).get('tags') or []): new.append(k)  # F219: lock_all never recorded - quick mode started a run every N minutes
                 elif (r_ := retry.get(k)) and not (it.get('media') or {}).get('coverPath') and _cover_retry_due(k, r_): cover_due.append(k)
                 fp = file_print(it)
                 if not fp: continue
@@ -1019,8 +1020,8 @@ def quick_poll(s):
         # 2026-11-26: the audiobook chain replaces audio files in place (better quality / complete file) - ABS keeps the OLD chapter times;
         # the chapter check lays them on the new file's pauses (once per new file: also when that run finds nothing to change)
         changed = changed[:int(s.get('BATCH_SIZE') or 300)]
-        _quick['tried'].update(changed)
-        RUNNER.start('chapters', trigger='quick', only_items=[k for k, _ in changed], label=f'Quick mode: chapters of {len(changed)} replaced audio file(s)')
+        res_ = RUNNER.start('chapters', trigger='quick', only_items=[k for k, _ in changed], label=f'Quick mode: chapters of {len(changed)} replaced audio file(s)')
+        if not (isinstance(res_, tuple) and len(res_) > 1 and res_[1]): _quick['tried'].update(changed)  # F223: only when the chapter run really started
     elif cover_due:
         for k in cover_due:
             n_, prev_ = (retry.get(k) or {}).get('n'), _quick['cover'].get(k)
@@ -1379,7 +1380,8 @@ def history_search(q='', field='', source='', since='', until='', limit=500):
 def book_changes(key, limit=200):
     """All journal entries of one book: applied changes (changes.jsonl, with undo state) + the newest planned-changes file."""
     out, undone = [], _undone_ids()  # F153
-    planned = sorted(glob.glob(os.path.join(REPORT_DIR, 'planned_changes_*.jsonl')))[-1:]
+    # F221 (parallel review round 2): newest BY NAME picked review/series/book apply files over the last test run (like F155)
+    planned = sorted((p_ for p_ in glob.glob(os.path.join(REPORT_DIR, 'planned_changes_*.jsonl')) if re.fullmatch(r'planned_changes_\d{8}-\d{6}\.jsonl', os.path.basename(p_))), key=os.path.getmtime)[-1:]
     for path in [os.path.join(CONFIG_DIR, 'changes.jsonl')] + planned:
         try:
             with open(path, encoding='utf-8') as f:

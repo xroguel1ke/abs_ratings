@@ -286,6 +286,17 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F193 language entry leaves the review list when set.  F194 undo runs never labelled test run.  F195 Goodreads mode back-off + LIBRARY_IDS.
   F196 progress parse under a lock.  F197 Stop of a run started outside the web UI.  F198 run end clears only its own record.  F199 history page reads the journal once.
   F200 follow-up jobs wait in pending_items.json (survive a restart), started one by one.
+  Parallel review round 2 (5 reviewers; 1 finding rejected: tag_cleanup removes Audible category copies by design):
+  F201 meta follows the written values after the main Audible write (abs_update(written=)) - later writes journal the right old value, undone genres stay away.
+  F202 NEW_PENDING only ends after a written sync.  F203 FILLED_NARR only after narrators were written.  F204 lock_subtitle net before the main write.
+  F205 rating-only pass: a deleted book is skipped, not a strike.  F206 author proofs 1-3 use kept_apart.  F207 'merge' decisions hold in both directions.
+  F208 fold_accents folds ø ł ß æ œ đ þ.  F209 clean_title_sim: a shared 'Series:' prefix with different rest is no title match.
+  F210 sibling series: a failed request is not cached.  F211 a 429 of a minor store does not discard the preferred store's product.
+  F212 match_chapters copies names by position only when the marks pair.  F213 opening credits missing: chapter 1 keeps its name.
+  F214 Audible entries of 0 s are left out of the alignment.  F215 chapter_check clears an 'incomplete' order when the file is fine.
+  F216 redownload orders of deleted books removed.  F217 duplicate_file entries swept.  F218 apply of an author ORDER change uses abs_author_order.
+  F219 quick mode: lock_all books are never 'new'.  F220 an emptied number setting keeps its value.  F221 book page: newest test-run plan by time.
+  F222 settings import keeps notify_events.  F223 quick mode marks replaced files 'tried' only when the chapter run started.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

@@ -267,7 +267,7 @@ def main():
                 if new and A.same_chapters(new, chs0):
                     # night run 2026-11-29 (Excalibur, Eulalia!): the aligned list is the book's list already - fine, nothing written
                     st['ok'] += 1; logging.info(f"{pre}: ℹ️ the book's chapters are Audible's on the file's pauses already")
-                    A.redownload_clear(key, {'chapters'}); complete(key, dur, aud); settled(key); continue
+                    clear_ok(key, dur, aud); complete(key, dur, aud); settled(key); continue  # F215: also an 'incomplete' order when the file is full length
                 if not new:
                     st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] += 1
                     logging.info(f"{pre}: ℹ️ {why}")
@@ -307,7 +307,7 @@ def main():
                             flag(key, d, 'incomplete', f"the file is about {miss} min shorter than Audible's edition ({poor})", pre, missing_min=miss)
                         else: flag(key, d, 'chapters', f"{poor}; {why}", pre)
                         st['redownload'] += 1
-                    else: A.redownload_clear(key, {'chapters'}); complete(key, dur, aud)
+                    else: clear_ok(key, dur, aud); complete(key, dur, aud)  # F215
                     if 'kept' in why or sh >= 0.6:  # the own marks sit at the file's pauses
                         if not poor and fix_tail(d, key, title, chs0, dur, aud, pre, st): st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1
                         settled(key)
@@ -322,7 +322,7 @@ def main():
                     st['written'] += 1
                     logging.info(f"{pre}: 📑 {'would take' if A.DRY_RUN else 'took'} {len(new)} chapters from Audible ({why})")
                     # F182 (parallel review 2026-12-02): by POSITION - with the file's own chapter names kept, no Audible title was 'kept'
-                    lost = [c[2] for c in aud[0][len(new):] if not RE_EXTRA.search(c[2] or '')]  # story chapters the file lacks
+                    lost = [c[2] for c in [x for x in aud[0] if float(x[1] or 0) >= 0.5][len(new):] if not RE_EXTRA.search(c[2] or '')]  # story chapters the file lacks (F214: 0-s part markers are not aligned)
                     gone = len(lost); miss = round((sum(float(c[1]) for c in aud[0]) - dur) / 60)
                     if gone > 0 and miss >= 5:  # Audible's last chapters are not in the file: it lacks its end
                         flag(key, d, 'incomplete', f"Audible's last {gone} chapter(s) are not in the file, about {miss} min shorter than Audible's edition", pre, missing_min=miss)

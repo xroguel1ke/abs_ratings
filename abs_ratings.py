@@ -810,6 +810,7 @@ def sibling_series(asin, domain, series_list, title, authors=None):
             if datetime.now(timezone.utc) - datetime.fromisoformat(c['ts']) < timedelta(days=SIBLING_DAYS) and (c.get('v') == 2 or not authors): return c['extra']
         except (KeyError, ValueError): pass
     extra = _sibling_series(asin, domain, series_list, title, authors)
+    if extra is None: return []  # F210 (parallel review round 2): a failed request was cached as 'no other recordings' for 30 days
     with IO_LOCK:
         SIBLING_CACHE[asin] = {'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'extra': extra, 'v': 2 if authors else 1}
     return extra
@@ -820,12 +821,15 @@ def _sibling_series(asin, domain, series_list, title, authors=None):
     A series belongs to the work, not the recording. Returns extra series dicts like md_raw['series'] (name, part, asin)."""
     host = AUDIBLE_API_HOSTS.get(domain or 'www.audible.com')
     have = {(s.get('name') or '').strip().lower() for s in series_list or []}
-    extra, nt = [], normalize_title_text(title or '')
+    extra, nt, failed_ = [], normalize_title_text(title or ''), False
     for s in series_list or []:
         if not s.get('asin') or not host: continue
-        for a, q, t in (_series_members(host, s['asin']) or []):
+        mem_ = _series_members(host, s['asin'])
+        if mem_ is None: failed_ = True  # F210
+        for a, q, t in (mem_ or []):
             if a == asin or _seq_num(q) != _seq_num(s.get('part')) or normalize_title_text(t or '') != nt: continue
             p = get_audible_api(a, domain)
+            if p is None: failed_ = True  # F210
             for x in ((p or {}).get('meta_raw') or {}).get('series') or [] if isinstance(p, dict) else []:
                 nm = (x.get('name') or '').strip()
                 if nm and nm.lower() not in have:
@@ -837,8 +841,9 @@ def _sibling_series(asin, domain, series_list, title, authors=None):
         try:
             r = requests.get(f"https://{host}/1.0/catalog/products", params={"title": title, "author": authors[0], "num_results": 20,
                              "response_groups": "series,contributors,product_desc,product_attrs"}, headers={"User-Agent": FIXED_USER_AGENT, "Accept": "application/json"}, timeout=15)
-            prods = (r.json().get('products') or []) if r.status_code == 200 else []
-        except (requests.RequestException, ValueError): prods = []
+            prods = (r.json().get('products') or []) if r.status_code == 200 else None
+        except (requests.RequestException, ValueError): prods = None
+        if prods is None: failed_, prods = True, []  # F210
         for p in prods:
             if p.get('asin') == asin or normalize_title_text(p.get('title') or '') != nt: continue
             if not match_author(authors, ', '.join(a_.get('name') or '' for a_ in p.get('authors') or [])): continue
@@ -847,7 +852,7 @@ def _sibling_series(asin, domain, series_list, title, authors=None):
                 nm = (x.get('title') or '').strip()
                 if nm and nm.lower() not in have:
                     have.add(nm.lower()); extra.append({'name': nm, 'part': aud_part(x.get('sequence')), 'asin': x.get('asin'), 'sibling': p.get('asin')})
-    return extra
+    return None if (failed_ and not extra) else extra  # F210: nothing found AND a request failed = unknown (not cached)
 
 def canonical_series(lib, name, book_authors, book_variant=None):
     """canonical_series_raw without a format label in the result: an old series index / alias may still hold Audible's
@@ -927,7 +932,7 @@ def certainty_score(search_title, authors, narrators, abs_dur, publisher, year, 
     Deductions: ASIN found by search -5, ratings of another edition -20, open review entry -15. Returns (score, {part: points})."""
     if not aud or not aud.get('title_raw'): return 0, {'no Audible product': 0}
     parts = {}
-    t = max(search_match_score(search_title, aud['title_raw'], aud.get('subtitle_raw')), title_similarity(clean_title(search_title), clean_title(aud['title_raw'])))
+    t = max(search_match_score(search_title, aud['title_raw'], aud.get('subtitle_raw')), clean_title_sim(search_title, aud['title_raw']))  # F209
     parts['title'] = round(25 * min(1.0, t))
     # 2026-11-29 (Howling Dark, 55): the file's tags had author and narrator swapped - the run fixes that, the score counted it as a
     # mismatch. A name the book carries in the other field is the same evidence: it counts (Audible's values are never copied in - that
@@ -954,7 +959,7 @@ def certainty_score(search_title, authors, narrators, abs_dur, publisher, year, 
 def asin_plausibility(abs_title, abs_authors, aud_title, aud_sub, aud_authors, abs_narrators=(), aud_narrators=(), abs_dur=None, aud_dur=None):
     """Deterministic check (no LLM): does the product behind the ASIN look like THIS book?
     Returns (verdict, reasons): 'wrong' = title AND author contradict (the ASIN belongs to another book), 'suspicious' = one of them is off, 'ok'."""
-    t = max(search_match_score(abs_title, aud_title, aud_sub), title_similarity(clean_title(abs_title), clean_title(aud_title or "")))
+    t = max(search_match_score(abs_title, aud_title, aud_sub), clean_title_sim(abs_title, aud_title or ""))  # F209
     auth = match_author(abs_authors, ", ".join(aud_authors or [])) if (abs_authors and aud_authors) else None  # None = cannot tell
     reasons = [f"title {t:.2f}", "author " + {True: "✓", False: "✗", None: "?"}[auth]]
     if t < 0.5 and auth is False:
@@ -1390,7 +1395,8 @@ def listing_field(item, field):
     md = (item.get('media') or {}).get('metadata') or {}
     return {'authors': md.get('authorName'), 'narrators': md.get('narratorName'), 'series': md.get('seriesName')}.get(field, md.get(field))
 
-def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=None, extra=None):
+def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=None, extra=None, written=None):
+    # written: optional dict - filled with the fields really written (after the undo filters) (F201)
     """The only way this script writes metadata/tags to ABS. Journals every field (old -> new).
     In DRY_RUN nothing is sent, the change is only written to the planned-changes file."""
     # User decision 2026-11-08: only lock_<field> tags protect a field. A value changed in ABS (by you or by an ABS rescan -
@@ -1428,6 +1434,7 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     if tags is not None: journal_change(iid, key, title, 'tags', old_tags, tags, source, extra)
     if not DRY_RUN and key:
         with IO_LOCK: OUR_WRITTEN.add(key)
+    if written is not None: written.update(updates or {})
     return True
 
 def wait_for_abs_scan(where, max_wait=900):
@@ -1601,14 +1608,21 @@ def match_chapters(abs_chs, dur, aud):
     an = anchor_align(abs_chs, chs, dur)
     if an:  # Audible's starts moved by the measured offset, cut at the end of the file (marks past the end are dropped)
         off = an[0]
-        if abs_chs and len(abs_chs) == len(chs) and max(float(c.get('end') or 0) for c in abs_chs) <= dur + 2:
+        # F212 (parallel review round 2): names were copied BY POSITION whenever the counts were equal - a file that splits one chapter and
+        # lacks the end credits shifted every later name by one. Only when the marks really pair one by one (all but one within 2 s)
+        pos_ok_ = abs_chs and len(abs_chs) == len(chs) and sum(abs(float(abs_chs[i].get('start') or 0) - (chs[i][0] + off)) <= 2
+                                                                 for i in range(1, len(chs))) >= max(0, an[1] - 1)
+        if pos_ok_ and max(float(c.get('end') or 0) for c in abs_chs) <= dur + 2:
             # big run 2026-11-28 ('He Who Fights with Monsters 10': 95 marks, 93/94 at Audible's starts, offset -42.6 s): the file's own
             # marks ARE Audible's chapters - their times stay, only the names come from Audible (the shift put credits before 0 s)
             return [{'id': i, 'start': float(c['start']), 'end': float(c['end']), 'title': titles[i] or c.get('title')} for i, c in enumerate(abs_chs)], \
                    f"the file's chapter marks sit at Audible's chapter starts ({an[1]}/{an[2]}, offset {off:+.1f} s): Audible's names on the file's marks"
         starts = [0.0] + [c[0] + off for c in chs[1:]]
         keep = [i for i, st in enumerate(starts) if st < dur - 1 and (i == 0 or st > 0.5)]  # a mark moved before the file start is gone
-        return mk([starts[i] for i in keep], [titles[i] for i in keep]), f"the file's chapter marks sit at Audible's chapter starts ({an[1]}/{an[2]}, offset {off:+.1f} s)"
+        t_ = [titles[i] for i in keep]
+        head_ = [i for i in range(1, len(starts)) if starts[i] <= 0.5]
+        if head_: t_[0] = titles[head_[-1]]  # F213: the file lacks the opening credits - its first chapter is the one that starts at 0 now
+        return mk([starts[i] for i in keep], t_), f"the file's chapter marks sit at Audible's chapter starts ({an[1]}/{an[2]}, offset {off:+.1f} s)"
     if dm := drifting_marks(abs_chs, chs, dur): return dm
     if pm := positional_marks(abs_chs, chs, dur): return pm
     if abs(diff) > 120: return None, f"length differs by {diff:+.0f} s"
@@ -2017,6 +2031,15 @@ def is_valid_rating(v):
 
 def clean_title(t): return RE_CLEAN_TITLE.sub('', t).split(':')[0].split(' - ')[0].strip() if t else ""
 
+def clean_title_sim(a, b):
+    """title_similarity of the clean heads - F209 (parallel review round 2): two titles with the SAME series prefix and different rest
+    ('Mistborn: The Well of Ascension' / 'Mistborn: The Hero of Ages') shrank to 'Mistborn' and matched 1.0 - then the heads say nothing."""
+    ha, hb = clean_title(a or ''), clean_title(b or '')
+    if ':' in (a or '') and ':' in (b or '') and normalize_title_text(ha) == normalize_title_text(hb):
+        ta_, tb_ = normalize_title_text((a or '').split(':', 1)[1]), normalize_title_text((b or '').split(':', 1)[1])
+        if len(ta_) >= 3 and len(tb_) >= 3 and difflib.SequenceMatcher(None, ta_, tb_).ratio() < 0.6: return 0.0
+    return title_similarity(ha, hb)
+
 def normalize_title_text(t):
     if not t: return ""
     t = unicodedata.normalize('NFC', str(t))  # code loop 2026-11-30 (F92): 'Gefa\u0308hrten' (decomposed umlaut, file tags / macOS names) == 'Gefährten'
@@ -2256,9 +2279,12 @@ def narr_keys(names):
         if len(parts) > 1: out |= {name_key(x) for x in parts if len(x.strip()) >= 3}
     return out
 
+_FOLD_EXTRA = str.maketrans({'ø': 'o', 'Ø': 'O', 'ł': 'l', 'Ł': 'L', 'ß': 'ss', 'æ': 'ae', 'Æ': 'Ae', 'œ': 'oe', 'Œ': 'Oe', 'đ': 'd', 'Đ': 'D', 'þ': 'th', 'Þ': 'Th'})  # F208 (parallel review round 2): 'Jo Nesbo' != 'Jo Nesbø' before
+
+
 def fold_accents(s):
     """'Kurmaić' -> 'Kurmaic' so that spelling without diacritics still matches."""
-    return "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c))
+    return "".join(c for c in unicodedata.normalize("NFKD", (s or "").translate(_FOLD_EXTRA)) if not unicodedata.combining(c))
 
 _NAME_SUFFIX_TOK = {'jr', 'sr', 'ii', 'iii', 'iv', 'phd', 'md', 'dr', 'mr', 'mrs', 'ms', 'prof', 'sir'}
 
@@ -2600,7 +2626,16 @@ def get_audible_data(asin, language, skip=()):
     if not USE_AUDIBLE_API: return get_audible_data_web(asin, language)
     domains = [d for d in audible_domains(language) if d not in skip]
     with ThreadPoolExecutor(max_workers=max(1, len(domains))) as ex:
-        answers = list(ex.map(lambda d: get_audible_api(asin, d), domains))
+        futs = [ex.submit(get_audible_api, asin, d) for d in domains]
+    # F211 (parallel review round 2): ex.map re-raised the first exception - a 429 from a minor store threw away the preferred store's
+    # product and counted the book as rate-limited. A store's 429 only counts when no store before it in the order had the product
+    answers, rl_ = [], None
+    for f_ in futs:
+        try: answers.append(f_.result())
+        except RateLimitException as e_:
+            if not any(isinstance(x, dict) for x in answers): rl_ = rl_ or e_
+            answers.append(None)
+    if rl_ is not None and not any(isinstance(x, dict) for x in answers): raise rl_
     api_error, missing = False, [d.replace('www.audible.', '.') for d in skip]
     for domain, res in zip(domains, answers):
         if res is None: api_error = True; continue
@@ -3054,6 +3089,11 @@ def review_drop_missing(keys, why='the book is no longer in ABS'):
     """Open review entries of books deleted in ABS are obsolete (2026-11-25: Sapiens / Homo Deus stayed on the list for days)."""
     keys = set(keys)
     if DRY_RUN or not keys: return 0
+    with IO_LOCK:  # F216 (parallel review round 2): their redownload orders too - the chain kept an order for a book that is gone
+        rd_ = rw_json(REDOWNLOAD_FILE) or {}
+        if isinstance(rd_, dict) and (gone_ := [k for k in keys if k in rd_]):
+            for k in gone_: rd_.pop(k, None)
+            rw_json(REDOWNLOAD_FILE, rd_)
     with IO_LOCK:
         q = rw_json(REVIEW_FILE) or []
         n = 0
@@ -4494,7 +4534,7 @@ def isbn_group_fits(isbn13, lang):
     return not groups or str(isbn13 or '').startswith(groups)
 
 def fold_accents_s(t):
-    return ''.join(c for c in unicodedata.normalize('NFKD', t or '') if not unicodedata.combining(c))
+    return ''.join(c for c in unicodedata.normalize('NFKD', (t or '').translate(_FOLD_EXTRA)) if not unicodedata.combining(c))  # F208
 
 def _plain_text(html_text):
     t = re.sub(r'<[^>]+>', ' ', html_lib.unescape(html_text or ''))
@@ -5674,7 +5714,12 @@ def rating_only_pass(item, key, idx, total):
     just the missing ratings, added to the existing rating block. Returns True if a source was asked."""
     due = item['_rating_only']
     iid = item['id']
-    item_data = abs_session.get(f"{ABS_URL}/api/items/{iid}", params={"expanded": 1}).json()
+    r_ = abs_session.get(f"{ABS_URL}/api/items/{iid}", params={"expanded": 1})
+    if r_.status_code == 404:  # F205 (parallel review round 2): a book deleted after the listing got a strike + an 'error' result
+        logging.info(f"      -> 🗑️ Book is no longer in ABS - skipped")
+        with IO_LOCK: RESULTS.pop(key, None)
+        return False
+    item_data = r_.json()
     from abs_series import expand_locks
     tags = expand_locks(item_tags(item_data))
     meta = item_data['media']['metadata']
@@ -5907,6 +5952,7 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"      -> 🧹 Title '{search_title}' is the author's name; searching with the series name '{meta['series'][0].get('name')}' instead")
                     search_title = meta['series'][0].get('name') or search_title
                 asin_from_search = False
+                narr_filled_ = False  # F203
                 aud_rejected_ = False  # F185: this run decided the product behind the ASIN is another book / edition
                 folder_fix = None  # set by folder_volume_conflict() below
                 num_conflict = False  # set below: ABS and Audible title = the same series title with another number
@@ -7079,7 +7125,7 @@ def process_queue(work_queue, history, failed, recheck):
                         if 'lock_narrators' in tags: logging.info(f"        🔒 Narrators Update Skipped (Locked): {aud_narr}")
                         else:
                             abs_updates['narrators'] = aud_narr
-                            FILLED_NARR.add(key)  # copied from Audible: never evidence for Audible later (cover check)
+                            narr_filled_ = True  # F203: FILLED_NARR only after the write (copied from Audible: never evidence for Audible later)
                             log_updates.append(f"Narrators: -> {aud_narr}")
                     elif aud_narr and meta.get('narrators') and same_rec_rt and abs_dur and aud_data.get('runtime_sec') \
                             and abs(abs_dur - aud_data['runtime_sec']) <= 120:  # same recording (runtime to 2 min)
@@ -7095,7 +7141,7 @@ def process_queue(work_queue, history, failed, recheck):
                             if 'lock_narrators' in tags: logging.info(f"        🔒 Narrators Update Skipped (Locked): {aud_narr}")
                             else:
                                 abs_updates['narrators'] = aud_narr
-                                FILLED_NARR.add(key)
+                                narr_filled_ = True  # F203
                                 log_updates.append(f"Narrators: {meta['narrators']} (= author) -> {aud_narr}")
                         elif fn_ and k_(fn_) & k_(aud_narr) and not (k_(meta['narrators']) & (k_(aud_narr) | k_(fn_))):
                             # ABS narrator belongs to ANOTHER recording (came with a wrong ASIN: Fool's Errand 'James Langton') while the book
@@ -7103,7 +7149,7 @@ def process_queue(work_queue, history, failed, recheck):
                             if 'lock_narrators' in tags: logging.info(f"        🔒 Narrators Update Skipped (Locked): {aud_narr}")
                             else:
                                 abs_updates['narrators'] = aud_narr
-                                FILLED_NARR.add(key)
+                                narr_filled_ = True  # F203
                                 log_updates.append(f"Narrators: {meta['narrators']} -> {aud_narr} (book folder and Audible's same recording agree)")
                         elif (len(meta['narrators']) == len(aud_narr) and not (k_(meta['narrators']) & k_(aud_narr))
                               and all(any(typo_(a_, b_) for b_ in aud_narr) for a_ in meta['narrators'])) or narr_respell(meta['narrators'], aud_narr):
@@ -7302,12 +7348,26 @@ def process_queue(work_queue, history, failed, recheck):
                         # the same 41 subtitles were cleared in every run and back 15 min later - an empty subtitle cannot stick, keep it
                         abs_updates.pop('subtitle'); log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
                         logging.info("        ℹ️ Subtitle not cleared: the audio file has it as tag, ABS's scan would restore it")
+                    if 'lock_subtitle' in tags and 'subtitle' in abs_updates:
+                        # F204 (parallel review round 2, 2026-12-02): four subtitle rules checked only lock_title
+                        abs_updates.pop('subtitle'); log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
+                    meta_ok_ = True
                     if abs_updates:
                         logging.info(f"        🛠️ Meta Updates{' (DRY_RUN, not saved)' if DRY_RUN else ''}:")
                         for upd in log_updates: logging.info(f"          -> {upd}")
-                        if abs_update(iid, key, title, abs_updates, meta, 'audible_meta'): stats['meta_updated'] += 1
+                        wr_ = {}
+                        meta_ok_ = abs_update(iid, key, title, abs_updates, meta, 'audible_meta', written=wr_)
+                        if meta_ok_:
+                            stats['meta_updated'] += 1
+                            # F201 (parallel review round 2): later writes (Hardcover year / genres, ISBN, language) compared against and journaled
+                            # the PRE-run values - an undo restored the wrong value, undone genres came back via 'g_now'
+                            import copy as _copy
+                            meta.update(_copy.deepcopy(wr_))
+                            if 'narrators' in wr_ and narr_filled_:
+                                with IO_LOCK: FILLED_NARR.add(key)  # F203: only narrators really written
                     else: logging.info("        ✅ No metadata updates necessary.")
-                    if asin and not aud_data.get('related_edition'):
+                    if asin and not aud_data.get('related_edition') and meta_ok_:
+                        # F202 (parallel review round 2): a failed / refused write ended the new-book rules for good
                         with IO_LOCK: NEW_PENDING.discard(key)  # matched and synced once: the new-book rules end
 
                     # Cover: set when ABS has none; REPLACED when the book is verified as the same recording (runtime ±2 min + narrator,
@@ -7559,7 +7619,7 @@ def process_queue(work_queue, history, failed, recheck):
                         if re.fullmatch(r'\d+(\.\d+)?', q_): upd_['series'] = [{'name': hs_name, 'sequence': q_}]
                     # user 2026-11-16: fewer than GENRE_MAX genres / 6 tags after Audible -> filled up with Hardcover's (voted genres only:
                     # >= 2 votes and >= 20 % of the top genre's; single votes are often junk like '["Fantasy"' or 'Calibre Import')
-                    g_now = [g for g in ((locals().get('abs_updates') or {}).get('genres') or meta.get('genres') or []) if isinstance(g, str)]
+                    g_now = [g for g in (meta.get('genres') or []) if isinstance(g, str)]  # F201: what ABS has now (meta follows the written values)
                     add_ = hc_fill_genres(g_now, hc_data.get('genre_votes'), GENRE_MAX or 6, map_language(meta.get('language') or lang), known_genre_keys()) if 'lock_genres' not in tags else []
                     from abs_series import genre_key as _gk2
                     add_ = [g for g in add_ if _gk2(g) not in user_dropped(key, 'genres')]  # F128
@@ -7866,7 +7926,8 @@ def process_queue(work_queue, history, failed, recheck):
                 if ov.get('ignore'): status = 'ignored'
                 # user 2026-11-24: co-author entries are no longer raised (added automatically) and chapters set in ABS or by this run
                 # end a 'no chapters' entry - both go from the list when this run checked them
-                review_sweep(key, {'asin', 'title', 'series', 'tmpfile'} | ({'hardcover'} if HARDCOVER_ENABLED and hc_status != 'fresh' else set())  # F82: tmpfile
+                review_sweep(key, {'asin', 'title', 'series', 'tmpfile', 'duplicate_file'} |  # F217: an ABS duplicate fixed by a rescan leaves the list
+                              ({'hardcover'} if HARDCOVER_ENABLED and hc_status != 'fresh' else set())  # F82: tmpfile
                              | ({'authors'} if aud_data and aud_data.get('meta_raw') and not skip_meta else set())
                              | ({'chapters'} if ch_done_ or len((item_data.get('media') or {}).get('chapters') or []) > 1 else set())
                              # loop 2026-11-29 (The Last Threshold, Charon's Claw: 110 min shorter than Audible, own chapters fine): the entry

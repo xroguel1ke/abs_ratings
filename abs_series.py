@@ -119,9 +119,12 @@ CREDIT_PREFIX_RE = re.compile(r'^\s*(?:(?:written|read|narrated)\s+)?by\s*:\s*|^
 def is_role_credit(name): return bool(name and ROLE_CREDIT_RE.search(name))
 
 
+_FOLD_EXTRA = str.maketrans({'ø': 'o', 'Ø': 'O', 'ł': 'l', 'Ł': 'L', 'ß': 'ss', 'æ': 'ae', 'Æ': 'Ae', 'œ': 'oe', 'Œ': 'Oe', 'đ': 'd', 'Đ': 'D', 'þ': 'th', 'Þ': 'Th'})  # F208: letters NFKD does not split ('Nesbø', 'Lem' with ł, 'Strauß')
+
+
 def fold_accents(s):
     """'Kurmaić' -> 'Kurmaic'"""
-    return "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c))
+    return "".join(c for c in unicodedata.normalize("NFKD", (s or "").translate(_FOLD_EXTRA)) if not unicodedata.combining(c))
 
 
 def name_key(x):
@@ -342,7 +345,9 @@ def merge_check(group, cand, decisions=None):
     dec = (decisions or {}).get(merge_id('series', getattr(cand, 'lib', ''), cand.name, target.name), {}).get('action')
     if dec in ('keep', 'undone') or kept_apart(decisions, 'series', getattr(cand, 'lib', ''), cand.name, target.name):
         return False, rel or 'manual', 'kept separate (your decision)'
-    if dec == 'merge': return True, 'your decision', 'ok'
+    # F207 (parallel review round 2): a 'merge' decision saved the other way round (the bigger series swapped since) counts too
+    if dec == 'merge' or (decisions or {}).get(merge_id('series', getattr(cand, 'lib', ''), target.name, cand.name), {}).get('action') == 'merge':
+        return True, 'your decision', 'ok'
     loose = False
     if not rel:
         loose = loosely_similar(target, cand)
@@ -647,7 +652,7 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
             if not plausible_same_person(n, canon) or author_key(n) in roles or author_key(canon) in roles:
                 logging.info(f"   Audible author record {asin} behind '{n}' and '{canon}', but they do not look like one person (translator?): not merged")
                 continue
-            if author_key(n) != author_key(canon) and n not in fixes and decisions.get(merge_id('author', '', n, canon), {}).get('action') not in ('keep', 'undone'):
+            if author_key(n) != author_key(canon) and n not in fixes and not kept_apart(decisions, 'author', '', n, canon):  # F206
                 fixes[n] = canon
                 logging.info(f"   Same Audible author record ({asin}): '{n}' -> '{canon}'")
     # Proof 3 (loop 2026-11-29: 'Michael T Anderle' on 7 and 'Michael Anderle' on 4 Animus books - all co-written, so Proof 1 never saw
@@ -670,7 +675,7 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
             for k in ks:
                 if k == big or not (ser_[k] & ser_[big]) - {''}: continue
                 for sp in count[k]:
-                    if sp not in fixes and decisions.get(merge_id('author', '', sp, canon), {}).get('action') not in ('keep', 'undone'):
+                    if sp not in fixes and not kept_apart(decisions, 'author', '', sp, canon):  # F206
                         fixes[sp] = canon; logging.info(f"   Middle initial, same series: '{sp}' -> '{canon}'")
     # Proof 2: author in another script (e.g. Japanese) <-> Latin-script author: only if both have a book with the IDENTICAL title and a shared narrator
     # (the same work credited under two spellings). Sharing a series is NOT enough (series can have several real authors).
@@ -688,7 +693,7 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
                     found.add(b)
         if len({author_key(b) for b in found}) == 1:
             canon = max(found, key=lambda b: sum(count[author_key(b)].values()))
-            if decisions.get(merge_id('author', '', a, canon), {}).get('action') not in ('keep', 'undone'):
+            if not kept_apart(decisions, 'author', '', a, canon):  # F206
                 fixes[a] = canon
                 logging.info(f"   Author in another script: '{a}' -> '{canon}' (identical title + shared narrator)")
     # Review: same last name, first name written out vs. initial ('J. Smith' / 'John Smith')
@@ -708,6 +713,11 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
                 canon = max(count[big], key=count[big].get); variant = max(count[small], key=count[small].get)
                 mid = merge_id('author', '', variant, canon)
                 act = decisions.get(mid, {}).get('action')
+                rev_ = decisions.get(merge_id('author', '', canon, variant), {})
+                if not act and rev_.get('action') == 'merge' and rev_.get('target') in (None, variant):
+                    # F207: 'merge' saved for the other direction (canon -> variant): the spelling it chose wins
+                    for sp in count[big]: fixes[sp] = variant
+                    continue
                 if act == 'merge' and decisions[mid].get('target') == variant:  # 'merge as <variant>': the other direction
                     for sp in count[big]: fixes[sp] = variant
                 elif act == 'merge':

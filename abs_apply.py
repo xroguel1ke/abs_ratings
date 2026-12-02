@@ -111,6 +111,14 @@ def main():
                 if f in updates: cur = updates[f]  # the same field twice in one run (book scan, then the library task): the 2nd starts from the 1st
                 if norm(f, cur) != norm(f, e.get('old')):
                     logging.info(f"  ⏭️ {title}: {f} changed since the dry run ({str(cur)[:60]!r} != {str(e.get('old'))[:60]!r}) - skipped (conflict)"); res['conflict'] += 1; continue
+                if f == 'authors' and a.apply and isinstance(cur, list) and isinstance(e.get('new'), list):
+                    cn_ = [str((x.get('name') if isinstance(x, dict) else x) or '') for x in cur]
+                    nn_ = [str((x.get('name') if isinstance(x, dict) else x) or '') for x in e['new']]
+                    if sorted(cn_) == sorted(nn_) and cn_ != nn_:
+                        # F218 (parallel review round 2): one PATCH keeps ABS's link order - an ORDER change did nothing but was journaled
+                        if A.abs_author_order(iid, key, title, cn_, nn_, 'applied:' + a.run): res['applied'] += 1
+                        else: res['failed'] += 1
+                        continue
                 if f == 'asin' and e.get('new') and (owners.get(e['new'], set()) - {key}):
                     logging.info(f"  ⛔ {title}: ASIN {e['new']} belongs to another book by now - skipped"); res['conflict'] += 1; continue
                 updates[f] = e['new']; old_meta.setdefault(f, cur)  # journal 'old' = the value ABS had before this apply

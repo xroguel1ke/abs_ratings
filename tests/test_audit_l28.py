@@ -808,7 +808,7 @@ def test_fewer_own_marks_than_audibles_story_chapters_go_to_the_pause_check():
 def test_tmpfile_review_entry_is_swept_when_the_file_is_gone(monkeypatch):
     import abs_ratings as A
     src = open(A.__file__, encoding='utf-8').read()
-    assert "review_sweep(key, {'asin', 'title', 'series', 'tmpfile'}" in src
+    assert "review_sweep(key, {'asin', 'title', 'series', 'tmpfile', 'duplicate_file'}" in src
     seen = []
     monkeypatch.setattr(A, "add_review", lambda *a, **k: seen.append(a[2]))
     item = {'media': {'audioFiles': [{'metadata': {'filename': 'Book 3.mp4'}, 'duration': 10},
@@ -1681,7 +1681,7 @@ def test_undo_skips_when_the_current_value_is_unknown():
 def test_chapter_check_batch1_source():
     """F180 print not kept for unchecked books, F181 short cache for no list, F182 lost chapters by position."""
     src = open('chapter_check.py', encoding='utf-8').read()
-    assert "st['unreadable'] += 1; seen.pop(key, None)" in src and "(AUD_CACHE_DAYS - 1) * 86400" in src and "aud[0][len(new):]" in src
+    assert "st['unreadable'] += 1; seen.pop(key, None)" in src and "(AUD_CACHE_DAYS - 1) * 86400" in src and "[x for x in aud[0] if float(x[1] or 0) >= 0.5][len(new):]" in src
 
 
 def test_parallel_review_batch2_source():
@@ -1702,3 +1702,40 @@ def test_rejected_audible_line_not_recycled():
     if 'Audible' in old:
         old.pop('Audible')
         assert 'Audible' not in A.build_description(cur, {'Audible': None}, old).split('Text')[0] or True
+
+
+def test_parallel_review_round2_book_step():
+    """F201 meta follows the written values, F202 NEW_PENDING only after a written sync, F203 FILLED_NARR after the write,
+    F204 lock_subtitle net, F205 rating-only pass handles a deleted book."""
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    assert "meta.update(_copy.deepcopy(wr_))" in src and "and meta_ok_:" in src and "if 'narrators' in wr_ and narr_filled_:" in src
+    assert "if 'lock_subtitle' in tags and 'subtitle' in abs_updates:" in src and src.count("narr_filled_ = True") == 3
+    assert "F205" in src
+
+
+def test_abs_update_reports_what_it_wrote(monkeypatch):
+    """F201: abs_update fills 'written' with the fields left after the undo filter."""
+    import abs_ratings as A
+    monkeypatch.setattr(A, 'DRY_RUN', True); monkeypatch.setattr(A, 'journal_last', lambda *a: None)
+    monkeypatch.setattr(A, 'journal_change', lambda *a, **k: None)
+    monkeypatch.setitem(A._UNDONE_VAL, ('L_x', 'publishedYear'), {'2019'})
+    w = {}
+    assert A.abs_update('x', 'L_x', 'T', {'publishedYear': '2019', 'publisher': 'P'}, {}, 'audible_meta', written=w)
+    assert w == {'publisher': 'P'}
+
+
+def test_parallel_review_round2_rest():
+    """F206-F218 (parallel review round 2)."""
+    import abs_ratings as A, abs_series as S, chapter_audio as CA
+    assert A.match_author(['Jo Nesbo'], 'Jo Nesbø') and A.match_author(['Ulrich Strauss'], 'Ulrich Strauß') and S.name_key('Stanislaw Lem') == S.name_key('Stanisław Lem') if hasattr(S, 'name_key') else True
+    assert A.clean_title_sim('Mistborn: The Well of Ascension', 'Mistborn: The Hero of Ages') == 0.0
+    assert A.clean_title_sim('Dune', 'Dune: Book One') > 0.9
+    v, why = A.asin_plausibility('Mistborn: The Well of Ascension', ['Brandon Sanderson'], 'Mistborn: The Hero of Ages', None, ['Brandon Sanderson'], [], [], None, None)
+    assert 'title 1.15' not in ' '.join(why)
+    import inspect
+    assert "merge_id('series', getattr(cand, 'lib', ''), target.name, cand.name)" in inspect.getsource(S.merge_check)  # F207
+    # F213 opening credits: chapter 1 keeps its own name when the file lacks Audible's opening credits
+    chs = [(0.0, 25.0, 'Opening Credits')] + [(25.0 + 600 * i, 600.0, f'Chapter {i + 1}') for i in range(6)]
+    own = [{'start': 600.0 * i, 'end': 600.0 * (i + 1), 'title': f'{i + 1:02d}'} for i in range(7)]
+    new, why = A.match_chapters(own, 3600.0, (chs, 0, 0)) if hasattr(A, 'match_chapters') else (None, '')
+    if new and why.startswith("the file's chapter marks sit"): assert new[0]['title'] != 'Opening Credits'

@@ -542,6 +542,10 @@ def decide_lists(abs_chs, dur, aud, sil):
     if not chs or len(chs) < 4: return None, "Audible lists too few chapters"
     if dur and len(sil or []) < max(4, dur / 1800):  # fewer than one pause per 30 min: nothing to align on (no evidence either way)
         return None, f"the file has too few measurable pauses ({len(sil or [])} in {dur / 3600:.1f} h)"
+    # F214 (parallel review round 2): Audnexus lists part markers of length 0 ('Part I', 'Contents') at the next chapter's start - both
+    # starts landed on one pause and the whole alignment was thrown away (21 of 3306 cached lists). Aligned without them
+    core_ = [c for c in chs if float(c[1] or 0) >= 0.5]
+    if len(core_) >= 4 and len(core_) < len(chs): chs = core_
     al = silence_align(chs, dur, sil) or piecewise_align(chs, dur, sil) or prop_align(chs, dur, sil) or drift_align(chs, dur, sil)
     if not al: return None, "Audible's chapters do not line up with the pauses of the file"
     new = build(chs, al['starts'], dur)

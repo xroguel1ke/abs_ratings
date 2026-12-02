@@ -1177,7 +1177,10 @@ def settings():
             elif ftype == 'bool':
                 s[key] = request.form.get(key) == 'on'
             else:
-                try: s[key] = core.coerce(ftype, request.form.get(key, default))
+                raw_v = request.form.get(key, default)
+                if ftype in ('int', 'float') and not str(raw_v if raw_v is not None else '').strip():
+                    continue  # F220 (parallel review round 2): an emptied number field saved 0 (ABS_TIMEOUT=0 broke every ABS request) - kept
+                try: s[key] = core.coerce(ftype, raw_v)
                 except ValueError: flash(T('%(l)s: invalid value', l=T(label)), 'error')
         if 'Schedule' in groups_in:
             s['schedule_enabled'] = request.form.get('schedule_enabled') == 'on'
