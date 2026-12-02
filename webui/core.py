@@ -411,7 +411,7 @@ def library_series(force=False):
             books = []
             for b in se.get('books') or []:
                 md = (b.get('media') or {}).get('metadata') or {}
-                m_ = re.search(re.escape(name) + r' #(\S+?)(?:,|$)', md.get('seriesName') or '')
+                m_ = re.search(r'(?:^|, )' + re.escape(name) + r' #(\S+?)(?:,|$)', md.get('seriesName') or '')  # F235: not 'Great Saga #3' for 'Saga'
                 books.append({'id': b.get('id'), 'key': f"{lib}_{b.get('id')}", 'title': md.get('title') or '?', 'num': m_.group(1) if m_ else '',
                               'lang': md.get('language') or '', 'author': (md.get('authorName') or '').split(',')[0].strip()})
             def sk(b):
@@ -441,6 +441,17 @@ def library_series(force=False):
 
 LANG_NAMES = {'english': 'English', 'german': 'German', 'french': 'French', 'spanish': 'Spanish', 'italian': 'Italian', 'japanese': 'Japanese'}
 DETAIL_FIELDS = ['title', 'subtitle', 'authors', 'narrators', 'series', 'language', 'publisher', 'publishedYear', 'genres', 'isbn', 'asin', 'description']
+
+
+RE_RATING_BLOCK_W = re.compile(r'(?s)(?:<br\s*/?>\s*)*(?:⭐|─{3,})\s*(?:Ratings|Bewertungen)\b.*?<br\s*/?>\s*(?:⭐|─{3,})(?=\s*(?:<|$))(?:\s|<br\s*/?>)*')  # = abs_ratings.RE_RATING_BLOCK
+
+
+def keep_rating_block(old, new_text):
+    """F245: Audible's text with the book's rating block where it was (top / bottom)."""
+    m = RE_RATING_BLOCK_W.search(old or '')
+    if not m: return new_text
+    block = m.group(0).strip()
+    return (block + '<br>' + (new_text or '')) if m.start() < len(old or '') / 2 else ((new_text or '') + '<br><br>' + block)
 
 
 def book_detail(key, domain=None):
@@ -484,8 +495,9 @@ def book_detail(key, domain=None):
     rows = []
     for f in DETAIL_FIELDS:
         a = aud.get(f) if f in aud else None
-        lock = 'lock_title' if f == 'subtitle' else ('lock_year' if f == 'publishedYear' else f'lock_{f}')
-        rows.append({'field': f, 'abs': cur.get(f), 'aud': a, 'same': norm(cur.get(f)) == norm(a) or a in (None, '', []),
+        lock = 'lock_subtitle' if f == 'subtitle' else ('lock_year' if f == 'publishedYear' else f'lock_{f}')  # F242: own lock (lock_title still covers it)
+        same_ = norm(RE_RATING_BLOCK_W.sub('', cur.get(f) or '').strip()) == norm((a or '').strip()) if f == 'description' else norm(cur.get(f)) == norm(a)  # F245
+        rows.append({'field': f, 'abs': cur.get(f), 'aud': a, 'same': same_ or a in (None, '', []),
                      'can_apply': f in aud and a not in (None, '', []) and f not in ('asin',), 'lock': lock, 'locked': lock in tags or 'lock_all' in tags or 'lock_metadata' in tags})
     return rows, tags, it
 
@@ -745,7 +757,8 @@ class RunManager:
     def running(self):
         # 2026-11-24: a run started from ANOTHER process (docker exec, the CLI) is invisible to self.proc - a quick run of the
         # scheduler then ran at the same time as it (same result files). Any live script process counts.
-        return (self.proc is not None and self.proc.poll() is None) or bool(other_script_pids(self.proc.pid if self.proc else None))
+        # F224: also while the waiter still closes a finished run (its pending job leaves the file there) - never started twice
+        return (self.proc is not None and self.proc.poll() is None) or self.current is not None or bool(other_script_pids(self.proc.pid if self.proc else None))
 
     def _reconcile(self, runs):
         """A 'running' entry whose process is gone (started by another process that ended before the script did): finished,
@@ -773,7 +786,8 @@ class RunManager:
             runs.insert(0, run)
             _save_json(RUNS_FILE, runs[:300])
 
-    def start(self, kind='full', dry_run=None, only_items=None, trigger='manual', label=None, undo_args=None, run_settings=None, after=None):
+    def start(self, kind='full', dry_run=None, only_items=None, trigger='manual', label=None, undo_args=None, run_settings=None, after=None,
+              pending_key=None, chain=None):
         """run_settings: values for THIS run only (start dialog), applied on top of the saved settings, never saved.
         after: [(kind, kwargs), ...] started one after the other when this run ends (review list: writes, then a scan)."""
         with self.lock:
@@ -817,6 +831,8 @@ class RunManager:
                    'trigger': trigger, 'items': (only_items or [])[:50], 'n_items': len(only_items or []), 'run_settings': run_settings or {}, 'start': datetime.now().isoformat(timespec='seconds'),
                    'end': None, 'status': 'running', 'log': os.path.basename(log_path),
                    'console': f"console_{run_id}.log", 'summary': ''}
+            run['chain'] = chain or run_id  # F224: the follow-up jobs of this start (dropped when it is stopped)
+            if pending_key: run['pending_key'] = pending_key
             self.current = run
             # code loop 2026-12-01 (F156): the process runs already - a refused save (F134) must not keep the waiter from starting (the run's
             # end was never recorded and the caller got an error page)
@@ -825,7 +841,7 @@ class RunManager:
             # F200 (parallel review 2026-12-02): the follow-up jobs lived only in memory - a container restart while the first one ran lost them
             # (their decisions were saved, nothing was written). They wait in the pending file; start_pending starts them one by one
             for k_, kw_ in (after or []):
-                try: pend_job(k_, kw_)
+                try: pend_job(k_, kw_, chain=run['chain'])
                 except Exception: _loop_error('Pending jobs')
             threading.Thread(target=self._wait, args=(run, out, s, []), daemon=True).start()
             return run_id, None
@@ -846,11 +862,23 @@ class RunManager:
                    status_reason=summary.get('ABS_HEADER', '') if summary.get('ABS_ICON') in ('warning', 'alert') else '',
                    summary=summary.get('ABS_REPORT_BODY', ''), subject=summary.get('ABS_SUBJECT', ''))
         if run['kind'] == 'undo' and rc == 0: run['status'] = 'ok'
+        if run['kind'] in ('undo', 'apply') and rc == 2:  # F241: some changes skipped (changed again since / locked / conflict)
+            run.update(status='warning', status_reason='some changes were skipped (changed since, locked or not readable) - see the log')
         # code loop 2026-12-01 (F143): a save that fails (F134: runs.json could not be read) must never leave the run 'current' for good -
         # no scan could start again
         try: self._save_run(run)
         except Exception: _loop_error('Run end (runs.json)')
         finally:
+            # F224 (parallel review round 3): F200 lost the Stop - the follow-ups waited in the pending file and started 20 s later; and the
+            # job just started left the file at its start (a restart then lost it). Now: a finished job leaves the file at its END, a
+            # STOPPED run also drops the rest of its chain
+            try:
+                with _lock:
+                    p_ = [j for j in _load_json(PENDING_FILE, []) if isinstance(j, dict) and j.get('kind')]
+                    keep_ = [j for j in p_ if json.dumps(j, sort_keys=True) != run.get('pending_key')
+                             and not (run['status'] == 'stopped' and j.get('chain') and j.get('chain') == run.get('chain'))]
+                    if len(keep_) != len(p_): _save_json(PENDING_FILE, keep_)
+            except Exception: _loop_error('Pending jobs')
             if self.current is run: self.current = None  # F198: never the NEXT run's record
         if run['kind'] in ('full', 'series'):
             notify_run(s, run)
@@ -909,14 +937,14 @@ def pend_items(keys):
                       'run_settings': {'ABS_BACKUP': False}})
 
 
-def pend_job(kind, kw):
+def pend_job(kind, kw, chain=None):
     """F117: any review-list job whose decision is already saved (apply of a title / ISBN / authors / series change, ASIN runs) waits
     here when a scan runs - before, the entry left the list and nothing was written. Single-book runs are merged into one."""
     with _lock:
         p = [j for j in _load_json(PENDING_FILE, []) if isinstance(j, dict) and j.get('kind')]
-        if kind == 'item' and (same := next((j for j in p if j['kind'] == 'item'), None)):
+        if kind == 'item' and (same := next((j for j in p if j['kind'] == 'item' and j.get('chain') == chain), None)):
             same['kw']['only_items'] = list(dict.fromkeys(same['kw'].get('only_items', []) + list(kw.get('only_items') or [])))
-        else: p.append({'kind': kind, 'kw': kw})
+        else: p.append(dict({'kind': kind, 'kw': kw}, **({'chain': chain} if chain else {})))
         _save_json(PENDING_FILE, p)
 
 
@@ -930,12 +958,8 @@ def start_pending():
         if j['kind'] == 'item': j['kw']['label'] = f"{len(j['kw'].get('only_items') or [])} books from the review list (waited for a scan)"
     # code loop 2026-12-01 (F124): RUNNER.start takes RUNNER.lock and then _lock (_save_run) - calling it while holding _lock could
     # deadlock against a start from a web request (RUNNER.lock -> _lock). Started outside _lock; only the started jobs leave the list
-    new_id, err = RUNNER.start(p[0]['kind'], **p[0]['kw'])  # F200: one job at a time - the others stay in the file
-    if not err:
-        with _lock:
-            first_ = started_[0]
-            rest_ = [j for j in _load_json(PENDING_FILE, []) if isinstance(j, dict) and json.dumps(j, sort_keys=True) != first_]
-            _save_json(PENDING_FILE, rest_)
+    # F200/F224: one job at a time; it stays in the file until its run ENDS (a restart while it runs starts it again)
+    new_id, err = RUNNER.start(p[0]['kind'], pending_key=started_[0], chain=p[0].get('chain'), **p[0]['kw'])
     return new_id
 
 
@@ -1662,7 +1686,7 @@ def select_items(s, mode, text='', limit=300):
             elif t.lower() in by_title: keys += by_title[t.lower()]
             else: unknown.append(t)
         keys = list(dict.fromkeys(keys))
-        return keys[:limit], f"{len(keys)} books from the list" + (f"; not found: {', '.join(unknown[:5])}" if unknown else '')
+        return keys[:limit], f"{len(keys)} books from the list" + (f", the first {limit}" if len(keys) > limit else '') + (f"; not found: {', '.join(unknown[:5])}" if unknown else '')  # F243
     return None, 'all due books'
 
 

@@ -428,7 +428,11 @@ def collect_records(ctx):
     sess, url = ctx['session'], ctx['abs_url']
     records = []
     for lib in ctx['library_ids']:
-        try: items = sess.get(f"{url}/api/libraries/{lib}/items").json()['results']
+        try:
+            r_ = sess.get(f"{url}/api/libraries/{lib}/items")
+            if getattr(r_, 'status_code', 200) == 404:  # F232: deleted in ABS - no load failure
+                logging.warning(f"Series task: library {lib} does not exist in ABS any more - left out"); continue
+            items = r_.json()['results']
         except Exception as e:
             logging.error(f"Series task: cannot load library {lib}: {e}"); ctx['_load_failed'] = lib; continue
         logging.info(f"   Loading {len(items)} items of library {lib} ...")
@@ -551,7 +555,7 @@ def apply_merges(ctx, merges):
         record_merge(ctx, 'series', m['lib'], tgt.name, [(s.name, fmt_seqs(s.seqs), len(s.entries), s.relation, series_info(s)) for s in m['members']],
                      fmt_seqs(tgt.seqs), series_info(tgt))
         if not dry:
-            for n in member_names: aliases.setdefault(m['lib'], {})[n] = tgt.name
+            for n in member_names: aliases.setdefault(m['lib'], {})[n] = tgt.name; ctx.setdefault('aliases_added', set()).add(n)  # (F240)
         group_records = {r['id']: r for s in [tgt] + m['members'] for r, _ in s.entries}
         # spellings that differ from the target only in upper/lower case: empty them first (see find_merges)
         case_names = {s.name for s in m['members'] if s.name.strip().lower() == tgt.name.strip().lower()}
@@ -1266,6 +1270,11 @@ def tidy_series_entries(ctx, records):
     for r in records:
         if r['tags'] & {'lock_series', 'lock_all', 'lock_metadata'}: continue
         new = [dict(x, name=nm(x['name']), sequence=sq(x.get('sequence'))) for x in r['series']]
+        ded_ = {}  # F233 (parallel review round 3): 'X (Light Novel)' + 'X' became the same name twice - one entry per name (the numbered one)
+        for x in new:
+            k_ = x['name'].lower()
+            if k_ not in ded_ or (not ded_[k_].get('sequence') and x.get('sequence')): ded_[k_] = x
+        new = [x for x in new if ded_.get(x['name'].lower()) is x]
         if new != r['series'] and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'series': new}, {'series': r['series']}, 'series_spelling'):
             changed += 1
             logging.info(f"   📚 SERIES{' (DRY_RUN)' if dry else ''}: '{r['title']}': spelling {[(x['name'], x.get('sequence')) for x in r['series']]} -> {[(x['name'], x.get('sequence')) for x in new]}")
@@ -2231,6 +2240,16 @@ def run(ctx):
         for r in rejected:
             logging.info(f"   ⏭️ Not merged: '{r['series']}' / '{r['other']}': {r['reason']}")
         if not ctx['dry_run'] and ctx.get('aliases'):
+            # F240 (parallel review round 3): a merge undone while the task ran - its alias came back with the start copy
+            try:
+                dec_now = json.load(open(ctx['decisions_file'], encoding='utf-8')) if ctx.get('decisions_file') and os.path.exists(ctx['decisions_file']) else {}
+                cur_al = json.load(open(ctx['aliases_file'], encoding='utf-8')) if os.path.exists(ctx['aliases_file']) else {}
+            except (OSError, ValueError): dec_now, cur_al = {}, None
+            for lib_, m_ in list(ctx['aliases'].items()):
+                for mem_, tgt_ in list((m_ or {}).items()):
+                    if (dec_now.get(merge_id('series', lib_, mem_, tgt_)) or {}).get('action') == 'undone' or \
+                            (cur_al is not None and mem_ not in (cur_al.get(lib_) or {}) and mem_ not in (ctx.get('aliases_added') or set())):
+                        m_.pop(mem_, None)
             try:
                 _write_atomic(ctx['aliases_file'], json.dumps(ctx['aliases'], indent=2, ensure_ascii=False))
             except OSError as e: logging.error(f"   Could not write series aliases: {e}")

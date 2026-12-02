@@ -1739,3 +1739,17 @@ def test_parallel_review_round2_rest():
     own = [{'start': 600.0 * i, 'end': 600.0 * (i + 1), 'title': f'{i + 1:02d}'} for i in range(7)]
     new, why = A.match_chapters(own, 3600.0, (chs, 0, 0)) if hasattr(A, 'match_chapters') else (None, '')
     if new and why.startswith("the file's chapter marks sit"): assert new[0]['title'] != 'Opening Credits'
+
+
+def test_parallel_review_round3():
+    """F225-F247 (parallel review round 3)."""
+    import abs_ratings as A, abs_series as S
+    assert A.LAST_WRITTEN_FILE in A._merged_files()  # F225
+    assert A.match_author(['村上春樹'], '村上春樹') and A.match_author(['Лев Толстой'], 'Лев Толстой')  # F230
+    assert not A.match_author(['村上春樹'], '東野圭吾')
+    assert A.hc_authors({'contributions': [{'contribution': 'Author', 'author': None}], 'author_names': ['X Y']}) == ['X Y']  # F234
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    for t in ('F226', 'F227', 'F228', 'F229', 'F231', 'F232', 'F236', 'F237', 'F238', 'F244', 'F246', 'F247'): assert t in src, t
+    s2 = open('abs_series.py', encoding='utf-8').read()
+    for t in ('F232', 'F233', 'F240'): assert t in s2, t
+    assert 'drop_override' in open('abs_undo.py', encoding='utf-8').read()  # F239

@@ -181,6 +181,12 @@ NEW_RELEASE = ((int(os.getenv('NEW_RELEASE_DAYS', 90)), int(os.getenv('NEW_RELEA
                if os.getenv('NEW_RELEASE_REFRESH', 'false').lower() == 'true' else None)
 
 
+def rating_removed(key, src):
+    """F237 (parallel review round 3): you removed this source's rating on the book page ('remove ratings') and it is not due again -
+    it is neither asked nor written back (a single-book run / manual edit brought it back at once)."""
+    e = (SOURCE_STATE.get(key) or {}).get(str(src).lower()) or {}
+    return e.get('why') == 'rating removed by you' and not SST.is_due(e, refresh_for(key))
+
 def refresh_for(key):
     """REFRESH_DAYS, or the short interval for a new release (source_state.refresh_days_for)."""
     return SST.refresh_days_for(SOURCE_STATE.get(key), REFRESH_DAYS, NEW_RELEASE)
@@ -1423,7 +1429,16 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
         payload = {}
         if updates: payload['metadata'] = updates
         if tags is not None: payload['tags'] = tags
-        r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json=payload)
+        try: r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json=payload)
+        except requests.exceptions.RequestException:
+            # F246 (parallel review round 3): a timeout AFTER ABS took the write left a change without journal (no undo). Read back once
+            try:
+                md_ = ((abs_session.get(f"{ABS_URL}/api/items/{iid}", timeout=30).json().get('media') or {}).get('metadata') or {})
+                took_ = all(listing_value(f_, md_.get(f_)) == listing_value(f_, v_) for f_, v_ in (updates or {}).items() if f_ in md_)
+            except Exception: took_ = False
+            if not took_ or tags is not None: raise
+            logging.info("        ℹ️ ABS answered late but has the new values: journaled")
+            r = type('R', (), {'status_code': 200, 'text': ''})()
         if r.status_code != 200:
             logging.error(f"        ❌ ABS update failed for '{title}' (HTTP {r.status_code}): {r.text[:200]}")
             return False
@@ -1823,6 +1838,8 @@ def abs_set_chapters(iid, key, title, new, old, source):
     if not new or any(float(c.get('start') or 0) < 0 or float(c.get('end') or 0) < float(c.get('start') or 0) for c in new) \
             or any(float(b.get('start') or 0) < float(a.get('start') or 0) for a, b in zip(new, new[1:])):
         logging.warning(f"        ⚠️ Chapters for '{title}' not written: the new list has times that go back or below 0 s ({source})"); return False
+    if key and not str(source).startswith(('applied:', 'review', 'manual', 'book_page')) and undone_before(key, 'chapters', new):
+        logging.info(f"        ↩️ Chapters for '{title}' not written: you undid this chapter list before ({source})"); return False  # F236
     if not DRY_RUN:
         r = abs_session.post(f"{ABS_URL}/api/items/{iid}/chapters", json={'chapters': new})
         if r.status_code != 200:
@@ -1909,7 +1926,7 @@ def redownload_clear(key, kinds=None):
 _LOADED = {}  # path -> {key: fingerprint} of a shared per-book state file as THIS process read it last
 
 def _merged_files():
-    return {RESULTS_FILE, SOURCE_STATE_FILE, HISTORY_FILE, FAILED_FILE, RECHECK_FILE, GR_CACHE_FILE, HC_CACHE_FILE, COVER_STATE_FILE, COVER_RETRY_FILE}
+    return {RESULTS_FILE, SOURCE_STATE_FILE, HISTORY_FILE, FAILED_FILE, RECHECK_FILE, GR_CACHE_FILE, HC_CACHE_FILE, COVER_STATE_FILE, COVER_RETRY_FILE, LAST_WRITTEN_FILE}  # F225: last_written too
 
 def _fp(v):
     try: return json.dumps(v, sort_keys=True, ensure_ascii=False, default=str)
@@ -1978,11 +1995,16 @@ def rw_json(path, data=None, track=True):
                     except RuntimeError: time.sleep(0.01)
                 else: return None
                 tmp_path = path + f".tmp{threading.get_ident()}"
-                with open(tmp_path, 'w', encoding='utf-8') as f:
-                    f.write(payload)
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.replace(tmp_path, path)
+                try:
+                    with open(tmp_path, 'w', encoding='utf-8') as f:
+                        f.write(payload)
+                        f.flush()
+                        os.fsync(f.fileno())
+                    os.replace(tmp_path, path)
+                finally:  # F247 (parallel review round 3): a failed write (disk full) left a 10 MB temp file per try
+                    if os.path.exists(tmp_path):
+                        try: os.remove(tmp_path)
+                        except OSError: pass
                 if merged: _LOADED[path] = {k: _fp(v) for k, v in out_.items()}
     except Exception as e:
         if data is not None: logging.getLogger('abs_ratings').warning(f"⚠️ {os.path.basename(path)} not written ({type(e).__name__}: {e})")
@@ -2296,9 +2318,14 @@ def match_author(abs_authors, web_author):
     # never count, and titles / generational suffixes are no shared name word
     web_clean = [x for x in (fold_accents(w).strip().lower() for w in web_author.split(','))
                  if {t for t in re.split(r'[^a-z0-9]+', x) if t} - _NAME_SUFFIX_TOK]  # 'Robert Downey, Jr.': the part 'jr.' alone is no name
+    # F230 (parallel review round 3): a name in another script ('村上春樹', 'Лев Толстой') never matched - not even itself
+    from abs_series import name_key as _nk_
+    web_other = {k for k in (_nk_(w) for w in web_author.split(',')) if k}
     for abs_auth in abs_authors:
         abs_clean = fold_accents(abs_auth).strip().lower()
-        if not re.search(r'[a-z0-9]', abs_clean): continue
+        if not re.search(r'[a-z0-9]', abs_clean):
+            if (k_ := _nk_(abs_auth)) and k_ in web_other: return True
+            continue
         for wa in web_clean:
             # F172 (parallel review 2026-12-02): a plain substring made 'Ian Banks' = 'Brian Banks' - whole words only
             _w = lambda s_: ' ' + re.sub(r'[^a-z0-9]+', ' ', s_).strip() + ' '
@@ -4178,7 +4205,7 @@ def hc_agrees_number(key, series_name, number):
 def hc_authors(book):
     """Hardcover's AUTHORS of a book (contributors with another role - illustrator, translator, 'Contributor' - are left out)."""
     cs = [c for c in (book.get('contributions') or []) if (c or {}).get('contribution') in (None, '', 'Author')]
-    return [((c or {}).get('author') or {}).get('name') for c in cs] or book.get('author_names') or []
+    return [n_ for c in cs if (n_ := ((c or {}).get('author') or {}).get('name'))] or book.get('author_names') or []  # F234: null authors left out
 
 def hc_learn_roles(book):
     """Names Hardcover lists with ANOTHER role than author on a verified book -> role names (REMOVE_ROLE_CREDITS removes them from the ABS
@@ -4885,6 +4912,7 @@ def _record_attempt(key, history, failed, recheck, complete=False, recheck_days=
     rw_json(HISTORY_FILE, history)
     rw_json(FAILED_FILE, failed)
     rw_json(RECHECK_FILE, recheck)
+    rw_json(NEW_PENDING_FILE, sorted(NEW_PENDING))  # F228 (parallel review round 3): a killed run lost it - the book's history was saved, its new-book rules ended
     save_source_caches()
 
 # improvement 2026-12-01 (I4): source_state.json (3.8 MB) + the Hardcover / Goodreads caches were rewritten after EVERY book under IO_LOCK
@@ -5130,12 +5158,18 @@ def build_queue(lib_id, history, recheck):
     logging.info(f"--- Library: {lib_id} ---")
     try:
         r = abs_session.get(f"{ABS_URL}/api/libraries/{lib_id}/items")
+        if getattr(r, 'status_code', 200) == 404:
+            # F232 (parallel review round 3): a library deleted in ABS stopped the library tasks in EVERY run (load failure)
+            logging.warning(f"Library {lib_id} does not exist in ABS any more - left out (remove it in the settings)"); return []
         j_ = r.json(); items = j_['results']
         # F110: an EMPTY library ('Non-Fiction Books' after every book moved) only counts as empty when ABS says total 0 - its old results
         # stayed in the web UI for ever; a transiently empty answer without that total removes nothing
         empty_ok_ = not items and getattr(r, 'status_code', 200) == 200 and j_.get('total') == 0
     except Exception as e:
         logging.error(f"Lib Error: {e}"); LISTING_FAILED.add(lib_id); return []  # F151: library-wide reports of this run are not written
+    if (pod_ := [it for it in items if it.get('mediaType') not in (None, 'book')]):
+        # F231 (parallel review round 3): a podcast library was processed like books (title-only Hardcover matches, writes on podcasts)
+        logging.info(f"   {len(pod_)} item(s) of library {lib_id} are no books (podcasts) - left out"); items = [it for it in items if it.get('mediaType') in (None, 'book')]
     raw_keys_ = {f"{lib_id}_{it.get('id')}" for it in items}  # before the moved-item guard: a held-back book still exists
     items = guard_moved_items(lib_id, items)
     fp_store = rw_json(META_FP_FILE) or {}
@@ -5394,6 +5428,17 @@ def block_lost(key, item):
     if 'description' not in md or RE_RATING_BLOCK.search(md.get('description') or ''): return False
     from abs_series import expand_locks
     return 'lock_description' not in expand_locks(item_tags(item))
+def _undo_sig(field, v):
+    """F236: comparable form of a description BODY (rating block aside) / a chapter list (starts to the second, titles)."""
+    if field == 'description': return normalize_desc(RE_RATING_BLOCK.sub('', str(v or '')))
+    try: return json.dumps([(round(float(c.get('start') or 0)), str(c.get('title') or '').strip()) for c in v or []], ensure_ascii=False)
+    except (AttributeError, TypeError, ValueError): return ''
+
+def undone_before(key, field, v):
+    """F236: this description body / chapter list was written by us before and you undid it."""
+    journal_last(key, 'asin')
+    return bool(v) and _undo_sig(field, v) in _UNDONE_VAL.get((key, field + '_v'), ())
+
 def journal_last(key, field):
     """Our last real write of this field (changes.jsonl; undone writes don't count). Read once per run."""
     with IO_LOCK:
@@ -5407,12 +5452,16 @@ def journal_last(key, field):
                     if e.get('ts') and e.get('key') and e['ts'] > _OWN_TS.get(e['key'], ''): _OWN_TS[e['key']] = e['ts']
                     if e.get('field') not in ('description', 'cover', 'tags') and f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in _undone_ids():
                         _UNDONE_VAL.setdefault((e.get('key'), e['field']), set()).add(listing_value(e['field'], e.get('new')))
+                    if e.get('field') in ('description', 'chapters') and f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in _undone_ids():
+                        # F236 (parallel review round 3): an undone description text / chapter list was written again by the next run
+                        _UNDONE_VAL.setdefault((e.get('key'), e['field'] + '_v'), set()).add(_undo_sig(e['field'], e.get('new')))
                     if e.get('field') == 'tags' and f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in _undone_ids():
                         _UNDONE_TAGS.setdefault(e.get('key'), set()).update(str(t).lower() for t in set(e.get('new') or []) - set(e.get('old') or []))
                     if e.get('field') == 'description':  # did our last description write carry a rating block? (block_lost)
                         _BLOCK_KEYS[e.get('key')] = 'Infos' in str(e.get('new') or '') and 'undo' not in str(e.get('source') or '')
                     if e.get('field') not in REAPPLY_FIELDS + ('asin', 'genres', 'chapters'): continue  # genres / chapters: who decided them last (F59)
                     if 'undo' in str(e.get('source') or ''): _JOURNAL_LAST.pop((e.get('key'), e['field']), None); continue
+                    if f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in _undone_ids(): continue  # F226: an undone write does not count
                     _JOURNAL_LAST[(e.get('key'), e['field'])] = e
             except OSError: pass
         return _JOURNAL_LAST.get((key, field))
@@ -5430,10 +5479,15 @@ def reapply_reverted(item, iid, key, title, meta, tags):
                 if (LAST_WRITTEN.get(key) or {}).get(field): LAST_WRITTEN[key][field]['ours'] = listing_value(field, meta.get(field))
             continue
         a_e = journal_last(key, 'asin')
-        if a_e and str(a_e.get('new') or '') != str(meta.get('asin') or ''): continue  # the ASIN changed since: the normal rules decide
+        accept_ = lambda: (LAST_WRITTEN.get(key) or {}).get(field) and LAST_WRITTEN[key][field].__setitem__('ours', listing_value(field, meta.get(field)))
+        if a_e and str(a_e.get('new') or '') != str(meta.get('asin') or ''):
+            with IO_LOCK: accept_()  # F227 (parallel review round 3): the ASIN changed since - the normal rules decide; no re-check in every run
+            continue
         logging.info(f"      -> ↩️ {field} is back at its value from before our change: '{listing_value(field, e.get('old'))}' -> '{listing_value(field, e.get('new'))}' written again ({src})")
         if abs_update(iid, key, title, {field: e.get('new')}, {field: meta.get(field)}, f'reapply:{src}'):
             done[field] = e.get('new')
+        else:
+            with IO_LOCK: accept_()  # F227: refused (undone by you / ABS error): the current value is accepted
     return done
 
 def watch_changes(key, item):
@@ -5571,6 +5625,8 @@ def missing_in_series_task():
     for t, asins in list(SERIES_ASINS.items()): by_key.setdefault(_k(t), set()).update(asins)
     hosts = {'German': ['api.audible.de'], 'English': ['api.audible.com', 'api.audible.co.uk']}
     out, asked, checked, kept_ = [], 0, [], 0
+    hid_ = rw_json(os.path.join(SCRIPT_DIR, 'missing_hidden.json'), track=False) or {}
+    hidden_v_, hidden_s_ = set(hid_.get('volumes') or []), set(hid_.get('series') or [])  # F244
     # code loop 2026-12-01 (F165): a series whose Audible list could not be loaded THIS run (network / Audible error - not a 404) was
     # dropped from the report: its gaps vanished (calendar events deleted, back next run). Its last entry is kept instead
     prev_by = {(x.get('lib'), x.get('series')): x for x in prev.get('series') or [] if isinstance(x, dict)}
@@ -5620,7 +5676,8 @@ def missing_in_series_task():
             # Only on the list for the first time (a series checked for the first time, a better match rule) is no news (user 2026-11-09).
             if m['upcoming'] or first_report or m.get('asin') in prev_rel: continue
             if m.get('asin') in prev_up or (new_since and (m.get('release') or '')[:10] >= new_since):
-                m['new'] = True; NEW_VOLUMES.append(f"{name} #{m['num']}")
+                m['new'] = True
+                if m.get('asin') not in hidden_v_ and name not in hidden_s_: NEW_VOLUMES.append(f"{name} #{m['num']}")  # F244: volumes / series you hid
         if miss: out.append({'lib': lib, 'series': name, 'author': books[0].get('author_name') or books[0].get('author'), 'language': lang, 'have': len(books), 'store': store, 'missing': miss})
     rw_json(SERIES_MEMBERS_FILE, cache)
     rw_json(os.path.join(REPORT_DIR, 'missing_in_series.json'), {'generated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'series': out, 'checked': sorted(set(checked))})
@@ -5762,7 +5819,10 @@ def rating_only_pass(item, key, idx, total):
         if gr_data and gr_data.get('url') and not DRY_RUN: GR_CACHE[key] = gr_data['url']
     if (hc_data or gr_data) and 'lock_description' not in tags:
         cur = meta.get('description') or ''
-        final = build_description(cur, {'Goodreads': gr_data, 'Hardcover': hc_data}, parse_rating_block(cur))  # Audible line stays as it is
+        fresh_ = {'Goodreads': gr_data, 'Hardcover': hc_data}
+        old_ = parse_rating_block(cur)
+        for src_ in [s_ for s_ in ('Goodreads', 'Hardcover') if rating_removed(key, s_)]: fresh_[src_] = None; old_.pop(src_, None)  # F237
+        final = build_description(cur, fresh_, old_)  # Audible line stays as it is
         if normalize_desc(final) != normalize_desc(cur) and abs_update(iid, key, title, {'description': final}, meta, 'ratings'):
             logging.info(f"      -> ✅ {'WOULD UPDATE (DRY_RUN)' if DRY_RUN else 'SUCCESS'}: ratings block (+{', '.join(n for n, d in (('Goodreads', gr_data), ('Hardcover', hc_data)) if d)})")
             stats['success'] += 1
@@ -5786,6 +5846,7 @@ def gr_next_due(skip=()):
     best = None
     for key in RESULTS:
         if key in skip or key.split('_', 1)[0] not in libs: continue
+        if (RESULTS.get(key) or {}).get('status') == 'ignored': continue  # F229: lock_all - the mode picked it again and again (no Goodreads work at all)
         e = (SOURCE_STATE.get(key) or {}).get('goodreads')
         if not SST.is_due(e, refresh_for(key)): continue
         rank = (0 if not e else 1, (e or {}).get('ts') or '')
@@ -5922,6 +5983,7 @@ def process_queue(work_queue, history, failed, recheck):
                 asin, lang = meta.get('asin'), meta.get('language')
                 authors = [a.get('name') if isinstance(a, dict) else a for a in meta.get('authors', [])]
                 ov = OVERRIDES.get(key) or {}
+                if ov.get('test_only') and not DRY_RUN: ov = {}  # F238: a test run's override never reaches a real run
                 if ov.get('asin') and ov['asin'] != asin:
                     # Manual ASIN from the web UI: written to ABS and protected like lock_asin
                     logging.info(f"      -> ✋ Manual ASIN {ov['asin']} (was {asin})")
@@ -5973,6 +6035,7 @@ def process_queue(work_queue, history, failed, recheck):
                 if (tmp_dur := exclude_temp_tracks(iid, key, title, item_data)): abs_dur = tmp_dur
                 nested_book_folders(key, title, item_data)
                 src_due = set((SST.SOURCES if (item.get('_manual_trigger') or ONLY_ITEMS) else SST.due_sources(SOURCE_STATE, key, list(SST.SOURCES), REFRESH_DAYS, new_release=NEW_RELEASE)))
+                src_due = {s_ for s_ in src_due if s_ == 'audible' or not rating_removed(key, s_)}  # F237
 
                 asin_hint_note = None
                 if not asin and 'lock_asin' not in tags and isbn_bad_reason(meta.get('isbn')) == 'value is an ASIN, not an ISBN':
@@ -7855,7 +7918,13 @@ def process_queue(work_queue, history, failed, recheck):
                     if not summary and base_desc == cur_desc and (other_d := description_of_other_book(strip_rating_block(cur_desc), asin, title)):  # a text set above replaced it
                         logging.info(f"        ⚠️ The description is the one of '{other_d}' and Audible has no summary for this book: review list")
                         add_review(key, title, 'description', other_d, f"description belongs to '{other_d}' - Audible has no text for this book, please replace it in ABS")
-                    final_desc = build_description(base_desc, {'Audible': aud_data, 'Goodreads': gr_data, 'Hardcover': hc_data}, old_blocks)
+                    fresh_ = {'Audible': aud_data, 'Goodreads': gr_data, 'Hardcover': hc_data}
+                    for src_ in [s_ for s_ in list(fresh_) if rating_removed(key, s_)]:  # F237: 'remove ratings' holds until the source is due again
+                        fresh_[src_] = None; old_blocks.pop(src_, None)
+                    final_desc = build_description(base_desc, fresh_, old_blocks)
+                    if base_desc != cur_desc and undone_before(key, 'description', final_desc):
+                        logging.info("        ↩️ Description text kept: you undid this text before (only the rating block is renewed)")  # F236
+                        final_desc = build_description(cur_desc, fresh_, old_blocks)
 
                     has_aud = bool(aud_data and int(aud_data.get('count', 0)) > 0)
                     has_gr = bool(gr_data)
@@ -8221,7 +8290,8 @@ def main():
             goodreads_background()
         finally:
             if not DRY_RUN:
-                rw_json(SOURCE_STATE_FILE, SOURCE_STATE); rw_json(GR_CACHE_FILE, GR_CACHE); rw_json(LAST_WRITTEN_FILE, LAST_WRITTEN)
+                # F225 (parallel review round 3): the hours-old copy of last_written.json is never written back (GR writes no watched field)
+                rw_json(SOURCE_STATE_FILE, SOURCE_STATE); rw_json(GR_CACHE_FILE, GR_CACHE)
             rw_json(RESULTS_FILE, RESULTS)
         return
     if ABS_BACKUP and not DRY_RUN and not create_abs_backup():

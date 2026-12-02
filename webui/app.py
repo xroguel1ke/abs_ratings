@@ -354,7 +354,11 @@ def problem(key):
             flash(T('Please enter an ASIN or a link.'), 'error'); return redirect(url_for('problem', key=key))
         if not data and action == 'retry':  # F189 (parallel review 2026-12-02): a tested wrong ASIN / link stayed for good - 'without override' drops it
             core.save_override(key, {'asin': '', 'goodreads': '', 'hardcover': '', 'identity': ''})
-        if data: core.save_override(key, data)
+        if data:
+            # F238 (parallel review round 3): 'test run first' saved the ASIN for good - the next REAL scan wrote it. A test override is used
+            # by test runs only; applying it ('apply') makes it a normal override
+            data['test_only'] = True if action == 'test' else ''
+            core.save_override(key, data)
         run_id, err = core.RUNNER.start('item', dry_run=(action == 'test'), only_items=[key],
                                         label=f"Single book: {res.get('title')}", run_settings={'ABS_BACKUP': False})
         if err: flash(T(err), 'error'); return redirect(url_for('problem', key=key))
@@ -378,6 +382,7 @@ def book_field(key, field, action):
     if action != 'apply' or not row['can_apply']: abort(400)
     new = row['aud']
     if field == 'authors': new = [{'name': n} for n in new]
+    if field == 'description': new = core.keep_rating_block(row['abs'], new)  # F245: the rating block stayed gone for up to REFRESH_DAYS
     old = row['abs'] if field not in ('authors',) else [{'name': n} for n in row['abs'] or []]
     rid = 'book-' + datetime.now().strftime('%Y%m%d-%H%M%S-%f')  # F137: unique per click (two clicks in one second shared one file)
     os.makedirs(core.REPORT_DIR, exist_ok=True)
@@ -655,7 +660,7 @@ def _queue_process(accept, reject):
                 try: old = ((core.abs_get(core.load_settings(), f'/api/items/{iid}').json().get('media') or {}).get('metadata') or {}).get(x['kind'])
                 except Exception:  # F191: ABS not readable - the entry stays open (a plan with old=None was skipped as 'conflict')
                     unread_ += 1; continue
-                if x['kind'] == 'title': old = x.get('title')
+                # (F241: the current ABS title read above is the 'old' value - the queue's stored title goes stale)
                 new = [{'name': n.strip()} for n in x['candidate'].split(',') if n.strip()] if x['kind'] == 'authors' else x['candidate']
                 planned.append({'item': iid, 'key': x['key'], 'title': x.get('title'), 'field': x['kind'], 'old': old, 'new': new})
         core.set_queue_decision(x['id'], 'accept')

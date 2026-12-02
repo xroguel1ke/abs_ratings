@@ -21,6 +21,21 @@ UNDONE_FILE = os.path.join(SCRIPT_DIR, "undone.jsonl")
 LAST_WRITTEN_FILE = os.path.join(SCRIPT_DIR, "last_written.json")
 
 
+def drop_override(key):
+    """F239 (parallel review round 3): undoing a manual / review-list ASIN left the override - the next scan wrote it again."""
+    p = os.path.join(os.path.dirname(LAST_WRITTEN_FILE), 'overrides.json')
+    try: o = json.load(open(p, encoding='utf-8'))
+    except (OSError, ValueError): return
+    e = o.get(key) or {}
+    if not any(k in e for k in ('asin', 'identity')): return
+    for k in ('asin', 'identity'): e.pop(k, None)
+    if e: o[key] = e
+    else: o.pop(key, None)
+    tmp = p + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f: json.dump(o, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, p)
+
+
 def forget_written(undone):
     """An undone field is no longer 'ours': drop it from the change monitoring (last_written.json), else the next scan sees the old
     value as a change outside / a reverted value and writes the undone change again."""
@@ -150,6 +165,8 @@ def main():
                 r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {e['field']: e['old']}}, timeout=30)
             if r.status_code == 200:
                 ok += 1; undone_fields.append((e.get('key'), e.get('field'))); current[(e['item'], e['field'])] = e.get('old')
+                forget_written([(e.get('key'), e.get('field'))])  # F225: at once (a stopped undo left the fields 'ours' - re-applied every run)
+                if e.get('field') == 'asin' and str(e.get('source') or '').startswith(('manual', 'review', 'applied:')): drop_override(e.get('key'))  # F239
                 with open(UNDONE_FILE, 'a', encoding='utf-8') as f:
                     f.write(json.dumps({'id': entry_id(e)}) + "\n")
             else:
@@ -158,7 +175,8 @@ def main():
             fail += 1; print(f"     ❌ {ex}")
     if a.apply and undone_fields: forget_written(undone_fields)
     if a.apply: print(f"Done: {ok} undone, {fail} failed{f', {skipped} skipped (changed again since)' if skipped else ''}.")
+    return 1 if fail else (2 if skipped else 0)  # F241 (parallel review round 3): an undo that wrote nothing showed a green 'ok'
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main() or 0)

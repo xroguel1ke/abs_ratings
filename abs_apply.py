@@ -143,7 +143,7 @@ def main():
             res['failed'] += len(changes); logging.exception(f"  ⚠️ {changes[0].get('title')}: not applied ({type(e).__name__}) - apply again later")
     if a.apply and res['applied']: A.rw_json(A.LAST_WRITTEN_FILE, A.LAST_WRITTEN)
     logging.info(f"SUMMARY: {dict(res)}" + (f" | undo: python3 abs_undo.py --run {A.RUN_ID} --apply" if a.apply else ''))
-    return 0 if not res['failed'] else 1
+    return 1 if res['failed'] else (2 if res['conflict'] or res['locked'] or res['missing'] else 0)  # F241: 2 = some skipped (warning)
 
 
 if __name__ == '__main__':

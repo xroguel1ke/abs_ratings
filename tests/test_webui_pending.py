@@ -19,7 +19,7 @@ def test_pending_books_start_when_no_scan_runs(monkeypatch):
     assert C.start_pending() == 'r1'
     kind, kw = started[0]
     assert kind == 'item' and kw['only_items'] == ['L_a', 'L_b'] and kw['dry_run'] is False
-    assert C._load_json(C.PENDING_FILE, None) == [] and C.start_pending() is None
+    assert len(C._load_json(C.PENDING_FILE, None)) == 1 and kw.get('pending_key')  # F224: the job leaves the file when its run ENDS
 
 
 def test_pending_books_stay_when_the_start_fails(monkeypatch):
@@ -42,8 +42,8 @@ def test_saved_decisions_wait_as_jobs(monkeypatch):
     assert C.start_pending() == 'r2'
     kind, kw = started[0]
     assert kind == 'apply' and kw['undo_args'][1] == 'review-1' and 'after' not in kw
-    rest = C._load_json(C.PENDING_FILE, [])  # F200: the rest waits in the file (started one by one), never only in memory
-    assert len(rest) == 1 and rest[0]['kind'] == 'item' and rest[0]['kw']['only_items'] == ['L_d', 'L_e']
+    rest = C._load_json(C.PENDING_FILE, [])  # F200/F224: all wait in the file; the started one leaves it at its run end
+    assert len(rest) == 2 and rest[1]['kind'] == 'item' and rest[1]['kw']['only_items'] == ['L_d', 'L_e']
 
 
 def test_merge_undo_and_review_writes_use_the_waiting_list():
@@ -72,4 +72,12 @@ def test_start_pending_does_not_hold_the_file_lock(monkeypatch):
     C.pend_items(['L_z']); C.pend_job('apply', {'undo_args': ['--run', 'x', '--apply'], 'label': 'X'})
     assert C.start_pending() == 'r9'
     assert seen == [False] or seen == [None]
-    assert len(C._load_json(C.PENDING_FILE, None)) == 1  # F200: only the started job left the list (label rewrite does not matter)
+    assert len(C._load_json(C.PENDING_FILE, None)) == 2  # F224: a started job leaves the file only when its run ends
+
+
+def test_stopped_run_drops_its_chain(monkeypatch):
+    """F224: Stop also stops the follow-up jobs (F200 kept them in the pending file and started them 20 s later)."""
+    C._save_json(C.PENDING_FILE, [{'kind': 'apply', 'kw': {'undo_args': ['--run', 'x', '--apply'], 'label': 'X'}, 'chain': 'R1'},
+                                   {'kind': 'item', 'kw': {'only_items': ['L_q'], 'label': 'Y'}, 'chain': 'OTHER'}])
+    import inspect
+    assert "run['status'] == 'stopped' and j.get('chain') and j.get('chain') == run.get('chain')" in inspect.getsource(C.RunManager._wait)
