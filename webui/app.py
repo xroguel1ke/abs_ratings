@@ -975,9 +975,8 @@ def api_search():
     """Instant search (top bar): books (title / author / ASIN), series and authors - from the result list and the series cache."""
     q = (request.args.get('q') or '').strip().lower()
     if len(q) < 2: return jsonify(books=[], series=[], authors=[])
-    res = core.results()
     books, authors = [], {}
-    for k, r in res.items():
+    for k, r in core.search_rows():  # I18: small cached list (results.json 10 MB was read on every keystroke)
         t, a = r.get('title') or '', r.get('author') or ''
         if q in t.lower() or q in a.lower() or q == str(r.get('asin') or '').lower():
             books.append({'key': k, 'title': t, 'author': a, 'id': r.get('id') or k.split('_', 1)[-1], 'exact': t.lower() == q, 'starts': t.lower().startswith(q)})

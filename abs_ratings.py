@@ -1309,7 +1309,10 @@ def throttle(source, host=None):
     tkey = f"{source}:{host}" if host else source
     with _THROTTLE_LOCKS.setdefault(tkey, threading.Lock()):  # parallel books: the spacing holds across all threads
         wait = MIN_INTERVAL.get(source, 0) - (time.monotonic() - _last_request.get(tkey, 0))
-        if wait > 0: time.sleep(wait + random.uniform(0, MIN_INTERVAL[source] * 0.4 if source == 'goodreads' else min(0.5, MIN_INTERVAL.get(source, 0) / 2)))
+        # improvement 2026-12-02 (I14, user OK): no random extra wait for Hardcover (a login API: the jitter only cost 0.25 s per request,
+        # ~12 min of a full run; 1.1-1.2 s apart stays below its 60/min limit, the 'remaining <= 3' pause stays)
+        jit_ = 0.0 if source == 'hardcover' else random.uniform(0, MIN_INTERVAL[source] * 0.4 if source == 'goodreads' else min(0.5, MIN_INTERVAL.get(source, 0) / 2))
+        if wait > 0: time.sleep(wait + jit_)
         _last_request[tkey] = time.monotonic()
 
 GR_BASE_INTERVAL = MIN_INTERVAL['goodreads']
@@ -4709,6 +4712,8 @@ def summary_of_other_asin(asin):
         if a2 != asin and difflib.SequenceMatcher(None, mine[:400], s2[:400]).ratio() >= 0.9: return t2
     return None
 
+_SUM_SH = {}  # I15: asin -> (summary text, its 6-word phrase set)
+
 def description_of_other_book(own, asin, title):
     """The ABS description (without our block) is Audible's summary of ANOTHER book (round 3, 2026-11-09: 86 Vol. 4 had Vol. 5's text,
     Tom Sawyer had Iron Gold's): it differs from this book's own summary, matches another product's (>= 0.75, 6-word phrases shared)
@@ -4723,7 +4728,10 @@ def description_of_other_book(own, asin, title):
     best = None
     for a2, (t2, s2) in list(SUMMARY_INDEX.items()):
         if a2 == asin or not s2: continue
-        if len(sh & set(zip(*[s2[:800].split()[i:] for i in range(6)]))) < 4: continue
+        # improvement 2026-12-02 (I15): the 6-word phrase sets of all ~5,000 summaries were rebuilt on every call (146 ms) - cached per text
+        c_ = _SUM_SH.get(a2)
+        if c_ is None or c_[0] is not s2: c_ = _SUM_SH[a2] = (s2, set(zip(*[s2[:800].split()[i:] for i in range(6)])))
+        if len(sh & c_[1]) < 4: continue
         r = difflib.SequenceMatcher(None, n[:400], s2[:400]).ratio()
         own_named = len(nt) >= 6 and f' {nt} ' in f' {n} ' and f' {nt} ' not in f' {normalize_title_text(t2)} '  # 'The audiobook of The Light Fantastic...'
         if r >= 0.75 and not own_named and (not mine or difflib.SequenceMatcher(None, mine[:400], s2[:400]).ratio() < 0.5) and (best is None or r > best[0]): best = (r, t2)

@@ -1753,3 +1753,17 @@ def test_parallel_review_round3():
     s2 = open('abs_series.py', encoding='utf-8').read()
     for t in ('F232', 'F233', 'F240'): assert t in s2, t
     assert 'drop_override' in open('abs_undo.py', encoding='utf-8').read()  # F239
+
+
+def test_perf_batch_i14_i18_same_results():
+    """I14-I18: identical answers - series_key cached, name_relation / loosely_similar bounds, phrase-set cache."""
+    import abs_series as S, abs_ratings as A
+    assert S.series_key('The Ten Realms: A Military Portal Fantasy LitRPG Series') == S.series_key('The Ten Realms')
+    class N:
+        def __init__(s_, k): s_.key = k
+    for a, b in (('realm of elderlings', 'realms of elderlings'), ('dune', 'discworld'), ('wheel of time', 'wheel of tim'), ('a', 'abcdefghij')):
+        import difflib
+        exp_sim = 'similar' if len(a.split()) == len(b.split()) and difflib.SequenceMatcher(None, a, b).ratio() >= S.FUZZY_NAME_RATIO else None
+        assert (S.name_relation(N(a), N(b)) in ('similar', 'exact')) == (exp_sim is not None or a == b)
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    assert "jit_ = 0.0 if source == 'hardcover'" in src and "_SUM_SH.get(a2)" in src

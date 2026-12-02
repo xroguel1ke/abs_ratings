@@ -308,6 +308,9 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F241 apply/undo with skipped changes -> warning (exit 2); review title 'old' read from ABS.  F242 subtitle lock button = lock_subtitle.
   F243 list-mode label.  F244 hidden volumes / series not in 'new volumes'.  F245 'take Audible' description keeps the rating block.
   F246 a write that timed out after ABS took it is journaled.  F247 temp file removed after a failed write.
+  I14 Hardcover without random extra wait (user OK 2026-12-02; ~12 min per full run).  I15 summary phrase sets cached (146 ms -> ~11 ms per call).
+  I16 series_key lru_cache, name_relation / loosely_similar length bound first.  I17 journal offset index (book page 258 ms -> 1.6 ms, run history page too).
+  I18 search box: cached row list instead of reading results.json per keystroke.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
   NOT built (loop 2026-11-29): dropping a learned role name that is 'first' only beside a real author - role_credits.json does not

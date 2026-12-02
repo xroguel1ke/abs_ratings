@@ -71,6 +71,7 @@ def marketing_subtitle(sub):
     m = SERIES_MARKETING_TAIL.search(': ' + str(sub or '').strip()) if sub and str(sub).strip() else None
     return bool(m and m.start() == 0)
 
+@functools.lru_cache(maxsize=65536)  # improvement 2026-12-02 (I16): ~45,000 calls per series task, ~20 regexes each - pure function
 def series_key(name):
     """Normalized series name: no edition markers, punctuation, leading article or generic words."""
     n = unicodedata.normalize('NFC', strip_marketing_tail(name)).lower()  # F91: None-safe; F92: decomposed umlauts == composed; F127
@@ -223,8 +224,12 @@ def name_relation(a, b):
     if not a.key or not b.key: return None
     if a.key == b.key: return 'exact'
     # Similar: only spelling differences, same number of words (no extra word = no sub-series)
-    if len(a.key.split()) == len(b.key.split()) and \
-            difflib.SequenceMatcher(None, a.key, b.key).ratio() >= FUZZY_NAME_RATIO: return 'similar'
+    if len(a.key.split()) == len(b.key.split()):
+        # I16: the length bound first (same answers, no matcher for pairs that can never reach the ratio)
+        la_, lb_ = len(a.key), len(b.key)
+        if 2 * min(la_, lb_) / (la_ + lb_) < FUZZY_NAME_RATIO: return None
+        sm_ = difflib.SequenceMatcher(None, a.key, b.key)
+        if sm_.quick_ratio() >= FUZZY_NAME_RATIO and sm_.ratio() >= FUZZY_NAME_RATIO: return 'similar'
     return None
 
 
@@ -238,8 +243,10 @@ def loosely_similar(a, b):
     wa, wb = set(a.key.split()), set(b.key.split())
     # improvement 2026-12-01 (I7): 218 000 pairs per series task - real_quick_ratio / quick_ratio are upper bounds of ratio(), so a pair
     # below the threshold there can never reach it: the same answers, the expensive ratio() only for the few close pairs (12 s of 36 s)
-    sm = difflib.SequenceMatcher(None, a.key, b.key)
-    if sm.real_quick_ratio() >= LOOSE_NAME_RATIO and sm.quick_ratio() >= LOOSE_NAME_RATIO and sm.ratio() >= LOOSE_NAME_RATIO: return 'spelling'
+    la_, lb_ = len(a.key), len(b.key)
+    if 2 * min(la_, lb_) / (la_ + lb_) >= LOOSE_NAME_RATIO:  # I16: = real_quick_ratio without building the matcher
+        sm = difflib.SequenceMatcher(None, a.key, b.key)
+        if sm.quick_ratio() >= LOOSE_NAME_RATIO and sm.ratio() >= LOOSE_NAME_RATIO: return 'spelling'
     if (wa <= wb or wb <= wa) and max(len(w) for w in (wa & wb or {''})) >= 4: return 'contained'
     return None
 

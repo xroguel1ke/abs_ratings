@@ -1108,6 +1108,21 @@ def start_scheduler():
 
 
 # ---------------------------------------------------------------- data readers
+_SEARCH_CACHE = {'sig': None, 'rows': []}
+
+
+def search_rows():
+    """improvement 2026-12-02 (I18): (key, {title, author, asin, id}) of every result, cached on results.json's size + mtime."""
+    p = os.path.join(CONFIG_DIR, 'results.json')
+    try: st = os.stat(p); sig = (st.st_size, st.st_mtime_ns)
+    except OSError: sig = None
+    if sig is None or sig != _SEARCH_CACHE['sig']:
+        _SEARCH_CACHE['rows'] = [(k, {'title': r.get('title'), 'author': r.get('author'), 'asin': r.get('asin'), 'id': r.get('id')})
+                                 for k, r in results().items() if isinstance(r, dict)]
+        _SEARCH_CACHE['sig'] = sig
+    return _SEARCH_CACHE['rows']
+
+
 def results():
     """results.json (10+ MB). improvement 2026-12-01 (I2): read once per page view - the dashboard read it 5 times (0.7 s of 0.9 s)."""
     try:
@@ -1363,12 +1378,14 @@ def _history_read():
 def history_entries(run_id, q='', field=''):
     """Applied changes of one run with undo state, optionally filtered by book title and field."""
     undone, out = _undone_ids(), []
+    idx_ = _journal_lines('run', run_id)  # I17
+    lines_ = None
+    if idx_ is None:
+        try: lines_ = [json.loads(l) for l in open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') if f'"run": "{run_id}"' in l]
+        except (OSError, ValueError): lines_ = []
     try:
-        with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') as f:
-            for l in f:
-                if f'"run": "{run_id}"' not in l: continue
-                try: e = json.loads(l)
-                except ValueError: continue
+        for e in (idx_ if idx_ is not None else lines_):
+                if e.get('run') != run_id: continue
                 if q and q.lower() not in (e.get('title') or '').lower(): continue
                 if field and e.get('field') != field: continue
                 e['undone'] = entry_id(e) in undone
@@ -1401,12 +1418,62 @@ def history_search(q='', field='', source='', since='', until='', limit=500):
     return out, total
 
 
+_JIDX = {'size': 0, 'ino': None, 'key': {}, 'run': {}}
+_JIDX_LOCK = threading.Lock()
+
+
+def _journal_index():
+    """improvement 2026-12-02 (I17): byte offsets of the journal lines per book key and per run - the book / run pages read only those
+    lines instead of the whole 105 MB journal (110 ms per view). The journal only grows: new lines are added incrementally."""
+    p = os.path.join(CONFIG_DIR, 'changes.jsonl')
+    try: st = os.stat(p)
+    except OSError: return None
+    with _JIDX_LOCK:
+        if _JIDX['ino'] != st.st_ino or st.st_size < _JIDX['size']: _JIDX.update(size=0, ino=st.st_ino, key={}, run={})
+        if st.st_size > _JIDX['size']:
+            with open(p, 'rb') as f:
+                f.seek(_JIDX['size']); off = _JIDX['size']
+                for l in f:
+                    if not l.endswith(b'\n'): break  # a line still being written: next time
+                    for fld, d in ((b'"key": "', _JIDX['key']), (b'"run": "', _JIDX['run'])):
+                        i = l.find(fld)
+                        if i >= 0:
+                            j = l.find(b'"', i + len(fld))
+                            if j > 0: d.setdefault(l[i + len(fld):j].decode('utf-8', 'replace'), []).append(off)
+                    off += len(l)
+                _JIDX['size'] = off
+        return _JIDX
+
+
+def _journal_lines(kind, value):
+    """The journal lines (parsed) of one book key / run via the index; None when there is no index."""
+    idx = _journal_index()
+    if idx is None: return None
+    offs = list(idx[kind].get(value) or [])
+    out = []
+    if offs:
+        try:
+            with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), 'rb') as f:
+                for o in offs:
+                    f.seek(o)
+                    try: out.append(json.loads(f.readline().decode('utf-8')))
+                    except ValueError: pass
+        except OSError: return None
+    return out
+
+
 def book_changes(key, limit=200):
     """All journal entries of one book: applied changes (changes.jsonl, with undo state) + the newest planned-changes file."""
     out, undone = [], _undone_ids()  # F153
     # F221 (parallel review round 2): newest BY NAME picked review/series/book apply files over the last test run (like F155)
     planned = sorted((p_ for p_ in glob.glob(os.path.join(REPORT_DIR, 'planned_changes_*.jsonl')) if re.fullmatch(r'planned_changes_\d{8}-\d{6}\.jsonl', os.path.basename(p_))), key=os.path.getmtime)[-1:]
-    for path in [os.path.join(CONFIG_DIR, 'changes.jsonl')] + planned:
+    idx_ = _journal_lines('key', key)  # I17
+    if idx_ is not None:
+        for e in idx_:
+            if e.get('key') != key: continue
+            e['undone'] = f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in undone
+            out.append(e)
+    for path in ([] if idx_ is not None else [os.path.join(CONFIG_DIR, 'changes.jsonl')]) + planned:
         try:
             with open(path, encoding='utf-8') as f:
                 for l in f:
