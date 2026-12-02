@@ -1854,3 +1854,16 @@ def test_round6_series_search_genres():
     assert A.extract_volume('Die Zwerge, Band 3: Die Rache') == {'3'}
     assert S.genres_from_audible([['Literature & Fiction', 'Historical Fiction', '20th Century', 'World War II & Holocaust']])[1] == []  # F316
     assert "Children's Audiobooks" not in str(S.genres_from_audible([["Children's Audiobooks", 'Literature & Fiction'], ['Science Fiction & Fantasy', 'Fantasy', 'Epic']]))
+
+
+def test_round7_own_diff_review():
+    """F317-F324."""
+    assert A.volume_of('Spice and Wolf, Vol. 11', 'Side Colors II') == {'11'}  # F319
+    assert A.extract_volume('Overlord (Light Novel), Vol. 5: The Men of the Kingdom Part I') == {'5'}
+    assert A.gr_volume_conflict('Defiance of the Fall 3', 'Defiance of the Fall 2')  # F320
+    assert not A.gr_volume_conflict('Metro 2033', 'Metro 2033 (Metro, #1)') and not A.gr_volume_conflict('Agent 6', 'Agent 6 (Leo Demidov, #3)')
+    assert 'Young Adult' in S.genres_from_audible([['Teen & Young Adult', 'Literature & Fiction'], ['Science Fiction & Fantasy', 'Fantasy', 'Epic']])[1]  # F324
+    assert 'Mythology' in S.genres_from_audible([["Children's Audiobooks", 'Fairy Tales, Folk Tales & Myths', 'Greek & Roman']])[1]
+    src = open('abs_ratings.py', encoding='utf-8').read(); core = open('webui/core.py', encoding='utf-8').read()
+    for t in ('F321', 'F322', 'F323'): assert t in src, t
+    assert 'F317' in core and 'F318' in core

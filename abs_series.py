@@ -918,7 +918,7 @@ NF_ROOTS = {'Arts & Entertainment', 'Sports & Outdoors', 'Relationships, Parenti
             'Business & Careers', 'Money & Finance', 'Politics & Social Sciences', 'Religion & Spirituality', 'Science & Engineering', 'Computers & Technology',
             'Home & Garden', 'Travel & Tourism', 'History', 'Biographies & Memoirs', 'Language Learning'}
 TOPIC_PARENTS = {'Animals & Nature', 'Animals', 'Difficult Situations', 'Family & Relationships', '20th Century', '19th Century', 'World Literature',
-                 'Fairy Tales, Folk Tales & Myths', 'Geography & Cultures', 'Social Issues', 'People & Places'}
+                 'Geography & Cultures', 'Social Issues', 'People & Places'}
 
 def genres_from_audible(ladders, cur=None, hc=None):
     """Audible's category ladders -> (main genres, specific genres, genres to drop) with context; themes are left to theme_tag().
@@ -937,8 +937,9 @@ def genres_from_audible(ladders, cur=None, hc=None):
         # genre loop 2026-11-16: the main genre of a ladder is its FIRST real level; a deeper 'Fantasy' ('Teen & Young Adult > Romance >
         # Science Fiction & Fantasy > Fantasy' on Scythe) is a sub-genre of that ladder, no main genre of the book
         core = [x for x in n if x not in UMBRELLA_NODES]
-        if not core: continue  # F316 (parallel review round 6): a bare 'Children's Audiobooks > Literature & Fiction' is no audience proof (Mushoku Tensei 18/22/24/25)
-        if n[0] in GENRE_TOP: spec.append(GENRE_TOP[n[0]])
+        # F316: a bare 'Children's Audiobooks > Literature & Fiction' is no audience proof (Mushoku Tensei 18/22/24/25); F324: Young Adult stays
+        if n[0] in GENRE_TOP and (core or n[0] != "Children's Audiobooks"): spec.append(GENRE_TOP[n[0]])
+        if not core: continue
         c0 = canonical_genre(core[0])
         main_here = c0 if c0 and genre_key(c0) in MAIN_GENRES else None
         if main_here: mcount[main_here] = mcount.get(main_here, 0) + 1

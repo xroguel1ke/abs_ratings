@@ -1607,6 +1607,15 @@ def chapters_poor(chs, dur):
     if dur and dur / len(chs) > 3 * 3600: return 'only a few marks hours apart (file parts)'  # 2026-11-26: Reality Dysfunction 41 h, 'pt.1' / 'pt.2'
     return None
 
+def core_runtime(asin, aud):
+    """F321 (parallel review round 7): Audible's length WITHOUT extra chapters (preview, credits) - the same measure as chapter_check's
+    core_len (Legends & Lattes: 57 min end credits made every run flag 'incomplete' again, every chapter check cleared it)."""
+    try:
+        from chapter_check import core_len
+        ch = audible_chapters(asin, aud.get('domain'))
+        return (core_len(ch) if ch and ch[0] else 0) or float(aud.get('runtime_sec') or 0)
+    except Exception: return float(aud.get('runtime_sec') or 0)
+
 def audible_chapters(asin, domain):
     """Audible's chapter list (Audnexus, the source ABS itself uses for 'Find chapters'): ([(start_s, length_s, title)], intro_s, outro_s)."""
     reg = CHAPTER_REGION.get(domain or 'www.audible.com', 'us')
@@ -1937,6 +1946,10 @@ def export_review():
                           'fix': 'download' if x.get('kind') in FIX_BY_DOWNLOAD and r.get('asin') and x.get('candidate') != 'replaced_file' else 'user',
                           'since': str(x.get('ts') or '')[:16].replace('T', ' '), 'updated': str(x.get('ts') or '')[:16].replace('T', ' '), 'review': []}
             out[k]['review'].append(e_)
+        for k, v in out.items():  # F323 (parallel review round 7): from ALL entries, not the first one (order decided download / user)
+            if k in rd: continue
+            r = res.get(k) or {}
+            v['fix'] = 'download' if r.get('asin') and any(e.get('kind') in FIX_BY_DOWNLOAD and e.get('candidate') != 'replaced_file' for e in v['review']) else 'user'
         rw_json(REVIEW_EXPORT_FILE, out)
 
 def redownload_clear(key, kinds=None):
@@ -2295,13 +2308,14 @@ def title_similarity(a, b):
     if len(short.split()) >= 3 and f" {short} " in f" {long_} ": score = max(score, 0.85)
     return score
 
-def extract_volume(text):
+def extract_volume(text, words=True):
     text = str(text or "")  # code loop 2026-11-30 (F91): None (a product without title) must not stop the book
     raw = set(RE_VOL.findall(text)) | ({m.group(1)} if (m := re.search(r'(?<![\d.])(\d+(?:\.\d+)?)$', text.strip())) else set())  # F298
     # F314 (parallel review round 6): roman numerals and number words after a volume word ('Part II', 'Book Five', 'Band drei'), a roman
     # numeral of 2+ letters at the end ('Unfettered II' vs 'Unfettered III' had no volume) - 'Generation X' / 'Malcolm X' stay titles
-    raw |= {str(n_) for w_ in RE_VOL_WORD.findall(text) if (n_ := _VOL_WORDS.get(w_.lower()) or roman_int(w_))}
-    if (m := re.search(r'(?<=[a-z,] )(I{2,3}|IV|VI{0,3}|IX|XI{0,3}|XIV|XV|XVI{0,3}|XIX|XX)$', text.strip())) and len(m.group(1)) >= 2: raw.add(str(roman_int(m.group(1))))
+    # F319 (parallel review round 7): only when no digit volume - 'Vol. 11: Side Colors II' must stay {11} (one shared number passed every veto)
+    if not raw and words: raw |= {str(n_) for w_ in RE_VOL_WORD.findall(text) if (n_ := _VOL_WORDS.get(w_.lower()) or roman_int(w_))}
+    if not raw and words and (m := re.search(r'(?<=[a-z,] )(I{2,3}|IV|VI{0,3}|IX|XI{0,3}|XIV|XV|XVI{0,3}|XIX|XX)$', text.strip())) and len(m.group(1)) >= 2: raw.add(str(roman_int(m.group(1))))
     return {strip_lead0(x) for x in raw}  # 'Vol. 02' == 'Vol. 2'
 
 _VOL_WORDS = {w: i for i, w in enumerate('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(), 1)}
@@ -2317,7 +2331,7 @@ def roman_int(w):
 
 def volume_of(title, sub):
     """Volume numbers of an Audible product: title and subtitle separately (a number at the end of the SUBTITLE is not the volume)."""
-    return extract_volume(title or '') | extract_volume(sub or '')
+    return extract_volume(title or '') | extract_volume(sub or '', words=False)  # F319: 'Side Colors II' / 'Part I' in a subtitle is no volume
 
 def format_time(seconds):
     if seconds < 60: 
@@ -3723,8 +3737,11 @@ def get_goodreads_data(isbn, title, authors, prim_auth, cached_url=None, hc_ids=
 def gr_volume_conflict(a, b):
     """F303 (parallel review round 6): both name a volume WORD (Vol./Book/Part/#) and share none. A bare trailing number is part of the
     title ('Metro 2033' vs Goodreads 'Metro 2033 (Metro, #1)', 'Catch-22', 'Agent 6') - extract_volume took it as volume 2033."""
-    ka, kb = ({strip_lead0(x) for x in RE_VOL.findall(str(s or ''))} for s in (a, b))
-    return bool(ka and kb and not ka & kb)
+    # F320 (parallel review round 7): the bare trailing number counts again ('Defiance of the Fall 2' vs '3') - but a number that stands
+    # anywhere in the other title is shared ('Metro 2033' vs 'Metro 2033 (Metro, #1)')
+    tok = lambda s: {strip_lead0(x) for x in re.findall(r'(?<![\d.])\d+(?:\.\d+)?(?![\d.])', str(s or ''))}
+    ka, kb = extract_volume(a), extract_volume(b)
+    return bool(ka and kb and not ka & kb and not ka & tok(b) and not kb & tok(a))
 
 def gr_page_matches(d, title, authors):
     """The Goodreads page must be THIS book: title similar and (author matches or page lists no author)."""
@@ -3777,6 +3794,7 @@ def _gr_book_pages(isbn, title, authors, hc_ids, cached_url):
     return None
 
 def _goodreads_lookup(isbn, title, authors, prim_auth, cached_url, hc_ids=None):
+    GR_CTX['cache_rejected'] = False  # F322: per book (the page path may be skipped - the previous book's flag stayed)
     known = {str(g) for g in (hc_ids or [])}
     if cached_url and (m := RE_GR_BOOK_ID.search(cached_url)): known.add(m.group(1))
     # 1) book page (robots.txt allows /book/show and /book/isbn) - small budget per run
@@ -7653,10 +7671,11 @@ def process_queue(work_queue, history, failed, recheck):
                         ch_checked_ = True  # the chapter/length checks ran: an 'incomplete' entry they no longer raise is obsolete
                         if poor and 'lock_chapters' in tags: logging.info("        🔒 Chapters not replaced (locked)")
                         elif poor and abs_dur and abs_chs and max(float(c.get('end') or 0) for c in abs_chs) > abs_dur + 300 \
-                                and aud_data.get('runtime_sec') and aud_data['runtime_sec'] > abs_dur + 300:  # user 2026-11-10: only > 5 min on the list
+                                and aud_data.get('runtime_sec') and aud_data['runtime_sec'] > abs_dur + 300 \
+                                and (core_rt_ := core_runtime(asin, aud_data)) > abs_dur + 300:  # user 2026-11-10: only > 5 min on the list; F321 without extras
                             # the chapters AND Audible's runtime say the book is longer than the file: the file probably lacks its end
                             # (incomplete download) - nothing is cut, the user is told (round 'chapters', 2026-11-10: 'The Long Way' -78 min)
-                            miss_ = round((aud_data['runtime_sec'] - abs_dur) / 60)
+                            miss_ = round((core_rt_ - abs_dur) / 60)
                             logging.info(f"        ⚠️ The file seems incomplete: chapters and Audible's runtime are {miss_} min longer than the file - review list")
                             add_review(key, title, 'incomplete', str(miss_), f"the audio file is {miss_} min shorter than its chapters and Audible's runtime - incomplete download or a shorter edition?")
                             redownload_flag(key, item_data, 'incomplete', f"the file is {miss_} min shorter than Audible's edition and its own chapters", missing_min=miss_)

@@ -1003,7 +1003,7 @@ def scheduler_loop():
         time.sleep(20)
 
 
-_quick = {'t': 0, 'tried': {}, 'cover': {}}  # cover: key -> failed-try count a retry was started for
+_quick = {'t': 0, 'tried': {}, 'cover': {}, 'dry_new': set()}  # F317: dry_new = new books a DRY_RUN quick run already tried  # cover: key -> failed-try count a retry was started for
 
 def file_print(item):
     """= chapter_audio.file_print (the web UI does not import the script modules; tests/test_chapter_files.py keeps both equal)."""
@@ -1023,6 +1023,8 @@ def quick_poll(s):
     hist = _load_json(os.path.join(CONFIG_DIR, 'rating_history.json'), {})
     failed = _load_json(os.path.join(CONFIG_DIR, 'failed_history.json'), {})
     prints = _load_json(CHAPTER_FILES, {})
+    ipaths = _load_json(os.path.join(CONFIG_DIR, 'item_paths.json'), {})
+    ipaths = ipaths if isinstance(ipaths, dict) else {}
     new, changed, add, cover_due = [], [], {}, []
     retry = _load_json(os.path.join(CONFIG_DIR, 'cover_retry.json'), {})
     retry = retry if isinstance(retry, dict) else {}
@@ -1030,12 +1032,18 @@ def quick_poll(s):
         try:
             for it in abs_get(s, f'/api/libraries/{lib}/items', timeout=60).json().get('results') or []:
                 k = f"{lib}_{it['id']}"
-                if k not in hist and k not in failed and 'lock_all' not in ((it.get('media') or {}).get('tags') or []): new.append(k)  # F219: lock_all never recorded - quick mode started a run every N minutes
+                if k not in hist and k not in failed and 'lock_all' not in ((it.get('media') or {}).get('tags') or []):
+                    if not (s.get('DRY_RUN') and k in _quick['dry_new']): new.append(k)  # F317: a test run writes no history - once per book  # F219: lock_all never recorded - quick mode started a run every N minutes
                 elif (r_ := retry.get(k)) and not (it.get('media') or {}).get('coverPath') and _cover_retry_due(k, r_): cover_due.append(k)
                 fp = file_print(it)
                 if not fp: continue
                 if k not in prints: add[k] = fp  # first sight: the file the book has now
-                elif prints[k] != fp and _quick['tried'].get(k) != fp: changed.append((k, fp))
+                elif prints[k] != fp and _quick['tried'].get(k) != fp:
+                    # F318 (parallel review round 7): ANOTHER folder behind the entry (ABS handed it to a new import) is no in-place swap - the
+                    # full run's moved-item guard decides; a chapter check would compare the new audio with the old book's chapters
+                    old_p = (ipaths.get(k) or [None])[0]
+                    if old_p and it.get('path') and old_p != it.get('path'): continue
+                    changed.append((k, fp))
         except (requests.RequestException, ValueError) as e_:
             _quick_state('listing failed', error=f"{type(e_).__name__}: {e_}"[:200]); return
     _quick_state('checked', new=len(new), changed=len(changed), cover=len(cover_due))
@@ -1043,7 +1051,9 @@ def quick_poll(s):
         prints.update(add)
         try: os.makedirs(os.path.dirname(CHAPTER_FILES), exist_ok=True); _save_json(CHAPTER_FILES, prints)
         except (OSError, RuntimeError): pass  # (never in the way of the new books - F157: also a save F134 refuses)
-    if new: RUNNER.start('full', trigger='quick', only_items=new[:int(s.get('BATCH_SIZE') or 300)], label=f'Quick mode: {len(new)} new book(s)')
+    if new:
+        RUNNER.start('full', trigger='quick', only_items=new[:int(s.get('BATCH_SIZE') or 300)], label=f'Quick mode: {len(new)} new book(s)')
+        if s.get('DRY_RUN'): _quick['dry_new'].update(new[:int(s.get('BATCH_SIZE') or 300)])  # F317
     elif changed and s.get('MATCH_CHAPTERS') and not s.get('DRY_RUN'):
         # 2026-11-26: the audiobook chain replaces audio files in place (better quality / complete file) - ABS keeps the OLD chapter times;
         # the chapter check lays them on the new file's pauses (once per new file: also when that run finds nothing to change)
