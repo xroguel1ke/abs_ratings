@@ -557,6 +557,9 @@ def explain_entry(x, res_all):
     elif kind == 'tmpfile':
         what = T('A temporary file lies next to the real audio file: %(f)s', f=cand)
         why = T('A half-written copy of an aborted conversion. It is excluded from playback; delete it in the book folder.')
+    elif kind == 'duplicate_file':  # F168
+        what = T('ABS lists the same audio file twice: %(f)s', f=cand)
+        why = T('A known ABS scan glitch after a folder move: ABS shows twice the length. The file itself is fine; the script counts it once.')
     elif kind == 'nested':
         what = T("Other book folders lie inside this book's folder: %(f)s", f=cand)
         why = T('ABS counts their audio as part of this book (wrong length). Move them next to this folder, or delete them if they are copies.')

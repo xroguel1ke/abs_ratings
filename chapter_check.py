@@ -192,6 +192,12 @@ def main():
             if fp: seen[key] = fp  # (stored at the end of a real run: a replaced file is looked at once, not in every check)
             if not asin or not dur: st['no_asin'] += 1; continue
             if 'lock_chapters' in tags_of(d): st['locked'] += 1; continue
+            if (dup_ := CA.duplicate_audio(d)):
+                # F168: ABS counts a file twice (doubled duration) - no chapter decision and no redownload on that; review list
+                logging.info(f"{title}: ⚠️ ABS lists the same audio file twice ({', '.join(dup_)}) - not checked, review list")
+                if not A.DRY_RUN: A.add_review(key, title, 'duplicate_file', ', '.join(dup_), "ABS lists the same audio file twice (doubled length) - "
+                                               "a known ABS scan glitch after a folder move; the file itself is fine")
+                st['dup'] = st.get('dup', 0) + 1; continue
             st['checked'] += 1
             c = cache.get(asin)
             if not c or (time.time() - c.get('ts', 0)) > AUD_CACHE_DAYS * 86400:

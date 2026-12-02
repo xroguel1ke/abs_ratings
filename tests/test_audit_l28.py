@@ -1606,3 +1606,11 @@ def test_joined_author_names_are_split():
     assert A.joined_authors_split(['Terry Pratchett; Neil Gaiman'], ['Terry Pratchett', 'Neil Gaiman'], ['X']) == ['Terry Pratchett', 'Neil Gaiman']
     assert A.joined_authors_split(['Cressida Cowell'], ['Cressida Cowell'], ['David Tennant']) is None          # nothing joined
     assert A.joined_authors_split(['A Person/Other Person'], ['Cressida Cowell'], ['Narr']) is None               # not Audible's authors
+
+
+def test_duplicate_audio_file_is_detected():
+    """F168: ABS listed one file (same inode) twice after a folder rename - doubled length, wrong redownload."""
+    import chapter_audio as CA
+    it = {'media': {'audioFiles': [{'ino': '1', 'metadata': {'filename': 'a.m4b'}}, {'ino': '1', 'metadata': {'filename': 'a.m4b'}}]}}
+    assert CA.duplicate_audio(it) == ['a.m4b']
+    assert CA.duplicate_audio({'media': {'audioFiles': [{'ino': '1'}, {'ino': '2'}]}}) == []

@@ -609,3 +609,6 @@ add({'Genre or tag only this volume has': 'Genre oder Tag, das nur dieser Band h
      'Zielgruppen-Genres (Young Adult, Kinder) oder Tie-In bei EINEM Band einer Reihe, während mindestens 3 andere Bände es nie haben – oft eine falsche Audible-Kategorie. Entfernte Werte werden nie wieder gesetzt.',
      'none of the other %(n)s volumes': 'keiner der anderen %(n)s Bände'})
 add({'Genre or tag removed (review list): %(t)s': 'Genre oder Tag entfernt (Prüfliste): %(t)s'})
+add({'ABS lists the same audio file twice: %(f)s': 'ABS führt dieselbe Audiodatei doppelt: %(f)s',
+     'A known ABS scan glitch after a folder move: ABS shows twice the length. The file itself is fine; the script counts it once.':
+         'Ein bekannter ABS-Scanfehler nach dem Verschieben eines Ordners: ABS zeigt die doppelte Länge. Die Datei selbst ist in Ordnung; das Skript zählt sie nur einmal.'})

@@ -5892,6 +5892,17 @@ def process_queue(work_queue, history, failed, recheck):
                 narr_override = None  # narrators from the book folder when ABS narrator + ASIN belong to another recording
                 skip_meta = False
                 abs_dur = (item_data.get('media') or {}).get('duration') or (item.get('media') or {}).get('duration')
+                from chapter_audio import duplicate_audio as _dupa
+                if (dup_ := _dupa(item_data)):
+                    # F168: ABS lists the same file twice - its duration is doubled; the runtime checks use each file once
+                    seen_, abs_dur = set(), 0.0
+                    for a_ in (item_data.get('media') or {}).get('audioFiles') or []:
+                        k_ = a_.get('ino') or (a_.get('metadata') or {}).get('path')
+                        if k_ in seen_ or a_.get('exclude'): continue
+                        seen_.add(k_); abs_dur += float(a_.get('duration') or 0)
+                    logging.info(f"      -> ⚠️ ABS lists the same audio file twice ({', '.join(dup_)}): length counted once ({format_time(abs_dur)}), review list")
+                    add_review(key, title, 'duplicate_file', ', '.join(dup_), "ABS lists the same audio file twice (doubled length) - a known ABS scan "
+                               "glitch after a folder move; the file itself is fine")
                 if (tmp_dur := exclude_temp_tracks(iid, key, title, item_data)): abs_dur = tmp_dur
                 nested_book_folders(key, title, item_data)
                 src_due = set((SST.SOURCES if (item.get('_manual_trigger') or ONLY_ITEMS) else SST.due_sources(SOURCE_STATE, key, list(SST.SOURCES), REFRESH_DAYS, new_release=NEW_RELEASE)))

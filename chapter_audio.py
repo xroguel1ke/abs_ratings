@@ -38,6 +38,19 @@ def coarse_parts(abs_chs, n_new, dur):
     return n >= 2 and bool(dur) and dur / n >= 1800 and n_new >= 2 * n
 
 
+def duplicate_audio(item):
+    """F168 (2026-12-02, 'Seventh Realm Part 1' after a folder rename + library scan): ABS listed the SAME audio file (same inode) twice -
+    duration and size doubled, the chapters 'ended long before the file', the book went to the chain for a redownload. Returns the
+    duplicated file names (empty = fine)."""
+    seen, dup = set(), []
+    for a in ((item or {}).get('media') or {}).get('audioFiles') or []:
+        k = a.get('ino') or ((a.get('metadata') or {}).get('path'))
+        if not k: continue
+        if k in seen: dup.append((a.get('metadata') or {}).get('filename') or str(k))
+        seen.add(k)
+    return dup
+
+
 def file_print(item):
     """Fingerprint of a book's audio (size of its audio files + length) from an ABS item, listing or full: another value = the file was
     replaced since its chapters were checked (2026-11-26: the chain's in-place swaps left the OLD chapter times in ABS, up to 6 min off
