@@ -871,7 +871,7 @@ _THEME_TAG = {
     'Dragons & Mythical Creatures': 'Dragons', 'Drachen & Fabelwesen': 'Dragons', 'Zeitreisen': 'Time Travel', 'Mit Videospiel-, Film- & Fernsehbezug': 'Tie-In', 'Mit Videospiel-': 'Tie-In',
     'Film- & Fernsehbezug': 'Tie-In',
     'dragons': 'Dragons', 'Dragons': 'Dragons', 'Magic': 'Magic', 'Time Travel': 'Time Travel',
-    'First Contact': 'First Contact', 'Aliens': 'Aliens', 'Movie, TV & Video Game Tie-Ins': 'Tie-In', 'Movie, TV & Video Game Tie-ins': 'Tie-In',
+    'First Contact': 'First Contact', 'Aliens': 'Aliens', 'Ghosts': 'Ghosts', 'Movie, TV & Video Game Tie-Ins': 'Tie-In', 'Movie, TV & Video Game Tie-ins': 'Tie-In',
     'Vampires': 'Vampires', 'Elves': 'Elves', 'Monsters': 'Monsters', 'demons': 'Demons', 'Shapeshifters': 'Shapeshifters', 'Cats': 'Cats',
     'Animals': 'Animals', 'Superhero': 'Superheroes', 'Superheroes': 'Superheroes', 'Martial arts': 'Martial Arts', 'Genetic Engineering': 'Genetic Engineering',
     'Artificial Intelligence': 'Artificial Intelligence', 'Space Exploration': 'Space Exploration', 'Coming of Age': 'Coming of Age', 'LGBTQ': 'LGBTQ',
@@ -914,6 +914,12 @@ SF_SUBGENRES = {genre_key(x) for x in ('Space Opera', 'Cyberpunk', 'Hard Science
                                        'First Contact', 'Galactic Empire', 'Alien Invasion', 'Colonization', 'Genetic Engineering')}  # wrong next to 'Light Novel' on an audiobook
 
 
+NF_ROOTS = {'Arts & Entertainment', 'Sports & Outdoors', 'Relationships, Parenting & Personal Development', 'Education & Learning', 'Health & Wellness',
+            'Business & Careers', 'Money & Finance', 'Politics & Social Sciences', 'Religion & Spirituality', 'Science & Engineering', 'Computers & Technology',
+            'Home & Garden', 'Travel & Tourism', 'History', 'Biographies & Memoirs', 'Language Learning'}
+TOPIC_PARENTS = {'Animals & Nature', 'Animals', 'Difficult Situations', 'Family & Relationships', '20th Century', '19th Century', 'World Literature',
+                 'Fairy Tales, Folk Tales & Myths', 'Geography & Cultures', 'Social Issues', 'People & Places'}
+
 def genres_from_audible(ladders, cur=None, hc=None):
     """Audible's category ladders -> (main genres, specific genres, genres to drop) with context; themes are left to theme_tag().
     User 2026-11-16: no 'Science Fiction' on fantasy books that have nothing to do with it - publishers add one off-genre category
@@ -923,15 +929,16 @@ def genres_from_audible(ladders, cur=None, hc=None):
     (b) one with a single ladder goes when the other has 2+ (with its sub-category),
     (c) Science Fiction whose only sub-category is Cyberpunk goes on a LitRPG book."""
     spec, lad_main, mcount = [], [], {}
+    fiction_ = any(str((lad or [''])[0] or '').strip() not in NF_ROOTS for lad in ladders or [] if lad)  # F316
     lit_ = 'litrpg' in {genre_key(g) for g in cur or [] if isinstance(g, str)}
     for lad in ladders or []:
         n = [str(x or '').strip() for x in lad if str(x or '').strip()]
         if not n: continue
-        if n[0] in GENRE_TOP: spec.append(GENRE_TOP[n[0]])
         # genre loop 2026-11-16: the main genre of a ladder is its FIRST real level; a deeper 'Fantasy' ('Teen & Young Adult > Romance >
         # Science Fiction & Fantasy > Fantasy' on Scythe) is a sub-genre of that ladder, no main genre of the book
         core = [x for x in n if x not in UMBRELLA_NODES]
-        if not core: continue
+        if not core: continue  # F316 (parallel review round 6): a bare 'Children's Audiobooks > Literature & Fiction' is no audience proof (Mushoku Tensei 18/22/24/25)
+        if n[0] in GENRE_TOP: spec.append(GENRE_TOP[n[0]])
         c0 = canonical_genre(core[0])
         main_here = c0 if c0 and genre_key(c0) in MAIN_GENRES else None
         if main_here: mcount[main_here] = mcount.get(main_here, 0) + 1
@@ -939,6 +946,9 @@ def genres_from_audible(ladders, cur=None, hc=None):
         if len(core) >= 2:
             ctx = GENRE_CTX.get((core[-2], core[-1]), '?')
             leaf_g = None if ctx is None else (ctx if ctx != '?' else canonical_genre(core[-1]))
+            # F316 (parallel review round 6): a TOPIC leaf is no genre ('World War II & Holocaust' on The Pale Horseman, 'Rabbits' on Loamhedge,
+            # 'Music' on Snow Crash, 'Dating & Sex' on The Raven Boys): unmapped leaves under a topic node or a non-fiction root of a fiction book
+            if ctx == '?' and (core[-2] in TOPIC_PARENTS or (n[0] in NF_ROOTS and fiction_)): leaf_g = None
             if leaf_g and genre_key(leaf_g) in MAIN_GENRES and leaf_g != main_here and main_here:
                 leaf_g = None if genre_key(leaf_g) in ('fantasy', 'sciencefiction') else leaf_g  # nested big genre: no own main genre
         real = (bool(leaf_g) and genre_key(leaf_g) not in GENERIC_GENRES and leaf_g != main_here or theme_tag(core[-1]) is not None) \
@@ -1877,6 +1887,11 @@ def fill_folder_series(ctx, records):
             mine = {author_key(a) for a in r['authors']}
             if not mine or not all(mine & {author_key(a) for a in o['authors']} for o in others): continue
             name = max(set(names), key=names.count)
+            # F309 (parallel review round 6): the book holds a longer spelling of the folder series ('Unwind Dystology' #3 in folder 'Unwind')
+            # and no other book of the folder holds both = the same series, not umbrella + sub-series ('Unwind' #5 was computed from it)
+            w_ = lambda n_: ' '.join(re.sub(r"[^a-z0-9\s]", ' ', fold_accents((n_ or '').lower()).replace("'", '')).split())
+            longer_ = [x['name'] for x in r['series'] if w_(x['name']).startswith(w_(name) + ' ')]
+            if longer_ and not any(any(series_key(y['name']) == series_key(l_) for y in o['series']) for o in others for l_ in longer_): continue
             new = [dict(x) for x in r['series']] + [{'name': name, 'sequence': None}]
             if abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'series': new}, {'series': r['series']}, 'folder_series'):
                 changed += 1; r['series'] = new
@@ -1891,7 +1906,12 @@ def fill_from_subseries(ctx, records):
     gives the same offset, the result is a whole number not held by another book of U, and no lock_series."""
     abs_update, dry = ctx['abs_update'], ctx['dry_run']
     num = lambda q: float(q) if re.fullmatch(r"\d+(\.\d+)?", str(q or '').strip()) else None
-    held, offs = {}, {}
+    held, offs, keys_of = {}, {}, {}
+    for r in records:
+        for x in r['series']: keys_of.setdefault((r['lib'], series_key(x['name'])), []).append({series_key(y['name']) for y in r['series']})
+    # F310 (parallel review round 6): S must sit INSIDE U - every library book of S also holds U (The Stolen Heir got 'The Folk of the Air'
+    # #4 from 'Elfhame': Folk of the Air is the smaller series, Elfhame's 'The Prisoner's Throne' is no Folk of the Air book)
+    inside = lambda lib_, ks_, ku_: all(ku_ in ks_set for ks_set in keys_of.get((lib_, ks_), []))
     for r in records:
         sers = [(series_key(x['name']), num(x.get('sequence'))) for x in r['series']]
         for k_, q in sers:
@@ -1911,7 +1931,7 @@ def fill_from_subseries(ctx, records):
             for y in new:
                 ks, qs = series_key(y['name']), num(y.get('sequence'))
                 o = offs.get((r['lib'], ku, ks))
-                if qs is None or ks == ku or not o: continue
+                if qs is None or ks == ku or not o or not inside(r['lib'], ks, ku): continue  # F310
                 if len(o) != 1: cands = None; break  # the sub-series does not map onto the umbrella with ONE offset
                 cands.add(next(iter(o)) + qs)
             if not cands or len(cands) != 1: continue
@@ -1945,6 +1965,7 @@ def fill_from_subseries(ctx, records):
             subs.setdefault(sub[0][0], []).append((r, sub[0][2]))
         if not subs or len(subs) != 1: continue
         (ks, members), = subs.items()
+        if ks.startswith(ku) or any(int(q) == ints[-1] + 1 for _, q in members if q == int(q)): continue  # F309: 'Unwind Dystology' #3 = 'Unwind' #3, not #5
         # F250 (parallel review round 4): S must sit INSIDE U - every library book of S also holds U, none with a U number yet
         # ('The Cosmere' #7 on The Alloy of Law made 'Mistborn #10')
         all_s_ = [r for r in records if r['lib'] == lib and any(series_key(x['name']) == ks for x in r['series'])]
@@ -2087,7 +2108,9 @@ def build_report(ctx, records, merges, rejected, extra):
             series[(r['lib'], name)].append((r, s.get('sequence')))
     gaps, no_seq = [], []
     for (lib, name), entries in sorted(series.items(), key=lambda x: x[0][1].lower()):
-        nums = sorted({int(n) for n in (parse_seq(q) for _, q in entries) if n is not None and float(n).is_integer()})
+        nums = sorted({int(n) for n in (parse_seq(q) for _, q in entries) if n is not None and float(n).is_integer()}
+                      | {x for _, q in entries if (m_ := re.fullmatch(r'\s*(\d+)\s*-\s*(\d+)\s*', str(q or ''))) and int(m_.group(1)) < int(m_.group(2)) <= int(m_.group(1)) + 20
+                         for x in range(int(m_.group(1)), int(m_.group(2)) + 1)})  # F311: packs '1-2', '3-4' are no gaps
         if len(nums) >= 2:
             missing = [x for x in range(nums[0], nums[-1] + 1) if x not in nums]
             if missing: gaps.append({'series': name, 'have': fmt_seqs(nums), 'missing': fmt_seqs(missing)})

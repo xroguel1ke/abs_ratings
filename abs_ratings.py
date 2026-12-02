@@ -447,7 +447,7 @@ BLOCK_RULE = '─' * 3
 BLOCK_END = '─' * 15
 RE_RATING_BLOCK = re.compile(r'(?s)(?:<br\s*/?>\s*)*(?:⭐|─{3,})\s*(?:Ratings|Bewertungen)\b.*?<br\s*/?>\s*(?:⭐|─{3,})(?=\s*(?:<|$))(?:\s|<br\s*/?>)*')  # top or bottom, EN or DE head
 RE_CLEAN_TITLE = re.compile(r'(?i)\b(unabridged|abridged|audiobook|graphic audio|dramatized adaptation)\b|[\(\[].*?[\)\]]')
-RE_VOL = re.compile(r'(?i)(?:\b(?:book|vol\.?|volume|part|no\.?)|#)\s*(\d+(?:\.\d+)?)')  # F298: 'Vol. 4.5' is ONE volume (was {4, 5})
+RE_VOL = re.compile(r'(?i)(?:\b(?:book|vol\.?|volume|part|no\.?|band|teil|folge|tome|libro|tomo)|#)\s*(\d+(?:\.\d+)?)')  # F314: Band/Teil/Tome  # F298: 'Vol. 4.5' is ONE volume (was {4, 5})
 RE_TEXT_RATING = re.compile(r'([0-9]+[.,]?[0-9]*)\s*(?:out of|von)\s*5\s*(?:stars|Sternen)', re.IGNORECASE)
 RE_TEXT_COUNT = re.compile(r'\((?:[0-9]{1,3}(?:[.,][0-9]{3})*|[0-9]+)\s*(?:ratings|Bewertungen|votes)?\)', re.IGNORECASE)
 
@@ -584,6 +584,7 @@ def search_series(lib, series):
     return out
 
 SOLO_AUTHORS = {}  # author_key -> number of library books that list ONLY this author (co-author evidence, author loop 2026-11-15)
+SERIES_AUTHOR_N = {}  # F312: (lib, series name lower, author key) -> number of books of the series that credit the author
 SERIES_AUTHORS = {}  # (lib, series name lower) -> keys of ALL authors of its books (a co-author already credited in the series, 2026-11-28)
 SERIES_FACTS = {}  # (lib, series name lower) -> {'n': books, 'authors': first authors, 'folders': series folders, 'name'} (from the listing)
 FOLDER_SERIES = {}  # (lib, parent folders of the book lower) -> [{series names lower} of every book in that folder] (from the listing)
@@ -695,7 +696,9 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
         elif not aud_series and others_ok and fact(n)['n'] == 1 and not (folder and same(n, folder)):
             out.remove(x); notes.append(f"'{n}' removed (single-book series; the book is in its folder series)")
         elif (NEW_RULES_LIBRARY or recent_sc) and not aud_series and not others and fact(n)['n'] == 1 and not (folder and same(n, folder)) \
-                and normalize_title_text(n) == normalize_title_text(((item_data.get('media') or {}).get('metadata') or {}).get('title') or ''):
+                and normalize_title_text(((item_data.get('media') or {}).get('metadata') or {}).get('title') or '') in (
+                    {normalize_title_text(n)} | {normalize_title_text(p_) for p_ in re.split(r'\s+[/&]\s+', n)[:1] if re.search(r'\s[/&]\s', n)}):
+            # F315 (parallel review round 6): also a BUNDLE named like the book ('Cujo / Rattlesnakes' #1 on Cujo, Hardcover's series)
             # loop 2026-11-29 ('Tigana' #1, 'Fight Club' #1, 'Service Model' #1: standalones in a series named like the book, the only book
             # of it, Audible lists no series): no series
             out.remove(x); notes.append(f"'{n}' removed (named like the book, its only book, Audible lists no series)")
@@ -2295,7 +2298,22 @@ def title_similarity(a, b):
 def extract_volume(text):
     text = str(text or "")  # code loop 2026-11-30 (F91): None (a product without title) must not stop the book
     raw = set(RE_VOL.findall(text)) | ({m.group(1)} if (m := re.search(r'(?<![\d.])(\d+(?:\.\d+)?)$', text.strip())) else set())  # F298
+    # F314 (parallel review round 6): roman numerals and number words after a volume word ('Part II', 'Book Five', 'Band drei'), a roman
+    # numeral of 2+ letters at the end ('Unfettered II' vs 'Unfettered III' had no volume) - 'Generation X' / 'Malcolm X' stay titles
+    raw |= {str(n_) for w_ in RE_VOL_WORD.findall(text) if (n_ := _VOL_WORDS.get(w_.lower()) or roman_int(w_))}
+    if (m := re.search(r'(?<=[a-z,] )(I{2,3}|IV|VI{0,3}|IX|XI{0,3}|XIV|XV|XVI{0,3}|XIX|XX)$', text.strip())) and len(m.group(1)) >= 2: raw.add(str(roman_int(m.group(1))))
     return {strip_lead0(x) for x in raw}  # 'Vol. 02' == 'Vol. 2'
+
+_VOL_WORDS = {w: i for i, w in enumerate('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(), 1)}
+_VOL_WORDS.update({w: i for i, w in enumerate('eins zwei drei vier fünf sechs sieben acht neun zehn'.split(), 1)})
+RE_VOL_WORD = re.compile(r'(?i)\b(?:book|vol\.?|volume|part|band|teil|folge|tome|libro|tomo)\s+([a-zäöü]+)\b')
+
+def roman_int(w):
+    """'XIV' -> 14 (I..XX only), else None."""
+    vals, w = {'I': 1, 'V': 5, 'X': 10}, str(w or '')
+    if not w or not re.fullmatch(r'X{0,2}(IX|IV|V?I{0,3})', w) : return None
+    n = sum(vals[c] for c in w) - 2 * sum(vals[a] for a, b in zip(w, w[1:]) if vals[a] < vals[b])
+    return n if 1 <= n <= 20 else None
 
 def volume_of(title, sub):
     """Volume numbers of an Audible product: title and subtitle separately (a number at the end of the SUBTITLE is not the volume)."""
@@ -2861,6 +2879,10 @@ def search_match_score(abs_title, found_title, found_sub):
     if not na or not nf: return 0.0
     score = max(difflib.SequenceMatcher(None, na, nf).ratio(),
                 difflib.SequenceMatcher(None, na, normalize_title_text(f"{found_title} {found_sub or ''}")).ratio())
+    # F313 (parallel review round 6): a SPLIT part ('Iron Gold (Part 2 of 2) (Dramatized Adaptation)') is not the whole book - the brackets
+    # are stripped by the normalizer, so it scored 1.00 and won over the plain 'Iron Gold' in the same list
+    if (sp_ := re.compile(r'(?i)\bpart\s+(?:\d+|one|two|three|four)\s+of\s+(?:\d+|two|three|four)\b')).search(found_title or '') and not sp_.search(abs_title or ''):
+        return min(score, 0.75)
     if na == nf: return 1.0
     if len(nf.split()) >= 3 and f" {nf} " in f" {na} ": score = max(score, 0.85)          # Audible title inside ABS title
     if nf.startswith(na + " ") and re.search(r'\d', na):                                    # ABS title + subtitle on Audible
@@ -5149,6 +5171,8 @@ def note_listing_item(lib_id, it):
             f_ = SERIES_FACTS.setdefault((lib_id, sn_.lower()), {'n': 0, 'authors': set(), 'folders': set(), 'name': sn_, 'langs': {}})
             f_['n'] += 1; f_['authors'] |= {_first_author(md_.get('authorName'))}
             SERIES_AUTHORS.setdefault((lib_id, sn_.lower()), set()).update(name_key(a_) for a_ in str(md_.get('authorName') or '').split(',') if a_.strip())
+            for a_ in {name_key(a_) for a_ in str(md_.get('authorName') or '').split(',') if a_.strip()}:
+                SERIES_AUTHOR_N[(lib_id, sn_.lower(), a_)] = SERIES_AUTHOR_N.get((lib_id, sn_.lower(), a_), 0) + 1
             if q_: f_['numbered'] = f_.get('numbered', 0) + 1
             if (l_ := map_language(md_.get('language'))) and str(md_.get('language')).lower() not in ('und', 'mul', 'zxx'):
                 f_['langs'][l_] = f_['langs'].get(l_, 0) + 1
@@ -7447,7 +7471,13 @@ def process_queue(work_queue, history, failed, recheck):
                             log_updates.append(f"Authors: {authors} -> {aud_auth} (new book: Audible's spelling of the same recording)")
                         elif new_book and 'lock_authors' not in tags and not abs_updates.get('authors') and len(authors) > len(aud_auth) \
                                 and verified_recording(abs_dur, meta.get('narrators'), authors, aud_data) \
-                                and all(any(match_author([a_], b_) for a_ in authors) for b_ in aud_auth):
+                                and all(any(match_author([a_], b_) for a_ in authors) for b_ in aud_auth) \
+                                and not any(not is_role_name(a_) and not any(match_author([a_], b_) for b_ in aud_auth) and any(
+                                    (n_ := SERIES_AUTHOR_N.get((lib_id, (sk_ := str(x.get('name') or '').strip().lower()), name_key(a_)), 0)) >= 2
+                                    and n_ * 2 > int((SERIES_FACTS.get((lib_id, sk_)) or {}).get('n', 0) or 0) for x in meta.get('series') or [])
+                                    for a_ in authors):  # co-author of more than half of the series' books (an illustrator on 4 of 20 Slime volumes is not)
+                            # F312 (parallel review round 6): not when an extra name co-authors OTHER books of the same series (Galactic Breach lost
+                            # Christopher Hopper, co-author of all 12 other Ruins of the Galaxy books) - only file-tag illustrators / translators go
                             # quick run 2026-11-15: file tags add the illustrator / translator ('Shirabii', 'Roman Lempert - translator',
                             # 'Taishi - Translator - translator') - every Audible author is there, the extra names are no author of this recording
                             abs_updates['authors'] = [{'name': next((a_ for a_ in authors if match_author([a_], b_)), b_)} for b_ in aud_auth]
@@ -7794,7 +7824,7 @@ def process_queue(work_queue, history, failed, recheck):
                     upd_ = {}
                     hs_name, hs_pos = ((hc_data.get('series') or [('', None)])[0])
                     if not meta.get('series') and not hc_aud_ser and hs_name and hs_pos is not None and 'lock_series' not in tags \
-                            and normalize_title_text(hs_name) != normalize_title_text(title):  # 'The Tatami Galaxy' #1 on The Tatami Galaxy: noise
+                            and normalize_title_text(title) not in {normalize_title_text(p_) for p_ in [hs_name] + re.split(r'\s+[/&]\s+', hs_name)[:1]}:  # 'The Tatami Galaxy' #1 on The Tatami Galaxy: noise; F315 'Cujo / Rattlesnakes' too
                         q_ = str(hs_pos).rstrip('0').rstrip('.') if '.' in str(hs_pos) else str(hs_pos)
                         if re.fullmatch(r'\d+(\.\d+)?', q_): upd_['series'] = [{'name': hs_name, 'sequence': q_}]
                     # user 2026-11-16: fewer than GENRE_MAX genres / 6 tags after Audible -> filled up with Hardcover's (voted genres only:

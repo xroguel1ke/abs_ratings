@@ -1835,3 +1835,22 @@ def test_round6_own_diff_review():
     src = open('abs_ratings.py', encoding='utf-8').read()
     assert 'ONLY_ITEMS[:] =' not in src and "GR_CTX['cache_rejected']" in src
     for t in ('F302', 'F304', 'F305', 'F306', 'F307'): assert t in src, t
+
+
+def test_round6_series_search_genres():
+    """F309-F316."""
+    def R(i, t, ser, path='', y=2010): return {'id': i, 'lib': 'L', 'title': t, 'series': [{'name': n, 'sequence': q} for n, q in ser], 'path': path, 'authors': ['A B'], 'tags': [], 'year': y}
+    w = []; ctx = {'abs_update': lambda *a: w.append((a[2], a[3])) or True, 'dry_run': False}
+    un = [R('1', 'Unwind', [('Unwind', '1')], '/a/A B/Unwind/01 - Unwind/x', 2007), R('2', 'UnWholly', [('Unwind', '2')], '/a/A B/Unwind/02 - UnWholly/x', 2012),
+          R('3', 'UnSouled', [('Unwind Dystology', '3')], '/a/A B/Unwind/03 - UnSouled/x', 2013)]
+    S.fill_folder_series(ctx, un); S.fill_from_subseries(ctx, un); assert not w  # F309
+    fa = [R('1', 'Cruel', [('The Folk of the Air', '1'), ('Elfhame', '1')]), R('2', 'Wicked', [('The Folk of the Air', '2'), ('Elfhame', '2')]),
+          R('4', 'Stolen Heir', [('The Folk of the Air', None), ('Elfhame', '4')]), R('5', 'Prisoner', [('Elfhame', '5')])]
+    S.fill_from_subseries(ctx, fa); assert not w  # F310
+    fl = [R('1', 'Last Argument', [('First Law World', '3'), ('The First Law Trilogy', '3')]), R('2', 'Blade Itself', [('First Law World', None), ('The First Law Trilogy', '1')])]
+    S.fill_from_subseries(ctx, fl); assert w and w[0][0] == 'Blade Itself'
+    assert A.search_match_score('Iron Gold', 'Iron Gold (Part 2 of 2) (Dramatized Adaptation)', '') <= 0.75  # F313
+    assert A.extract_volume('Unfettered III') == {'3'} and A.extract_volume('Generation X') == set() and A.extract_volume('Lockwood & Co., Book Five') == {'5'}  # F314
+    assert A.extract_volume('Die Zwerge, Band 3: Die Rache') == {'3'}
+    assert S.genres_from_audible([['Literature & Fiction', 'Historical Fiction', '20th Century', 'World War II & Holocaust']])[1] == []  # F316
+    assert "Children's Audiobooks" not in str(S.genres_from_audible([["Children's Audiobooks", 'Literature & Fiction'], ['Science Fiction & Fantasy', 'Fantasy', 'Epic']]))
