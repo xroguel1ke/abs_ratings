@@ -909,7 +909,7 @@ def runs():
         if request.form.get('custom') == '1' and kind == 'full':  # options for THIS run only
             s = core.load_settings()
             def num(k):
-                try: return max(0, int(request.form.get(k, s.get(k))))
+                try: return max(core.NUM_MIN.get(k, 0), int(request.form.get(k, s.get(k))))  # F349
                 except (TypeError, ValueError): return s.get(k)
             rs = dict(rs or {}, BATCH_SIZE=num('BATCH_SIZE'), REFRESH_DAYS=num('REFRESH_DAYS'))
             rs['HARDCOVER_ENABLED'] = request.form.get('HARDCOVER_ENABLED') == 'on'  # Goodreads: background mode only
@@ -1220,7 +1220,7 @@ def settings():
     groups = {}
     for f in core.FIELDS: groups.setdefault(f[5], []).append(f)
     return render_template('settings.html', notify_events=core.notify_events(s), gcal_state=core.calendar_state(), grmode=core.GR_BG.status(), s=s, groups=groups, sections=core.SECTIONS, slug=core.section_slug, adv=core.ADVANCED, subheads=core.SUBHEADS, depends=core.DEPENDS, providers=core.PROVIDERS,
-                           libs=libs, selected=set((s.get('LIBRARY_IDS') or '').split(',')), next_run=core.next_run_time(s))
+                           libs=libs, selected={x.strip() for x in (s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if x.strip()}, next_run=core.next_run_time(s))
 
 
 @app.route('/export.csv')

@@ -203,7 +203,7 @@ def save_scan_form(form):
     s = load_settings()
     f = {k: form.get(k) == 'on' for k in SCAN_FORM_BOOL}
     for k in SCAN_FORM_INT:
-        try: f[k] = max(0, int(form.get(k)))
+        try: f[k] = max(NUM_MIN.get(k, 0), int(form.get(k)))  # F349
         except (TypeError, ValueError): f[k] = s.get(k)
     f['selection'] = form.get('selection') if form.get('selection') in ('all', 'problems', 'new', 'list') else 'all'
     f['list'] = (form.get('list') or '')[:20000]
@@ -358,7 +358,7 @@ def num_ok(key, v):
     return not isinstance(v, (int, float)) or isinstance(v, bool) or v >= NUM_MIN.get(key, 0)
 
 def coerce(ftype, value):
-    if ftype == 'bool': return value in (True, 'true', 'on', '1', 'yes')
+    if ftype == 'bool': return value is True or str(value).strip().lower() in ('true', 'on', '1', 'yes')  # F348: 'True' / 'YES' from an imported file
     if ftype == 'int': return int(float(value or 0))
     if ftype == 'float': return float(value or 0)
     return (value or '').strip() if isinstance(value, str) else value
@@ -411,7 +411,7 @@ def library_series(force=False):
             for m in rep.get('series') or []}
     known = set(rep.get('checked') or [])
     out = []
-    for lib in [x.strip() for x in str(s.get('LIBRARY_IDS') or '').split(',') if x.strip()]:
+    for lib in [x.strip() for x in str(s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if x.strip()]:  # F347
         try: res = abs_get(s, f'/api/libraries/{lib}/series?limit=5000&minified=1', timeout=60).json().get('results') or []
         except Exception: continue
         for se in res:

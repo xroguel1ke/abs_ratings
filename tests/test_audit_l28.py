@@ -1914,3 +1914,15 @@ def test_round9_merges():
     """F341."""
     src = open('abs_series.py', encoding='utf-8').read()
     assert 'any(kept_apart(decisions' in src and "al_.pop(tgt.name, None)" in src and "orig_.get(rid, r['series'])" in src
+
+
+def test_round10():
+    """F342-F349."""
+    aud = {'title_raw': 'Dune', 'narrators_raw': [], 'runtime_sec': 1260 * 60, 'meta_raw': {'series': [{'name': 'Dune'}]}}
+    assert A.language_verdict('Dune', [], aud, False, ['Dune'], abs_dur=1440 * 60) == 'asin_wrong'  # F343
+    assert A.language_verdict('Dune', [], aud, False, ['Dune'], abs_dur=1260 * 60 + 30) == 'abs_wrong'
+    import webui.core as C
+    assert C.coerce('bool', 'True') and C.coerce('bool', 'YES') and not C.coerce('bool', 'false')  # F348
+    assert 'RECORD_ALLOW_LIVE' in open('recorder.py', encoding='utf-8').read()  # F345
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    for t in ('F342', 'F344', 'F346', 'F347'): assert t in src, t

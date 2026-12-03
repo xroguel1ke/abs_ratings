@@ -37,7 +37,9 @@ def install():
         path = os.path.join(folder, k + '.json')
         reuse = RECORD_DIR and os.environ.get("RECORD_REUSE") == "1" and os.path.exists(path)  # hybrid: known answers offline, new ones live
         no_live = [h for h in os.environ.get("RECORD_NO_LIVE", "").split(",") if h]  # hosts that must NEVER be asked live in this run (quota protection)
-        if RECORD_DIR and not REPLAY_DIR and not reuse and any(h in url for h in no_live):
+        # F345 (parallel review round 10, internet law): RECORD_NO_LIVE was a host LIST - api.audnex.us (chapters) was not on it and went live from
+        # up to 25 parallel test containers. A REUSE run now sends NOTHING live without RECORD_ALLOW_LIVE=1
+        if RECORD_DIR and not REPLAY_DIR and not reuse and (any(h in url for h in no_live) or (os.environ.get("RECORD_REUSE") == "1" and os.environ.get("RECORD_ALLOW_LIVE") != "1")):
             with open(os.path.join(folder, "_misses.jsonl"), "a", encoding="utf-8") as f:
                 f.write(json.dumps({"method": method, "url": url, "params": kw.get("params"), "blocked": "no live requests to this host"}, default=str) + "\n")
             r = requests.Response(); r.status_code, r._content, r.url = 599, b"", url

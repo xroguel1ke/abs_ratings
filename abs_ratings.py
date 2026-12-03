@@ -138,7 +138,7 @@ ABS_URL = ABS_URL.rstrip('/')
 if (_abs_host := urllib.parse.urlsplit(ABS_URL).hostname):
     _HOST_LOCKS[_abs_host] = threading.BoundedSemaphore(int(os.getenv('ABS_PARALLEL', '6') or 1))  # 2026-11-16: 6 (series task loading)
 API_TOKEN, _TOKEN_REMOVED = clean_env('API_TOKEN', r'A-Za-z0-9._\-')  # JWT: only these characters
-LIBRARY_IDS = [l.strip() for l in os.getenv('LIBRARY_IDS', '').split(',') if l.strip()]
+LIBRARY_IDS = [l.strip() for l in os.getenv('LIBRARY_IDS', '').replace(';', ',').split(',') if l.strip()]  # F347: ';' as in the web UI
 
 # DATA_DIR: where history, caches, logs and reports live (the container sets it to /config).
 SCRIPT_DIR = os.getenv('DATA_DIR') or os.path.dirname(os.path.abspath(__file__))
@@ -996,7 +996,7 @@ def asin_plausibility(abs_title, abs_authors, aud_title, aud_sub, aud_authors, a
     if (t < 0.5 and auth is not True) or (auth is False and t < 0.85): return "suspicious", reasons
     return "ok", reasons
 
-def language_verdict(abs_title, abs_narrators, aud, lang_locked, abs_series_names=()):
+def language_verdict(abs_title, abs_narrators, aud, lang_locked, abs_series_names=(), abs_dur=None):
     """ABS and Audible language differ. 'asin_wrong' if the ASIN belongs to another language edition
     (language locked, title doesn't match, or no common narrator), else 'abs_wrong'."""
     if lang_locked: return 'asin_wrong'
@@ -1010,7 +1010,12 @@ def language_verdict(abs_title, abs_narrators, aud, lang_locked, abs_series_name
     from abs_series import series_key
     a_ser = {series_key(x) for x in abs_series_names if x}
     b_ser = {series_key(x.get('name') or '') for x in ((aud.get('meta_raw') or {}).get('series') or []) if x.get('name')}
-    if a_ser and b_ser: return 'abs_wrong' if a_ser & b_ser else 'asin_wrong'
+    if a_ser and b_ser and not a_ser & b_ser: return 'asin_wrong'
+    # F343 (parallel review round 10): a series name is the same in both languages (Dune, Eragon, Witcher) - without a narrator it says the
+    # LANGUAGE of ABS is wrong only when the runtime is the same recording (+-2 min); a clearly other length = another language edition
+    rt_ = float(aud.get('runtime_sec') or 0)
+    if abs_dur and rt_ and abs(float(abs_dur) - rt_) > 600: return 'asin_wrong'
+    if a_ser and b_ser: return 'abs_wrong' if (not abs_dur or not rt_ or abs(float(abs_dur) - rt_) <= 120) else 'unclear'
     return 'unclear'
 
 def volume_conflict(abs_title, aud_title, aud_sub):
@@ -2718,6 +2723,8 @@ def audible_result(p, asin, domain):
     note_series(p.get('series'))
     return res
 
+_AUD_POOL = ThreadPoolExecutor(max_workers=len(ALL_MARKETS) * 2, thread_name_prefix='audible')  # F346 (workers of several books share it)
+
 def get_audible_data(asin, language, skip=()):
     """Audible ratings + metadata from the catalog API. All marketplaces (minus 'skip') are asked IN PARALLEL (separate servers); the
     first hit in store order wins (the book language's store first). Only when the API could not answer (errors) the product pages are
@@ -2725,8 +2732,9 @@ def get_audible_data(asin, language, skip=()):
     if not asin: return None
     if not USE_AUDIBLE_API: return get_audible_data_web(asin, language)
     domains = [d for d in audible_domains(language) if d not in skip]
-    with ThreadPoolExecutor(max_workers=max(1, len(domains))) as ex:
-        futs = [ex.submit(get_audible_api, asin, d) for d in domains]
+    # F346 (parallel review round 10): a new pool per call = new threads = a new TCP/TLS connection per store and book (net_guard keeps one
+    # session per THREAD) - ~8000 throw-away connections per 2000 books. One pool for the whole run
+    futs = [_AUD_POOL.submit(get_audible_api, asin, d) for d in domains]
     # F211 (parallel review round 2): ex.map re-raised the first exception - a 429 from a minor store threw away the preferred store's
     # product and counted the book as rate-limited. A store's 429 only counts when no store before it in the order had the product
     answers, rl_ = [], None
@@ -5771,7 +5779,10 @@ def missing_in_series_task():
         for lib in LIBRARY_IDS:
             try:
                 load_series_names(lib)
-                for it in abs_session.get(f"{ABS_URL}/api/libraries/{lib}/items").json()['results']: note_listing_item(lib, it)
+                r_l = abs_session.get(f"{ABS_URL}/api/libraries/{lib}/items")
+                if r_l.status_code == 404:  # F342: a library deleted in ABS (still in LIBRARY_IDS) is no failed listing (F232) - no error every run
+                    logging.warning(f"Missing volumes: library {lib} does not exist in ABS - left out"); continue
+                for it in r_l.json()['results']: note_listing_item(lib, it)
             except Exception as e: logging.warning(f"Missing volumes: library {lib} not loaded ({e})"); LISTING_FAILED.add(lib)
     if LISTING_FAILED:
         # F151: a report built without a library drops its gaps - and the calendar sync deletes their future release events
@@ -6276,7 +6287,7 @@ def process_queue(work_queue, history, failed, recheck):
                     lang_conflict, lang_target = True, abs_lang
                 if aud_data and new_lang_detected and abs_lang and abs_lang != new_lang_detected:
                     verdict = language_verdict(search_title, meta.get('narrators') or [], aud_data, 'lock_language' in tags,
-                                               [x.get('name') for x in (meta.get('series') or [])])
+                                               [x.get('name') for x in (meta.get('series') or [])], abs_dur=abs_dur)  # F343
                     if verdict == 'unclear':
                         skip_meta = True
                         logging.info(f"      -> ⚠️ Language mismatch: ABS {abs_lang} vs Audible {new_lang_detected}, and no narrator/series to decide which is right. "
@@ -6392,6 +6403,10 @@ def process_queue(work_queue, history, failed, recheck):
                              found = aud_data['variant_asin_us']
                              logging.info(f"        🔗 Found ASIN via HTML Link (hreflang='en-us'): {found}")
 
+                    # F344 (parallel review round 10): the page's hreflang link was written UNCHECKED (no runtime / narrator / language test, the
+                    # 'unconfirmed -> review' rule saw an empty LAST_MATCH) or, being the same ASIN, stopped the search - it is only a hint now:
+                    # the search below decides (without the API nothing changes)
+                    if found: logging.info(f"        ℹ️ hreflang link {found} not taken unchecked - searching"); found = None
                     LAST_MATCH.clear()
                     SEARCH_CTX.clear()
                     if not narr_override and (fn_ := folder_narrators(item_data)) and meta.get('narrators') and not (

@@ -5,6 +5,7 @@
 # 4) every golden round (all books ever verified) replayed from recordings and compared with tests/private/golden.json
 # Exit code 0 only if nothing deviates. A deviation must be judged BY HAND: wrong -> fix the rule; better -> update golden/baseline with a note.
 DEV=/mnt/user/appdata/abs_ratings_dev; cd $DEV; fail=0
+: > tests/private/recordings/_misses.jsonl  # F345: the count below is per run (the file had grown to 6.2 GB)
 IMG=ghcr.io/xroguel1ke/abs_ratings:web-ui
 py() { timeout 600 docker run --rm --cpuset-cpus=${ABS_CPUS:-0-9,12-31} --name "abs_ratings_test_regress_$$_$RANDOM" -e PYTHONDONTWRITEBYTECODE=1 -v $DEV:/src -w /src $IMG python -I "$@"; }
 echo "== 1 syntax";  py -c 'import sys; [compile(open(f).read(), f, "exec") for f in ("abs_ratings.py","abs_series.py","abs_undo.py","recorder.py","source_state.py")]; print("ok")' || fail=1

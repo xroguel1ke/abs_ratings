@@ -11,7 +11,7 @@ Needs ABS_URL and API_TOKEN as environment variables (same as abs_ratings.py).
 Changes are undone newest first, so a field ends up with the value it had before the selected changes.
 Undone entries are recorded in undone.jsonl and skipped next time.
 """
-import os, re, sys, json, argparse
+import os, re, sys, json, time, argparse
 from collections import Counter
 import requests
 
@@ -179,14 +179,16 @@ def main():
                 r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['old'][:1]}}, timeout=30)
                 if r.status_code == 200:
                     for i_ in range(3):  # F340: like abs_author_order - never leave the book with only its first author
+                        if i_: time.sleep(3 * i_)  # F342: a short pause between the tries (ABS briefly busy)
                         try:
                             r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['old']}}, timeout=30)
                             if r.status_code == 200: break
                         except requests.RequestException as ex_: r = None; print(f"     ⚠️ {ex_} - retry")
                     if r is None or r.status_code != 200:  # the co-authors back as they were (the newer order) - nothing lost
-                        try: sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['new']}}, timeout=30)
-                        except requests.RequestException: pass
-                        if r is None: fail += 1; print("     ❌ author order not undone (ABS not reachable) - co-authors linked again"); continue
+                        try: rl_ = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['new']}}, timeout=30).status_code == 200
+                        except requests.RequestException: rl_ = False
+                        print("     ❌ author order not undone - " + ("co-authors linked again" if rl_ else "⚠️ the book may have only its FIRST author now: check it in ABS"))
+                        fail += 1; continue  # F342
             else:
                 r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {e['field']: e['old']}}, timeout=30)
             if r.status_code == 200:
