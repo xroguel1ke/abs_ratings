@@ -65,6 +65,21 @@ def test_r28_author_guards_in_source():
     """F386: the new-book cleanup never drops an ABS author Audible names plainly on this product (Stephen King on Faithful - a role name
     elsewhere); F387: a co-author with own books takes the 'Lucifer's Hammer' rule (co_close_) too"""
     src = open(os.path.join(os.path.dirname(__file__), '..', 'abs_ratings.py'), encoding='utf-8').read()
-    assert "and not any(any(match_author([a_], b_) for b_ in aud_auth_r_) and not any(match_author([a_], b_) for b_ in aud_auth) for a_ in authors)" in src
+    assert "and not any(any(match_author([a_], b_) for b_ in aud_auth_r_) and not any(match_author([a_], b_) for b_ in aud_auth)" in src and "SERIES_AUTHOR_N.get((lib_id, str(x.get(" in src
     i = src.index("co_close_ = bool("); j = src.index("or co_ser_ok(co_) or co_close_)")
     assert i < j
+
+
+def test_names_mapped_onto_audible_times_with_offset():
+    """pre-deploy review: a file 30 s off Audible (marks off the pauses) - the names go onto Audible's times (mark 0 is no drift)"""
+    chs, dur, sil = _book([('Opening Credits', 20.0)], 20, lambda i: f"Chapter {i + 1}", back=[('End Credits', 40.0)])
+    own = _own_named([0.0] + [c[0] for c in chs[2:-1]], dur, off=30.0)
+    new, why = CA.decide(own, dur, (chs, None, None), sil)
+    assert new, why
+    titles = [c['title'] for c in new]
+    assert 'Chapter 1: Wolves' in titles and 'Chapter 2: Fire' in titles and 'Opening Credits' in titles, (titles[:4], why)
+
+
+def test_hundred_with_a_name_is_named():
+    assert not CA.RE_WORD_NUMBER.match('Chapter One Hundred One: Close Enough to Touch')
+    assert CA.RE_WORD_NUMBER.match('Chapter One Hundred and Five')

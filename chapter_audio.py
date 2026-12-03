@@ -23,7 +23,8 @@ RE_GENERIC = re.compile(r'(?i)^\s*(?:(?:chapter|kapitel|track|part|teil|cd|disc|
 # F384: Audible credits entries and spelled-out chapter numbers carry no chapter name either
 RE_CREDITS = re.compile(r'(?i)^\s*(?:(?:opening|intro|end|closing)\s+credits|vorspann|abspann)\s*$')
 _NW_ = r'(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|' \
-       r'(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|(?:one )?hundred(?:[- ]\S+)*)'
+       r'(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?)'
+_NW_ = rf'(?:(?:one[- ])?hundred(?:[- ](?:and[- ])?{_NW_})?|{_NW_})'  # review: never 'Hundred <words>' ('Chapter One Hundred One: Close Enough to Touch')
 RE_WORD_NUMBER = re.compile(rf'(?i)^\s*(?:chapter|kapitel|part|teil)\s+{_NW_}\s*$')
 RE_FRONT_MATTER = re.compile(r"(?i)^(?:dedication|epigraphs?|foreword|preface|introduction|(?:author|editor|translator)['’]?s?['’]? notes?|editorial notes?|"
                              r"acknowledge?ments?|dramatis personae|(?:list of |cast of )?characters|recap|(?:a )?(?:brief )?refresher|(?:the )?story so far|"
@@ -545,7 +546,9 @@ def decide(abs_chs, dur, aud, sil):
     for core in (list(range(len(new))), [i for i, c in enumerate(new) if not RE_CREDITS.match(str(c.get('title') or ''))]):
         if len(abs_chs) != len(core): continue
         d = [float(a.get('start') or 0) - float(new[i]['start']) for a, i in zip(abs_chs, core)]
-        if max(abs(x) for x in d) <= 120 and all(abs(y - x) <= 10 for x, y in zip(d, d[1:])):
+        # (pre-deploy review: mark 0 sits at 0 s in both lists - its offset is no drift; judged from mark 1 on, mark 0 within the credits)
+        lead_ = sum(float(c['end']) - float(c['start']) for c in new[:core[0]]) if core and core[0] > 0 else 0.0
+        if abs(d[0]) <= lead_ + 120 and (len(d) < 2 or (max(abs(x) for x in d[1:]) <= 120 and all(abs(y - x) <= 10 for x, y in zip(d[1:], d[2:])))):
             nm = {i: str(a.get('title') or new[i]['title']) for a, i in zip(abs_chs, core)}
             return [dict(c, title=nm.get(i, c['title'])) for i, c in enumerate(new)], why + "; the file's own chapter names kept"
     if 'start after its end' in why or 'file parts' in why: return new, why
