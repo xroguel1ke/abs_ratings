@@ -1479,6 +1479,28 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
         payload = {}
         if updates: payload['metadata'] = updates
         if tags is not None: payload['tags'] = tags
+        relinked_ = None  # F402: the old author list, when the first author was linked alone before the write
+        if isinstance((updates or {}).get('authors'), list) and updates['authors']:
+            # F402 (round 33 review): ABS keeps surviving author links in their order and appends added names - a new / renamed FIRST
+            # author ended behind the old co-author ('Plum Parrot' stayed before 'MC Gallup'), journaled in the wanted order. First
+            # author alone first, then the whole list (abs_author_order's two steps)
+            _nm = lambda v: [str((x.get('name') if isinstance(x, dict) else x) or '') for x in (v or [])]
+            on_, nn_ = _nm((old_meta or {}).get('authors')), _nm(updates['authors'])
+            if on_ and on_ != nn_ and abs_link_order(on_, nn_) != nn_:
+                f0_ = updates['authors'][0] if isinstance(updates['authors'][0], dict) else {'name': updates['authors'][0]}
+                try:
+                    if abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [f0_]}}, timeout=30).status_code == 200:
+                        relinked_ = [{'name': n} for n in on_]
+                except requests.exceptions.RequestException: relinked_ = [{'name': n} for n in on_]  # may have been taken: restore on failure
+
+        def _restore_authors():  # F402: never leave the book with only the first author
+            if relinked_ is None: return
+            for i_ in range(3):
+                try:
+                    if abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': relinked_}}, timeout=30).status_code == 200: return
+                except requests.exceptions.RequestException: pass
+                time.sleep(2 * (i_ + 1))
+            logging.error(f"        ❌ '{title}': the old authors could not be linked again - check the book in ABS")
         try: r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json=payload)
         except requests.exceptions.RequestException:
             # F246 (parallel review round 3): a timeout AFTER ABS took the write left a change without journal (no undo). Read back once
@@ -1486,11 +1508,14 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
                 md_ = ((abs_session.get(f"{ABS_URL}/api/items/{iid}", timeout=30).json().get('media') or {}).get('metadata') or {})
                 took_ = all(listing_value(f_, md_.get(f_)) == listing_value(f_, v_) for f_, v_ in (updates or {}).items() if f_ in md_)
             except Exception: took_ = False
-            if not took_ or tags is not None: raise
+            if not took_ or tags is not None:
+                if not took_: _restore_authors()
+                raise
             logging.info("        ℹ️ ABS answered late but has the new values: journaled")
             r = type('R', (), {'status_code': 200, 'text': ''})()
         if r.status_code != 200:
             logging.error(f"        ❌ ABS update failed for '{title}' (HTTP {r.status_code}): {r.text[:200]}")
+            _restore_authors()
             return False
     for field, new in (updates or {}).items():
         journal_change(iid, key, title, field, (old_meta or {}).get(field), new, source, extra)

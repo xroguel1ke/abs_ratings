@@ -36,3 +36,40 @@ def test_fallback_language_in_source():
     assert "lang_conflict_pre, lang_conflict, lang_target = True, True, abs_lang" in src and "verdict_fb_ = language_verdict(" in src
     a = open(os.path.join(os.path.dirname(A.__file__), 'abs_apply.py'), encoding='utf-8').read()
     assert "A.abs_link_order(cn_, nn_) != nn_" in a
+
+
+class _R:
+    def __init__(self, c): self.status_code, self.text = c, ''
+
+
+class _Sess:
+    def __init__(self, codes): self.calls, self.codes = [], list(codes)
+    def patch(self, url, json=None, timeout=None):
+        self.calls.append(json); return _R(self.codes.pop(0) if self.codes else 200)
+
+
+def _run(old, new, codes):
+    s_old, d_old, j_old = A.abs_session, A.DRY_RUN, A.journal_change
+    try:
+        A.abs_session, A.DRY_RUN = _Sess(codes), False
+        A.journal_change = lambda *a, **k: None
+        ok = A.abs_update('i', None, 't', {'authors': [{'name': n} for n in new]}, {'authors': [{'name': n} for n in old]}, 'test')
+        return ok, A.abs_session.calls
+    finally:
+        A.abs_session, A.DRY_RUN, A.journal_change = s_old, d_old, j_old
+
+
+def test_abs_update_relinks_new_first_author():
+    """F402: a new FIRST author is linked alone first, then the whole list"""
+    ok, calls = _run(['Plum Parrot'], ['MC Gallup', 'Plum Parrot'], [200, 200])
+    assert ok and [c['metadata']['authors'] for c in calls] == [[{'name': 'MC Gallup'}], [{'name': 'MC Gallup'}, {'name': 'Plum Parrot'}]]
+
+
+def test_abs_update_appended_coauthor_one_patch():
+    ok, calls = _run(['A'], ['A', 'B'], [200])
+    assert ok and len(calls) == 1
+
+
+def test_abs_update_failure_restores_old_authors():
+    ok, calls = _run(['Plum Parrot'], ['MC Gallup', 'Plum Parrot'], [200, 500, 200])
+    assert not ok and calls[-1]['metadata']['authors'] == [{'name': 'Plum Parrot'}]
