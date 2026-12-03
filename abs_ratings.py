@@ -4880,7 +4880,9 @@ def hc_other_work(targets, book, abs_series=()):
         has_ser = any(n_ for n_, _ in abs_series or [])
         if not has_num and (not has_ser or h_n != {'1'}):
             return f"volume {sorted(h_n)} of a book {'whose series has no number' if has_ser else 'without series'}"
-    for t in tn:
+    # F428 (round 35): only the FULL targets - a clean_title head ('Percy Jackson' of 'Percy Jackson: The Lightning Thief') matched
+    # Hardcover's 'Percy Jackson and the Lightning Thief' (the same book) as 'joined with another'
+    for t in [t for t in dict.fromkeys(normalize_title_text(x) for x in targets or [] if x) if t]:
         if hn.startswith(t + ' ') and re.match(r'(?:and|und)\s+\w', hn[len(t) + 1:]) and len(t.split()) >= 2:
             return f"our title joined with another ('{h}')"
     return ''
@@ -8983,8 +8985,11 @@ def process_queue(work_queue, history, failed, recheck):
                         and 'language' not in (locals().get('abs_updates') or {}) \
                         and (al_ := author_language_sure(lib_id, authors)) and book_lang_allowed(al_):
                     rl_ = map_language(((aud_data or {}).get('meta_raw') or {}).get('language')) if (aud_data or {}).get('related_edition') else None
+                    tl_ = text_language(' '.join(str(x or '') for x in (title, meta.get('subtitle'), re.sub(r'<[^>]+>', ' ', str(meta.get('description') or '')))))
                     if rl_ and rl_ != al_:
                         logging.info(f"        ℹ️ Language not set: the other edition is {rl_}, the author's other books are {al_}")
+                    elif tl_ and map_language(tl_) and map_language(tl_) != al_:  # F438 (round 35): the book's own text says another language
+                        logging.info(f"        ℹ️ Language not set: the book's text is {map_language(tl_)}, the author's other books are {al_}")
                     elif abs_update(iid, key, title, {'language': al_}, meta, 'author_language'):
                         meta['language'] = al_
                         logging.info(f"        🛠️ Language: -> '{al_}' (all other books of {authors[0]} in the library){' (DRY_RUN, not saved)' if DRY_RUN else ''}")

@@ -122,3 +122,13 @@ def test_book_step_uses_the_hints():
     assert "rebuilt_ = _rg(cur_h_, lads_," in SRC and "m_, sp_, drop_ = _gfa(lads_, cur_h_, hcv_)" in SRC
     assert "abs_updates['genres'] = [x for x in hint_g_ if _gk(x) in {_gk(y) for y in rebuilt_}] + list(current_genres)" in SRC
     assert "from abs_series import tag_theme as _tt  # F425: not 'Magic'" in SRC
+
+
+def test_both_hint_genres_survive_the_cut():
+    """F427 (round 35): LitRPG AND Light Novel stay when the list is full (Spice and Wolf ladders)"""
+    import abs_series as S
+    L = [['Science Fiction & Fantasy', 'Fantasy', 'Historical'], ['Teen & Young Adult', 'Literature & Fiction'],
+         ['Teen & Young Adult', 'Romance', 'Science Fiction & Fantasy', 'Fantasy']]
+    g = S.rebuild_genres(['LitRPG', 'Light Novel'], L, 6)
+    assert 'LitRPG' in g and 'Light Novel' in g and len(g) <= 6, g
+    assert S.rebuild_genres(g, L, 6) == g  # stable

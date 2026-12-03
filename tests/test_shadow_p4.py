@@ -203,3 +203,13 @@ if __name__ == '__main__':
             try: f_(); print('PASS', n_)
             except Exception as e: fails += 1; print('FAIL', n_, type(e).__name__, str(e)[:200])
     sys.exit(1 if fails else 0)
+
+
+def test_round35_joined_title_full_targets_only():
+    """F428: 'Percy Jackson and the Lightning Thief' is the same book as 'Percy Jackson: The Lightning Thief'; Tom Sawyer + Huckleberry Finn stays rejected"""
+    import abs_ratings as A
+    assert A.hc_other_work(['Percy Jackson: The Lightning Thief'], {'title': 'Percy Jackson and the Lightning Thief'}) == ''
+    assert A.hc_other_work(['Sherlock Holmes - Der Hund der Baskervilles'], {'title': 'Sherlock Holmes und der Hund der Baskervilles'}) == ''
+    assert A.hc_other_work(['Die Abenteuer des Tom Sawyer'], {'title': 'Die Abenteuer des Tom Sawyer und Huckleberry Finn'})
+    src = open(A.__file__, encoding='utf-8').read()
+    assert "F438 (round 35): the book's own text says another language" in src

@@ -1208,8 +1208,13 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     if 'military' in seen and {'militaryfantasy', 'militarysciencefiction'} & seen:
         res = [g for g in res if genre_key(g) != 'military']  # F368: 'Military' next to 'Military Fantasy' (The Blade Itself, 5 books)
     res = light_novel_rule(res)
-    late_ = [g for g in res[gmax:] if genre_key(g) in HINT_KEYS][:gmax]  # F420: a hint genre behind the cut replaces the last ones before it
-    return res[:gmax - len(late_)] + late_ if late_ else res[:gmax]
+    # F420: a hint genre behind the cut stays; F427 (round 35): EVERY hint genre stays (LitRPG + Light Novel: the second one pushed the
+    # first out - Spice and Wolf ladders), only non-hint genres are cut, the order is kept
+    hk_ = {genre_key(g) for g in res if genre_key(g) in HINT_KEYS}
+    if hk_ and any(genre_key(g) in hk_ for g in res[gmax:]):
+        rest_ = [g for g in res if genre_key(g) not in hk_][:max(0, gmax - len(hk_))]
+        return [g for g in res if g in rest_ or genre_key(g) in hk_][:gmax]
+    return res[:gmax]
 
 
 CLASSICS_CUTOFF = 2000  # user 2026-11-30: 'Classics' only for books first published before this year (Audible files Noobtown, Ravager ... under it)
