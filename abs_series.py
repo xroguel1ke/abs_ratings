@@ -1919,7 +1919,7 @@ def drop_duplicate_series(ctx, records):
             new = [dict(x) for x in r['series'] if words(x['name']) != kd]
             if gone and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'series': new}, {'series': r['series']}, 'duplicate_series'):
                 changed += 1
-                logging.info(f"   📚 SERIES{' (DRY_RUN)' if dry else ''}: '{r['title']}': removed '{gone[0]}' (same series as '{next(x['name'] for x in new if words(x['name']) == kk)}', same number)")
+                logging.info(f"   📚 SERIES{' (DRY_RUN)' if dry else ''}: '{r['title']}': removed '{gone[0]}' (same series as '{next((x['name'] for x in new if words(x['name']) == kk), kk)}', same number)")  # F393: no StopIteration when kk itself was dropped (nested names, round 30)
                 r['series'] = new
     return changed
 

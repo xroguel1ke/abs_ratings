@@ -695,7 +695,7 @@ def test_kin_rejection_removes_the_old_hardcover_line_and_blocks_the_edition_pat
     import abs_ratings as A
     src = open(A.__file__, encoding='utf-8').read()
     assert "if not book.get('id') or book.get('id') in kin_rejected_: continue" in src
-    assert "if (hc_wrong or hc_kin_) and not hc_data and old_blocks.pop('Hardcover', None):" in src
+    assert "if (hc_wrong or hc_kin_) and not source_lines('Hardcover', hc_data) and old_blocks.pop('Hardcover', None):" in src  # F392
     assert "HC_CTX['kin'] = set()" in src
 
 

@@ -8279,7 +8279,7 @@ def process_queue(work_queue, history, failed, recheck):
                 if 'lock_description' not in tags:
                     cur_desc = meta.get('description') or ''  # ABS sends null for empty descriptions
                     old_blocks = parse_rating_block(cur_desc)
-                    if (hc_wrong or hc_kin_) and not hc_data and old_blocks.pop('Hardcover', None):  # 2026-11-27 The Remaining: Trust kept the rejected book's 4.5
+                    if (hc_wrong or hc_kin_) and not source_lines('Hardcover', hc_data) and old_blocks.pop('Hardcover', None):  # F392 (round 30): also when the right book has no ratings yet  # 2026-11-27 The Remaining: Trust kept the rejected book's 4.5
                         logging.info("        🧹 Old Hardcover rating removed: it belonged to another book")
                     # F185 (parallel review 2026-12-02): the rejected product's (or the replaced ASIN's) Audible line was put back from the old block
                     if locals().get('gr_gone_') and old_blocks.pop('Goodreads', None): logging.info("        🧹 Old Goodreads rating removed: its page is another book")  # F274
