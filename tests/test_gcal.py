@@ -3,7 +3,7 @@ Run: python -m pytest tests/test_gcal.py"""
 import datetime as dt, os, re, sys, tempfile
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-os.environ.setdefault('CONFIG_DIR', tempfile.mkdtemp())
+os.environ['CONFIG_DIR'] = tempfile.mkdtemp()  # F361: the image sets CONFIG_DIR=/config
 sys.path.insert(0, ROOT)
 from webui import gcal  # noqa: E402
 

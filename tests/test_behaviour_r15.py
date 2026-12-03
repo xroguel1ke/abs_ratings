@@ -3,7 +3,7 @@ Offline, no ABS, no network. Conventions as tests/test_audit_l28.py (A = abs_rat
 import json, os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 os.environ.setdefault('DATA_DIR', '/tmp/audit_r15_test'); os.makedirs(os.environ['DATA_DIR'], exist_ok=True)
-os.environ.setdefault('CONFIG_DIR', tempfile.mkdtemp())  # web UI modules read it at import
+os.environ['CONFIG_DIR'] = tempfile.mkdtemp()  # web UI modules read it at import
 import abs_ratings as A, abs_series as S, abs_undo as U
 import webui.core as C
 

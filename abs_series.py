@@ -1048,7 +1048,9 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
         if len(c_) >= 2 and GENRE_CTX.get((c_[-2], c_[-1]), '?') == '?' and ((c_[-2] in TOPIC_PARENTS and genre_key(canonical_genre(c_[-1]) or '') != 'mythology')
                                                                              or (str(l_[0]).strip() in NF_ROOTS and fic_)):
             topic_.add(genre_key(canonical_genre(c_[-1]) or c_[-1]))
-    if topic_: cur = [g for g in cur or [] if not (isinstance(g, str) and genre_key(g) in topic_)] or cur  # F360: never empty (King Noir)
+    if topic_:
+        cur_f = [g for g in cur or [] if not (isinstance(g, str) and genre_key(g) in topic_)]
+        cur = cur_f if (cur_f or mains or spec) else cur  # F360/F361: never empty (King Noir) - but gone when Audible gives real genres (idempotent)
     if not mains and not spec:
         # loop 2026-11-29 ('On Writing': genres ['Audiobook'], Audible only non-fiction ladders - Education & Learning > Writing & Publishing):
         # a book whose genres are only placeholders gets Audible's category names (the ladders' first two steps)

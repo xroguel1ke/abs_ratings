@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 os.environ.setdefault('DATA_DIR', tempfile.mkdtemp())
-os.environ.setdefault('CONFIG_DIR', tempfile.mkdtemp())
+os.environ['CONFIG_DIR'] = tempfile.mkdtemp()  # F361: the image sets CONFIG_DIR=/config
 sys.path.insert(0, ROOT)
 import source_state as SST  # noqa: E402
 import abs_ratings as A  # noqa: E402

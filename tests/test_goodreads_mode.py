@@ -4,7 +4,7 @@ import datetime as dt, os, sys, tempfile, time
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 os.environ.setdefault('DATA_DIR', tempfile.mkdtemp())
-os.environ.setdefault('CONFIG_DIR', tempfile.mkdtemp())
+os.environ['CONFIG_DIR'] = tempfile.mkdtemp()  # F361: the image sets CONFIG_DIR=/config
 sys.path.insert(0, ROOT)
 import abs_ratings as A  # noqa: E402
 from webui import core  # noqa: E402
