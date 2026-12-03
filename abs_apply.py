@@ -145,8 +145,9 @@ def main():
                 if f == 'authors' and a.apply and isinstance(cur, list) and isinstance(e.get('new'), list):
                     cn_ = [str((x.get('name') if isinstance(x, dict) else x) or '') for x in cur]
                     nn_ = [str((x.get('name') if isinstance(x, dict) else x) or '') for x in e['new']]
-                    if sorted(cn_) == sorted(nn_) and cn_ != nn_:
-                        # F218 (parallel review round 2): one PATCH keeps ABS's link order - an ORDER change did nothing but was journaled
+                    if cn_ != nn_ and (sorted(cn_) == sorted(nn_) or A.abs_link_order(cn_, nn_) != nn_):
+                        # F218 (parallel review round 2): one PATCH keeps ABS's link order - an ORDER change did nothing but was journaled;
+                        # F400 (round 33): also a renamed / added FIRST author ('James Hunter' -> 'James A. Hunter' ended behind Eden Hudson)
                         if A.abs_author_order(iid, key, title, cn_, nn_, 'applied:' + a.run): res['applied'] += 1
                         else: res['failed'] += 1
                         continue

@@ -21,6 +21,12 @@ UNDONE_FILE = os.path.join(SCRIPT_DIR, "undone.jsonl")
 LAST_WRITTEN_FILE = os.path.join(SCRIPT_DIR, "last_written.json")
 
 
+
+def link_order(cur, new):
+    """F400: the author order ABS ends with after one PATCH of new on a book with cur (survivors first, added names after them)"""
+    surv = [c for c in cur if c in new]
+    return surv + [n for n in new if n not in surv]
+
 def drop_override(key):
     """F239 (parallel review round 3): undoing a manual / review-list ASIN left the override - the next scan wrote it again."""
     p = os.path.join(os.path.dirname(LAST_WRITTEN_FILE), 'overrides.json')
@@ -174,8 +180,10 @@ def main():
             elif e['field'] == 'tags':
                 r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"tags": e['old'] or []}, timeout=30)
             elif e['field'] == 'authors' and isinstance(e.get('old'), list) and isinstance(e.get('new'), list) and e['old'] and \
-                    sorted(str((x or {}).get('name') if isinstance(x, dict) else x) for x in e['old']) == sorted(str((x or {}).get('name') if isinstance(x, dict) else x) for x in e['new']):
-                # F335: an ORDER change - one PATCH keeps ABS's link order (F218): first author alone, then the whole old list
+                    (lambda o_, n_: o_ != n_ and (sorted(o_) == sorted(n_) or link_order(n_, o_) != o_))(
+                        [str((x or {}).get('name') if isinstance(x, dict) else x) for x in e['old']], [str((x or {}).get('name') if isinstance(x, dict) else x) for x in e['new']]):
+                # F335: an ORDER change - one PATCH keeps ABS's link order (F218): first author alone, then the whole old list;
+                # F400 (round 33): also when the old first author was removed / renamed (Three-Body Problem: Ken Liu came back second)
                 r = sess.patch(f"{url}/api/items/{e['item']}/media", json={"metadata": {'authors': e['old'][:1]}}, timeout=30)
                 if r.status_code == 200:
                     for i_ in range(3):  # F340: like abs_author_order - never leave the book with only its first author

@@ -1851,11 +1851,18 @@ def main_author_first(abs_authors, aud_authors_raw):
     if len(hit) != 1 or k(abs_authors[0]) == k(a0): return None
     return hit + [a for a in abs_authors if a != hit[0]]
 
+def abs_link_order(cur, new):
+    """F400 (round 33): the author order ABS ends with after ONE PATCH of new on a book that has cur - the surviving links keep their
+    order, added names come after them (ABS sorts bookAuthor by createdAt)"""
+    surv = [c for c in cur if c in new]
+    return surv + [n for n in new if n not in surv]
+
+
 def abs_author_order(iid, key, title, cur, new, source):
     """Writes the author ORDER new (same names as cur): the co-authors are unlinked and linked again, so they come after the main author.
     The main author himself is never unlinked. ABS deletes an author only when he has no books AND no ASIN, description or photo - such an
     empty entry comes back by name with the second write. Journaled as ONE change cur -> new (an undo never leaves only the main author)."""
-    if sorted(cur) != sorted(new) or cur == new: return False
+    if cur == new or (sorted(cur) != sorted(new) and abs_link_order(cur, new) == new): return False  # F400: also a rename / addition up front
     if listing_value('authors', new) in _UNDONE_VAL.get((key, 'authors'), ()): return False
     if not DRY_RUN:
         try: r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [{'name': new[0]}]}}, timeout=30)
@@ -6612,6 +6619,24 @@ def process_queue(work_queue, history, failed, recheck):
                                     and same_recording(abs_dur, meta.get('narrators'), aud_data):  # runtime 2 min + narrator: stronger than a (translated) title
                                 new_lang_detected = fb_lang
                                 logging.info(f"      -> ℹ️ Language mismatch: ABS {abs_lang} vs Audible {fb_lang}, same recording (runtime and narrator): ABS language is corrected.")
+                            elif fb_lang and not book_lang_allowed(fb_lang):
+                                # F401 (round 33): the other store's product is in a language the library does not have - the guards below
+                                # take neither metadata nor ratings (the normal path's lang_conflict_pre; this fallback skipped the language block)
+                                lang_conflict_pre, lang_conflict, lang_target = True, True, abs_lang
+                                logging.info(f"      -> ⚠️ The product in the other store is {fb_lang}, not one of your book languages: nothing is taken from it")
+                            elif fb_lang and abs_lang and fb_lang != abs_lang:
+                                # F401: another language edition (an English book with the German edition's ASIN, only on .de) - judged like the
+                                # normal path (language_verdict): 'asin_wrong' -> no metadata / cover of it, 'unclear' -> only ratings
+                                verdict_fb_ = language_verdict(search_title, meta.get('narrators') or [], aud_data, 'lock_language' in tags,
+                                                               [x.get('name') for x in (meta.get('series') or [])], abs_dur=abs_dur)
+                                if verdict_fb_ == 'asin_wrong':
+                                    lang_conflict, lang_target = True, abs_lang
+                                    logging.info(f"      -> ⚠️ Language mismatch: ABS {abs_lang} vs Audible {fb_lang} ({aud_data.get('domain')}): another edition - no metadata from it")
+                                elif verdict_fb_ == 'unclear':
+                                    skip_meta = True
+                                    logging.info(f"      -> ⚠️ Language mismatch: ABS {abs_lang} vs Audible {fb_lang}, nothing decides which is right: only the ratings")
+                                elif 'lock_language' not in tags:  # title and narrator / series match Audible: the ABS language is wrong (like the normal path)
+                                    new_lang_detected = fb_lang
                         else:
                             if aud_data is None: logging.info("      -> ⚠️ ASIN not found in any marketplace: searching all stores")
                             search_only, lang_target = None, None
