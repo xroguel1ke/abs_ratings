@@ -103,3 +103,26 @@ def test_real_books_mavericks_ibarra_remaining():
         assert titles[:2] == want, (d['title'], titles[:3])
         assert titles[1:] == [c['title'] for c in d['new']][1:], d['title']  # every other mark keeps the journaled name
         assert len(set(titles)) == len(titles) and 'Opening Credits' not in titles, d['title']
+
+
+def test_first_mark_skips_long_front_matter():
+    """pre-deploy reviews: credits + 'The Story So Far' (208 s) / 'Acknowledgments' (159 s) + chapter 1 in mark 0 - the name is chapter 1
+    (B0FBMNTKGW, B00ARJR6MY); with credits + chapters 1 AND 2 in mark 0 it is chapter 1, not the longer chapter 2 (B08GGD1BH1)"""
+    for fm in (('The Story So Far..', 208.0), ('Acknowledgments', 159.0), ('Recap', 568.0), ('Dramatis Personae', 218.0)):
+        chs, dur, sil = _book([('Opening Credits', 18.0), fm], n=30)
+        own = _own([0.0] + [c[0] for c in chs[3:]], dur)
+        new, why = CA.decide(own, dur, (chs, None, None), sil)
+        assert new and new[0]['title'] == 'Chapter 1: The Road', (fm, [c['title'] for c in new[:2]], why)
+    chs, dur, sil = _book([('Opening Credits', 18.0)], n=30, seed=5)
+    chs[1] = (chs[1][0], 600.0, chs[1][2])
+    own = _own([0.0] + [c[0] for c in chs[3:]], dur)  # mark 0 = credits + chapter 1 + chapter 2
+    new, why = CA.decide(own, dur, (chs, None, None), sil)
+    if new and 'names only' in why: assert new[0]['title'] == 'Chapter 1: The Road', [c['title'] for c in new[:2]]
+
+
+def test_front_matter_pattern():
+    for t in ('Dedication', 'Epigraph', 'Foreword', "Author's Note", 'Acknowledgements', 'The Story So Far..', 'Previously in The Expanse',
+              'What Has Gone Before', 'A Brief Refresher', 'Part 1', 'Part One', 'Content Warning', 'Dramatis Personae', 'Characters'):
+        assert CA.RE_FRONT_MATTER.match(t), t
+    for t in ('Prologue', 'Chapter 1: The Road', 'One', 'Part One: The Fall', 'Mapping the Stars', 'Introduction to Chaos', 'Summary Judgment'):
+        assert not CA.RE_FRONT_MATTER.match(t), t

@@ -19,6 +19,11 @@ SILENCE_ARGS = 'aresample=8000,silencedetect=noise=-40dB:d=0.6'  # 8 kHz mono is
 CACHE_ONLY = os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true'  # loop 2026-11-29: checks by day read no audio (array sleeps)
 FILE_TIMEOUT = int(os.getenv('CHAPTER_AUDIO_TIMEOUT', 1800) or 1800)  # seconds per audio file (a 40 h m4b takes ~2 min)
 RE_GENERIC = re.compile(r'(?i)^\s*(?:(?:chapter|kapitel|track|part|teil|cd|disc|section|file|titel)\s*)?[\divxlc]+(?:\s*[-:.]\s*\d+)?\s*$|^\s*$')
+# F378 (2nd pre-deploy review): Audible front-matter sections - never the name of a book's first real chapter
+RE_FRONT_MATTER = re.compile(r"(?i)^(?:dedication|epigraphs?|foreword|preface|introduction|(?:author|editor|translator)['’]?s?['’]? notes?|editorial notes?|"
+                             r"acknowledge?ments?|dramatis personae|(?:list of |cast of )?characters|recap|(?:a )?(?:brief )?refresher|(?:the )?story so far|"
+                             r"previously(?: in| on)?\b.*|what (?:has gone|came|happened) before|summary|synopsis|content warnings?|contents|table of contents|maps?|"
+                             r"(?:part|book) (?:\d+|[ivxlc]+|one|two|three|four|five)\s*[.:]?)\W*$")
 
 
 def numbered_parts(chs):
@@ -596,7 +601,9 @@ def decide_lists(abs_chs, dur, aud, sil):
                 fill_ = [j for j in range(k0 + 1, len(new)) if new[j]['start'] < end0 - 60 and j not in idx_]
                 # (pre-deploy review: the FIRST chapter of >= 60 s, not the longest - with 2+ hidden chapters the longest named the book
                 # one chapter late; a short Dedication is still skipped)
-                if fill_: idx_[0] = next((j for j in fill_ if min(end0, new[j]['end']) - new[j]['start'] >= 60), max(fill_, key=lambda j: min(end0, new[j]['end']) - new[j]['start']))
+                # (2nd review: front matter - Recap, The Story So Far, Epigraph, Acknowledgments ... - is no first chapter either)
+                if fill_: idx_[0] = next((j for j in fill_ if min(end0, new[j]['end']) - new[j]['start'] >= 60 and not RE_FRONT_MATTER.match(str(new[j].get('title') or '').strip())),
+                                         max(fill_, key=lambda j: min(end0, new[j]['end']) - new[j]['start']))
             if len(set(idx_)) < len(idx_):
                 # loop 2026-11-29 ('Steel Gods': an extra file mark 16 s into chapter 19 got 'Chapter 19' a second time, Audible's last
                 # chapter had no mark and went): the marks are not one per chapter - Audible's list on the pauses instead
