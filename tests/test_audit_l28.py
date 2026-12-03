@@ -411,7 +411,7 @@ def test_audiobook_word_at_the_title_end_goes():
 def test_series_coauthor_added_for_another_recording():
     assert "SERIES_AUTHORS.setdefault((lib_id, sn_.lower()), set()).update(" in SRC
     assert "(same_recording(abs_dur, meta.get('narrators'), aud_data) or co_series_ or co_close_)" in SRC
-    assert "(same_recording(abs_dur, meta.get('narrators'), aud_data) or co_ser_ok(co_))" in SRC
+    assert "(same_recording(abs_dur, meta.get('narrators'), aud_data) or co_ser_ok(co_) or co_close_)" in SRC  # F387
     assert "and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)" in SRC
 
 

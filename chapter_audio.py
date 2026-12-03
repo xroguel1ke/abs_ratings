@@ -20,6 +20,11 @@ CACHE_ONLY = os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true'  # loop 2026-
 FILE_TIMEOUT = int(os.getenv('CHAPTER_AUDIO_TIMEOUT', 1800) or 1800)  # seconds per audio file (a 40 h m4b takes ~2 min)
 RE_GENERIC = re.compile(r'(?i)^\s*(?:(?:chapter|kapitel|track|part|teil|cd|disc|section|file|titel)\s*)?[\divxlc]+(?:\s*[-:.]\s*\d+)?\s*$|^\s*$')
 # F378 (2nd pre-deploy review): Audible front-matter sections - never the name of a book's first real chapter
+# F384: Audible credits entries and spelled-out chapter numbers carry no chapter name either
+RE_CREDITS = re.compile(r'(?i)^\s*(?:(?:opening|intro|end|closing)\s+credits|vorspann|abspann)\s*$')
+_NW_ = r'(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|' \
+       r'(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|(?:one )?hundred(?:[- ]\S+)*)'
+RE_WORD_NUMBER = re.compile(rf'(?i)^\s*(?:chapter|kapitel|part|teil)\s+{_NW_}\s*$')
 RE_FRONT_MATTER = re.compile(r"(?i)^(?:dedication|epigraphs?|foreword|preface|introduction|(?:author|editor|translator)['’]?s?['’]? notes?|editorial notes?|"
                              r"acknowledge?ments?|dramatis personae|(?:list of |cast of )?characters|recap|(?:a )?(?:brief )?refresher|(?:the )?story so far|"
                              r"previously(?: in| on)?\b.*|what (?:has gone|came|happened) before|summary|synopsis|content warnings?|contents|table of contents|maps?|"
@@ -533,11 +538,16 @@ def decide(abs_chs, dur, aud, sil):
     new, why = decide_lists(abs_chs, dur, aud, sil)
     if not new or len(abs_chs or []) <= 1: return new, why
     own_named = not all(RE_GENERIC.match(str(c.get('title') or '')) for c in abs_chs) and not numbered_parts(abs_chs)
-    if not own_named or not all(RE_GENERIC.match(str(c.get('title') or '')) for c in new): return new, why
-    if len(abs_chs) == len(new):
-        d = [float(a.get('start') or 0) - float(b['start']) for a, b in zip(abs_chs, new)]
+    # F384 (review round 28): Audible's 'Opening Credits, Chapter 1..N, End Credits' and 'Chapter One..' lists have no names either
+    # (416 + 99 cached lists were 'named' - the file's names were replaced); credits entries keep Audible's title
+    if not own_named or not all(RE_GENERIC.match(str(c.get('title') or '')) or RE_CREDITS.match(str(c.get('title') or ''))
+                                or RE_WORD_NUMBER.match(str(c.get('title') or '')) for c in new): return new, why
+    for core in (list(range(len(new))), [i for i, c in enumerate(new) if not RE_CREDITS.match(str(c.get('title') or ''))]):
+        if len(abs_chs) != len(core): continue
+        d = [float(a.get('start') or 0) - float(new[i]['start']) for a, i in zip(abs_chs, core)]
         if max(abs(x) for x in d) <= 120 and all(abs(y - x) <= 10 for x, y in zip(d, d[1:])):
-            return [dict(c, title=str(a.get('title') or c['title'])) for c, a in zip(new, abs_chs)], why + "; the file's own chapter names kept"
+            nm = {i: str(a.get('title') or new[i]['title']) for a, i in zip(abs_chs, core)}
+            return [dict(c, title=nm.get(i, c['title'])) for i, c in enumerate(new)], why + "; the file's own chapter names kept"
     if 'start after its end' in why or 'file parts' in why: return new, why
     if 'at a pause' in why:  # F338: own marks off the pauses - no 'kept' (it blocked the realign / replaced-file review of a swapped file)
         return None, "Audible has only numbered chapters and the file's own names do not map one to one onto them; the named chapters stay, but their marks sit at few pauses"
@@ -598,7 +608,7 @@ def decide_lists(abs_chs, dur, aud, sil):
             # lost. A first mark whose nearest Audible chapter is that short (< 60 s) takes the name of the Audible chapter that fills
             # most of it, among those starting inside it that no other mark names (only mark 0: inner marks keep their nearest name)
             k0, end0 = idx_[0], float(abs_chs[1].get('start') or 0)
-            if new[k0]['end'] - new[k0]['start'] < 60 and idx_.count(k0) == 1:
+            if (new[k0]['end'] - new[k0]['start'] < 60 or RE_CREDITS.match(str(new[k0].get('title') or ''))) and idx_.count(k0) == 1:  # F385: long credits too
                 fill_ = [j for j in range(k0 + 1, len(new)) if new[j]['start'] < end0 - 60 and j not in idx_]
                 # (pre-deploy review: the FIRST chapter of >= 60 s, not the longest - with 2+ hidden chapters the longest named the book
                 # one chapter late; a short Dedication is still skipped)

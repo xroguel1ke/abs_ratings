@@ -7679,8 +7679,8 @@ def process_queue(work_queue, history, failed, recheck):
                             # In the Tall Grass) - kept as a third list, added only when this book's Hardcover entry credits them as 'Author'
                             co_late = ([a_ for a_ in dict.fromkeys(aud_auth_r_) if a_ in co_maybe or match_author(authors, a_)], [an for an in co_maybe if an not in role_], role_)
                         if co_ and 'lock_authors' not in tags and not abs_updates.get('authors') \
-                                and (same_recording(abs_dur, meta.get('narrators'), aud_data) or co_ser_ok(co_)) \
-                                and all(len(a_.split()) >= 2 for a_ in authors):  # Towers of Midnight + Brandon Sanderson (another recording, 2026-11-28)
+                                and (same_recording(abs_dur, meta.get('narrators'), aud_data) or co_ser_ok(co_) or co_close_) \
+                                and all(len(a_.split()) >= 2 for a_ in authors):  # F387 (round 28): the 'Lucifer's Hammer' rule (co_close_) here too  # Towers of Midnight + Brandon Sanderson (another recording, 2026-11-28)
                             order_ = [a_ for a_ in aud_auth if a_ in co_ or match_author(authors, a_)]
                             lead_ = editor_lead(authors, order_, aud_data.get('authors_raw')) if lib_ok_ else []
                             new_a = lead_ + [next((a_ for a_ in authors if match_author([a_], b_)), b_) for b_ in order_] \
@@ -7699,6 +7699,7 @@ def process_queue(work_queue, history, failed, recheck):
                         elif new_book and 'lock_authors' not in tags and not abs_updates.get('authors') and len(authors) > len(aud_auth) \
                                 and verified_recording(abs_dur, meta.get('narrators'), authors, aud_data) \
                                 and all(any(match_author([a_], b_) for a_ in authors) for b_ in aud_auth) \
+                                and not any(any(match_author([a_], b_) for b_ in aud_auth_r_) and not any(match_author([a_], b_) for b_ in aud_auth) for a_ in authors) \
                                 and not any(not is_role_name(a_) and not any(match_author([a_], b_) for b_ in aud_auth) and any(
                                     (n_ := SERIES_AUTHOR_N.get((lib_id, (sk_ := str(x.get('name') or '').strip().lower()), name_key(a_)), 0)) >= 2
                                     and n_ * 2 > int((SERIES_FACTS.get((lib_id, sk_)) or {}).get('n', 0) or 0) for x in meta.get('series') or [])
