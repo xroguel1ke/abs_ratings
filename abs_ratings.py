@@ -1174,6 +1174,17 @@ def is_boxset_subtitle(t):
 
 ASIN_OWNERS = {}  # asin -> set of item keys (ABS library + ASINs planned in this run); an ASIN is never given to a second book
 ISBN_OWNERS = {}  # isbn -> set of item keys (an ISBN is never given to a second book)
+AUTHOR_LANG = {}  # (library, first author key) -> Counter of book languages (F390)
+
+
+def author_language(lib_id, authors):
+    """F390 (round 29): the language of a book WITHOUT one (no file tags: folder data only) for the ASIN search - the language of at least
+    2 other books of its first author in the library, when at least 90 % of them agree (a German Bernhard Hennen book was searched on
+    .com / .co.uk only). None when unclear."""
+    c = AUTHOR_LANG.get((lib_id, name_key(authors[0]))) if authors else None
+    if not c: return None
+    l_, n_ = c.most_common(1)[0]
+    return l_ if n_ >= 2 and n_ >= 0.9 * sum(c.values()) else None
 TITLE_OWNERS = {}  # (lib, normalized title) -> item keys: a title held by several books says nothing about WHICH volume it is
 KEY_LANG = {}  # item key -> book language (who of two books sharing an ISBN holds the one of its own language)
 KEY_ASIN = {}  # item key -> ABS ASIN (an ISBN shared by two books with different ASINs is wrong on at least one)
@@ -3640,7 +3651,12 @@ def find_missing_asin(title, authors_list, duration, lang, raw_title=None, requi
         if only_domain: return res or None  # preferred-store search: no web fallback, keep the existing ASIN
         if res is not False: return res
         logging.info("        ↪️ API search unavailable, falling back to web search...")
-    return find_missing_asin_web(title, authors_list, duration, lang)
+    res = find_missing_asin_web(title, authors_list, duration, lang)
+    if res:
+        # F391 (round 29): the web scraper checks no volume, narrator or language ('The Hunter's Code' 1 and 2: same title / narrator,
+        # 2 min apart) - its hit is never written, it goes to the review list like every unconfirmed match
+        LAST_MATCH.clear(); LAST_MATCH.update({'asin': res, 'confirmed': False, 'evidence': ['web search'], 'title': title, 'domain': 'web'})
+    return res
 
 def find_missing_asin_via_series(title, authors_list, duration, lang, raw_title=None, required_lang=None, strict=False, narrators=None, abs_series=None):
     """Same verification as the search, but the candidates come from the Audible series listing (books the search does not return)."""
@@ -5293,6 +5309,10 @@ def note_listing_item(lib_id, it):
             NARR_SPELL.setdefault(narr_fold(n_), _C())[n_] += 1
     if a := md_.get('asin'): ASIN_OWNERS.setdefault(a, set()).add(key)
     KEY_ASIN[key] = md_.get('asin'); KEY_LANG[key] = map_language(md_.get('language')) if md_.get('language') else None
+    if KEY_LANG[key] and (a0_ := _first_author(md_.get('authorName'))):
+        with IO_LOCK:
+            from collections import Counter as _C
+            AUTHOR_LANG.setdefault((lib_id, name_key(a0_)), _C())[KEY_LANG[key]] += 1
     KEY_DUR[key] = (it.get('media') or {}).get('duration')
     if t_ := normalize_title_text(md_.get('title') or ''): TITLE_OWNERS.setdefault((lib_id, t_), set()).add((key, _first_author(md_.get('authorName'))))
     if i_ := normalize_isbn(md_.get('isbn')): ISBN_OWNERS.setdefault(i_, set()).add(key)
@@ -6309,6 +6329,9 @@ def process_queue(work_queue, history, failed, recheck):
 
                 asin, lang = meta.get('asin'), meta.get('language')
                 authors = [a.get('name') if isinstance(a, dict) else a for a in meta.get('authors', [])]
+                if not lang and not asin and (il_ := author_language(lib_id, authors)):
+                    lang = il_  # F390: for the search only - the language field is written from the found Audible product
+                    logging.info(f"      -> 🌐 No language in ABS: searching as {il_} (your other books of {authors[0]})")
                 ov = OVERRIDES.get(key) or {}
                 if DRY_RUN and isinstance(ov.get('test'), dict): ov = {**ov, **ov['test']}  # F238/F255: test values only in test runs
                 if ov.get('asin') and ov['asin'] != asin:
@@ -7077,8 +7100,10 @@ def process_queue(work_queue, history, failed, recheck):
                         if new_year and not meta.get('publishedYear'):
                             abs_updates['publishedYear'] = new_year
                             log_updates.append(f"Year: '{meta.get('publishedYear')}' -> '{new_year}'")
-                        elif new_year and (iso_ := re.match(r'\s*(\d{4})-\d\d-\d\d', str(meta.get('publishedYear')))) and int(iso_.group(1)) <= int(new_year):
-                            # F300 (parallel review round 6): '2017-01-01' became Audible's later '2024' - a full date keeps its own year
+                        elif new_year and not re.fullmatch(r'\s*\d{4}\s*', str(meta.get('publishedYear'))) \
+                                and (iso_ := re.search(r'(?<!\d)(1[5-9]\d\d|20\d\d)(?!\d)', str(meta.get('publishedYear')))) and int(iso_.group(1)) <= int(new_year):
+                            # F300 (parallel review round 6): '2017-01-01' became Audible's later '2024' - a full date keeps its own year;
+                            # F388 (round 29): any date form ('December 28, 2016 (05-16-23)' - Tanya 7 got 2023, then 2020)
                             abs_updates['publishedYear'] = iso_.group(1)
                             log_updates.append(f"Year: '{meta.get('publishedYear')}' -> '{iso_.group(1)}' (the year of the date)")
                         elif new_year and not re.fullmatch(r'\s*\d{4}\s*', str(meta.get('publishedYear'))):
@@ -8168,27 +8193,34 @@ def process_queue(work_queue, history, failed, recheck):
                 # empty ones filled, both only with the ISBN-13 of a print edition of the verified book (Hardcover), same language.
                 if bad_isbn or (empty_isbn and hc_data and hc_data.get('id')):
                     verified = bool(hc_data and hc_data.get('id') and hc_data.get('source') in ('ASIN', 'search', 'cache', 'manual link') and asin and aud_data and not skip_meta)
-                    fix = None
+                    fix, isbn_confirmed_ = None, False
+                    old_isbn_ = normalize_isbn(meta.get('isbn')) or ''  # F389: before abs_update changes meta
                     if 'lock_isbn' in tags:
                         if bad_isbn: logging.info(f"        🔒 ISBN '{meta.get('isbn')}' looks wrong ({bad_isbn}) but is locked")
                     elif verified:
                         try: fix = hc_replacement_isbn(hc_data, asin, abs_dur, map_language(meta.get('language')) if meta.get('language') else 'English')
                         except SourceBlockedException: fix = None
-                        if fix and (ISBN_OWNERS.get(fix[0], set()) - {key}):
+                        if fix and fix[0] == old_isbn_:
+                            # F389 (round 29): Hardcover names exactly this ISBN as the verified book's print edition - it is THIS book's
+                            # (Overlord 9 vs Ishura 2 holding the same ISBN); nothing to write, and no audio-ISBN fallback over it
+                            logging.info(f"        ✓ ISBN {fix[0]} confirmed by Hardcover (print edition of this book): kept")
+                            fix, isbn_confirmed_ = None, True
+                        elif fix and (ISBN_OWNERS.get(fix[0], set()) - {key}):
                             logging.info(f"        ⛔ ISBN {fix[0]} already belongs to another book: not assigned")
                             fix = None
-                        elif fix: ISBN_OWNERS.setdefault(fix[0], set()).add(key)
                         if fix and abs_update(iid, key, title, {'isbn': fix[0]}, meta, 'isbn_fix' if bad_isbn else 'isbn_fill_print'):
+                            ISBN_OWNERS.setdefault(fix[0], set()).add(key); ISBN_OWNERS.get(old_isbn_, set()).discard(key)  # F389: owners stay current
                             if bad_isbn:
                                 logging.info(f"        🔧 ISBN '{meta.get('isbn')}' is wrong ({bad_isbn}): replaced by {fix[0]} ({fix[1]}, Hardcover){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                                 stats['isbn_repaired'] += 1
                             else:
                                 logging.info(f"        🔧 ISBN added: {fix[0]} ({fix[1]}, Hardcover){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                                 stats['isbn_added'] += 1
-                    if not fix and bad_isbn and 'lock_isbn' not in tags and not skip_meta:  # last fallback: the audio edition ISBN from Audible
+                    if not fix and bad_isbn and 'lock_isbn' not in tags and not skip_meta and not isbn_confirmed_:  # last fallback: the audio edition ISBN from Audible
                         a_i = audio_isbn_fallback(asin, aud_data, abs_dur, meta.get('narrators'), asin_from_search, key, meta.get('isbn'))
                         if a_i and abs_update(iid, key, title, {'isbn': a_i}, meta, 'isbn_fix_audible'):
                             fix = (a_i, 'audio edition ISBN, Audible'); ISBN_OWNERS.setdefault(a_i, set()).add(key); stats['isbn_repaired'] += 1
+                            ISBN_OWNERS.get(old_isbn_, set()).discard(key)  # F389
                             logging.info(f"        🔧 ISBN '{meta.get('isbn')}' is wrong ({bad_isbn}): replaced by {a_i} (no print ISBN found; audio edition, Audible){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                     isbn_written = bool(fix)
                     if not fix and bad_isbn == 'value is an ASIN, not an ISBN' and asin and 'lock_isbn' not in tags and not skip_meta \
