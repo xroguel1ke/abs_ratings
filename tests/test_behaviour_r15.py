@@ -283,3 +283,12 @@ def test_volume_numbers_and_genre_rebuild_table():
         g = S.rebuild_genres(cur, lads)
         assert must <= set(g) and not (never & set(g)), (cur, g)
         assert S.rebuild_genres(g, lads) == g, (cur, g)  # idempotent: no ping-pong with the series task
+
+
+def test_round17_description_links_and_wraps():
+    """F364: no <a> links, hard-wrapped lines joined; special editions are no Hardcover main book."""
+    d = A.build_description('<p>feeling somewhat <a href="http://adrift.so/">adrift.</a></p> <p><a href="http://adrift.so/">So</a>, when</p><p>But to <br />do so. Next<br />Line</p>',
+                            {'Audible': {'val': 4.5, 'count': 100}}, {})
+    assert '<a ' not in d and 'adrift.</p>' in d and 'But to do so.' in d and 'Next<br />Line' in d
+    assert A.RE_HC_SPECIAL.search('The Hidden Kingdom: Special Edition')
+    assert 'Exploration & Discoveries' not in str(S.genres_from_audible([["Children's Audiobooks", 'Literature & Fiction', 'Historical Fiction', 'Exploration & Discoveries']]))

@@ -907,6 +907,7 @@ BROAD_GENRES = {genre_key(x) for x in ('Adventure', 'Contemporary', 'Historical'
 # ladders ('Science Fiction & Fantasy > Fantasy > Epic'); only the leaf was taken, without its context
 GENERIC_GENRES = {genre_key(x) for x in ('Adventure', 'Epic', 'Contemporary', 'Historical', 'Military')}  # say nothing without context
 GENRE_CTX = {  # (parent, leaf) -> genre; None = no genre ('Fantasy > Action & Adventure' says no more than 'Fantasy')
+    ('Historical Fiction', 'Exploration & Discoveries'): None,  # F364: a topic (How to Train Your Dragon)
     ('Fantasy', 'Epic'): 'Epic Fantasy', ('Fantasy', 'Historical'): 'Historical Fantasy', ('Fantasy', 'Military'): 'Military Fantasy',
     ('Science Fiction', 'Military'): 'Military Science Fiction', ('Paranormal & Urban', 'Contemporary'): 'Contemporary Fantasy',
     ('Paranormal & Urban', 'Urban'): 'Urban Fantasy', ('Fantasy', 'Action & Adventure'): None, ('Science Fiction', 'Adventure'): None,
@@ -1024,7 +1025,7 @@ def big_evidence(ladders, big, litrpg=False):
                 leaf = None if ctx is None else (ctx if ctx != '?' else canonical_genre(core[-1]))
                 # F362 (parallel review round 16): 'First Contact' / 'Space Exploration' are SF sub-genres (themes, no canonical genre name) -
                 # 'Science Fiction > First Contact' was no evidence: The Left Hand of Darkness lost Science Fiction, the series step set it back
-                if not leaf and ctx == '?' and big == 'sciencefiction' and genre_key(core[-1]) in SF_SUBGENRES: return True
+                if not leaf and ctx == '?' and big == 'sciencefiction' and not litrpg and genre_key(core[-1]) == 'firstcontact': return True  # F363: only First Contact (Space Exploration / Genetic Engineering stand in for LitRPG)
                 if leaf and genre_key(leaf) not in GENERIC_GENRES | WEAK_SF_LEAVES \
                         and not (litrpg and big == 'sciencefiction' and genre_key(leaf) in LITRPG_SF_PROXIES): return True
     return False

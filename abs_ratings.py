@@ -3314,6 +3314,7 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
     nq2 = {"keywords": title, "narrator": narrators[0], "num_results": 20} if (narrators and narrators[0]) else None
     if only_queries: queries, title_first = list(only_queries), False
     LAST_SEARCH['related'] = None
+    if LOOKUP_HITS.get('audible') == -1: LOOKUP_HITS['audible'] = 0  # F365: the first counting search of this book starts now
     if not only_queries: LAST_SEARCH['weak'] = None
     api_ok = False
     near_pick = None  # accepted only via 'same narrator, runtime inside tolerance'; used if no candidate with exact runtime follows
@@ -4078,7 +4079,8 @@ if not (recorder.RECORD_DIR or recorder.REPLAY_DIR):  # live: also the role of e
     HC_BOOK_FIELDS += " description cached_tags"  # user 2026-11-16: fallback description / genres when Audible has none
 # Hits that are not the book itself (unless the ABS title says so too)
 RE_HC_SPECIAL = re.compile(r'(?i)\b(graphic novel|comic|manga|coloring|colouring|adventure module|sourcebook|summary of|study guide|'
-                           r'sparknotes|cliffsnotes|box(?:ed)? set|boxset|omnibus|collection|collector\W?s edition|books? \d+\s*[-–&]\s*\d+|summary|workbook)\b')
+                           r'sparknotes|cliffsnotes|box(?:ed)? set|boxset|omnibus|collection|collector\W?s edition|books? \d+\s*[-–&]\s*\d+|summary|workbook|'
+                           r'special edition|anniversary edition|deluxe edition)\b')  # F364: 'The Hidden Kingdom: Special Edition' (0 ratings) won
 # Hardcover main titles that name a whole series ('The High Druid of Shannara Trilogy')
 RE_HC_SET_TITLE = re.compile(r'(?i)\b(trilogy|duology|quartet|quintet|series|saga|set|bundle|collection|books?\s*\d+\s*[-–]\s*\d+)\s*$')
 RE_HC_SLUG = re.compile(r'hardcover\.app/books/([\w-]+)')
@@ -4552,8 +4554,12 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
         if not book:
             data = hc_query(f"query($id:Int!){{ books(where:{{id:{{_eq:$id}}}}, limit:1){{ {HC_BOOK_FIELDS} }} }}", {'id': cached['id']})
             book = ((data or {}).get('books') or [None])[0]
-        if book: return hc_result(book, 'cache')
-        logging.info("        ↪️ Cached Hardcover book not found anymore, searching again...")
+        # F364 (parallel review round 17): a cached EDITION without ratings ('The Hidden Kingdom: Special Edition', 0) was kept for good -
+        # such a cache entry is searched again (the main book has the ratings)
+        if book and not int(book.get('ratings_count') or 0) and RE_HC_SPECIAL.search(str(book.get('title') or '')):
+            logging.info(f"        ↪️ Cached Hardcover '{book.get('title')}' is a special edition without ratings: searching again..."); book = None
+        elif book: return hc_result(book, 'cache')
+        else: logging.info("        ↪️ Cached Hardcover book not found anymore, searching again...")
 
     # An ID hit still has to fit (ISBNs in ABS are sometimes wrong).
     conds = []
@@ -5014,6 +5020,8 @@ def build_description(current_desc, fresh, old):
     clean_d = re.sub(r'(?s)^\s*\*\*Audible\*\*.*?---\s*\n*', '', clean_d)  # F282: only the old block at the start, never the user's text
     clean_d = re.sub(r'^(?:\s|<br\s*/?>|<p>\s*</p>)+', '', clean_d, flags=re.I).strip()  # F333: Audible's leading empty <p></p> (26 books)
     clean_d = clean_d.replace('\\r\\n', '<br>').replace('\\n', '<br>')  # description loop 2026-11-15: a literal '\n' from a source text
+    clean_d = re.sub(r'(?is)<a\b[^>]*>(.*?)</a>', r'\1', clean_d)  # F364: no links ('adrift. So' auto-linked to adrift.so - Nothing but Brew Skies)
+    clean_d = re.sub(r'(?<=[a-z,;])\s*<br\s*/?>\s*(?=[a-z])', ' ', clean_d)  # F364: a hard-wrapped source line ('But to <br />do so he must')
     clean_d = re.sub(r'(?:<br\s*/?>\s*){3,}', '<br><br>', clean_d, flags=re.I)  # 2026-11-16: Audible's '<br /><br /><br />' = an empty line too many
     if len(lines) == 1: return clean_d  # No ratings at all: don't write an empty rating block
     lines.append(BLOCK_END)
@@ -6203,12 +6211,16 @@ def process_queue(work_queue, history, failed, recheck):
         search_penalty = False
         needs_sleep = False  # Only pause after items that actually hit Audible/Goodreads
         ITEM_LOG.lines = []
-        LOOKUP_HITS['audible'] = 0  # products returned by the Audible searches of THIS book (negative cache)
+        # F365 (parallel review round 17): None until a counting API search really starts (search_audible_api) - a 0 before any search made
+        # a book whose lookups only failed (API off / lock_asin) 'not on Audible' for 90 days
+        LOOKUP_HITS['audible'] = -1  # -1 = not searched yet (None = a search got no answer: unknown)
+        book_rl = 0  # F365: rate limits of THIS book (the shared counter was reset by every other worker's finished book)
         cover_job = None  # (iid, key, title, coverPath) once the book is read: its folder cover goes to /metadata after the book
 
         while True: 
             try:
                 iid, key = item['id'], f"{lib_id}_{item['id']}"
+                abs_updates, th_ok_ = {}, []  # F365: per attempt (a retry after a rate limit reused the first attempt's plan)
                 if item.get('_rating_only') and not ONLY_ITEMS:
                     needs_sleep = rating_only_pass(item, key, idx, total)
                     break
@@ -7851,7 +7863,8 @@ def process_queue(work_queue, history, failed, recheck):
                                 ch_done_ = True
                             elif new_chs and au0_ and au0_[1] == SAME_CH_WHY:
                                 logging.info(f"        ℹ️ Chapters kept: {SAME_CH_WHY}")  # never Audible's raw list over its aligned one
-                            elif new_chs and au0_ is not None and (why_c.startswith("the file lacks Audible's") or why_c.startswith('length matches Audible')):
+                            elif new_chs and au0_ is not None and au0_[1] in ('the audio file cannot be read here', 'pause analysis failed') \
+                                    and (why_c.startswith("the file lacks Audible's") or why_c.startswith('length matches Audible')):  # F363: only when the audio was NOT read
                                 # F362 (parallel review round 16): a SHIFTED list (up to 8.5 s off, audit 2026-11-28) only on the file's pauses - the
                                 # pause check could not run now (cache only by day): the night chapter check does it
                                 logging.info(f"        ℹ️ Chapters not taken now: {why_c} - the pauses are checked in the night window")
@@ -8346,9 +8359,10 @@ def process_queue(work_queue, history, failed, recheck):
                 break 
 
             except RateLimitException as e:
-                consecutive_rl += 1
+                with IO_LOCK: consecutive_rl += 1
+                book_rl += 1
                 logging.warning(f"🛑 Rate Limit DETECTED: {e}")
-                if e.is_hard or consecutive_rl >= MAX_CONSECUTIVE_RL: 
+                if e.is_hard or consecutive_rl >= MAX_CONSECUTIVE_RL or book_rl >= MAX_CONSECUTIVE_RL:  # F365: also per book 
                     logging.error("🛑 ABORTING script due to Rate Limits."); stats['aborted_ratelimit'] = True; break
                 log_pause(((item.get('media') or {}).get('metadata') or {}).get('title'), f"rate limit ({e}), attempt {consecutive_rl}", RECOVERY_PAUSE * consecutive_rl)
                 time.sleep(RECOVERY_PAUSE * consecutive_rl)
