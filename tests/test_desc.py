@@ -84,7 +84,7 @@ def test_hardcover_description_fallback_2026_11_16():
     assert A.hc_description_ok(dict(hc, title='Malice Aforethought'), 'Malice', 'English', au) == ''
     assert A.hc_description_ok(hc, 'Malice', 'English') == ''  # 2026-11-16: no ABS author -> a title-only hit is no proof  # not a sure match
     assert A.hc_description_ok(dict(hc, description='Too short.'), 'Malice', 'English', au) == ''
-    assert A.hc_sure_match({'source': 'ISBN', 'title': 'Other'}, 'Malice')
+    assert A.hc_sure_match({'source': 'ISBN', 'title': 'Malice'}, 'Malice') and not A.hc_sure_match({'source': 'ISBN', 'title': 'Other'}, 'Malice')  # F357: the title must fit
 
 
 def test_hardcover_fills_genres_and_theme_tags_2026_11_16():

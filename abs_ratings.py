@@ -2753,8 +2753,9 @@ def get_audible_data(asin, language, skip=()):
             answers.append(None)
     if rl_ is not None and not any(isinstance(x, dict) for x in answers): raise rl_
     api_error, missing = False, [d.replace('www.audible.', '.') for d in skip]
+    if rl_ is not None and answers and answers[0] is None: raise rl_  # F356: the preferred store is rate-limited - back off, no other numbers
     for i_, (domain, res) in enumerate(zip(domains, answers)):
-        if res is None and i_ == 0 and not skip:
+        if res is None and i_ == 0 and not skip and domain in ('www.audible.com', 'www.audible.de'):
             # F354 (parallel review round 12): the PREFERRED store failed (error / timeout) - another store's numbers (and metadata) were taken,
             # next run the preferred again: the line jumped. The web fallback asks the preferred store's page instead
             logging.info(f"      -> Audible API: {domain} did not answer - its product page instead of another store's numbers")
@@ -3830,9 +3831,10 @@ def _gr_book_pages(isbn, title, authors, hc_ids, cached_url):
             return d
     return None
 
-def _goodreads_lookup(isbn, title, authors, prim_auth, cached_url, hc_ids=None):
+def _goodreads_lookup(isbn, title, authors, prim_auth, cached_url, hc_ids=None, manual_url=None):
     GR_CTX['cache_rejected'] = False  # F322: per book (the page path may be skipped - the previous book's flag stayed)
     known = {str(g) for g in (hc_ids or [])}
+    if (manual_url := manual_url or GR_CTX.get('manual')) and (m_ := RE_GR_BOOK_ID.search(str(manual_url))): known.add(m_.group(1))  # F356: YOUR link confirms its row (not the cache)
     # F354 (parallel review round 12): the CACHED id is no confirmation for the list path - a cached page of another volume came back in
     # through 'Text Search (known id)' (which skips the volume check); only Hardcover's ids confirm a row
     # 1) book page (robots.txt allows /book/show and /book/isbn) - small budget per run
@@ -4150,7 +4152,11 @@ def hc_series(meta, aud):
 
 def hc_audible_crosscheck(hc, aud):
     """Is the Hardcover book the same book as the Audible product? Returns (ok, why). Title similar AND author matching; both missing = mismatch."""
-    t = max(title_similarity(clean_title(hc.get('title') or ''), clean_title(aud.get('title_raw') or '')),
+    # F357 (parallel review round 13): clean_title cuts after ':' - 'The Remaining: Allegiance' = 'The Remaining: Aftermath' (1.15) also switched
+    # off the other-number check. Not when both have a head and their tails differ
+    ht_, at_ = str(hc.get('title') or ''), str(aud.get('title_raw') or '')
+    tails_differ_ = ':' in ht_ and ':' in at_ and normalize_title_text(ht_.split(':', 1)[1]) != normalize_title_text(at_.split(':', 1)[1])
+    t = max(0 if tails_differ_ else title_similarity(clean_title(ht_), clean_title(at_)),
             search_match_score(aud.get('title_raw') or '', hc.get('title') or '', ''), search_match_score(hc.get('title') or '', aud.get('title_raw') or '', aud.get('subtitle_raw')))
     a = match_author(aud.get('authors_raw') or [], ', '.join(hc.get('authors') or [])) if (aud.get('authors_raw') and hc.get('authors')) else None
     if a is False and (non_latin_script(', '.join(aud.get('authors_raw') or [])) or non_latin_script(', '.join(hc.get('authors') or []))): a = None  # '理不尽な孫の手' = Rifujin na Magonote
@@ -4297,7 +4303,8 @@ def hc_year_language_ok(hc_data, year, book_lang, light_novel=False):
     that year (one extra Hardcover request); no answer = no change (F68). F131: for a light novel the Japanese / Korean / Chinese
     original edition IS the first release."""
     if book_lang != 'English' or not hc_data or not hc_data.get('id') or not str(year).isdigit(): return True
-    if sum(1 for y in hc_data.get('edition_years') or [] if y == int(year)) != 1: return True
+    n_y, n_all = sum(1 for y in hc_data.get('edition_years') or [] if y == int(year)), len(hc_data.get('edition_years') or [])
+    if not n_y or (n_y > 2 and n_y >= 0.3 * n_all): return True  # F357: also 2 editions of that year (Polish paperback + ebook)
     d = hc_query("query($id:Int!){ editions(where:{book_id:{_eq:$id}}, limit:60){ release_date language{ language } } }", {'id': int(hc_data['id'])})
     if not d or d.get('editions') is None:
         # loop 2026-11-29 (The Crown Tower 2013 -> 2011 planned again in a full dry run: the edition request got no answer and the year
@@ -4617,9 +4624,12 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
                 # import check 2026-12-01 (F123, 'The Invisible Library': year 2021 -> 2005): a search hit is the search index's document -
                 # no editions, so every edition check of the year (majority, plausibility) saw nothing and Hardcover's wrong 2005 was taken
                 # (15 of 21 editions say 2014). One request adds the book's year + editions
-                ed_ = hc_query("query($id:Int!){ books(where:{id:{_eq:$id}}, limit:1){ release_year editions(limit:60){ release_date } } }", {'id': doc['id']})
+                # F357 (parallel review round 13): the same request brings the genre votes (cached_tags; search hits had none: no genre fill for
+                # books not on Audible) - and a failed request means NO year from this hit (F68: no answer = no change)
+                ed_ = hc_query("query($id:Int!){ books(where:{id:{_eq:$id}}, limit:1){ release_year cached_tags editions(limit:60){ release_date } } }", {'id': doc['id']})
                 b_ = ((ed_ or {}).get('books') or [None])[0]
-                if b_: doc = dict(doc, editions=b_.get('editions') or [], release_year=b_.get('release_year') or doc.get('release_year'))
+                if b_: doc = dict(doc, editions=b_.get('editions') or [], release_year=b_.get('release_year') or doc.get('release_year'), cached_tags=b_.get('cached_tags') or doc.get('cached_tags'))
+                else: doc = dict(doc, release_year=None)
             return hc_result(doc, 'search')
         logging.info(f"        🔍 Hardcover search '{q}': no matching hit ({len(hits)} hits)")
     if eds:
@@ -4791,7 +4801,10 @@ def hc_sure_match(hc, title, authors=None):
     """The Hardcover book is surely this book: matched by ASIN / ISBN / manual link, or a close title (a title search can land on another
     book listing this title as an alternative - 2026-11-15 year check)."""
     if not hc: return False
-    if hc.get('source') in ('ASIN', 'ISBN', 'manual link'): return True
+    if hc.get('source') == 'manual link' or hc.get('_cc_ok'): return True
+    # F357 (parallel review round 13): an ASIN / ISBN link alone at a title score of 0.6 ('The Fellowship of the Ring' with the ASIN of
+    # 'The Return of the King' got book 3's series, description, genres) - the title must fit too
+    if hc.get('source') in ('ASIN', 'ISBN'): return title_similarity(title, hc.get('title') or '') >= 0.85
     # new-books test 2026-11-16: a title-only hit without any ABS author ('piranesi') is no proof - Hardcover's description / series /
     # genres only with a matching author
     return title_similarity(title, hc.get('title') or '') >= 0.85 and bool(authors) and match_author(authors, ', '.join(hc.get('authors') or []))
@@ -4834,8 +4847,12 @@ def summary_of_other_asin(asin):
             for a2, (t2, s2) in list(SUMMARY_INDEX.items()):
                 if s2: _SUM_HEAD.setdefault(s2[:200], []).append((a2, t2, s2))
         cands_ = list(_SUM_HEAD.get(mine[:200], []))  # F353: read under the lock (another thread may rebuild it)
+    # F356 (parallel review round 13): only ANOTHER LIBRARY book with another title - editions of the same book share the publisher text
+    # (F353 indexed other editions too: 168 library books 'kept' their text because of 'Chapterhouse Dune' = 'Chapterhouse Dune')
+    lib_ = {r_.get('asin') for r_ in list(RESULTS.values()) if isinstance(r_, dict) and r_.get('asin')}
+    my_t = normalize_title_text((SUMMARY_INDEX.get(asin) or [''])[0])
     for a2, t2, s2 in cands_:
-        if a2 != asin and difflib.SequenceMatcher(None, mine[:400], s2[:400]).ratio() >= 0.9: return t2
+        if a2 != asin and a2 in lib_ and normalize_title_text(t2 or '') != my_t and difflib.SequenceMatcher(None, mine[:400], s2[:400]).ratio() >= 0.9: return t2
     return None
 
 _SUM_SH = {}  # I15: asin -> (summary text, its 6-word phrase set)
@@ -6042,7 +6059,7 @@ def rating_only_pass(item, key, idx, total):
         if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = {'id': hc_data['id'], 'slug': hc_data.get('slug')}
     if 'goodreads' in due:
         hc_gids = (hc_data or {}).get('gr_ids') or (hc_fetch_gr_ids(hc_data['id']) if hc_data and hc_data.get('id') and not GR_STATE['blocked'] else [])
-        GR_CTX['series'] = gr_book_series(meta, aud)
+        GR_CTX['series'] = gr_book_series(meta, aud); GR_CTX['manual'] = ov.get('goodreads')  # F356
         gr_data, gr_status = get_goodreads_data(meta.get('isbn'), aud.get('title_raw') or title, authors, authors[0] if authors else "",
                                                 ov.get('goodreads') or GR_CACHE.get(key), hc_gids)
         if not gr_data and gr_status not in ('deferred', 'blocked', 'disabled'): stats['gr_missing'] += 1
@@ -6609,11 +6626,11 @@ def process_queue(work_queue, history, failed, recheck):
                     skip_meta = True
                     logging.info(f"      -> ⏭️ Metadata sync skipped: no {lang_target} edition found, ASIN stays as it is. Only ratings are used.")
                 elif aud_data and aud_data.get('title_raw') and volume_conflict(title, aud_data.get('title_raw'), aud_data.get('subtitle_raw')) and not same_recording(abs_dur, meta.get('narrators'), aud_data) \
-                        and not asin_from_search and not (ov.get('identity') and ov.get('asin') == asin):  # identity: the user confirmed this ASIN for the file (ABS title = the other volume's)
+                        and not asin_from_search and not (ov.get('identity') and ov.get('asin') == asin) and 'lock_asin' not in tags and not ov.get('asin'):  # F356  # identity: the user confirmed this ASIN for the file (ABS title = the other volume's)
                     # F354 (parallel review round 12): 'Only ratings are used' wrote ANOTHER volume's Audible rating ('Tanya the Evil, Vol. 1' got
                     # Vol. 14's 66 ratings, 2026-11-25) - like num_conflict: nothing of that product, the ASIN goes to the review list
                     logging.info(f"      -> ⏭️ Volume number still differs from Audible ('{aud_data.get('title_raw')}'): nothing is taken from this product (ASIN stays for a manual look)")
-                    add_review(key, title, "asin", asin, f"ASIN belongs to another volume ('{aud_data.get('title_raw')}') and no safe replacement was found")
+                    if not aud_data.get('related_edition'): add_review(key, title, "asin", asin, f"ASIN belongs to another volume ('{aud_data.get('title_raw')}') and no safe replacement was found")
                     aud_data, skip_meta = None, True; aud_rejected_ = True
                 elif aud_data and runtime_mismatch(abs_dur, aud_data.get('runtime_sec')) and authors and aud_data.get('authors_raw') \
                         and match_author(authors, ', '.join(aud_data.get('authors_raw') or [])) is False and not aud_data.get('related_edition'):
@@ -7855,13 +7872,16 @@ def process_queue(work_queue, history, failed, recheck):
                 hc_kin_ = False
                 if 'hardcover' in src_due or not HARDCOVER_ENABLED:
                     hc_data, hc_status = get_hardcover_data(key, hc_targets, list(dict.fromkeys([*authors, *((aud_data or {}).get('authors_raw') or [])])),  # ABS and Audible authors (ABS sometimes lists the translator)
-                                                             asin, meta.get('isbn'), ov.get('hardcover'),
+                                                             None if locals().get('aud_rejected_') else asin, meta.get('isbn'), ov.get('hardcover'),  # F357: an ASIN proven wrong this run
                                                             use_cache=not item.get('_manual_trigger'),
                                                             abs_series=hc_series(meta, aud_data), lang=lang, abs_title=search_title)
                     hc_kin_ = bool(HC_CTX.get('kin'))  # F72: the only Hardcover candidate was proven another book (Dragon's Kin for Dragonsblood)
                 else:
                     hc_data, hc_status = None, 'fresh'
                     logging.info(f"      -> ⏭️ Hardcover not asked: {source_note(key, 'hardcover')}")
+                if hc_data and hc_rejected(key, hc_data.get('url')) and not (aud_data and aud_data.get('title_raw') and not aud_data.get('related_edition') and not skip_meta):
+                    # F357: your discard holds also when the cross-check below does not run (skip_meta / other edition / no Audible product)
+                    logging.info(f"        ⏭️ Hardcover '{hc_data.get('title')}': you discarded this book on the review list - not used"); hc_data, hc_status = None, 'not_found'
                 if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = {'id': hc_data['id'], 'slug': hc_data.get('slug')}
                 if hc_data and aud_data and aud_data.get('title_raw') and not aud_data.get('related_edition') and not skip_meta:  # every Hardcover hit is cross-checked against the Audible product
                     cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud_data)
@@ -7885,6 +7905,7 @@ def process_queue(work_queue, history, failed, recheck):
                         cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud_data) if hc_data else (True, '')
                     if hc_data and cc_ok and hc_rejected(key, hc_data.get('url')):
                         cc_ok, cc_why = False, 'you discarded this Hardcover book on the review list'  # F276 (parallel review round 5): the decision was ignored
+                    if hc_data and cc_ok: hc_data['_cc_ok'] = True  # F357: passed the Audible cross-check
                     if hc_data and not cc_ok:
                         m_cc = re.search(r'title ([\d.]+), author (\S+)', cc_why)
                         other_ = bool(m_cc and float(m_cc.group(1)) < 0.5 and m_cc.group(2) == '✓') \
@@ -8082,7 +8103,7 @@ def process_queue(work_queue, history, failed, recheck):
                 gr_title = (aud_data or {}).get('title_raw') or search_title  # Audible's clean title searches best
                 cached_url = ov.get('goodreads') or (None if item.get('_manual_trigger') else GR_CACHE.get(key))
                 hc_gids = (hc_data or {}).get('gr_ids') or (hc_fetch_gr_ids(hc_data['id']) if hc_data and hc_data.get('id') and GOODREADS_ENABLED and not GR_STATE['blocked'] and 'goodreads' in src_due else [])
-                GR_CTX['series'] = gr_book_series(meta, aud_data)
+                GR_CTX['series'] = gr_book_series(meta, aud_data); GR_CTX['manual'] = (OVERRIDES.get(key) or {}).get('goodreads')  # F356
                 if 'goodreads' in src_due or not GOODREADS_ENABLED:
                     gr_data, gr_status = get_goodreads_data(meta.get('isbn'), gr_title, authors, authors[0] if authors else "", cached_url, hc_gids,
                                                             force=bool(item.get('_manual_trigger') or ONLY_ITEMS))
@@ -8134,12 +8155,15 @@ def process_queue(work_queue, history, failed, recheck):
                     summary = (aud_data or {}).get('summary') if not skip_meta and not body_lock_ else None
                     base_desc = cur_desc
                     # F352: a book imported without a language took no text at all (b_lang None rejected every English text): Audible's language
-                    kept_f89_ = False; index_summary(aud_data)  # F353: the preferred-store answer is indexed too (F89 was off for most new books)
+                    kept_f89_ = False
+                    if aud_data and aud_data.get('asin') == asin and not aud_data.get('related_edition'): index_summary(aud_data)  # F353 / F356: only this book's own product
                     own_ = strip_rating_block(cur_desc)
                     # F353: no ABS language -> the language of the book's OWN text first (a German text must not give way to an English one),
                     # Audible's only when the own text says nothing
-                    b_lang = map_language(meta.get('language') or lang) or (text_language(own_) if own_ and len(_plain_text(own_)) >= DESC_MIN_LEN else None) \
-                        or map_language(((aud_data or {}).get('meta_raw') or {}).get('language'))
+                    b_lang = map_language(meta.get('language') or lang) or (map_language(((aud_data or {}).get('meta_raw') or {}).get('language'))
+                                                                          if aud_data and same_recording(abs_dur, meta.get('narrators'), aud_data) else None) \
+                        or (text_language(own_) if own_ and len(_plain_text(own_)) >= DESC_MIN_LEN else None) \
+                        or map_language(((aud_data or {}).get('meta_raw') or {}).get('language'))  # F356: the same recording's language first
                     t_raw_ = (aud_data or {}).get('title_raw') or ''
                     aud_ok = bool(summary and aud_data and not aud_data.get('related_edition')
                                   and (same_recording(abs_dur, meta.get('narrators'), aud_data) or title_similarity(title, t_raw_) >= 0.7

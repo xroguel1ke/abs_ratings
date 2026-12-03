@@ -299,7 +299,7 @@ def dashboard():
              'other_edition': counts.get('other_edition', 0), 'not_found': counts.get('not_found', 0),
              'no_ratings_yet': counts.get('no_ratings_yet', 0), 'ignored': counts.get('ignored', 0),
              'merged': len(merged), 'review': len(rv.get('series', [])) + len(rv.get('authors', [])),
-             'queue': (lambda q_: len(q_[0]) + len(q_[2]))(core.chain_split(queue)),  # F268: as the review list counts (chain's books aside)
+             'queue': (lambda q_: len({x.get('key') for x in q_[0]} | {x.get('key') for x in q_[2]}))(core.chain_split(queue)),  # F356: a book once  # F268: as the review list counts (chain's books aside)
              'other': len(rv.get('languages') or []) + len(rv.get('other') or []) + len(rv.get('outliers') or []),  # F129: F128's list too
              'history': core.history_count()}
     sources = core._load_json(os.path.join(core.CONFIG_DIR, 'source_health.json'), {})
@@ -532,7 +532,7 @@ def review_page():
                       'languages': rv.get('languages') or [], 'outliers': rv.get('outliers') or [],
                       'lang_choices': [x.strip() for x in str(core.load_settings().get('BOOK_LANGUAGES') or 'English, German').split(',') if x.strip()]},
     }
-    counts = {'buecher': len(queue) + len(chain_gave_up), 'reihen': len(secs['reihen']['review']), 'autoren': len(secs['autoren']['review']),
+    counts = {'buecher': len({x.get('key') for x in queue} | {x.get('key') for x in chain_gave_up}),  # F356: a book once 'reihen': len(secs['reihen']['review']), 'autoren': len(secs['autoren']['review']),
               'sonstiges': len(secs['sonstiges']['foreign']) + len(secs['sonstiges']['dups']) + len(secs['sonstiges']['same_asin']) + len(secs['sonstiges']['languages']) + len(secs['sonstiges']['outliers'])}
     return render_template('review.html', secs=secs, counts=counts, generated=rv.get('generated'))
 

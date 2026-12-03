@@ -823,6 +823,8 @@ class RunManager:
                 log_path = os.path.join(LOG_DIR, f"undo_{run_id}.log")
             elif kind == 'chapters':  # chapter check of the library (chapter_check.py: Audible's chapters on the file's pauses)
                 if only_items: env['ONLY_ITEMS'] = ','.join(only_items)
+                # F356 (parallel review round 13): audio only 02:00-06:00 (user rule) - by day a chapter check uses cached pauses only
+                if not (2 <= datetime.now().hour < 6): env['CHAPTER_CACHE_ONLY'] = 'true'
                 cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'chapter_check.py')]
                 log_path = os.path.join(LOG_DIR, f"run_{run_id}.log")
             elif kind == 'apply':  # apply a dry run (abs_apply.py checks every value against ABS before writing)
@@ -1299,7 +1301,7 @@ def chain_split(queue):
     rej_ = {k_.split('|')[1] for k_, v_ in queue_decisions().items() if isinstance(v_, dict) and v_.get('action') == 'reject'
             and k_.split('|')[0] in ('chapters', 'incomplete') and k_.count('|') >= 2}
     gave_up = [e for e in gave_up if e['key'] not in rej_]
-    hidden = {e['key'] for e in busy} | {e['key'] for e in gave_up}
+    hidden = {e['key'] for e in busy}  # F356: gave-up books stay on the list too - their entries carry the discard button (the card has none)
     return [x for x in queue if not (x.get('kind') in ('chapters', 'incomplete') and x.get('key') in hidden)], busy, gave_up
 
 

@@ -1965,3 +1965,14 @@ def test_round12():
     finally: A.RATING_MIN_COUNT = keep
     app_src = open('webui/app.py', encoding='utf-8').read(); assert "'mid': mid" in app_src and 'F355' in app_src
     assert 'data-hidvol' in open('webui/templates/series.html', encoding='utf-8').read()
+
+
+def test_round13():
+    """F356-F357."""
+    assert not A.hc_sure_match({'source': 'ASIN', 'title': 'The Return of the King'}, 'The Fellowship of the Ring')  # F357
+    assert A.hc_sure_match({'source': 'ASIN', 'title': 'The Fellowship of the Ring'}, 'The Fellowship of the Ring')
+    ok, why = A.hc_audible_crosscheck({'title': 'The Remaining: Allegiance', 'authors': ['D.J. Molles']}, {'title_raw': 'The Remaining: Aftermath', 'authors_raw': ['D.J. Molles']})
+    assert 'title 1.15' not in why
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    assert "a2 in lib_" in src and "'lock_asin' not in tags and not ov.get('asin')" in src and "GR_CTX.get('manual')" in src
+    assert "CHAPTER_CACHE_ONLY" in open('webui/core.py', encoding='utf-8').read()
