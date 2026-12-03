@@ -23,7 +23,8 @@ RE_GENERIC = re.compile(r'(?i)^\s*(?:(?:chapter|kapitel|track|part|teil|cd|disc|
 RE_FRONT_MATTER = re.compile(r"(?i)^(?:dedication|epigraphs?|foreword|preface|introduction|(?:author|editor|translator)['’]?s?['’]? notes?|editorial notes?|"
                              r"acknowledge?ments?|dramatis personae|(?:list of |cast of )?characters|recap|(?:a )?(?:brief )?refresher|(?:the )?story so far|"
                              r"previously(?: in| on)?\b.*|what (?:has gone|came|happened) before|summary|synopsis|content warnings?|contents|table of contents|maps?|"
-                             r"(?:part|book) (?:\d+|[ivxlc]+|one|two|three|four|five)\s*[.:]?)\W*$")
+                             r"(?:introduction|foreword|preface)(?: by\b.*|\s*:.*| and acknowledge?ments?)|(?:summary|synopsis|recap) of\b.*|"
+                             r"(?:book|volume) \S+ recap|character (?:profiles|introductions)|a note on\b.*)\W*$")  # no 'Part N' / 'Book N': real parts (review)
 
 
 def numbered_parts(chs):

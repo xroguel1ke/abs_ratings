@@ -122,7 +122,9 @@ def test_first_mark_skips_long_front_matter():
 
 def test_front_matter_pattern():
     for t in ('Dedication', 'Epigraph', 'Foreword', "Author's Note", 'Acknowledgements', 'The Story So Far..', 'Previously in The Expanse',
-              'What Has Gone Before', 'A Brief Refresher', 'Part 1', 'Part One', 'Content Warning', 'Dramatis Personae', 'Characters'):
+              'What Has Gone Before', 'A Brief Refresher', 'Content Warning', 'Dramatis Personae', 'Characters', 'Introduction by Jim Butcher',
+              'Foreword: A Fox for All Seasons', 'Summary of Book 1', 'Synopsis of Shadowmarch', 'Book 2 Recap', 'Recap of Book 2', 'Character Profiles',
+              'Preface and Acknowledgements', 'A Note on Pronunciation'):
         assert CA.RE_FRONT_MATTER.match(t), t
-    for t in ('Prologue', 'Chapter 1: The Road', 'One', 'Part One: The Fall', 'Mapping the Stars', 'Introduction to Chaos', 'Summary Judgment'):
+    for t in ('Prologue', 'Chapter 1: The Road', 'One', 'Part One: The Fall', 'Part 1', 'Part One', 'Book Two', 'Mapping the Stars', 'Introduction to Chaos', 'Summary Judgment'):
         assert not CA.RE_FRONT_MATTER.match(t), t
