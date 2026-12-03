@@ -916,14 +916,72 @@ GENRE_CTX = {  # (parent, leaf) -> genre; None = no genre ('Fantasy > Action & A
     ('Fantasy', 'Contemporary'): 'Contemporary Fantasy', ('Romance', 'Contemporary'): 'Contemporary Romance', ('Romance', 'Historical'): 'Historical Romance',
     ('Mystery', 'Historical'): 'Historical Mystery', ('Thriller & Suspense', 'Historical'): 'Historical Thriller',
     ('Teen & Young Adult', 'Literature & Fiction'): None,
+    ('Genre Fiction', 'Urban'): None,  # F423
 }
-GENRE_TOP = {'Teen & Young Adult': 'Young Adult', "Children's Audiobooks": "Children's Audiobooks"}  # audience roots
+GENRE_TOP = {'Teen & Young Adult': 'Young Adult', "Children's Audiobooks": "Children's Audiobooks",
+             'Jugendliche & Heranwachsende': 'Young Adult', 'Kinder-Hörbücher': "Children's Audiobooks"}  # audience roots (F424: Audible.de's too)
 FORMAT_GENRES = {genre_key(x) for x in ('Manga', 'Graphic Novel')}
 # Audible files these under Science Fiction, but they are as common in fantasy: no evidence that a book IS science fiction (genre loop
 # 2026-11-16: 'Blood over Bright Haven', 'Second Chance Swordsman' are fantasy) - the genre itself stays
 WEAK_SF_LEAVES = {genre_key(x) for x in ('Steampunk', 'Alternate History')}  # Temeraire: 'Science Fiction > Alternate History'
 # Audible has no LitRPG category: publishers file LitRPG under these - on a LitRPG book they are no evidence for science fiction
 LITRPG_SF_PROXIES = {genre_key(x) for x in ('Cyberpunk', 'Dystopian', 'Post Apocalyptic')}
+# F420 (user 2026-12-03: ABS stops reading the audio file tags - LitRPG on 662 and Light Novel on 217 library books came only from them):
+# these two come from Audible's text, Hardcover's reader votes, the publisher (light novels) and the series instead
+HINT_TEXT_RE = {'LitRPG': re.compile(r'(?i)\b(?:lit[\s-]?rpgs?|game[\s-]?lit)\b'), 'Light Novel': re.compile(r'(?i)\blight[\s-]?novels?\b')}
+HINT_VOTE_KEYS = {'LitRPG': ('litrpg', 'gamelit'), 'Light Novel': ('lightnovel',)}  # in Hardcover's tags 'LitRPG (Literary Role-Playing Game)', 'sci-fi; gamelit'
+HINT_KEYS = {genre_key(g): g for g in HINT_VOTE_KEYS}
+# light-novel publishers (library 2026-12-03: Seven Seas, One Peace, J-Novel Club books are all light novels); Yen also publishes general
+# Japanese fiction (Namiya, Tezcatlipoca): Yen Audio / Yen Press only for a volume (Vol. N or an Audible series: Sword Art Online 3), Yen On
+# (its light-novel imprint) always
+LN_PUBLISHER_RE = re.compile(r'(?i)^\s*(?:j-?novel club|one peace|seven seas|cross infinite world|airship|hanashi media|yen on)\b')
+LN_YEN_RE = re.compile(r'(?i)^\s*yen\s+(?:audio|press)\b')
+LN_VOLUME_RE = re.compile(r'(?i)\b(?:vol\.?|volume)\s*\d')
+
+
+def hint_votes(votes):
+    """F421: Hardcover's genre votes [(tag, count)] -> {'LitRPG': n, 'Light Novel': m}, summed over every tag that names it
+    (Dungeon Crawler Carl: 'LitRPG' 28 + 'GameLit' 7 = 35)."""
+    out = {}
+    for t, c in votes or []:
+        k = genre_key(t)
+        for g, keys in HINT_VOTE_KEYS.items():
+            if any(x in k for x in keys):
+                try: out[g] = out.get(g, 0) + int(c or 0)
+                except (TypeError, ValueError): pass
+    return out
+
+
+def litrpg_standin(ladders, cur=None):
+    """F420: Audible's LitRPG stand-in - a 'Science Fiction > Cyberpunk / Post-Apocalyptic / Dystopian' ladder on a book Audible (or the
+    book itself) also files under Fantasy. Only a second hint, never evidence on its own."""
+    sf_ = any(len(c_) >= 2 and genre_key(canonical_genre(c_[0]) or '') == 'sciencefiction' and genre_key(canonical_genre(c_[-1]) or c_[-1]) in LITRPG_SF_PROXIES
+              for c_ in (_core(l_) for l_ in ladders or [] if l_))
+    return sf_ and (big_named(ladders, 'fantasy') or 'fantasy' in {genre_key(g) for g in cur or [] if isinstance(g, str)})
+
+
+def genre_hints(titles=(), summary=None, publisher=None, hc=None, ladders=None, cur=None, series=(), numbered=False):
+    """F420 (user rules 2026-12-03): the hint genres this book's evidence establishes.
+    LitRPG: the titles / series names / summary say LitRPG or GameLit, or Hardcover's readers vote it (LitRPG + GameLit summed) >= 2 times,
+    or once together with a second hint (that text, Audible's stand-in ladders next to Fantasy, the series having it).
+    Light Novel: the text says 'light novel' or a light-novel publisher, or Hardcover >= 2 votes, or one vote with a second hint.
+    titles: title / subtitle / series names (Audible's and ABS's); hc: hint_votes() or a stored Hardcover 'gv' dict; series: genre keys
+    the book's series has; numbered: Audible lists the book in a series."""
+    t_ = ' | '.join(str(x) for x in titles or () if x)
+    full_ = t_ + ' | ' + str(summary or '')
+    out = []
+    for g in HINT_VOTE_KEYS:
+        try: n_ = int((hc or {}).get(g) or 0) if isinstance(hc, dict) else 0
+        except (TypeError, ValueError): n_ = 0
+        said_ = bool(HINT_TEXT_RE[g].search(full_))
+        if g == 'Light Novel':
+            pub_ = str(publisher or '')
+            said_ = said_ or bool(LN_PUBLISHER_RE.search(pub_)) or bool(LN_YEN_RE.search(pub_) and (numbered or LN_VOLUME_RE.search(t_)))
+            second_ = said_ or genre_key(g) in set(series or ())
+        else:
+            second_ = said_ or genre_key(g) in set(series or ()) or litrpg_standin(ladders, cur)
+        if said_ or n_ >= 2 or (n_ == 1 and second_): out.append(g)
+    return out
 UMBRELLA_NODES = {'Science Fiction & Fantasy', 'Literature & Fiction', 'Genre Fiction', 'Teen & Young Adult', "Children's Audiobooks",
                   'Mystery, Thriller & Suspense', 'Comedy & Humor', 'Science-Fiction & Fantasy', 'Literatur & Belletristik'}
 # sub-genres of one big genre: wrong on a book Audible files only under the other one ('Epic Fantasy' on Dune, 'Space Opera' on pure fantasy)
@@ -938,6 +996,19 @@ NF_ROOTS = {'Arts & Entertainment', 'Sports & Outdoors', 'Relationships, Parenti
             'Home & Garden', 'Travel & Tourism', 'History', 'Biographies & Memoirs', 'Language Learning'}
 TOPIC_PARENTS = {'Animals & Nature', 'Animals', 'Difficult Situations', 'Family & Relationships', '20th Century', '19th Century', 'World Literature',
                  'Fairy Tales, Folk Tales & Myths', 'Geography & Cultures', 'Social Issues', 'People & Places'}
+
+def single_step_genre(lad):
+    """F423 (user 2026-12-03): the genre of a ladder whose ONLY real step is its leaf ('Comedy & Humor > Literature & Fiction > Satire' =
+    Satire, 'Literature & Fiction > Genre Fiction > Sagas'), else None. Never a main / generic / audience genre, a theme, a topic or a
+    non-fiction category (they have their own rules), no '&' name the synonym table does not know, not 'Genre Fiction > Urban'."""
+    n = [str(x or '').strip() for x in lad or [] if str(x or '').strip()]
+    core = [x for x in n if x not in UMBRELLA_NODES]
+    if len(core) != 1 or n[-1] != core[0] or n[0] in NF_ROOTS or core[0] in TOPIC_PARENTS or theme_tag(core[0]): return None
+    if GENRE_CTX.get((n[-2] if len(n) >= 2 else '', n[-1]), '?') is None: return None
+    g = canonical_genre(core[0])
+    if not g or genre_key(g) in MAIN_GENRES | GENERIC_GENRES | AUDIENCE_GENRES or ('&' in g and genre_key(g) not in _GENRE_SYN_KEYS): return None
+    return g
+
 
 def ladder_leaf_genre(lad):
     """F381 (review round 27): the genre the LAST step of an Audible ladder names, read in context like genres_from_audible does
@@ -969,7 +1040,7 @@ def genres_from_audible(ladders, cur=None, hc=None):
         # Science Fiction & Fantasy > Fantasy' on Scythe) is a sub-genre of that ladder, no main genre of the book
         core = [x for x in n if x not in UMBRELLA_NODES]
         # F316: a bare 'Children's Audiobooks > Literature & Fiction' is no audience proof (Mushoku Tensei 18/22/24/25); F324: Young Adult stays
-        if n[0] in GENRE_TOP and (core or n[0] != "Children's Audiobooks"): spec.append(GENRE_TOP[n[0]])
+        if n[0] in GENRE_TOP and ([x for x in core if x not in GENRE_TOP] or GENRE_TOP[n[0]] != "Children's Audiobooks"): spec.append(GENRE_TOP[n[0]])  # F424
         if not core: continue
         c0 = canonical_genre(core[0])
         main_here = c0 if c0 and genre_key(c0) in MAIN_GENRES else None
@@ -983,6 +1054,10 @@ def genres_from_audible(ladders, cur=None, hc=None):
             if ctx == '?' and ((core[-2] in TOPIC_PARENTS and genre_key(leaf_g or '') != 'mythology') or (n[0] in NF_ROOTS and fiction_)): leaf_g = None  # F337: only Mythology passes ('African', 'Arthurian' did)
             if leaf_g and genre_key(leaf_g) in MAIN_GENRES and leaf_g != main_here and main_here:
                 leaf_g = None if genre_key(leaf_g) in ('fantasy', 'sciencefiction') else leaf_g  # nested big genre: no own main genre
+        elif single_step_genre(n):
+            # F423 (user 2026-12-03, no file tags): the leaf is the only real step - 'Comedy & Humor > Literature & Fiction > Satire' gave
+            # nothing (Discworld lost Satire); the rebuild puts these after the book's own genres (they only fill free places)
+            leaf_g = single_step_genre(n)
         real = (bool(leaf_g) and genre_key(leaf_g) not in GENERIC_GENRES and leaf_g != main_here or theme_tag(core[-1]) is not None) \
             and not (main_here == 'Science Fiction' and leaf_g and genre_key(leaf_g) in WEAK_SF_LEAVES) \
             and not (lit_ and main_here == 'Science Fiction' and leaf_g and genre_key(leaf_g) in LITRPG_SF_PROXIES)  # LitRPG stand-ins
@@ -1058,6 +1133,11 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     from old data), Audible's specific genres with context, then the existing specific genres (LitRPG, Dark Fantasy, Light Novel ... from
     earlier sources, the series fill or Hardcover). Generic ones (Adventure, Epic ...) only when Audible itself gives them. Themes are
     no genres. Idempotent: rebuild_genres(rebuild_genres(x)) == rebuild_genres(x) (no ping-pong with the series task)."""
+    # F421: LitRPG / Light Novel from Hardcover's votes ('gv' keeps them) join first - a LitRPG book then judges Audible's 'Science Fiction >
+    # Cyberpunk' as the stand-in it is; a genre you removed (extra_drop) never comes back
+    hint_ = [g for g in genre_hints(hc=hc, ladders=ladders, cur=cur)
+             if genre_key(g) not in {genre_key(x) for x in cur or [] if isinstance(x, str)} | {str(x).lower() for x in extra_drop or ()}]
+    if hint_: cur = hint_ + list(cur or [])
     mains, spec, drop = genres_from_audible(ladders, cur, hc)
     # F358: a topic leaf of THIS book's ladders (F316) also goes from the existing genres ('Rabbits' on Loamhedge stayed, only moved back)
     fic_ = any(str((l_ or [''])[0] or '').strip() not in NF_ROOTS for l_ in ladders or [] if l_)
@@ -1073,7 +1153,8 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     if not mains and not spec:
         # loop 2026-11-29 ('On Writing': genres ['Audiobook'], Audible only non-fiction ladders - Education & Learning > Writing & Publishing):
         # a book whose genres are only placeholders gets Audible's category names (the ladders' first two steps)
-        if cur and all(isinstance(g, str) and genre_key(g) in ('audiobook', 'audiobooks', 'general', 'unknown', 'horbuch', 'hoerbuch') for g in cur):
+        # F424 (user 2026-12-03, no file tags): also for an EMPTY list - a new import has no genre at all
+        if all(isinstance(g, str) and genre_key(g) in ('audiobook', 'audiobooks', 'general', 'unknown', 'horbuch', 'hoerbuch') for g in cur or []):
             # (only names the genre cleanup keeps - canonical_genre: 'Writing & Publishing' would go there one scan later)
             nf_ = [c_ for c_ in dict.fromkeys(canonical_genre(n) for lad in ladders or [] for n in (lad or [])[:2] if n) if c_ and genre_key(c_) not in ('audiobook', 'general')]
             if nf_: return nf_[:gmax]
@@ -1114,7 +1195,8 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     out = list(mains) + big_old
     if 'fantasy' not in fm and 'sciencefiction' not in fm and any(genre_key(g) in FANTASY_SUBGENRES for g in spec + keep):
         out.append('Fantasy'); fm = fm | {'fantasy'}  # F252 (parallel review round 4): ok() saw no Fantasy yet - 'Space Opera' went one pass later
-    out += [g for g in spec if ok(g)] + [g for g in keep if ok(g)] + old_mains  # Audible's first; old main genres fill what is left
+    one_ = {genre_key(g) for g in (single_step_genre(l_) for l_ in ladders or []) if g}  # F423
+    out += [g for g in spec if ok(g) and genre_key(g) not in one_] + [g for g in keep if ok(g)] + old_mains + [g for g in spec if ok(g) and genre_key(g) in one_]
     seen, res = set(), []
     for g in out:
         k = genre_key(canonical_genre(g) or g) if isinstance(g, str) else genre_key(g)  # F360: 'Sci-Fi' next to 'Science Fiction' is one genre
@@ -1125,7 +1207,9 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
         res = [g for g in res if genre_key(g) != 'historical']  # F358: the F301 rule here too ('Historical' flipped in every run, 13 books)
     if 'military' in seen and {'militaryfantasy', 'militarysciencefiction'} & seen:
         res = [g for g in res if genre_key(g) != 'military']  # F368: 'Military' next to 'Military Fantasy' (The Blade Itself, 5 books)
-    return light_novel_rule(res)[:gmax]
+    res = light_novel_rule(res)
+    late_ = [g for g in res[gmax:] if genre_key(g) in HINT_KEYS][:gmax]  # F420: a hint genre behind the cut replaces the last ones before it
+    return res[:gmax - len(late_)] + late_ if late_ else res[:gmax]
 
 
 CLASSICS_CUTOFF = 2000  # user 2026-11-30: 'Classics' only for books first published before this year (Audible files Noobtown, Ravager ... under it)
@@ -1231,13 +1315,17 @@ def series_genre_fill(ctx, records):
                 if isinstance(g, str): names.setdefault(genre_key(g), g)
         have = {genre_key(g) for g in r['genres'] if isinstance(g, str)}
         blocked = set((ctx.get('genre_drops') or {}).get(key_(r)) or ()) | sdrops.get(key_(r), set())
+        hv_ = (ctx.get('genre_hc') or {}).get(key_(r)) if isinstance(ctx.get('genre_hc'), dict) else None
+        hv_ = hv_ if isinstance(hv_, dict) else {}
         has_main = bool(have & MAIN_GENRES)
         # a book with no real genre at all ('Literature & Fiction' only: Audible has nothing better) takes them from ONE other volume too
         need = 1 if not any(isinstance(g, str) and canonical_genre(g) == g for g in r['genres']) else max(2, (len(sib) + 1) // 2)
         add = []
         for k, n in cnt.most_common():
             if len(r['genres']) + len(add) >= gmax: break
-            if n < need or k in have or k in blocked or k in GENERIC_GENRES or theme_tag(names[k]): continue
+            # F422 (user 2026-12-03): LitRPG / Light Novel also from ONE other volume when Hardcover's readers vote it once for this book
+            hint1_ = k in HINT_KEYS and n >= 1 and str(hv_.get(HINT_KEYS[k]) or 0).isdigit() and int(hv_.get(HINT_KEYS[k]) or 0) >= 1
+            if (n < need and not hint1_) or k in have or k in blocked or k in GENERIC_GENRES or theme_tag(names[k]): continue
             if canonical_genre(names[k]) is None or genre_key(canonical_genre(names[k])) != k: continue  # only clean genres
             if k in ('fantasy', 'sciencefiction') and have & {'fantasy', 'sciencefiction'}: continue  # never Fantasy <-> Science Fiction
             # F366 (parallel review round 18): an AUDIENCE is no series majority - 'Young Adult' from old file tags of Wayfarers 2/3 went to
@@ -1324,8 +1412,17 @@ def canonical_genre(g):
 
 
 def theme_tag(g):
-    """'Dragons & Mythical Creatures' -> 'Dragons', 'Magic' -> 'Magic' (a theme, kept as a tag), else None."""
+    """'Dragons & Mythical Creatures' -> 'Dragons', 'Magic' -> 'Magic' (a theme: no genre), else None."""
     return _THEME_KEYS.get(genre_key(g))
+
+
+NO_THEME_TAGS = {'Magic'}  # F425 (user 2026-12-03): no tag any more - removed everywhere and never set again (still no genre)
+
+
+def tag_theme(g):
+    """F425: the theme TAG a genre / category name gives - theme_tag() without the themes that are no tags any more ('Magic')."""
+    t = theme_tag(g)
+    return None if t in NO_THEME_TAGS else t
 
 
 _CB_STOP = {'the', 'a', 'an', 'of', 'and', 'series', 'saga', 'trilogy', 'cycle', 'novels', 'novel', 'books', 'book', 'chronicles', 'pre', 'era',
@@ -1475,7 +1572,7 @@ def normalize_genres(ctx, records):
                 junk_ = lambda y: str(y).strip().lower() in ('audiobook', 'audiobooks', 'general', 'unknown', 'books', 'ebook', 'ebooks', 'hörbuch', 'hörbücher', 'audiobb')
                 parts_ += cs_ if len(cs_) > 1 and genre_key(x) not in known_ and all(y and (cnt.get(y, 0) >= 1 or genre_key(y) in known_ or junk_(y)) for y in cs_) else [x]
         en_ = str(r.get('language') or '').strip().lower() in ('english', 'eng', 'en')
-        r['_themes'] = {t for t in (theme_tag(g) for g in parts_ if isinstance(g, str)) if t}  # -> tags (manage_tags)
+        r['_themes'] = {t for t in (tag_theme(g) for g in parts_ if isinstance(g, str)) if t}  # -> tags (manage_tags); F425: not 'Magic'
         for g in parts_:
             if isinstance(g, str) and g.strip().lower() in ('audiobook', 'audiobooks', 'hörbuch', 'hörbücher', 'general', 'unknown', 'books', 'genre',
                                                             'ebooks', 'ebook', 'e-books', 'kindle', 'audible', 'audiobb'): continue  # F405: download-site tag (Isekai Magus 6)
@@ -1549,7 +1646,7 @@ def manage_tags(ctx, records):
     is set per book (ratings)."""
     from collections import Counter
     abs_update, dry = ctx['abs_update'], ctx['dry_run']
-    managed = set(_THEME_TAG.values()) | {'Full Cast'} | {f'Audible {lim}+' for lim in RATING_TAGS} | {f'Hardcover {lim}+' for lim in HC_RATING_TAGS}
+    managed = (set(_THEME_TAG.values()) - NO_THEME_TAGS) | {'Full Cast'} | {f'Audible {lim}+' for lim in RATING_TAGS} | {f'Hardcover {lim}+' for lim in HC_RATING_TAGS}
     known = {genre_key(g) for r in records for g in r['genres'] if isinstance(g, str)} | set(_GENRE_CANON) | set(_GENRE_SYN_KEYS) | set(_THEME_KEYS) \
             | {genre_key(g) for g in ctx.get('audible_genres') or ()} | {genre_key(x) for x in (
                 'Genre Fiction', 'Literatur & Belletristik', 'Klassiker', 'Action & Abenteuer', 'Abenteuer', 'Dystopien', 'Family & Relationships',
@@ -1572,11 +1669,12 @@ def manage_tags(ctx, records):
         for t in cur:
             if t.startswith('lock_') or t in managed: new.append(t)
             elif genre_key(t) in known or genre_key(t) in lad_names.get(f"{r['lib']}_{r['id']}", ()):
-                if (tt := theme_tag(t)) and tt not in new and tt.lower() not in tdrops.get(f"{r['lib']}_{r['id']}", ()): new.append(tt)  # a theme copied into the tags stays a theme tag (F351: not one you removed)
+                # a theme copied into the tags stays a theme tag (F351: not one you removed; F425: 'Magic' goes)
+                if (tt := tag_theme(t)) and tt not in new and tt.lower() not in tdrops.get(f"{r['lib']}_{r['id']}", ()): new.append(tt)
             else: new.append(t)  # the user's own tag
         new = list(dict.fromkeys(new))  # once each ('Dragons' from the book step and from a theme genre)
         for tt in sorted(r.get('_themes') or ()):
-            if tt not in new and tt.lower() not in tdrops.get(f"{r['lib']}_{r['id']}", ()): new.append(tt)  # F351
+            if tt not in new and tt not in NO_THEME_TAGS and tt.lower() not in tdrops.get(f"{r['lib']}_{r['id']}", ()): new.append(tt)  # F351, F425
         # 'Audible 4.5+' (user 2026-11-15): Audible's overall rating of the rating block >= 4.5 with at least 50 ratings; gone when it drops
         m_ = re.search(r'Audible \((\d+)\):(?:<br\s*/?>|\s)*\S*\s*\S*\s*([\d.]+) / 5 - (?:Overall|Gesamt)', r.get('description') or '')
         # user 2026-11-15: cumulative - a 4.8 book has 'Audible 4.5+', 'Audible 4.7+' and 'Audible 4.8+' (filter 4.7+ = everything >= 4.7)

@@ -4486,11 +4486,15 @@ def hc_editions_first_year(year, edition_years, min_eds=3):
 ASIAN_ORIGINAL_LANGS = {'japanese', 'korean', 'chinese', 'mandarin'}
 
 
-def is_light_novel(genres):
+def is_light_novel(genres, hc=None, titles=(), summary=None, publisher=None):
     """F131 (user 2026-12-01: translated light novels carry the ORIGINAL release year, 'Tanya the Evil' 1 = 2013 in Japan, not the 2018
-    English edition): the book is a light novel (genre 'Light Novel')."""
-    from abs_series import genre_key as _gk
-    return any(isinstance(g, str) and _gk(g) == 'lightnovel' for g in genres or [])
+    English edition): the book is a light novel (genre 'Light Novel'). F426 (user 2026-12-03, no file tags): or its evidence says so
+    (abs_series.genre_hints: text, light-novel publisher, Hardcover's votes - hc = Hardcover result or its votes). The year step passes
+    only the genres: the book step writes 'Light Novel' from text / publisher / earlier votes before it (meta follows the write, F201)."""
+    from abs_series import genre_key as _gk, genre_hints as _gh, hint_votes as _hv
+    if any(isinstance(g, str) and _gk(g) == 'lightnovel' for g in genres or []): return True
+    v_ = hc.get('genre_votes') if isinstance(hc, dict) and 'genre_votes' in hc else hc
+    return 'Light Novel' in _gh(titles, summary, publisher, _hv(v_) if isinstance(v_, list) else v_ if isinstance(v_, dict) else None)
 
 
 def hc_year_language_ok(hc_data, year, book_lang, light_novel=False):
@@ -5091,7 +5095,7 @@ def hc_fill_genres(cur, votes, gmax, lang=None, known=None):
 def hc_fill_theme_tags(cur_tags, votes, limit=6):
     """User 2026-11-16: fewer than 6 tags (rating tags and lock_* do not count) -> themes from Hardcover's voted genres ('Dragons'); its
     'Tag' / 'Mood' categories are reader opinions ('Weak Character Development', 'dark') and are not used."""
-    from abs_series import theme_tag as _tt
+    from abs_series import tag_theme as _tt  # F425: not 'Magic'
     cur = [t for t in cur_tags or [] if isinstance(t, str)]
     real = [t for t in cur if not t.startswith('lock_') and not re.match(r'(?i)^(audible|hardcover)\s+\d', t)]
     if len(real) >= limit: return []
@@ -7441,8 +7445,17 @@ def process_queue(work_queue, history, failed, recheck):
                         from abs_series import canonical_genre as _cg  # genre loop 2026-11-15: the series task's names (no ping-pong)
                         new_genres_list = [g for g in dict.fromkeys(_cg(x) if x else None for x in (map_genre(c.get('name'), aud_data.get('domain'))
                                                                                                     for c in (md_raw.get('categories') or []) if c.get('name'))) if g]
-                        from abs_series import genre_key as _gk, rebuild_genres as _rg, genres_from_audible as _gfa
+                        from abs_series import genre_key as _gk, rebuild_genres as _rg, genres_from_audible as _gfa, genre_hints as _ghints
                         lads_ = md_raw.get('ladders') or []
+                        # F420 (user 2026-12-03: ABS stops reading the file tags - LitRPG / Light Novel came only from them on most books): from
+                        # Audible's title, subtitle, series names, summary and publisher and from Hardcover's votes of an earlier run ('gv')
+                        hint_g_ = [g_ for g_ in _ghints([title, meta.get('subtitle'), aud_data.get('title_raw'), aud_data.get('subtitle_raw')]
+                                                        + [s_.get('name') for s_ in (md_raw.get('series') or []) + (meta.get('series') or []) if isinstance(s_, dict)],
+                                                        aud_data.get('summary'), (md_raw.get('publisher') or {}).get('name') or meta.get('publisher'),
+                                                        GENRE_HC.get(key) or (HC_CACHE.get(key) or {}).get('gv'), lads_, current_genres, numbered=bool(md_raw.get('series')))
+                                   if _gk(g_) not in {_gk(x) for x in current_genres if isinstance(x, str)} | user_dropped(key, 'genres')]
+                        cur_h_ = hint_g_ + list(current_genres)
+                        new_genres_list = list(dict.fromkeys(hint_g_ + new_genres_list))  # AUD_GENRES: never 'rare'; added below without ladders
                         if lads_:
                             # genre rework 2026-11-16: Audible's ladders with context decide the main genres; existing specific genres stay
                             hcv_ = GENRE_HC.get(key) or (HC_CACHE.get(key) or {}).get('gv')
@@ -7450,8 +7463,8 @@ def process_queue(work_queue, history, failed, recheck):
                             # F87: no 'Classics' on books first published since 2000 (user 2026-11-30); F380: the year this run writes counts too (a new
                             # book without file tags has no year yet - 'Across the Green Grass Fields' got Classics, the series task removed it later)
                             mod_ = _mb(abs_updates.get('publishedYear') or meta.get('publishedYear'))
-                            rebuilt_ = _rg(current_genres, lads_, GENRE_MAX or 6, set(GENRE_SERIES_DROPS.get(key) or ()) | ({'classics'} if mod_ else set()) | user_dropped(key, 'genres'), hcv_)
-                            m_, sp_, drop_ = _gfa(lads_, current_genres, hcv_)
+                            rebuilt_ = _rg(cur_h_, lads_, GENRE_MAX or 6, set(GENRE_SERIES_DROPS.get(key) or ()) | ({'classics'} if mod_ else set()) | user_dropped(key, 'genres'), hcv_)
+                            m_, sp_, drop_ = _gfa(lads_, cur_h_, hcv_)
                             with IO_LOCK:
                                 GENRE_LADDERS[key] = lads_
                                 if drop_: GENRE_DROPS[key] = sorted(drop_)
@@ -7465,7 +7478,11 @@ def process_queue(work_queue, history, failed, recheck):
                                 # audit 2026-11-28 (Death: Genesis 7, The Duchess of Terra ...: the book step and the series task wrote the genres
                                 # back and forth in every run): the series task decided them last - it decides again in every scan, the book step
                                 # leaves them
-                                logging.info(f"        ℹ️ Genres kept: set by the series task ({current_genres})")
+                                if hint_g_ and {_gk(x) for x in hint_g_} <= {_gk(x) for x in rebuilt_}:
+                                    # F420: a hint genre joins the series task's genres (its rebuild keeps it; the rest stays its decision)
+                                    abs_updates['genres'] = [x for x in hint_g_ if _gk(x) in {_gk(y) for y in rebuilt_}] + list(current_genres)
+                                    log_updates.append(f"Genres: +{hint_g_} (series task's genres kept)")
+                                else: logging.info(f"        ℹ️ Genres kept: set by the series task ({current_genres})")
                             elif rebuilt_ and sorted(_gk(x) for x in rebuilt_) != sorted(_gk(x) for x in current_genres if isinstance(x, str)):  # F360: never an empty genre list
                                 # (audit 2026-11-28, A Sacrifice of Light: the same genres in another order were rewritten - only a real change)
                                 abs_updates['genres'] = rebuilt_
@@ -7478,7 +7495,7 @@ def process_queue(work_queue, history, failed, recheck):
                                             and not (_gk(g) == 'classics' and _mb(abs_updates.get('publishedYear') or meta.get('publishedYear')))  # F87 / F380
                                             and _gk(g) not in user_dropped(key, 'genres')]  # F128: removed by you on the review list
                         with IO_LOCK: AUD_GENRES.update(new_genres_list)
-                        from abs_series import theme_tag as _tt
+                        from abs_series import tag_theme as _tt  # F425: not 'Magic'
                         cur_tags_ = [t_ for t_ in ((item_data.get('media') or {}).get('tags') or []) if isinstance(t_, str)]
                         th_ = [t_ for t_ in dict.fromkeys(_tt(map_genre(c.get('name'), aud_data.get('domain')) or '') for c in (md_raw.get('categories') or []) if c.get('name'))
                                if t_ and t_ not in cur_tags_ and t_.lower() not in user_dropped(key, 'tags')]  # F128
@@ -8433,6 +8450,21 @@ def process_queue(work_queue, history, failed, recheck):
                     if add_:
                         upd_['genres'] = g_now + add_
                         with IO_LOCK: AUD_GENRES.update(add_)  # like Audible's: never removed as 'only this book has it' (no ping-pong)
+                    # F421 (user 2026-12-03): LitRPG / Light Novel from Hardcover's votes of this run - with Audible's ladders through the book step's
+                    # rebuild (it drops the LitRPG stand-ins and keeps the hint genre on a full list), else added
+                    from abs_series import genre_hints as _gh2, hint_votes as _hv2, rebuild_genres as _rg2, modern_book as _mb2
+                    hv2_ = _hv2(hc_data.get('genre_votes'))
+                    base2_ = upd_.get('genres') or g_now
+                    lads2_ = GENRE_LADDERS.get(key)
+                    hint2_ = [g_ for g_ in _gh2(hc=hv2_, ladders=lads2_, cur=base2_) if _gk2(g_) not in {_gk2(x) for x in base2_} | user_dropped(key, 'genres')] \
+                        if hv2_ and 'lock_genres' not in tags else []
+                    if hint2_:
+                        drop2_ = set(GENRE_SERIES_DROPS.get(key) or ()) | ({'classics'} if _mb2(meta.get('publishedYear')) else set()) | user_dropped(key, 'genres')
+                        new2_ = _rg2(hint2_ + base2_, lads2_, GENRE_MAX or 6, drop2_, dict(GENRE_HC.get(key) or (HC_CACHE.get(key) or {}).get('gv') or {}, **hv2_)) \
+                            if lads2_ else (hint2_ + base2_)[:max(GENRE_MAX or 6, len(base2_))]
+                        if new2_ and {_gk2(x) for x in hint2_} <= {_gk2(x) for x in new2_} and sorted(map(_gk2, new2_)) != sorted(map(_gk2, g_now)):
+                            upd_['genres'] = new2_
+                            with IO_LOCK: AUD_GENRES.update(hint2_)
                     t_now = [t for t in ((item_data.get('media') or {}).get('tags') or []) if isinstance(t, str)]
                     # F186 (parallel review 2026-12-02): only the theme tags really written - a dropped (undone) one came back as 'present'
                     t_now += [t for t in (locals().get('th_ok_') or []) if t not in t_now]  # theme tags just added from Audible's categories
@@ -8447,6 +8479,8 @@ def process_queue(work_queue, history, failed, recheck):
                     gv_ = {'Fantasy': 0, 'Science Fiction': 0}
                     for t_, c_ in hc_data.get('genre_votes') or []:
                         if _cg3(t_ or '') in gv_: gv_[_cg3(t_)] = max(gv_[_cg3(t_)], int(c_ or 0))
+                    from abs_series import hint_votes as _hv3
+                    gv_.update({g_: n_ for g_, n_ in _hv3(hc_data.get('genre_votes')).items() if n_})  # F421: LitRPG / Light Novel votes for later runs
                     with IO_LOCK:
                         GENRE_HC[key] = gv_
                         if key in HC_CACHE and not DRY_RUN: HC_CACHE[key]['gv'] = gv_  # for the genre step of the next run (it runs before Hardcover)
