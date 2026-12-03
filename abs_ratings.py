@@ -3645,6 +3645,7 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
             if f_nums and t_nums and not f_nums & t_nums and not self_inconsistent:  # different volume: never the same book (unless ABS contradicts itself and runtime + narrator agree)
                 logging.info(f"        ↪️ Rejected '{found_title}' [{cand}] (volume {','.join(sorted(f_nums))} vs {','.join(sorted(t_nums))})")
                 continue
+            # (review idea 'not for the same recording' NOT taken: volumes of one series share narrator and runtime - Konosuba 12 vs 1)
             if not self_inconsistent and (ovc_ := own_volume_conflict(title, found_title, abs_series, (p.get('meta_raw') or {}).get('series'), SEARCH_CTX.get('folder_num'))):
                 # F414 (shadow test): the title has no number, the book folder / ABS series does ('Konosuba' #12 vs 'Konosuba ..., Vol. 1')
                 logging.info(f"        ↪️ Rejected '{found_title}' [{cand}] (volume {','.join(sorted(ovc_[0]))} vs the book's own number {','.join(sorted(ovc_[1]))})")
@@ -3682,7 +3683,8 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
             c_ppl_ = [n for n in (p.get('narrators_raw') or []) if n and name_key(n) not in NARR_PLACEHOLDERS]
             c_cast_ = any(n and name_key(n) in NARR_CAST_PH for n in (p.get('narrators_raw') or []))
             cast_hit_ = bool(cast_ph_ and not a_narr and (len(c_ppl_) >= 4 or c_cast_))
-            cast_conflict_ = bool(cast_ph_ and not a_narr and len(c_ppl_) == 1 and not c_cast_)
+            cast_conflict_ = bool(cast_ph_ and not a_narr and len(c_ppl_) == 1 and not c_cast_
+                                  and not any(same_person_name(c_ppl_[0], a_) for a_ in (authors_list or [])))  # review: the author reading is no solo reader of another recording
             # Same book, possibly another recording (runtime/narrator differ): remembered as a ratings-only fallback
             rel_dur_ok = not (duration and p.get('runtime_sec')) or abs(duration - p['runtime_sec']) <= max(2700, 0.25 * duration)
             if t_score >= 0.85 and auth_ok and int(p.get('count') or 0) > 0 and rel_dur_ok and is_boxset_title(found_title) == is_boxset_title(title) \
@@ -5092,13 +5094,14 @@ def hc_replacement_isbn(hc, asin, abs_dur, abs_lang="English"):
         q_ = "query($id:Int!){ editions(where:{book_id:{_eq:$id}, isbn_13:{_is_null:false}}, limit:25){ isbn_13 asin audio_seconds language{ language } } }"
     else:
         q_ = ("query($id:Int!){ editions(where:{book_id:{_eq:$id}, isbn_13:{_is_null:false}, _or:[{audio_seconds:{_is_null:true}}, {audio_seconds:{_eq:0}}]}, "
-              "order_by:{users_count:desc_nulls_last}, limit:40){ isbn_13 asin audio_seconds users_count language{ language } } }")
+              "order_by:{users_count:desc_nulls_last}, limit:40){ isbn_13 asin audio_seconds users_count reading_format_id language{ language } } }")
     data = hc_query(q_, {'id': hc['id']})
     own_ = str(asin or '').strip().upper()
 
     def print_(e):
         a_ = str(e.get('asin') or '').strip().upper()
         if e.get('audio_seconds'): return False
+        if e.get('reading_format_id') in (2, 4): return False  # F442 review: Hardcover's format 2 = audiobook, 4 = ebook (1 = physical)
         return not a_ or bool(re.fullmatch(r'\d{9}[\dX]', a_) and a_ != own_ and not ASIN_OWNERS.get(a_))
     eds = [(normalize_isbn(e.get('isbn_13')), e) for e in ((data or {}).get('editions') or []) if isinstance(e, dict)]
     eds = [(i, e) for i, e in eds if i and isbn_checksum_ok(i) and print_(e)]
@@ -6768,11 +6771,12 @@ def process_queue(work_queue, history, failed, recheck):
                         if len(tgt_) == 1:
                             ser_fp_ = [{'name': x.get('name'), 'sequence': fp_[1] if x is tgt_[0] else x.get('sequence')} for x in meta['series']]
                             upd_fp_['series'] = ser_fp_
-                    if abs_update(iid, key, title, upd_fp_, meta, 'title_folder_prefix'):
+                    wr_fp_ = {}
+                    if abs_update(iid, key, title, upd_fp_, meta, 'title_folder_prefix', written=wr_fp_) and (DRY_RUN or wr_fp_):
                         logging.info(f"      -> 🧹 Title: '{title}' -> '{fp_[0]}' (number prefix of the book folder){f'; series #{fp_[1]}' if ser_fp_ else ''}"
                                      f"{' (DRY_RUN, not saved)' if DRY_RUN else ''}")
-                        meta['title'] = title = fp_[0]
-                        if ser_fp_: meta['series'] = ser_fp_
+                        if DRY_RUN or 'title' in wr_fp_: meta['title'] = title = fp_[0]  # review: only a title ABS really got
+                        if ser_fp_ and (DRY_RUN or 'series' in wr_fp_): meta['series'] = ser_fp_
                 messy = parse_messy_title(title, [s_.get('name') for s_ in (meta.get('series') or [])])  # a one-word series prefix counts when it IS the ABS series ('Heist 01 Heist')
                 search_title = messy['title'] if messy else title
                 if messy: logging.info(f"      -> 🧹 Messy title detected ({messy['kind']}), searching as '{search_title}'")
@@ -7486,6 +7490,7 @@ def process_queue(work_queue, history, failed, recheck):
                             and _csl(cur_s, ser_now, meta.get('language') or lang) == cur_s \
                             and not re.match(r'(?i)^an?\s.*\b(?:litrpg|gamelit|fantasy|sci-?fi|epic|adventure|isekai|cultivation|novel|saga)\b', cur_s) \
                             and same_recording(abs_dur, meta.get('narrators'), aud_data) and ws_(cur_s) \
+                            and ((LAST_WRITTEN.get(key) or {}).get('subtitle') or {}).get('ours') != listing_value('subtitle', cur_s) \
                             and not (ws_(cur_s) & (ws_(abs_updates.get('title', title)) | ws_(' '.join(x_.get('name') or '' for x_ in ser_now)) | ws_(' '.join(authors or []))
                                                    | ws_(aud_data.get('title_raw')) | ws_(aud_sub) | ws_(meta.get('description')) | ws_(aud_data.get('summary')))):
                         abs_updates['subtitle'] = aud_sub or ''

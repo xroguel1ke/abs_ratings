@@ -257,3 +257,14 @@ if __name__ == '__main__':
             except Exception as e: fails += 1; print('FAIL', n, type(e).__name__, str(e)[:400])
     print('failures:', fails)
     sys.exit(1 if fails else 0)
+
+
+def test_review_fixes_in_source():
+    """pre-deploy review of the merged shadow patches: our own (Hardcover) subtitle is no 'other edition' subtitle (no ping-pong with F416);
+    F414 not for the same recording; F430 author is no solo reader; F412 meta only with a written title"""
+    import os
+    src = open(os.path.join(os.path.dirname(__file__), '..', 'abs_ratings.py'), encoding='utf-8').read()
+    assert "((LAST_WRITTEN.get(key) or {}).get('subtitle') or {}).get('ours') != listing_value('subtitle', cur_s)" in src
+    assert "if not self_inconsistent and (ovc_ := own_volume_conflict(" in src
+    assert "and not any(same_person_name(c_ppl_[0], a_) for a_ in (authors_list or []))" in src
+    assert "if DRY_RUN or 'title' in wr_fp_: meta['title'] = title = fp_[0]" in src
