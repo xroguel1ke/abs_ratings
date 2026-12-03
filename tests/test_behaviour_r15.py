@@ -362,4 +362,9 @@ def test_round23_sub_series_subtitle_kept():
     """F373: a sub-series label ('Shadow of Terra, Book 2' on The Duchy of Terra #8) is no own-series label - it stays."""
     assert S.clean_series_label_subtitle('Shadow of Terra, Book 2', [{'name': 'The Duchy of Terra', 'sequence': '8'}], 'English') == 'Shadow of Terra, Book 2'
     src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'abs_ratings.py'), encoding='utf-8').read()
-    assert "__import__('abs_series').clean_series_label_subtitle(gen_s" in src and '_minority' not in src
+    assert '_minority' not in src
+    S_ = lambda n, q: [{'name': n, 'sequence': q}]  # F374: the label's NUMBER decides
+    assert A.label_names_other_volume('Shadow of Terra, Book 2', S_('The Duchy of Terra', '8'))
+    assert not A.label_names_other_volume('Peter Grant, Book 2', S_('Rivers of London', '2'))
+    assert not A.label_names_other_volume('A Novel in the Safehold Series (#6)', S_('Safehold', '6'))
+    assert not A.label_names_other_volume("Gaunt's Ghosts: Warhammer 40,000, Book 5", S_("Gaunt's Ghosts", '5'))

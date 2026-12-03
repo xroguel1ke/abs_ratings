@@ -5558,6 +5558,20 @@ def rewrite_block(block, swap):
     nb = re.sub(r'(<br\s*/?>\s*)⭐(?=\s*(?:<|$))', lambda x: x.group(1) + BLOCK_END, nb)
     return nb
 
+def label_names_other_volume(label, series):
+    """F374 (parallel review round 24): a series label subtitle whose NUMBER is none of the book's own series numbers names a sub-series
+    or another series ('Shadow of Terra, Book 2' on The Duchy of Terra #8) - it stays. Same number or no number ('A Novel in the Safehold
+    Series', 'Peter Grant, Book 2' on Rivers of London #2) = the book's own label: it goes."""
+    nums = set()
+    for v in extract_volume(label or ''):
+        try: nums.add(f"{float(v):g}")
+        except ValueError: pass
+    own = set()
+    for x in series or []:
+        try: own.add(f"{float(str(x.get('sequence') or '').strip()):g}")
+        except ValueError: pass
+    return bool(nums) and not (nums & own)
+
 def rewrite_symbols_pass():
     """'Change all rating symbols' (user 2026-11-09): every rating block gets the symbols of RATING_ICONS - the existing values are kept,
     only full / half / empty symbols are swapped (any known set, also the old 5-star one). Journaled; lock_description respected."""
@@ -7010,7 +7024,7 @@ def process_queue(work_queue, history, failed, recheck):
                             (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or ((recent_ or not meta.get('subtitle')) and (_mks(gen_s) or (RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())
                              # F373 (parallel review round 23): only a label of the book's OWN series ('Shadow of Terra, Book 2' on Duchy of Terra #8 is the
                              # sub-series - its only mention; clean_series_label_subtitle keeps it too)
-                             and __import__('abs_series').clean_series_label_subtitle(gen_s, abs_updates.get('series') or meta.get('series') or [], meta.get('language') or lang) != gen_s)))):  # F307: also a subtitle this run adds
+                             and not label_names_other_volume(gen_s, abs_updates.get('series') or meta.get('series') or []))))):  # F307: also a subtitle this run adds; F374
                         # F170: also a series' marketing tail ('A Military Portal Fantasy LitRPG Series' - Audible's own subtitle of The Second Realm)
                         abs_updates['subtitle'] = ''
                         log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
