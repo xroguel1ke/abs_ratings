@@ -10,7 +10,7 @@ Safety:
   so the history page / abs_undo.py can undo it.
 - with ABS_BACKUP=true an ABS backup is created first; if it fails nothing is written.
 Without --apply it only reports what it would do (nothing is written)."""
-import argparse, json, logging, os, sys
+import argparse, json, logging, os, re, sys
 from collections import Counter
 
 os.environ.setdefault('DRY_RUN', 'false')
@@ -24,6 +24,13 @@ LOCK = {'chapters': 'lock_chapters', 'asin': 'lock_asin', 'title': 'lock_title',
 # code loop 2026-12-01 (F161): a lock set AFTER the dry run was not seen for tags (lock_tags) and subtitles (lock_subtitle) - only lock_title
 EXTRA_LOCK = {'subtitle': 'lock_subtitle'}
 
+
+
+def cover_small_url(url):
+    """F396: Audible's 1215 px image of an original-size cover URL (the scan's fallback when ABS cannot download the original)"""
+    u = str(url or '')
+    if 'media-amazon.com/images/' not in u or re.search(r'\._[A-Z]{2}\d+_\.[a-z]+$', u): return None
+    return re.sub(r'(\.[a-z]+)$', r'._SL1215_\1', u)
 
 def norm(field, v):
     """Comparable form of an ABS value / journal value."""
@@ -108,7 +115,12 @@ def main():
                             logging.info(f"  ⏭️ {title}: cover moved or changed since the dry run - skipped"); res['conflict'] += 1
                         elif A.cover_to_metadata(iid, key, title, cp_): res['applied'] += 1
                         else: res['failed'] += 1
-                    elif A.abs_set_cover(iid, key, title, e['new'], 'applied:' + a.run, replace=has_cover):
+                    elif (used_ := next((u_ for u_ in dict.fromkeys(filter(None, (e['new'], cover_small_url(e['new']))))
+                                         if A.abs_set_cover(iid, key, title, u_, 'applied:' + a.run, replace=has_cover,
+                                                            fallback=u_ == e['new'] and bool(cover_small_url(e['new'])))), None)):
+                        # F396 (round 32): the scan's original-then-1215-px fallback here too (a test run plans the original size: ABS
+                        # 'Failed to download image' left the book without a cover until its next check)
+                        e = dict(e, new=used_)
                         res['applied'] += 1
                         if (asin_ := meta.get('asin')):  # F351: the next scan uploaded the same image again (cover_state not updated)
                             if not A.COVER_STATE: A.COVER_STATE.update(A.rw_json(A.COVER_STATE_FILE) or {})  # read first: the merge base (never one key over the file)

@@ -912,6 +912,9 @@ GENRE_CTX = {  # (parent, leaf) -> genre; None = no genre ('Fantasy > Action & A
     ('Science Fiction', 'Military'): 'Military Science Fiction', ('Paranormal & Urban', 'Contemporary'): 'Contemporary Fantasy',
     ('Paranormal & Urban', 'Urban'): 'Urban Fantasy', ('Fantasy', 'Action & Adventure'): None, ('Science Fiction', 'Adventure'): None,
     ('Science Fiction', 'Action & Adventure'): None, ('Romance', 'Fantasy'): 'Fantasy Romance', ('Romance', 'Paranormal'): 'Paranormal Romance',
+    # F398 (round 32): the bare 'Contemporary' / 'Historical' leaf names a sub-genre of its parent ('Fantasy > Contemporary' on Akata Warrior)
+    ('Fantasy', 'Contemporary'): 'Contemporary Fantasy', ('Romance', 'Contemporary'): 'Contemporary Romance', ('Romance', 'Historical'): 'Historical Romance',
+    ('Mystery', 'Historical'): 'Historical Mystery', ('Thriller & Suspense', 'Historical'): 'Historical Thriller',
     ('Teen & Young Adult', 'Literature & Fiction'): None,
 }
 GENRE_TOP = {'Teen & Young Adult': 'Young Adult', "Children's Audiobooks": "Children's Audiobooks"}  # audience roots

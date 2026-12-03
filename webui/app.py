@@ -840,7 +840,7 @@ def review_action(mid, action):
         os.makedirs(core.REPORT_DIR, exist_ok=True)
         with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
             f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': x['item'], 'key': x['key'], 'title': x['title'],
-                                'field': x['field'], 'old': cur, 'new': new, 'source': 'review_list', 'dry_run': True}, ensure_ascii=False) + '\n')
+                                'field': x['field'], 'old': cur, 'new': new, 'source': 'review_list', 'dry_run': True, 'mid': mid}, ensure_ascii=False) + '\n')  # F397: reopened when the apply fails
         job_ = {'undo_args': ['--run', rid, '--apply'], 'label': f"Genre or tag removed from the review list: {x['value']} ({x['title']})", 'run_settings': {'ABS_BACKUP': False}}
         new_id, err = core.RUNNER.start('apply', **job_)
         if err:
