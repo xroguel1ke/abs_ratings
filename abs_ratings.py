@@ -8609,6 +8609,7 @@ def process_queue(work_queue, history, failed, recheck):
                             and abs_update(iid, key, title, {'publishedYear': str(hy0_)}, meta, 'book_year'):
                         # F440 (shadow test 2026-12-03): no ASIN / only another edition - the year came only from the cross-check path
                         logging.info(f"        📅 Year: '' -> '{hy0_}' (first release of the book, Hardcover; no Audible cross-check){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
+                        meta['publishedYear'] = str(hy0_)  # F439 (round 36): the Classics check below (F421) sees the year just written
                     # user 2026-11-16: Hardcover fills EMPTY series / genres when Audible has none (books not on Audible, e.g. 'Malice')
                     hc_aud_ser = bool(aud_data and (aud_data.get('series') or (aud_data.get('meta_raw') or {}).get('series')))
                     upd_ = {}
