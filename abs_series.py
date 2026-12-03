@@ -1236,13 +1236,19 @@ def series_genre_fill(ctx, records):
             if k in MAIN_GENRES and has_main and need != 1 and not big_ok: continue
             if k in FORMAT_GENRES and 'lightnovel' in have: continue
             if k == 'epic' and 'epicfantasy' in have: continue
+            # F377 (parallel review round 25): the F301 / F368 rules here too - 'Historical' next to Historical Fiction was removed by the
+            # cleanup and added back by this fill in every run (13 books)
+            if k == 'historical' and have & {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery'}: continue
+            if k == 'military' and have & {'militaryfantasy', 'militarysciencefiction'}: continue
             if (k in SF_SUBGENRES and 'sciencefiction' not in have) or (k in FANTASY_SUBGENRES and 'fantasy' not in have): continue  # sub-genre needs its main
             # F375 (parallel review round 24): a FORMAT of single volumes ('Short Stories' from two novella siblings went onto 8 full novels -
             # Jade War) never comes from the series; and a book whose own Audible ladders name a fantasy sub-genre takes no further one from the
             # series ('Epic Fantasy' on 20 Urban Fantasy books - Monster Hunter, Alex Verus)
             if k in ('shortstories', 'anthologies', 'anthologiesshortstories'): continue
             if k in FANTASY_SUBGENRES and isinstance(lads_all, dict) and any(
-                    genre_key(canonical_genre(str(l_[-1]).strip()) or '') in FANTASY_SUBGENRES for l_ in (lads_all.get(key_(r)) or []) if l_): continue
+                    'Fantasy' in [str(x_).strip() for x_ in l_] and str(l_[-1]).strip() not in ('Zeitgenössische Fantasy',)
+                    and genre_key(canonical_genre(str(l_[-1]).strip()) or '') in FANTASY_SUBGENRES - {'fairytales'}
+                    for l_ in (lads_all.get(key_(r)) or []) if l_): continue  # F376: only a real 'Fantasy > X' ladder
             add.append(names[k]); have.add(k); has_main = has_main or k in MAIN_GENRES
         if not add: return False
         new_ = r['genres'] + add

@@ -374,3 +374,10 @@ def test_round24_series_fill_formats():
     """F375: 'Short Stories' never comes from the series."""
     src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'abs_series.py'), encoding='utf-8').read()
     assert "if k in ('shortstories', 'anthologies', 'anthologiesshortstories'): continue" in src
+
+
+def test_round25_quotes_and_label_numbers():
+    """F376/F377: doubled quotes in text only; a label with a sub-series number stays."""
+    d = A.build_description('<p class="">""A richly rendered world"" she said</p>', {}, {})
+    assert 'class=""' in d and '"A richly rendered world" she said' in d
+    assert A.label_names_other_volume('Chainfire Trilogy, Part 2, Sword of Truth, Book 10', [{'name': 'Sword of Truth', 'sequence': '10'}])

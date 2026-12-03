@@ -5056,7 +5056,8 @@ def build_description(current_desc, fresh, old):
     # F366 (parallel review round 18): sentences glued at import ('Prince of Thorns.The boy', 'series.But in 1991', 39 books) - only in the
     # text between tags, never in a URL or an abbreviation ('U.S.A.', 'e.g.')
     clean_d = re.sub(r'(?<=>)([^<]+)|^([^<]+)', lambda m_: re.sub(r'(?<=[a-z]{2}[.!?])(?=[A-Z][a-z]{2})', ' ', m_.group(0)) if not re.search(r'https?:|www\.', m_.group(0)) else m_.group(0), clean_d)
-    clean_d = re.sub(r'(?is)<a\b[^>]*>(.*?)</a>', r'\1', clean_d)  # F364: no links ('adrift. So' auto-linked to adrift.so - Nothing but Brew Skies)
+    clean_d = re.sub(r'(?is)<a\b[^>]*>(.*?)</a>', r'\1', clean_d)  # F364
+    clean_d = re.sub(r'(?<=>)([^<]+)|^([^<]+)', lambda m_: re.sub(r'""+', '"', m_.group(0)), clean_d)  # F377: CSV-doubled quotes (21 books) - text only, never an attribute (class=""): no links ('adrift. So' auto-linked to adrift.so - Nothing but Brew Skies)
     clean_d = re.sub(r'(?<=[a-z,;])\s*<br\s*/?>\s*(?=[a-z])', ' ', clean_d)  # F364: a hard-wrapped source line ('But to <br />do so he must')
     clean_d = re.sub(r'(?:<br\s*/?>\s*){3,}', '<br><br>', clean_d, flags=re.I)  # 2026-11-16: Audible's '<br /><br /><br />' = an empty line too many
     if len(lines) == 1: return clean_d  # No ratings at all: don't write an empty rating block
@@ -5572,7 +5573,7 @@ def label_names_other_volume(label, series):
     for x in series or []:
         try: own.add(f"{float(str(x.get('sequence') or '').strip()):g}")
         except ValueError: pass
-    return bool(nums) and not (nums & own)
+    return bool(nums - own)  # F376: 'Chainfire Trilogy, Part 2, Sword of Truth, Book 10' names a sub-series number too - it stays
 
 def rewrite_symbols_pass():
     """'Change all rating symbols' (user 2026-11-09): every rating block gets the symbols of RATING_ICONS - the existing values are kept,
