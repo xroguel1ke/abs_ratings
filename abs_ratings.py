@@ -6277,6 +6277,7 @@ def process_queue(work_queue, history, failed, recheck):
                 asin_from_search = False
                 narr_filled_ = False  # F203
                 aud_rejected_ = False  # F185: this run decided the product behind the ASIN is another book / edition
+                aud_other_book_ = False  # F360: per book (it stayed True for every later book of the worker)
                 folder_fix = None  # set by folder_volume_conflict() below
                 num_conflict = False  # set below: ABS and Audible title = the same series title with another number
                 narr_override = None  # narrators from the book folder when ABS narrator + ASIN belong to another recording
@@ -7067,7 +7068,7 @@ def process_queue(work_queue, history, failed, recheck):
                                 # back and forth in every run): the series task decided them last - it decides again in every scan, the book step
                                 # leaves them
                                 logging.info(f"        ℹ️ Genres kept: set by the series task ({current_genres})")
-                            elif sorted(_gk(x) for x in rebuilt_) != sorted(_gk(x) for x in current_genres if isinstance(x, str)):
+                            elif rebuilt_ and sorted(_gk(x) for x in rebuilt_) != sorted(_gk(x) for x in current_genres if isinstance(x, str)):  # F360: never an empty genre list
                                 # (audit 2026-11-28, A Sacrifice of Light: the same genres in another order were rewritten - only a real change)
                                 abs_updates['genres'] = rebuilt_
                                 log_updates.append(f"Genres: {current_genres} -> {rebuilt_}")

@@ -300,7 +300,7 @@ def test_no_ping_pong_between_book_step_and_series_task():
 
 
 def test_genres_are_not_rewritten_for_their_order_alone():
-    assert "elif sorted(_gk(x) for x in rebuilt_) != sorted(_gk(x) for x in current_genres if isinstance(x, str)):" in SRC
+    assert "elif rebuilt_ and sorted(_gk(x) for x in rebuilt_) != sorted(_gk(x) for x in current_genres if isinstance(x, str)):" in SRC
 
 
 def test_label_after_audibles_exact_title_goes():
@@ -1994,3 +1994,10 @@ def test_round14():
     assert 'Rabbits' not in S.rebuild_genres(['Fantasy', 'Rabbits'], [["Children's Audiobooks", 'Animals & Nature', 'Animals', 'Rabbits'], ['Science Fiction & Fantasy', 'Fantasy', 'Epic']])
     app_src = open('webui/app.py', encoding='utf-8').read()
     assert "\n              'reihen': len(secs['reihen']['review'])" in app_src
+
+
+def test_round15():
+    """F360: topic filter never empties the genres; aud_other_book_ reset per book."""
+    assert S.rebuild_genres(['United States'], [['Literature & Fiction', 'World Literature', 'United States'], ['Literature & Fiction', 'Literary History & Criticism']])
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    assert "aud_other_book_ = False  # F360" in src and "elif rebuilt_ and sorted(" in src

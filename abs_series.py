@@ -1048,7 +1048,7 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
         if len(c_) >= 2 and GENRE_CTX.get((c_[-2], c_[-1]), '?') == '?' and ((c_[-2] in TOPIC_PARENTS and genre_key(canonical_genre(c_[-1]) or '') != 'mythology')
                                                                              or (str(l_[0]).strip() in NF_ROOTS and fic_)):
             topic_.add(genre_key(canonical_genre(c_[-1]) or c_[-1]))
-    if topic_: cur = [g for g in cur or [] if not (isinstance(g, str) and genre_key(g) in topic_)]
+    if topic_: cur = [g for g in cur or [] if not (isinstance(g, str) and genre_key(g) in topic_)] or cur  # F360: never empty (King Noir)
     if not mains and not spec:
         # loop 2026-11-29 ('On Writing': genres ['Audiobook'], Audible only non-fiction ladders - Education & Learning > Writing & Publishing):
         # a book whose genres are only placeholders gets Audible's category names (the ladders' first two steps)
@@ -1094,7 +1094,7 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     out += [g for g in spec if ok(g)] + [g for g in keep if ok(g)] + old_mains  # Audible's first; old main genres fill what is left
     seen, res = set(), []
     for g in out:
-        k = genre_key(g)
+        k = genre_key(canonical_genre(g) or g) if isinstance(g, str) else genre_key(g)  # F360: 'Sci-Fi' next to 'Science Fiction' is one genre
         if not k or k in seen or theme_tag(g): continue
         seen.add(k); res.append(g)
     if {'epic', 'epicfantasy'} <= seen: res = [g for g in res if genre_key(g) != 'epic']
