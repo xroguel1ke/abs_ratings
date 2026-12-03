@@ -7700,8 +7700,10 @@ def process_queue(work_queue, history, failed, recheck):
                                 and verified_recording(abs_dur, meta.get('narrators'), authors, aud_data) \
                                 and all(any(match_author([a_], b_) for a_ in authors) for b_ in aud_auth) \
                                 and not any(any(match_author([a_], b_) for b_ in aud_auth_r_) and not any(match_author([a_], b_) for b_ in aud_auth)
-                                            and (not meta.get('series') or any(SERIES_AUTHOR_N.get((lib_id, str(x.get('name') or '').strip().lower(), name_key(a_)), 0) >= 1
-                                                                               for x in meta.get('series') or [])) for a_ in authors) \
+                                            and (not meta.get('series') or any(
+                                                (nb_ := int((SERIES_FACTS.get((lib_id, (sk3_ := str(x.get('name') or '').strip().lower()))) or {}).get('n', 0) or 0)) <= 1
+                                                or (SERIES_AUTHOR_N.get((lib_id, sk3_, name_key(a_)), 0) - 1) * 2 > nb_ - 1  # F386: a majority of the OTHER books
+                                                for x in meta.get('series') or [])) for a_ in authors) \
                                 and not any(not is_role_name(a_) and not any(match_author([a_], b_) for b_ in aud_auth) and any(
                                     (n_ := SERIES_AUTHOR_N.get((lib_id, (sk_ := str(x.get('name') or '').strip().lower()), name_key(a_)), 0)) >= 2
                                     and n_ * 2 > int((SERIES_FACTS.get((lib_id, sk_)) or {}).get('n', 0) or 0) for x in meta.get('series') or [])

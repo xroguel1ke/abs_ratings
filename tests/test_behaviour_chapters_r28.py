@@ -65,7 +65,7 @@ def test_r28_author_guards_in_source():
     """F386: the new-book cleanup never drops an ABS author Audible names plainly on this product (Stephen King on Faithful - a role name
     elsewhere); F387: a co-author with own books takes the 'Lucifer's Hammer' rule (co_close_) too"""
     src = open(os.path.join(os.path.dirname(__file__), '..', 'abs_ratings.py'), encoding='utf-8').read()
-    assert "and not any(any(match_author([a_], b_) for b_ in aud_auth_r_) and not any(match_author([a_], b_) for b_ in aud_auth)" in src and "SERIES_AUTHOR_N.get((lib_id, str(x.get(" in src
+    assert "and not any(any(match_author([a_], b_) for b_ in aud_auth_r_) and not any(match_author([a_], b_) for b_ in aud_auth)" in src and "(SERIES_AUTHOR_N.get((lib_id, sk3_, name_key(a_)), 0) - 1) * 2 > nb_ - 1" in src
     i = src.index("co_close_ = bool("); j = src.index("or co_ser_ok(co_) or co_close_)")
     assert i < j
 
