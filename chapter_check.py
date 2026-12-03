@@ -306,7 +306,10 @@ def main():
                             clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
                             logging.info(f"{pre}: 📑 {'would cut' if A.DRY_RUN else 'cut'} the last chapter at the file's end ({len(cut)} chapters kept, they sit at its pauses)")
                         continue
-                    if poor and poor != 'only numbered chapters without names' and 'too few chapters' not in why:  # ('Guns': one chapter is all there is)
+                    # F362 (parallel review round 16): old chapters that stop early on a COMPLETE file ('The Goblin Emperor': 38 marks of the earlier
+                    # 59,114 s file on the 64,410 s one) are no file problem - the scan lays Audible's list on it (27 min later); no download order
+                    stale_ = poor == 'chapters end long before the file does' and aud and aud[0] and abs(core_len(aud) - dur) <= 300
+                    if poor and poor != 'only numbered chapters without names' and 'too few chapters' not in why and not stale_:  # ('Guns': one chapter is all there is)
                         # user 2026-11-26: unusable chapters that no Audible list fits - the FILE is the problem: handed to the chain
                         miss = round((core_len(aud) - dur) / 60)  # F294
                         if miss >= 5:  # the file is shorter than Audible's edition: content is missing - the chain must check the runtime, not only chapters

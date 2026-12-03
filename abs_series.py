@@ -1022,6 +1022,9 @@ def big_evidence(ladders, big, litrpg=False):
             if len(core) > i + 1:
                 ctx = GENRE_CTX.get((core[-2], core[-1]), '?')
                 leaf = None if ctx is None else (ctx if ctx != '?' else canonical_genre(core[-1]))
+                # F362 (parallel review round 16): 'First Contact' / 'Space Exploration' are SF sub-genres (themes, no canonical genre name) -
+                # 'Science Fiction > First Contact' was no evidence: The Left Hand of Darkness lost Science Fiction, the series step set it back
+                if not leaf and ctx == '?' and big == 'sciencefiction' and genre_key(core[-1]) in SF_SUBGENRES: return True
                 if leaf and genre_key(leaf) not in GENERIC_GENRES | WEAK_SF_LEAVES \
                         and not (litrpg and big == 'sciencefiction' and genre_key(leaf) in LITRPG_SF_PROXIES): return True
     return False
@@ -1261,7 +1264,7 @@ def series_genre_fill(ctx, records):
     for r in records:
         o = orig.get(id(r))
         if r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'}: continue  # F176: safety net
-        if o is not None and r['genres'] != o and r['genres'] and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'genres': r['genres']}, {'genres': o}, 'genre_series'):
+        if o is not None and r['genres'] != o and r['genres'] and sorted(map(str, r['genres'])) != sorted(map(str, o)) and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'genres': r['genres']}, {'genres': o}, 'genre_series'):  # F362: not for the order alone
             changed += 1
             add_l, gone_l = [g for g in r['genres'] if g not in o], [g for g in o if g not in r['genres']]
             logging.info(f"   🏷️ GENRES{' (DRY_RUN)' if dry else ''}: '{r['title']}': {' '.join(['+' + g for g in add_l] + ['-' + g for g in gone_l])} (series / Audible check)")

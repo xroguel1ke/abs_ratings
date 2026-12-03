@@ -7851,10 +7851,14 @@ def process_queue(work_queue, history, failed, recheck):
                                 ch_done_ = True
                             elif new_chs and au0_ and au0_[1] == SAME_CH_WHY:
                                 logging.info(f"        ℹ️ Chapters kept: {SAME_CH_WHY}")  # never Audible's raw list over its aligned one
+                            elif new_chs and au0_ is not None and (why_c.startswith("the file lacks Audible's") or why_c.startswith('length matches Audible')):
+                                # F362 (parallel review round 16): a SHIFTED list (up to 8.5 s off, audit 2026-11-28) only on the file's pauses - the
+                                # pause check could not run now (cache only by day): the night chapter check does it
+                                logging.info(f"        ℹ️ Chapters not taken now: {why_c} - the pauses are checked in the night window")
                             elif new_chs and abs_set_chapters(iid, key, title, new_chs, abs_chs, 'audible_chapters'):
                                 stats['chapters'] += 1
                                 ch_done_ = True
-                                logging.info(f"        📑 Chapters {'would be ' if DRY_RUN else ''}taken from Audible: {len(new_chs)} ({poor} before; {why_c})")
+                                logging.info(f"        📑 Chapters {'would be ' if DRY_RUN else ''}taken from Audible: {len(new_chs)} (before: {poor}; {why_c})")
                             elif not new_chs and 'lock_chapters' not in tags and (au_ := audio_chapters(iid, key, title, item_data, abs_chs, abs_dur, aud_ch, verified=cover_verified))[0]:
                                 stats['chapters'] += 1
                                 ch_done_ = True
