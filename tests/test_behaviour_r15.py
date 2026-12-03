@@ -308,3 +308,14 @@ def test_round19_gr_volume_from_series_and_description_cleanup(monkeypatch):
     finally: A.GR_CTX['series'] = []
     d = A.build_description('<p>Story text here.</p><p><b>PLEASE NOTE: When you purchase this title, the accompanying PDF will be available in your Audible Library along with the audio.</b></p><p>Few.\nMy job So</p>', {}, {})
     assert 'PLEASE NOTE' not in d and 'Few.<br>My job<br>So' in d
+
+
+def test_round20_gr_series_numbering_and_military():
+    """F368: Goodreads' own '(Series, #N)' is no conflict for a numberless title; '1.0' = 1; 'Military' next to 'Military Fantasy' goes."""
+    A.GR_CTX['series'] = [('Legend of Drizzt', '10')]
+    try:
+        assert not A.gr_volume_conflict('Passage to Dawn', 'Passage to Dawn (Legacy of the Drow, #4)')
+        A.GR_CTX['series'] = [('Heretical Fishing', '1.0')]
+        assert A.gr_volume_conflict('Heretical Fishing', 'Heretical Fishing 6') and not A.gr_volume_conflict('Heretical Fishing', 'Heretical Fishing 1')
+    finally: A.GR_CTX['series'] = []
+    assert 'Military' not in S.rebuild_genres(['Fantasy', 'Military', 'Military Fantasy'], [['Science Fiction & Fantasy', 'Fantasy', 'Military']])

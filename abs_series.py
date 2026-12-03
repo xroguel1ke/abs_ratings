@@ -1106,6 +1106,8 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     if {'epic', 'epicfantasy'} <= seen: res = [g for g in res if genre_key(g) != 'epic']
     if 'historical' in seen and {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery'} & seen:
         res = [g for g in res if genre_key(g) != 'historical']  # F358: the F301 rule here too ('Historical' flipped in every run, 13 books)
+    if 'military' in seen and {'militaryfantasy', 'militarysciencefiction'} & seen:
+        res = [g for g in res if genre_key(g) != 'military']  # F368: 'Military' next to 'Military Fantasy' (The Blade Itself, 5 books)
     return light_novel_rule(res)[:gmax]
 
 
@@ -1460,6 +1462,9 @@ def normalize_genres(ctx, records):
         if 'historical' in {genre_key(g) for g in out if isinstance(g, str)} and \
                 {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery'} & {genre_key(g) for g in out if isinstance(g, str)}:
             out = [g for g in out if not (isinstance(g, str) and genre_key(g) == 'historical')]  # F301: same rule as Epic (13 books)
+        if 'military' in {genre_key(g) for g in out if isinstance(g, str)} and \
+                {'militaryfantasy', 'militarysciencefiction'} & {genre_key(g) for g in out if isinstance(g, str)}:
+            out = [g for g in out if not (isinstance(g, str) and genre_key(g) == 'military')]  # F368: same rule for Military
         if gmax and out:
             # user 2026-11-15: at most GENRE_MAX genres (Audible's first, then the others in their order) and no genre that only this
             # book has (unless it came from Audible) - at least 3 genres stay

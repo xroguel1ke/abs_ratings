@@ -3782,7 +3782,9 @@ def gr_volume_conflict(a, b):
     ka, kb = extract_volume(a), extract_volume(b)
     # F367 (parallel review round 19): a title without a number ('Heretical Fishing') is volume <series number> - Goodreads' '... 6' page was
     # taken for book 1 (8966 -> 7 ratings; Path of the Berserker, He Who Fights with Monsters, Falling with Folded Wings)
-    if not ka: ka = {strip_lead0(str(n_)) for _, n_ in (GR_CTX.get('series') or []) if n_ and re.fullmatch(r'\d+(?:\.\d+)?', str(n_).strip())}
+    if not ka:
+        ka = {f"{float(n_):g}" for _, n_ in (GR_CTX.get('series') or []) if n_ and re.fullmatch(r'\d+(?:\.\d+)?', str(n_).strip())}  # F368: '1.0' = '#1'
+        kb = extract_volume(str(b or '').split(' (')[0])  # F368: only the MAIN title - '(Legacy of the Drow, #4)' is Goodreads' own numbering
     return bool(ka and kb and not ka & kb and not ka & tok(b) and not kb & tok(a))
 
 def gr_page_matches(d, title, authors):
