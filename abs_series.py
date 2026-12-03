@@ -1913,7 +1913,11 @@ def harmonize_series_titles(ctx, records):
     changed = 0
     for lst in groups.values():
         forms = defaultdict(list)
-        for r, lb in lst: forms[lb[2]].append(lb[0])
+        # F417 (shadow test 2026-12-03): the folder form 'X - Volume 5' (name 'X -', a folder-only import) is never the series' form -
+        # its volumes take the form of the others (F410 gives them Audible's spelling, no ping-pong)
+        for r, lb in lst:
+            if not lb[0].rstrip().endswith(('-', '–')): forms[lb[2]].append(lb[0])
+        if not forms: continue
         top = max(forms, key=lambda f: len(forms[f]))
         if len(lst) < 4 or len(forms[top]) < 3 or len(forms[top]) * 4 < len(lst) * 3: continue
         name = max(set(forms[top]), key=forms[top].count)  # the spelling the series uses
