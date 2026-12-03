@@ -936,6 +936,18 @@ NF_ROOTS = {'Arts & Entertainment', 'Sports & Outdoors', 'Relationships, Parenti
 TOPIC_PARENTS = {'Animals & Nature', 'Animals', 'Difficult Situations', 'Family & Relationships', '20th Century', '19th Century', 'World Literature',
                  'Fairy Tales, Folk Tales & Myths', 'Geography & Cultures', 'Social Issues', 'People & Places'}
 
+def ladder_leaf_genre(lad):
+    """F381 (review round 27): the genre the LAST step of an Audible ladder names, read in context like genres_from_audible does
+    ('Fantasy > Epic' = Epic Fantasy, 'Fantasy > Historical' = Historical Fantasy, 'Paranormal & Urban > Contemporary' = Contemporary Fantasy) -
+    the bare leaf ('Epic', 'Contemporary') is no sub-genre name on its own."""
+    core = [x for x in (str(y or '').strip() for y in lad or []) if x and x not in UMBRELLA_NODES]
+    if not core: return None
+    if len(core) >= 2:
+        ctx = GENRE_CTX.get((core[-2], core[-1]), '?')
+        if ctx != '?': return ctx
+    return canonical_genre(core[-1])
+
+
 def genres_from_audible(ladders, cur=None, hc=None):
     """Audible's category ladders -> (main genres, specific genres, genres to drop) with context; themes are left to theme_tag().
     User 2026-11-16: no 'Science Fiction' on fantasy books that have nothing to do with it - publishers add one off-genre category
@@ -1247,8 +1259,8 @@ def series_genre_fill(ctx, records):
             if k in ('shortstories', 'anthologies', 'anthologiesshortstories'): continue
             if k in FANTASY_SUBGENRES and isinstance(lads_all, dict) and any(
                     'Fantasy' in [str(x_).strip() for x_ in l_] and str(l_[-1]).strip() not in ('Zeitgenössische Fantasy',)
-                    and genre_key(canonical_genre(str(l_[-1]).strip()) or '') in FANTASY_SUBGENRES - {'fairytales'}
-                    for l_ in (lads_all.get(key_(r)) or []) if l_): continue  # F376: only a real 'Fantasy > X' ladder
+                    and genre_key(ladder_leaf_genre(l_) or '') in FANTASY_SUBGENRES - {'fairytales'}
+                    for l_ in (lads_all.get(key_(r)) or []) if l_): continue  # F376: only a real 'Fantasy > X' ladder; F381: leaf read in context
             add.append(names[k]); have.add(k); has_main = has_main or k in MAIN_GENRES
         if not add: return False
         new_ = r['genres'] + add
