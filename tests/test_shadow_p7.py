@@ -181,3 +181,11 @@ def test_f476_f464_fix_sticks_in_both_rebuilds():
     assert 'romance' in ctx['genre_series_drops'].get('L_1', []) and B.HCFIX_PREFIX + 'L_1' in ctx['genre_series_drops'], ctx['genre_series_drops']
     B.series_genre_fill(ctx, rs)  # a second run: still kept
     assert rs[0]['genres'] == ['Fantasy'] and B.HCFIX_PREFIX + 'L_1' in ctx['genre_series_drops']
+
+
+def test_review_bare_novel_of_is_a_label():
+    import abs_ratings as A
+    assert A.label_subtitle_keep('A Novel of the Dresden Files, Book 15') is None
+    assert A.label_subtitle_keep('The Epic Novel of the Founding of Hong Kong: The Asian Saga, Book 2') == 'The Epic Novel of the Founding of Hong Kong'
+    src = open(A.__file__, encoding='utf-8').read()
+    assert "if not DRY_RUN: rw_json(GENRE_SERIES_DROPS_FILE, GENRE_SERIES_DROPS)  # review: saved at once" in src

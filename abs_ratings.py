@@ -6443,7 +6443,8 @@ RE_SERIES_LABEL_SUB = re.compile(r"(?i)(?:.{2,90}?,\s*(?:book|volume|vol\.?|part
 # Volume One', 'The Epic Novel of the Founding of Hong Kong: The Asian Saga, Book 2'); series names ('Chronicles of an Imperial Legionary
 # Officer', 'The Chronicles of Thomas Covenant the Unbeliever', 'An Accidental Alchemist Mystery') are no such phrase
 RE_EDITION_HEAD = re.compile(r"(?i)^\(\s*[^()]*\b(?:edition|anniversary)\b[^()]*\)")
-RE_DESC_HEAD = re.compile(r"(?i)^(?:an?|the)\s+(?:[\w'\u2019-]+\s+){0,3}?(?:novel|history|story|account|biography|memoir|guide|companion|retelling)\s+of\s+\S")
+# (review: a bare 'A Novel of the Dresden Files, Book 15' is a series label - 'novel' needs a describing word before it: 'The Epic Novel of')
+RE_DESC_HEAD = re.compile(r"(?i)^(?:an?|the)\s+(?:(?:[\w'\u2019-]+\s+){1,3}novel|(?:[\w'\u2019-]+\s+){0,3}?(?:history|story|account|biography|memoir|guide|companion|retelling))\s+of\s+\S")
 
 
 def label_subtitle_keep(sub):
@@ -9009,6 +9010,7 @@ def process_queue(work_queue, history, failed, recheck):
                             with IO_LOCK:
                                 GENRE_SERIES_DROPS[key] = sorted(set(GENRE_SERIES_DROPS.get(key) or ()) | gone464_)
                                 GENRE_SERIES_DROPS[_hfx + key] = sorted(set(GENRE_SERIES_DROPS.get(_hfx + key) or ()) | gone464_)
+                                if not DRY_RUN: rw_json(GENRE_SERIES_DROPS_FILE, GENRE_SERIES_DROPS)  # review: saved at once (single-book runs skip the series task's save)
                     add_ = hc_fill_genres(g_now, hc_data.get('genre_votes'), GENRE_MAX or 6, map_language(meta.get('language') or lang), known_genre_keys()) if 'lock_genres' not in tags else []
                     from abs_series import genre_key as _gk2
                     add_ = [g for g in add_ if _gk2(g) not in user_dropped(key, 'genres')]  # F128
