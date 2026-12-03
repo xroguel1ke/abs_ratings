@@ -587,6 +587,14 @@ def decide_lists(abs_chs, dur, aud, sil):
         near_ = sum(1 for s in al['starts'][1:] if any(abs(o - s) <= 3 for o in own))
         if near_ >= (len(al['starts']) - 1) - max(1, (len(al['starts']) - 1) // 10):  # one miss, or 10 %
             idx_ = [min(range(len(new)), key=lambda k: abs(new[k]['start'] - float(c.get('start') or 0))) for c in abs_chs]
+            # review round 26 (Mavericks, The Ibarra Sanction, The Remaining: Allegiance): the file's FIRST mark holds Audible's short
+            # 'Opening Credits' (15-19 s) AND chapter one (0-1564 s) - the nearest start named it 'Opening Credits', 'Chapter One' was
+            # lost. A first mark whose nearest Audible chapter is that short (< 60 s) takes the name of the Audible chapter that fills
+            # most of it, among those starting inside it that no other mark names (only mark 0: inner marks keep their nearest name)
+            k0, end0 = idx_[0], float(abs_chs[1].get('start') or 0)
+            if new[k0]['end'] - new[k0]['start'] < 60 and idx_.count(k0) == 1:
+                fill_ = [j for j in range(k0 + 1, len(new)) if new[j]['start'] < end0 - 60 and j not in idx_]
+                if fill_: idx_[0] = max(fill_, key=lambda j: min(end0, new[j]['end']) - new[j]['start'])
             if len(set(idx_)) < len(idx_):
                 # loop 2026-11-29 ('Steel Gods': an extra file mark 16 s into chapter 19 got 'Chapter 19' a second time, Audible's last
                 # chapter had no mark and went): the marks are not one per chapter - Audible's list on the pauses instead

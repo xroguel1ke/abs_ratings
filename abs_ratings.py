@@ -8089,7 +8089,8 @@ def process_queue(work_queue, history, failed, recheck):
                                 for c in ((hc_data or {}).get('contributions') or []) if (c or {}).get('contribution') not in (None, '', 'Author')}
                     hc_auth_ = {author_key_s(((c or {}).get('author') or {}).get('name') or '') for c in ((hc_data or {}).get('contributions') or [])
                                 if (c or {}).get('contribution') == 'Author'} - {''}  # only an explicit role (old answers without roles prove nothing)
-                    add_ = [an for an in co_late[1] if not is_role_name(an) and author_key_s(an) not in hc_role_]
+                    add_ = [an for an in co_late[1] if not is_role_name(an) and author_key_s(an) not in hc_role_
+                            and name_key(an) not in {name_key(x) for x in user_dropped(key, 'authors')}]  # F379: an author YOU removed never comes back
                     add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_]  # F74
                     # (F371 taken back, round 23: it refused real co-authors on their first shared volume - Janci Patterson, Sarah A. Hoyt -
                     # to catch one illustrator; illustrators are left to role credits / the review list)
