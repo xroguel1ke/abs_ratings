@@ -5108,7 +5108,7 @@ def build_description(current_desc, fresh, old):
     # F407 (round 34): two more fixed shop notes at the start of Audible's text (Gwendy's Magic Feather, Rendezvous with Rama)
     clean_d = re.sub(r'(?i)^(?:<p>\s*)?(?:<b>|<strong>)?\s*An? (?:FOREWORD|PREFACE|INTRODUCTION|AFTERWORD) BY [^<.!]{2,60} IS INCLUDED (?:ON|AS A|IN THE) PDF[.!]?\s*(?:</b>|</strong>)?(?:\s*</p>)?\s*', '', clean_d)
     clean_d = re.sub(r'(?i)^(?:<p>\s*)?(?:<b>|<strong>)?\s*This audiobook was re-recorded with a new narrator[^.<]*\.(?:\s*Please note that (?:written )?reviews[^.<]*\.)?\s*(?:</b>|</strong>)?(?:\s*</p>)?\s*', '', clean_d)
-    clean_d = re.sub(r'^(?:\s|<br\s*/?>|<p>\s*</p>)+', '', clean_d, flags=re.I).strip()  # F407 review: the lead again after the notes
+    clean_d = re.sub(r'^(?:\s|<br\s*/?>|<p>\s*</p>)+', '', clean_d, flags=re.I)  # F407 review: the lead again after the notes (start only: no rewrite of 26 texts for a trailing space)
     clean_d = re.sub(r'(?:<p>\s*)?In deiner Audible-Bibliothek findest du für dieses Hörerlebnis eine PDF-Datei mit zusätzlichem Material\.?(?:\s*</p>)?', '', clean_d)
     # F366 (parallel review round 18): sentences glued at import ('Prince of Thorns.The boy', 'series.But in 1991', 39 books) - only in the
     # text between tags, never in a URL or an abbreviation ('U.S.A.', 'e.g.')
