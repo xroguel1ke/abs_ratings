@@ -6918,6 +6918,12 @@ def process_queue(work_queue, history, failed, recheck):
                             abs_updates['subtitle'] = new_s; log_updates.append(f"Subtitle: '{cur_s}' -> '{new_s}' (was the title / an edition label)")
                     from abs_series import _same_series_name as _ssn
                     ser_now = abs_updates.get('series') or meta.get('series') or []
+                    if not any(str((x_ or {}).get('sequence') or '').strip() for x_ in ser_now):
+                        # F382 (review round 27): a new import has only the folder's series, often without a number ('New Realm Online',
+                        # 'Forgotten Realms: Anthologies') - the series step later in this run sets Audible's; the subtitle rules here judge with
+                        # Audible's numbered series of this recording too (Re-Roll kept 'A LitRPG Adventure' in the title, Spider Queen its label)
+                        ser_now = list(ser_now) + [{'name': (x_.get('name') or '').strip(), 'sequence': str(x_.get('part') or '').strip()}
+                                                   for x_ in (md_raw.get('series') or []) if (x_.get('name') or '').strip() and str(x_.get('part') or '').strip()]
                     own_nums = set()
                     for x_ in ser_now:
                         try: own_nums.add(float(str(x_.get('sequence')).strip()))
@@ -7027,7 +7033,7 @@ def process_queue(work_queue, history, failed, recheck):
                             (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or ((recent_ or not meta.get('subtitle')) and (_mks(gen_s) or (RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())
                              # F373 (parallel review round 23): only a label of the book's OWN series ('Shadow of Terra, Book 2' on Duchy of Terra #8 is the
                              # sub-series - its only mention; clean_series_label_subtitle keeps it too)
-                             and not label_names_other_volume(gen_s, abs_updates.get('series') or meta.get('series') or []))))):  # F307: also a subtitle this run adds; F374
+                             and not label_names_other_volume(gen_s, ser_now))))):  # F307: also a subtitle this run adds; F374; F382 ser_now
                         # F170: also a series' marketing tail ('A Military Portal Fantasy LitRPG Series' - Audible's own subtitle of The Second Realm)
                         abs_updates['subtitle'] = ''
                         log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]

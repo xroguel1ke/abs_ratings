@@ -1257,10 +1257,15 @@ def series_genre_fill(ctx, records):
             # Jade War) never comes from the series; and a book whose own Audible ladders name a fantasy sub-genre takes no further one from the
             # series ('Epic Fantasy' on 20 Urban Fantasy books - Monster Hunter, Alex Verus)
             if k in ('shortstories', 'anthologies', 'anthologiesshortstories'): continue
-            if k in FANTASY_SUBGENRES and isinstance(lads_all, dict) and any(
-                    'Fantasy' in [str(x_).strip() for x_ in l_] and str(l_[-1]).strip() not in ('Zeitgenössische Fantasy',)
-                    and genre_key(ladder_leaf_genre(l_) or '') in FANTASY_SUBGENRES - {'fairytales'}
-                    for l_ in (lads_all.get(key_(r)) or []) if l_): continue  # F376: only a real 'Fantasy > X' ladder; F381: leaf read in context
+            own_l_ = [l_ for l_ in (lads_all.get(key_(r)) or [] if isinstance(lads_all, dict) else []) if isinstance(l_, list) and l_
+                      and 'Fantasy' in [str(x_).strip() for x_ in l_] and str(l_[-1]).strip() not in ('Zeitgenössische Fantasy',)]
+            if k in FANTASY_SUBGENRES and any(genre_key(canonical_genre(str(l_[-1]).strip()) or '') in FANTASY_SUBGENRES - {'fairytales'}
+                                              for l_ in own_l_): continue  # F376: only a real 'Fantasy > X' ladder
+            # F381 (review round 27): 'Epic' / 'High Fantasy' from the series also not when the book's own ladders name another fantasy
+            # sub-genre IN CONTEXT ('Paranormal & Urban > Contemporary' = Contemporary Fantasy: Making Money, Monster Hunter Nemesis). Not counted:
+            # Audible's catch-all 'Fantasy > Epic' and the romance placement 'Romance > Fantasy' (pre-deploy review: blocked Military / S&S adds)
+            if k in ('epicfantasy', 'highfantasy') and any(genre_key(ladder_leaf_genre(l_) or '') in FANTASY_SUBGENRES - {'fairytales', 'fantasyromance', 'epicfantasy', 'highfantasy'}
+                                                           for l_ in own_l_): continue
             add.append(names[k]); have.add(k); has_main = has_main or k in MAIN_GENRES
         if not add: return False
         new_ = r['genres'] + add
@@ -1740,6 +1745,10 @@ def clean_series_label_subtitle(sub, series, lang=None):
     # loop 2026-11-30 (F73): 'Licht-Saga 6' / 'Eragon 2' / 'Wayfarers 4' (Audible.de's subtitles, 46 books) - the book's own series name and
     # its own number without a word between; the name must be the book's series and the number its number, so 'Apollo 13' stays
     if series_label(_label_text(sub), series): return ''
+    # F383 (review round 27): the same with a Roman number at the end ('Dark Tower V' on The Dark Tower #5, 'Vainqueur the Dragon IV');
+    # the name must be the book's own series and the number its own number (series_label checks both), so 'Henry V' stays
+    rm_ = re.match(r'^(.*\S)\s+(II|III|IV|VI{0,3}|IX|XI{0,3}|XIV|XVI{0,3}|XIX|XX)$', sub.strip())
+    if rm_ and series_label(_label_text(f"{rm_.group(1)} {_roman(rm_.group(2))}"), series): return ''
     # loop 2026-11-29 ('Thunderhead' / 'Arc of a Scythe', 'City of Blades' / 'The Divine Cities', 23 books): the subtitle is exactly the
     # book's own series name - the series field holds it (the rule of 2026-11-15 without a number)
     if any(_lbl_words(sub) and _lbl_words(sub) == _lbl_words(x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')): return ''
