@@ -7,6 +7,10 @@ Rule: update this file after every batch/chain and whenever an item changes (tas
 
 Legend: ✅ done · ⏳ in progress / waiting · ⚠️ partly · ❌ open
 
+## Open (2026-12-03)
+- [ ] ⏳ [U] Embed metadata into files - start ~2026-12-10..17: WebUI switch (default OFF), ABS embed via API with backup, new books + ~41 conflict books, test on 1-2 books first; chain: copy instead of move (agreed); rest of the library: user himself via ABS. Details: CLAUDE.md 'Open items'.
+- [x] [U] 2026-12-03 tags-off shadow test: tags stay ON (~equivalent); ~100 fixes F381-F476 deployed (main@e434638).
+
 ## Matching & data
 - [x] 2026-11-08 check of the first full real run (1921 books): fixes for shared titles (exact runtime), another volume's data (folder
   title), twin volume guard, non-Latin series (same title enough, removal), junk shared numbers, merge target guards (non-Latin,
