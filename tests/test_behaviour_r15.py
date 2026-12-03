@@ -368,3 +368,9 @@ def test_round23_sub_series_subtitle_kept():
     assert not A.label_names_other_volume('Peter Grant, Book 2', S_('Rivers of London', '2'))
     assert not A.label_names_other_volume('A Novel in the Safehold Series (#6)', S_('Safehold', '6'))
     assert not A.label_names_other_volume("Gaunt's Ghosts: Warhammer 40,000, Book 5", S_("Gaunt's Ghosts", '5'))
+
+
+def test_round24_series_fill_formats():
+    """F375: 'Short Stories' never comes from the series."""
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'abs_series.py'), encoding='utf-8').read()
+    assert "if k in ('shortstories', 'anthologies', 'anthologiesshortstories'): continue" in src

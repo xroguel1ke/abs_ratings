@@ -624,7 +624,9 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
     f_key = plain_(re.sub(r'\s*\((?:the\s+)?(?:complete\s+)?(?:series|saga|collection|reihe)\)\s*$', '', folder or '', flags=re.I)) if folder else ''
     for a in aud_series:
         # the folder names exactly this series (no normalisation: 'The Witcher' is not 'The Witcher (Full-Cast Editions)')
-        canon_f = canonical_series(lib, a['name'], book_authors, book_variant)[0] if f_key and plain_(a['name']) == f_key else None
+        # F375: 'The Book of the Long Sun' (folder) = Audible's 'Book of the Long Sun Series' - a leading 'The' / trailing 'Series' is no difference
+        pk_ = lambda x: re.sub(r'\s+series$', '', re.sub(r'^the\s+', '', plain_(x)))
+        canon_f = canonical_series(lib, a['name'], book_authors, book_variant)[0] if f_key and pk_(a['name']) == pk_(f_key) else None
         # code loop 2026-11-30 (F88): the book may hold the series under its CANONICAL name already ('Drenai' for Audible's 'Drenai
         # [publication order]' via the alias list) - it was added a second time ('Drenai' #2, 'Drenai' #2)
         if canon_f and not (_v(a['name']) - book_variant) and not any(same(y['name'], a['name']) or same(y['name'], canon_f) for y in out):

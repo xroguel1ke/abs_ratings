@@ -1237,6 +1237,12 @@ def series_genre_fill(ctx, records):
             if k in FORMAT_GENRES and 'lightnovel' in have: continue
             if k == 'epic' and 'epicfantasy' in have: continue
             if (k in SF_SUBGENRES and 'sciencefiction' not in have) or (k in FANTASY_SUBGENRES and 'fantasy' not in have): continue  # sub-genre needs its main
+            # F375 (parallel review round 24): a FORMAT of single volumes ('Short Stories' from two novella siblings went onto 8 full novels -
+            # Jade War) never comes from the series; and a book whose own Audible ladders name a fantasy sub-genre takes no further one from the
+            # series ('Epic Fantasy' on 20 Urban Fantasy books - Monster Hunter, Alex Verus)
+            if k in ('shortstories', 'anthologies', 'anthologiesshortstories'): continue
+            if k in FANTASY_SUBGENRES and isinstance(lads_all, dict) and any(
+                    genre_key(canonical_genre(str(l_[-1]).strip()) or '') in FANTASY_SUBGENRES for l_ in (lads_all.get(key_(r)) or []) if l_): continue
             add.append(names[k]); have.add(k); has_main = has_main or k in MAIN_GENRES
         if not add: return False
         new_ = r['genres'] + add
