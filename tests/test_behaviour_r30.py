@@ -30,7 +30,7 @@ def test_watch_changes_keeps_ours_until_processed():
         if old is None: A.LAST_WRITTEN.pop(key, None)
         else: A.LAST_WRITTEN[key] = old
     src = open(A.__file__, encoding='utf-8').read()
-    assert "if it.get('_manual_trigger') or it.get('_reverted')}" in src and "if item.get('_ours_now'):" in src
+    assert "if it.get('_manual_trigger') or it.get('_reverted')}" in src and "if (ours_now_ := item.pop('_ours_now', None)):" in src
 
 
 def test_web_scraped_audible_blocks_hardcover_text():

@@ -6281,9 +6281,9 @@ def process_queue(work_queue, history, failed, recheck):
         if stats['aborted_ratelimit'] or 'audible' in SOURCE_DOWN or net_guard.any_down(): return
         net_guard.book_start()
         lib_id = item['_lib']
-        if item.get('_ours_now'):  # F394: the re-check runs now - the value seen in the listing is the new reference
+        if (ours_now_ := item.pop('_ours_now', None)):  # F394: the re-check runs now - the listing value is the new reference (pop: not again in the 2nd pass)
             with IO_LOCK:
-                for f_, v_ in item['_ours_now'].items():
+                for f_, v_ in ours_now_.items():
                     if isinstance((LAST_WRITTEN.get(f"{lib_id}_{item['id']}") or {}).get(f_), dict): LAST_WRITTEN[f"{lib_id}_{item['id']}"][f_]['ours'] = v_
         
         eta_str = eta_text(idx, total) if not LOG_ROUTER or WORKERS <= 1 else '…'  # parallel: the log router writes the real ETA when the book is finished
