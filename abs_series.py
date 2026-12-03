@@ -1840,6 +1840,13 @@ _EDITION = re.compile(r"(?i)^\W*(?:(?:collector'?s|deluxe|special|anniversary|il
                       r"(?:edition)?(?:\s+hardcover)?\W*$|^\W*graphic novel\W*$|\[(?:paperback|hardcover|kindle)[^\]]*\]")
 
 
+def joined_label_parts(t):
+    """F463: series labels joined by ', ' ('Chainfire Trilogy, Part 3, Sword of Truth, Book 11') -> the labels, None for one. The split
+    is after a number that a word follows - 'Book 3, 4' and 'Book 5, 6' (ranges) stay one."""
+    parts = [p.strip() for p in re.split(r'(?<=\d)\s*,\s+(?=[^\d\s])', _label_text(t or '')) if p.strip()]
+    return parts if len(parts) >= 2 else None
+
+
 def clean_series_label_subtitle(sub, series, lang=None):
     """A subtitle that only names the book's own series and number goes ('Defiance of the Fall, Book 6' -> ''), a trailing one in
     brackets too ('A LitRPG Adventure (Defiance of the Fall, Book 5)' -> 'A LitRPG Adventure'). user 2026-11-15: the series field holds
@@ -1850,6 +1857,12 @@ def clean_series_label_subtitle(sub, series, lang=None):
     an English book a subtitle in another language ('La révolte' on Mockingjay)."""
     if not sub: return sub
     if _subtitle_label(sub, series): return ''
+    # F463 (shadow test 2026-12-03 P6): a dangling separator ('Das Geheimnis der großen Schwerter 2 -', Audible.de) is no part of the label
+    if (st_ := re.sub(r'[\s\-–:,;/]+$', '', sub)) != sub and st_ and clean_series_label_subtitle(st_, series, lang) == '': return ''
+    # F463: own labels joined by ', ' ('Chainfire Trilogy, Part 3, Sword of Truth, Book 11' when BOTH series are the book's), and an own
+    # label + the parts it holds ('The Wandering Inn Series, Book 2: Parts 1 and 2')
+    if (jp_ := joined_label_parts(sub)) and all(_subtitle_label(p, series) for p in jp_): return ''
+    if (mp_ := re.match(r'(?i)^(.+?)\s*:\s*parts?\s+\d+(?:\s*(?:,|and|&|-|–)\s*\d+)*\s*$', sub.strip())) and _subtitle_label(mp_.group(1), series): return ''
     # loop 2026-11-30 (F73): 'Licht-Saga 6' / 'Eragon 2' / 'Wayfarers 4' (Audible.de's subtitles, 46 books) - the book's own series name and
     # its own number without a word between; the name must be the book's series and the number its number, so 'Apollo 13' stays
     if series_label(_label_text(sub), series): return ''

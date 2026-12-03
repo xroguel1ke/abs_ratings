@@ -394,6 +394,18 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   Wunderland); F454 a new book never takes Audible's bare series name as title when that drops its volume ('Hell Mode - Volume 1'); F455
   Audible's appended ': <series label>' is cut for new books ('Sea of Swords'); F456 every skip of the Hardcover year is logged
   (hc_year_skip_reason); F457 a light novel's Hardcover year before all (translation) editions is plausible (Tanya the Evil 3-6).
+  F460-F465 (shadow test P6 2026-12-03, folder-only imports): F460 a new book keeps its (folder) title when Audible's title is a series
+  name (+ own number, also Roman) + ':' / '.' / ' - ' + that title ("Ajax's Ascension: The Baron", 'The Dark Tower VI: Song of Susannah',
+  'Drachenelfen - Die letzten Eiskrieger'), or only an own series label ('Dark Tower IV' + subtitle 'Wizard and Glass': no subtitle then;
+  'The Dark Tower III' stays) - series_prefix_title / label_title_keeps; F461 title_drops_volume also for the first words of a series name
+  (Audible's 'Mushoku Tensei' of 'Mushoku Tensei: Jobless Reincarnation' #20); F462 one word Audible cut short takes the folder's spelling
+  ('Reincarnatio'); F463 clean_series_label_subtitle: a dangling ' -' ('Das Geheimnis der großen Schwerter 2 -'), own labels joined by
+  ', ' (joined_label_parts; new books: one own label + labels of Audible's series of the recording - Confessor 'Chainfire Trilogy, Part 3,
+  Sword of Truth, Book 11'), own label + ': Parts N and M' (The Wandering Inn); F464 a new book's only Audible main genre that Hardcover's
+  readers contradict (Steelheart 'Romance', Outcast of Redwall 'Contemporary Fiction') -> Hardcover's Fantasy / SF (hc_main_genre_fix);
+  F465 Hardcover search without an audio edition label ('Booktrack Edition'), the top hit's rejection reason in the INFO line.
+  F466 F460 keeps Audible's 'Series: Title' when the series' other library volumes mostly (>= half, >= 1) carry that prefix
+  (series_prefix_siblings over SERIES_BOOKS: The Remaining, Syl, Space Team ...; Ajax's Ascension / Drachenelfen stay stripped).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).

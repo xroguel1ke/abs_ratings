@@ -4400,6 +4400,9 @@ RE_HC_SPECIAL = re.compile(r'(?i)\b(graphic novel|comic|manga|coloring|colouring
                            r'sparknotes|cliffsnotes|box(?:ed)? set|boxset|omnibus|collection|collector\W?s edition|books? \d+\s*[-–&]\s*\d+|summary|workbook)\b')
 # F364/F366: edition labels apart - an ABS title 'Elantris: Tenth Anniversary Special Edition' must not switch off the FORMAT checks above
 RE_HC_EDITION = re.compile(r'(?i)\b(special edition|anniversary edition|deluxe edition)\b')
+# F465 (shadow test 2026-12-03 P6, 'Consider Phlebas: Booktrack Edition'): an audio edition label at the end of the title is no part of
+# the book's title on Hardcover
+RE_HC_SEARCH_EDITION = re.compile(r'(?i)\s*(?:\(\s*|[:\-–]\s*)(?:booktrack|unabridged|audio(?:book)?)\s+edition\s*\)?\s*$')
 # Hardcover main titles that name a whole series ('The High Druid of Shannara Trilogy')
 RE_HC_SET_TITLE = re.compile(r'(?i)\b(trilogy|duology|quartet|quintet|series|saga|set|bundle|collection|books?\s*\d+\s*[-–]\s*\d+)\s*$')
 RE_HC_SLUG = re.compile(r'hardcover\.app/books/([\w-]+)')
@@ -4987,6 +4990,8 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
     if asin and re.fullmatch(r'[A-Z0-9]{10}', asin): conds.append({'asin': {'_eq': asin}})
     if i := normalize_isbn(isbn): conds.append({'isbn_13' if len(i) == 13 else 'isbn_10': {'_eq': i}})
     prim = authors[0] if authors else ''
+    if targets and (bt_ := RE_HC_SEARCH_EDITION.sub('', str(targets[0] or '')).strip()) and bt_ != str(targets[0] or '').strip():
+        targets = [bt_] + [t for t in targets if t != bt_]  # F465: searched and scored without the edition label
     queries = []
     # Title + author first; title alone finds books whose author spelling or extra contributors confuse the search
     for q in ([f"{targets[0]} {prim}", f"{clean_title(targets[0])} {prim}", targets[0]] if targets else []):
@@ -5022,7 +5027,7 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
         hits = (((data or {}).get('search') or {}).get('results') or {}).get('hits') or []
         if data is None: LOOKUP_HITS['hardcover'] = None
         elif LOOKUP_HITS['hardcover'] is not None: LOOKUP_HITS['hardcover'] += len(hits)
-        cands = []
+        cands, top_why_ = [], ''
         for h in hits:
             doc = h.get('document') or {}
             try: doc['id'] = int(doc.get('id'))
@@ -5031,7 +5036,9 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
             if ok and hc_part_of_ours(targets, doc):  # 'Night Journey' = 'The Green Mile, Part 5 : Night Journey' for our 'The Green Mile'
                 ok, why = False, 'a part of our book (alternative title)'
             if ok: cands.append((score, doc))
-            else: logging.debug(f"        ✖ HC '{doc.get('title')}' rejected: {why}")
+            else:
+                logging.debug(f"        ✖ HC '{doc.get('title')}' rejected: {why}")
+                if h is hits[0]: top_why_ = f"; top hit '{doc.get('title')}' rejected: {why}"  # F465: in the INFO line below
         if cands:
             # a hit whose MAIN title fits beats hits that fit only via an alternative title (Hardcover lists 'Queen Takes Rose' as an
             # alternative title of the other book 'Queen'); translations are unaffected (there is no main-title hit then)
@@ -5071,7 +5078,7 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
                 if b_: doc = dict(doc, editions=b_.get('editions') or [], release_year=b_.get('release_year') or doc.get('release_year'), cached_tags=b_.get('cached_tags') or doc.get('cached_tags'))
                 else: doc = dict(doc, release_year=None)
             return hc_result(doc, 'search')
-        logging.info(f"        🔍 Hardcover search '{q}': no matching hit ({len(hits)} hits)")
+        logging.info(f"        🔍 Hardcover search '{q}': no matching hit ({len(hits)} hits){top_why_}")
     if id_hit_: return hc_result(id_hit_[0], id_hit_[1])  # F444: nothing better found
     if eds:
         data = step('ted', f"query($t:[String!]){{ editions(where:{{title:{{_in:$t}}}}, limit:10){{ title book{{ {HC_BOOK_FIELDS} }} }} }}", {'t': eds}, 'editions')
@@ -5243,6 +5250,25 @@ def hc_fill_genres(cur, votes, gmax, lang=None, known=None):
             main_ok = False
         have.add(_gk(g)); add.append(g)
     return add[:gmax - len(cur)]
+
+def hc_main_genre_fix(cur, votes, dropped=()):
+    """F464 (shadow test 2026-12-03 P6, Steelheart ['Romance'], Outcast of Redwall ['Contemporary Fiction']): Audible gave a new book ONE
+    genre, neither Fantasy nor Science Fiction (nor one of their sub-genres), Hardcover's readers do not vote it at all but vote Fantasy /
+    Science Fiction (>= 3, more than the other) -> Hardcover's main genre in its place; an audience genre (Young Adult, Children's) stays
+    beside it. None = no change."""
+    from abs_series import canonical_genre as _cg, genre_key as _gk, AUDIENCE_GENRES as _AUD
+    cur = [g for g in cur or [] if isinstance(g, str) and g.strip()]
+    if len(cur) != 1 or 'fantasy' in _gk(cur[0]) or 'sciencefiction' in _gk(cur[0]) or _gk(cur[0]) in ('scifi', 'litrpg', 'spaceopera'): return None
+    gv, oth = {'Fantasy': 0, 'Science Fiction': 0}, {}
+    for t, c in votes or []:
+        g = _cg(str(t or '')) or str(t or '')
+        try: c = int(c or 0)
+        except (TypeError, ValueError): continue
+        if g in gv: gv[g] = max(gv[g], c)
+        else: oth[_gk(g)] = max(oth.get(_gk(g), 0), c)
+    top = max(gv, key=gv.get)
+    if gv[top] < 3 or gv[top] <= min(gv.values()) or _gk(top) in set(dropped or ()) or oth.get(_gk(cur[0]), 0) >= 1: return None
+    return [top] + (cur if _gk(cur[0]) in _AUD else [])
 
 def hc_fill_theme_tags(cur_tags, votes, limit=6):
     """User 2026-11-16: fewer than 6 tags (rating tags and lock_* do not count) -> themes from Hardcover's voted genres ('Dragons'); its
@@ -5767,7 +5793,7 @@ def note_listing_item(lib_id, it):
             {sn_.strip().lower() for sn_, _ in split_series_name(md_.get('seriesName'), LIB_SERIES_NAMES.get(lib_id)) if sn_})
     for sn_, q_ in split_series_name(md_.get('seriesName'), LIB_SERIES_NAMES.get(lib_id)):
         if sn_:
-            SERIES_BOOKS.setdefault((lib_id, sn_.lower()), []).append({'num': q_, 'title': md_.get('title'), 'asin': md_.get('asin'),
+            SERIES_BOOKS.setdefault((lib_id, sn_.lower()), []).append({'num': q_, 'title': md_.get('title'), 'asin': md_.get('asin'), 'key': key,
                                                                      'lang': map_language(md_.get('language')), 'author': _first_author(md_.get('authorName')), 'name': sn_,
                                                                      'author_name': str(md_.get('authorName') or '').split(',')[0].strip()})
             f_ = SERIES_FACTS.setdefault((lib_id, sn_.lower()), {'n': 0, 'authors': set(), 'folders': set(), 'name': sn_, 'langs': {}})
@@ -6071,6 +6097,10 @@ def new_book_subtitle(sub, folder_series, aud_series, lang=None, title=None):
     if m and len(pl(m.group(1)).split()) >= 2 and any(num(x.get('sequence')) == float(m.group(2)) and set(pl(m.group(1)).split()) <= set(pl(x['name']).split()) for x in ser):
         ser.append({'name': m.group(1).strip(), 'sequence': m.group(2)})
     s = _csl(sub, ser, lang)
+    # F463 (shadow test 2026-12-03 P6, Confessor 'Chainfire Trilogy, Part 3, Sword of Truth, Book 11'): labels joined by ', ' - one of
+    # them the book's own (folder) label, every other one a label of Audible's series of this recording -> none
+    from abs_series import joined_label_parts as _jlp, _subtitle_label as _stl
+    if s and (jp_ := _jlp(s)) and any(_stl(p, ser) for p in jp_) and all(_stl(p, ser + aud) for p in jp_): return ''
     m = re.match(r'(?i)^(.+?),?\s+(?:books?|volumes?|vol\.)\s+(\d+)\s*(?:,|-|–|&|and)\s*(\d+)$', (s or '').strip())
     if m and not re.search(r'(?i)\b(?:pack|box(?:ed)?\s*set|collection|omnibus|bundle|books?\s*\d)', title or '') and any(_ssn(m.group(1), x['name']) and re.sub(r'\s+', '', str(x.get('sequence') or '')) == f"{int(m.group(2))}-{int(m.group(3))}" for x in ser): return ''
     return s
@@ -6096,10 +6126,112 @@ def title_drops_volume(cur, new, series):
     mt_ = re.search(r'(?i)(?:vol\.?|volume|book|band|teil|part|#)?\s*(\d+(?:\.\d+)?)\s*$', cur or '')
     nums = [mt_.group(1)] if mt_ else []
     for x in series or []:
-        if not isinstance(x, dict) or normalize_title_text(x.get('name') or '') != nn: continue
+        if not isinstance(x, dict): continue
+        # F461 (shadow test 2026-12-03 P6, Mushoku Tensei 8 books): Audible's title 'Mushoku Tensei' is only the FIRST words of the series
+        # 'Mushoku Tensei: Jobless Reincarnation' #20 - 'Mushoku Tensei - Jobless Reincarnation, Vol. 20' lost its volume too
+        sn = normalize_title_text(x.get('name') or '')
+        if sn != nn and not sn.startswith(nn + ' '): continue
         q = str(x.get('sequence') or '').strip()
         if re.fullmatch(r'\d+(?:\.\d+)?', q) and any(float(n) == float(q) for n in nums): return True
     return False
+
+def folder_series_spelling(cur, aud_series):
+    """F461: a kept title that starts with the folder form of Audible's two-part series name ('Mushoku Tensei - Jobless Reincarnation,
+    Vol. 20' for 'Mushoku Tensei: Jobless Reincarnation') takes that name's ':' like its sibling volumes. None = no such start."""
+    for x in aud_series or []:
+        n = str((x or {}).get('name') or '').strip()
+        f = n.replace(': ', ' - ')
+        if ': ' in n and (cur or '').startswith(f) and (len(cur) == len(f) or cur[len(f)] in ', '): return n + cur[len(f):]
+    return None
+
+def _series_prefix_split(new, cur, series):
+    """F460: new = one of the series names (+ its own number, also Roman) + ':' / '.' / ' - ' + cur -> (head, separator, tail), else None."""
+    from abs_series import _same_series_name as _ssn, _roman as _rn
+    nc = normalize_title_text(cur or '')
+    ser = [x for x in series or [] if isinstance(x, dict) and (x.get('name') or '').strip()]
+    if not nc or not new or not ser: return None
+    for m in re.finditer(r'\s*(?::|\.|\s[-–])\s+', new):
+        head, tail = new[:m.start()].strip(), new[m.end():].strip()
+        if not head or normalize_title_text(tail) != nc: continue
+        hm = re.match(r'^(.*?\S)\s+(\d+(?:\.\d+)?|[IVXL]{1,6})$', head)
+        name, num = (hm.group(1), hm.group(2)) if hm else (head, None)
+        val = (float(num) if num[0].isdigit() else float(_rn(num))) if num else None
+        for x in ser:
+            q = str(x.get('sequence') or '').strip()
+            if (_ssn(name, x['name']) and (val is None or (re.fullmatch(r'\d+(?:\.\d+)?', q) and float(q) == val))) or (hm and _ssn(head, x['name'])):
+                return head, m.group(0), tail
+    return None
+
+def series_prefix_title(new, cur, series):
+    """F460 (shadow test 2026-12-03 P6, 16 books): Audible's title of a new book = one of the book's / Audible's series names (+ its own
+    number, also Roman) + ':' / '.' / ' - ' + the current title ("Ajax's Ascension: The Baron", 'Book of the Dead 2: Sacrifice', 'Otherland
+    3: Mountain of Black Glass', 'The Dark Tower VI: Song of Susannah', 'Drachenelfen - Die letzten Eiskrieger'). The series field holds
+    the prefix and the library keeps the folder titles. Returns the current title in Audible's spelling (the tail) - None = no such prefix."""
+    sp_ = _series_prefix_split(new, cur, series)
+    return sp_[2] if sp_ else None
+
+def label_title_keeps(cur, aud_t, aud_sub, series):
+    """F460: Audible's title is only a label of the book's own series ('Dark Tower IV' on The Dark Tower #4). The title to keep: the
+    current one when Audible's subtitle IS it ('Wizard and Glass') or when it is the same label in the folder's spelling ('The Dark Tower
+    III'; not with a zero-padded file-name number), the folder's 'label - subtitle' with ':' ('The Dark Tower I - The Gunslinger' ->
+    'The Dark Tower I: The Gunslinger'). A genre tagline as subtitle ('An Isekai LitRPG') keeps nothing. None = Audible's rules."""
+    from abs_series import series_label as _sl, _label_text as _lt, _roman as _rn, marketing_subtitle as _mks
+
+    def num(t):
+        t = (t or '').strip()
+        if rm_ := re.match(r'^(.*\S)\s+([IVXL]{1,6})$', t): t = f"{rm_.group(1)} {_rn(rm_.group(2))}"
+        lb_ = _sl(_lt(t), series or [])
+        return float(lb_[1]) if lb_ else None
+    a = num(aud_t)
+    if a is None or not cur: return None
+    if num(cur) == a and not re.search(r'\b0\d', cur): return cur
+    s = (aud_sub or '').strip()
+    if not s or _mks(s) or RE_GENERIC_SUBTITLE.fullmatch(s) or (re.match(r'(?i)^an?\s', s) and re.search(
+            r'(?i)\b(?:litrpg|gamelit|progression|cultivation|xianxia|wuxia|isekai|dungeon[- ]core|novel|saga|adventure|fantasy|thriller)\b', s)): return None
+    if normalize_title_text(s) == normalize_title_text(cur): return cur
+    sp_ = _series_prefix_split(cur, s, series)
+    if not sp_: return None
+    return f"{sp_[0]}: {s}" if sp_[1].strip() in ('-', '–') else cur
+
+def _prefix_named(t, name):
+    """F466: the title starts with the series name (+ a number, also Roman) + ':' / '.' / ' - ' ('Space Team: The Hunt for Reduk Topa')."""
+    from abs_series import _same_series_name as _ssn
+    for m in re.finditer(r'\s*(?::|\.|\s[-–])\s+', t or ''):
+        h = t[:m.start()].strip()
+        if h and (_ssn(h, name) or _ssn(re.sub(r'\s+(?:\d+(?:\.\d+)?|[IVXL]{1,6})$', '', h), name)): return True
+    return False
+
+def series_prefix_siblings(lib_id, key, new, cur, series):
+    """F466 (P6 refinement): F460 strips Audible's series prefix - unless the book's OTHER volumes in the library (same series, from the
+    listing: SERIES_BOOKS) mostly carry that prefix too (>= half, at least one: The Remaining, Syl, Awaken Online, Space Team keep
+    'Series: Title' like their siblings; Ajax's Ascension / Drachenelfen volumes without it stay stripped). True = take Audible's title."""
+    from abs_series import _same_series_name as _ssn
+    sp_ = _series_prefix_split(new, cur, series)
+    if not sp_: return False
+    head = sp_[0]
+    hn = re.sub(r'\s+(?:\d+(?:\.\d+)?|[IVXL]{1,6})$', '', head)
+    own = {normalize_title_text(cur), normalize_title_text(new)}
+    books = {}
+    for x in series or []:
+        n = str((x or {}).get('name') or '').strip()
+        if not n or not (_ssn(hn, n) or _ssn(head, n)): continue
+        for b in SERIES_BOOKS.get((lib_id, n.lower())) or []:
+            t = str(b.get('title') or '').strip()
+            if t and b.get('key') != key and normalize_title_text(t) not in own: books[normalize_title_text(t)] = t
+    pre = [t for t in books.values() if _prefix_named(t, hn)]
+    return bool(pre) and len(pre) * 2 >= len(books)
+
+def title_word_repair(new, cur):
+    """F462 (shadow test 2026-12-03 P6): Audible's title with ONE word cut short ('Mushoku Tensei: Jobless Reincarnatio, Vol. 18', the
+    other volumes say 'Reincarnation') - that word as the current (folder) title writes it. Only one missing letter, never a plural s."""
+    wn, wc = re.findall(r'\w+', new or ''), re.findall(r'\w+', cur or '')
+    if len(wn) != len(wc): return new
+    diff = [(a, b) for a, b in zip(wn, wc) if a.lower() != b.lower()]
+    if len(diff) != 1: return new
+    a, b = diff[0]
+    if len(a) >= 6 and not a.isdigit() and len(b) == len(a) + 1 and b.lower().startswith(a.lower()) and b[-1].lower() != 's':
+        return re.sub(rf'\b{re.escape(a)}\b', a + b[-1], new, count=1)
+    return new
 
 def audible_title_label_cut(t, series, cur=None):
     """F455 (shadow test 2026-12-03 P5, 'Sea of Swords' -> Audible's 'Sea of Swords: Legend of Drizzt: Paths of Darkness, Book 3'): a new
@@ -7350,6 +7482,7 @@ def process_queue(work_queue, history, failed, recheck):
                 auth_wr_ = False  # the co-author step wrote the authors in this run (the order step then waits for the next run)
                 co_late = None  # co-authors to add once Hardcover had its say on roles (see 'user 2026-11-24' below)
                 nb_sub_ = False  # F416: the new-book title rule ran (verified recording) - an empty subtitle may come from Hardcover
+                g_empty_ = False  # F464: the genre field was empty before this run's Audible genres
                 if aud_data and aud_data.get('meta_raw') and not skip_meta:
                     md_raw = aud_data['meta_raw']
                     abs_updates = {}
@@ -7393,10 +7526,23 @@ def process_queue(work_queue, history, failed, recheck):
                         aud_nb_ = audible_title_label_cut(fmt_(aud_title), aud_ser_, cur_)
                         if aud_nb_ != fmt_(aud_title): logging.info(f"        ✂️ Audible's title '{aud_title}' without its series label: '{aud_nb_}'")
                         new_t = cur_ if same_lbl or normalize_title_text(aud_nb_) == normalize_title_text(cur_) or not new_book_title_ok(cur_, aud_nb_, folder_book_title(item_data)) else aud_nb_
+                        kp_ = series_prefix_title(new_t, cur_, aud_ser_) if new_t != cur_ else None
+                        if kp_ and series_prefix_siblings(lib_id, key, new_t, cur_, aud_ser_):
+                            # F466: the series' other library volumes carry this prefix ('The Remaining: Trust') - Audible's form like theirs
+                            logging.info(f"        ℹ️ Title '{new_t}': the other volumes of the series carry the series prefix too")
+                            kp_ = kl_ = None
+                        else: kl_ = label_title_keeps(cur_, fmt_(aud_title), aud_sub, aud_ser_) if new_t != cur_ and not kp_ else None
+                        if kp_ or kl_:
+                            # F460 (shadow test 2026-12-03 P6): Audible's series prefix ("Ajax's Ascension: The Baron") or a bare series label
+                            # ('Dark Tower IV' + subtitle 'Wizard and Glass') is no new title - the series field holds it; the folder title
+                            # stays (in Audible's punctuation when only folder characters differ: 'Fate of the Jedi - Omen')
+                            logging.info(f"        ⏭️ Title kept: Audible's '{new_t}' only adds / is a series label of '{cur_}'")
+                            new_t = (folder_title_spelling(title, kp_, None, item_data, ser_) if kp_ else None) or kl_ or cur_
+                        if new_t != cur_: new_t = title_word_repair(new_t, cur_)  # F462: one word Audible cut short
                         if new_t != cur_ and title_drops_volume(cur_, new_t, aud_ser_):
                             # F454 (shadow test 2026-12-03 P5): 'Hell Mode - Volume 1' -> Audible's 'Hell Mode' (the bare series name) lost the volume
                             logging.info(f"        ⏭️ Title kept: Audible's '{new_t}' is only the series name, '{cur_}' has the volume number")
-                            new_t = cur_
+                            new_t = folder_series_spelling(cur_, _aud_series_list(md_raw.get('series'))) or cur_  # F461: like the sibling volumes
                         if new_t == cur_ and title_is_series_name(cur_, ser_, fmt_(aud_title), md_raw.get('series')):
                             new_t = fmt_(aud_title)  # audit 2026-11-28 ('Nevermoor' #1 = Audible 'Nevermoor: The Trials of Morrigan Crow'): only the series name
                         nb_sub_ = True
@@ -7417,7 +7563,8 @@ def process_queue(work_queue, history, failed, recheck):
                         if aud_sub and nb_s_ != aud_sub and not meta.get('subtitle'):
                             logging.info(f"        ⏭️ Audible's subtitle '{aud_sub}' {'cut to ' + repr(nb_s_) if nb_s_ else 'not taken'}: a series label (folder / Audible series)")
                         if nb_s_ and not meta.get('subtitle') and 'lock_subtitle' not in tags and 'lock_title' not in tags \
-                                and normalize_title_text(nb_s_) != normalize_title_text(new_t or title):
+                                and normalize_title_text(nb_s_) != normalize_title_text(new_t or title) \
+                                and not series_prefix_title(new_t or title, nb_s_, aud_ser_):  # F460: 'The Dark Tower I - The Gunslinger' holds it
                             abs_updates['subtitle'] = nb_s_
                             log_updates.append(f"Subtitle: '' -> '{nb_s_}' (new book)")
                     elif aud_title and aud_title != title and same_recording(abs_dur, meta.get('narrators'), aud_data) and (
@@ -7763,6 +7910,7 @@ def process_queue(work_queue, history, failed, recheck):
 
                     if 'lock_genres' not in tags:
                         current_genres = meta.get('genres') or []
+                        g_empty_ = not [x for x in current_genres if isinstance(x, str) and x.strip()]
                         from abs_series import canonical_genre as _cg  # genre loop 2026-11-15: the series task's names (no ping-pong)
                         new_genres_list = [g for g in dict.fromkeys(_cg(x) if x else None for x in (map_genre(c.get('name'), aud_data.get('domain'))
                                                                                                     for c in (md_raw.get('categories') or []) if c.get('name'))) if g]
@@ -8798,6 +8946,12 @@ def process_queue(work_queue, history, failed, recheck):
                     # user 2026-11-16: fewer than GENRE_MAX genres / 6 tags after Audible -> filled up with Hardcover's (voted genres only:
                     # >= 2 votes and >= 20 % of the top genre's; single votes are often junk like '["Fantasy"' or 'Calibre Import')
                     g_now = [g for g in (meta.get('genres') or []) if isinstance(g, str)]  # F201: what ABS has now (meta follows the written values)
+                    if g_empty_ and 'lock_genres' not in tags and (fx464_ := hc_main_genre_fix(g_now, hc_data.get('genre_votes'), user_dropped(key, 'genres'))):
+                        # F464 (shadow test 2026-12-03 P6): Audible's only genre of a new book is an odd category of its listing (Steelheart
+                        # 'Romance' from the Gollancz listing, Outcast of Redwall 'Contemporary Fiction') while Hardcover's readers vote Fantasy /
+                        # Science Fiction and not it - Hardcover's main genre instead
+                        logging.info(f"        🔁 Genres: {g_now} -> {fx464_} (Audible's only genre contradicts Hardcover's readers)")
+                        upd_['genres'] = fx464_; g_now = list(fx464_)
                     add_ = hc_fill_genres(g_now, hc_data.get('genre_votes'), GENRE_MAX or 6, map_language(meta.get('language') or lang), known_genre_keys()) if 'lock_genres' not in tags else []
                     from abs_series import genre_key as _gk2
                     add_ = [g for g in add_ if _gk2(g) not in user_dropped(key, 'genres')]  # F128
