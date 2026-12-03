@@ -16,16 +16,18 @@ def test_bare_fantasy_and_bare_sf_keep_sf():
     # real Fantasy evidence still drops a bare Science Fiction (Second Chance Swordsman)
     g2 = S.rebuild_genres([], [['Science Fiction & Fantasy', 'Fantasy', 'Epic'], ['Science Fiction & Fantasy', 'Science Fiction', 'Steampunk']])
     assert 'Science Fiction' not in g2, g2
+    g3 = S.rebuild_genres(['Fantasy', 'LitRPG'], lads)  # both bare, the book had no SF: none is added (review: Dungeon Calamity)
+    assert 'Science Fiction' not in g3, g3
 
 
 def test_description_lead_cleanup():
     for raw in ('] <p>After being commissioned to write a book.</p>', '<p>A FOREWORD BY STEPHEN KING IS INCLUDED ON PDF!</p><p>After being commissioned to write a book.</p>',
-                'This audiobook was re-recorded with a new narrator, and the new product uploaded on 25th June 2014. Please note that written reviews prior to that date refer to the old one. <p>After being commissioned to write a book.</p>'):
+                '<p><b>This audiobook was re-recorded with a new narrator, and the new product uploaded on 25th June 2014. Please note that written reviews prior to that date refer to the old one.</b> </p><p>After being commissioned to write a book.</p>'):
         d = A.build_description(raw, {}, {}) if A.build_description.__code__.co_argcount >= 3 else A.build_description(raw)
         txt = d if isinstance(d, str) else d[0]
-        assert 'FOREWORD' not in txt and 're-recorded' not in txt and not txt.lstrip().startswith(']'), txt[:80]
+        assert 'FOREWORD' not in txt and 're-recorded' not in txt and not txt.lstrip().startswith((']', '<br')), txt[:80]
 
 
 def test_sources():
-    assert "(?:narrated|read) by [^()]{2,80}" in SRC and "'audiobb')" in open(S.__file__, encoding='utf-8').read()
+    assert "(?:narrated|read) by" not in SRC and "'audiobb')" in open(S.__file__, encoding='utf-8').read()  # F408 reverted
     assert "a_why_ == 'the audio file cannot be read here' and os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true'" in SRC

@@ -5107,7 +5107,8 @@ def build_description(current_desc, fresh, old):
     clean_d = re.sub(r'(?i)(?:<p>\s*)?Supplemental enhancement PDF accompanies the audiobook\.?(?:\s*</p>)?', '', clean_d)
     # F407 (round 34): two more fixed shop notes at the start of Audible's text (Gwendy's Magic Feather, Rendezvous with Rama)
     clean_d = re.sub(r'(?i)^(?:<p>\s*)?(?:<b>|<strong>)?\s*An? (?:FOREWORD|PREFACE|INTRODUCTION|AFTERWORD) BY [^<.!]{2,60} IS INCLUDED (?:ON|AS A|IN THE) PDF[.!]?\s*(?:</b>|</strong>)?(?:\s*</p>)?\s*', '', clean_d)
-    clean_d = re.sub(r'(?i)^(?:<p>\s*)?This audiobook was re-recorded with a new narrator[^.<]*\.(?:\s*Please note that (?:written )?reviews[^.<]*\.)?(?:\s*</p>)?\s*', '', clean_d)
+    clean_d = re.sub(r'(?i)^(?:<p>\s*)?(?:<b>|<strong>)?\s*This audiobook was re-recorded with a new narrator[^.<]*\.(?:\s*Please note that (?:written )?reviews[^.<]*\.)?\s*(?:</b>|</strong>)?(?:\s*</p>)?\s*', '', clean_d)
+    clean_d = re.sub(r'^(?:\s|<br\s*/?>|<p>\s*</p>)+', '', clean_d, flags=re.I).strip()  # F407 review: the lead again after the notes
     clean_d = re.sub(r'(?:<p>\s*)?In deiner Audible-Bibliothek findest du für dieses Hörerlebnis eine PDF-Datei mit zusätzlichem Material\.?(?:\s*</p>)?', '', clean_d)
     # F366 (parallel review round 18): sentences glued at import ('Prince of Thorns.The boy', 'series.But in 1991', 39 books) - only in the
     # text between tags, never in a URL or an abbreviation ('U.S.A.', 'e.g.')
@@ -6864,7 +6865,7 @@ def process_queue(work_queue, history, failed, recheck):
                         # Wandering Inn Series', 'Crow's Fortune - Ramón de Ocampo', 'Zero Enigma'): the verified recording's Audible title.
                         # A format label goes ('(Unabridged)', '(Light Novel)'); a missing subtitle comes from Audible.
                         # (user 2026-11-15: title + subtitle glued came from ABS's own match, not wanted - Audible's split like the glued_subtitle rule)
-                        fmt_ = lambda x: re.sub(r'(?i)\s*\((?:unabridged|ungek(?:ü|ue)rzt|light novel|novel|(?:narrated|read) by [^()]{2,80})\)\s*$', '', x or '').strip()  # F408: '(Narrated by Wil Wheaton)'
+                        fmt_ = lambda x: re.sub(r'(?i)\s*\((?:unabridged|ungek(?:ü|ue)rzt|light novel|novel)\)\s*$', '', x or '').strip()
                         cur_ = fmt_(title)
                         from abs_series import series_label as _sl
                         ser_ = meta.get('series') or []

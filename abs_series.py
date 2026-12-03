@@ -1099,7 +1099,8 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
         keep.append(g)
     fm = am | {genre_key(g) for g in old_mains + big_old}
     if {'fantasy', 'sciencefiction'} <= fm and not big_evidence(ladders, 'sciencefiction', lit_cur) \
-            and not ('fantasy' in am and 'sciencefiction' in am and not big_evidence(ladders, 'fantasy', lit_cur)):  # F406: both bare - no winner
+            and not ('fantasy' in am and 'sciencefiction' in am and not big_evidence(ladders, 'fantasy', lit_cur)
+                     and 'sciencefiction' in {genre_key(g) for g in cur or [] if isinstance(g, str)}):  # F406: both bare - the book's own SF stays (review: never added)
         # Fantasy (old or Audible) next to a Science Fiction without real evidence ('Science Fiction > Steampunk' on Second Chance Swordsman,
         # bare 'Science Fiction'): the science fiction goes
         mains = [m for m in mains if genre_key(m) != 'sciencefiction']; big_old = [g for g in big_old if genre_key(g) != 'sciencefiction']
