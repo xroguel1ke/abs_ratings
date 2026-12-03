@@ -2917,9 +2917,10 @@ def audible_result(p, asin, domain):
             if up_ and up_ not in categories: categories.append(up_)
     res['narrators_raw'] = [n['name'].strip() for n in (p.get('narrators') or []) if str(n.get('name') or '').strip()]
     res['summary'] = strip_promo_lead(p.get('publisher_summary') or p.get('merchandising_summary'))
+    res['summary'] = strip_runtime_tail(res['summary'])  # F475: a closing reading / running-time note is no blurb
     # F352 (parallel review round 11): the index entry only for the store answer get_audible_data USES, and only from the publisher text -
     # every store wrote it (the last one won, merchandising teasers of 67 chars); kept here as a candidate
-    res['_sum_idx'] = (p['asin'], p.get('title') or '', _sum_norm(strip_promo_lead(p.get('publisher_summary')))[:800]) if p.get('publisher_summary') and p.get('asin') else None
+    res['_sum_idx'] = (p['asin'], p.get('title') or '', _sum_norm(strip_runtime_tail(strip_promo_lead(p.get('publisher_summary'))))[:800]) if p.get('publisher_summary') and p.get('asin') else None
     res['adult'] = bool(p.get('is_adult_product'))
     imgs = {k: v for k, v in (p.get('product_images') or {}).items() if str(k).isdigit() and v}
     if imgs:
@@ -5503,6 +5504,26 @@ def strip_promo_lead(html):
         out = rest
     return out
 
+# F475 (main-library dry run 2026-12-03, Lichtbringer 'Ungekürzte Lesung mit Bodo Primus ca. 27h 11min', Schattenblender '(Laufzeit ca.
+# 17 h)'): a LAST paragraph of Audible's summary that only gives the reading / running time is no part of the blurb
+RE_RUNTIME_NOTE = re.compile(
+    r"(?i)(?:(?:un)?gekürzte\s+(?:lesung|ausgabe|fassung)(?:\s+(?:mit|von|durch)\s+[^.()<>]{2,80}?)?|(?:un)?abridged(?:\s+(?:reading|recording|edition))?"
+    r"(?:\s+(?:by|read\s+by|narrated\s+by)\s+[^.()<>]{2,80}?)?)?[\s,.;:\u2013-]*\(?\s*(?:(?:gesamt)?laufzeit|spieldauer|running\s+time|run\s*time|length)?"
+    r"\s*:?\s*(?:ca\.?|circa|approx\.?|approximately)?\s*\d{1,3}\s*(?:h|std\.?|stunden|hrs?\.?|hours?)(?:\s*(?:und\s*|and\s*)?\d{1,2}\s*(?:min\.?|minuten|minutes?))?\s*\)?\.?")
+
+
+def strip_runtime_tail(html):
+    """F475: Audible's summary without a last paragraph that is only a reading / running-time note (RE_RUNTIME_NOTE, <= 140 characters,
+    >= DESC_MIN_LEN characters of text stay). Unchanged when in doubt."""
+    if not html: return html
+    m = re.search(r'(?is)(?:<br\s*/?>\s*|<p[^>]*>\s*)([^<]{1,140}?)\s*(?:</p>\s*)?$', html)
+    if not m: return html
+    note = re.sub(r'\s+', ' ', html_lib.unescape(m.group(1))).strip()
+    if not note or not RE_RUNTIME_NOTE.fullmatch(note): return html
+    rest = re.sub(r'(?is)(?:\s|<br\s*/?>|<p>\s*</p>)+$', '', html[:m.start()])
+    return rest if len(_plain_text(rest)) >= DESC_MIN_LEN else html
+
+
 def _refresh_line(text):
     """F281 (parallel review round 5): a recycled rating line kept its old labels (EN after a switch to DE) and symbols - both follow the
     current settings; symbols from the line's own number (also repairs old half-up rounding rows)."""
@@ -6113,7 +6134,9 @@ def identity_subtitle(sub, series, lang=None):
     from abs_series import clean_series_label_subtitle as _csl, marketing_subtitle as _mks
     s = _csl(sub, series or [], lang) if sub else ''
     s = (s or '').strip()
-    if s and (_mks(s) or RE_GENERIC_SUBTITLE.fullmatch(s) or (RE_SERIES_LABEL_SUB.fullmatch(s) and not label_names_other_volume(s, series))): return ''
+    if s and (_mks(s) or RE_GENERIC_SUBTITLE.fullmatch(s)): return ''
+    if s and RE_SERIES_LABEL_SUB.fullmatch(s) and not label_names_other_volume(s, series):
+        return label_subtitle_keep(s) or ''  # F472: a real subtitle in label form keeps its real part
     return s
 
 def title_drops_volume(cur, new, series):
@@ -6415,6 +6438,25 @@ def undone_before(key, field, v):
 RE_SERIES_LABEL_SUB = re.compile(r"(?i)(?:.{2,90}?,\s*(?:book|volume|vol\.?|part|band|teil)\s*(?:\d+(?:\.\d+)?|[ivxlc]+|one|two|three|four|five|six|seven|eight|nine|ten)"
                                  r"|an?\s+novel\s+(?:in|of)\s+the\s+.{2,60}?\s+series(?:\s*\(#?\d+(?:\.\d+)?\))?"
                                  r"|(?:book|volume|vol\.?|part)\s*\d+(?:\.\d+)?\s+(?:of|in)\s+(?:the\s+)?.{2,60}?)")
+# F472 (main-library dry run 2026-12-03): a series-label-shaped subtitle whose head is a real subtitle - an edition note in front
+# ('(20th Anniversary Edition), The Thrawn Trilogy, Book 1') or a descriptive phrase ('An Illustrated History of the Targaryen Dynasty,
+# Volume One', 'The Epic Novel of the Founding of Hong Kong: The Asian Saga, Book 2'); series names ('Chronicles of an Imperial Legionary
+# Officer', 'The Chronicles of Thomas Covenant the Unbeliever', 'An Accidental Alchemist Mystery') are no such phrase
+RE_EDITION_HEAD = re.compile(r"(?i)^\(\s*[^()]*\b(?:edition|anniversary)\b[^()]*\)")
+RE_DESC_HEAD = re.compile(r"(?i)^(?:an?|the)\s+(?:[\w'\u2019-]+\s+){0,3}?(?:novel|history|story|account|biography|memoir|guide|companion|retelling)\s+of\s+\S")
+
+
+def label_subtitle_keep(sub):
+    """F472: what a series-label-shaped subtitle keeps - None = only a label (it goes), else the real subtitle: the whole text for an
+    edition note or a descriptive phrase before ', Volume One', only the phrase before ': <label>' ('The Epic Novel of the Founding of Hong
+    Kong')."""
+    s = str(sub or '').strip()
+    if not s: return None
+    if RE_EDITION_HEAD.match(s): return s
+    head = re.split(r"(?i),\s*(?:book|volume|vol\.?|part|band|teil)\s*[\w.]+\s*$", s)[0].strip()
+    if not RE_DESC_HEAD.match(head): return None
+    first = re.split(r'\s*:\s+', head, maxsplit=1)
+    return first[0].strip() if len(first) == 2 and RE_DESC_HEAD.match(first[0]) else s
 
 def journal_last(key, field):
     """Our last real write of this field (changes.jsonl; undone writes don't count). Read once per run."""
@@ -7816,16 +7858,23 @@ def process_queue(work_queue, history, failed, recheck):
                     from abs_series import marketing_subtitle as _mks
                     # F286 (parallel review round 5): F170 / F270 are for NEWLY ADDED books only - lib_ok_ includes NEW_RULES_LIBRARY (on), the next
                     # full scan would have cleared ~305 library subtitles ('A LitRPG Adventure', 'Dragonlady of Pern: ...'). Generic ones as before
+                    keep472_ = label_subtitle_keep(gen_s)  # F472: a real subtitle in label form (edition note, descriptive phrase)
                     if gen_s and not ({'lock_subtitle', 'lock_title'} & set(tags)) and (
                             (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or ((recent_ or not meta.get('subtitle')) and (_mks(gen_s) or (RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())
                              # F373 (parallel review round 23): only a label of the book's OWN series ('Shadow of Terra, Book 2' on Duchy of Terra #8 is the
                              # sub-series - its only mention; clean_series_label_subtitle keeps it too)
-                             and not label_names_other_volume(gen_s, ser_now))))):  # F307: also a subtitle this run adds; F374; F382 ser_now
+                             and not label_names_other_volume(gen_s, ser_now) and keep472_ is None)))):  # F307: also a subtitle this run adds; F374; F382 ser_now
                         # F170: also a series' marketing tail ('A Military Portal Fantasy LitRPG Series' - Audible's own subtitle of The Second Realm)
                         abs_updates['subtitle'] = ''
                         log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
                         if meta.get('subtitle'): log_updates.append(f"Subtitle: '{meta.get('subtitle')}' -> '' ({'a series marketing tail' if _mks(gen_s) else 'only says what kind of book it is'})")
                         else: abs_updates.pop('subtitle', None)
+                    elif gen_s and keep472_ and keep472_ != gen_s.strip() and not ({'lock_subtitle', 'lock_title'} & set(tags)) and (recent_ or not meta.get('subtitle')) \
+                            and RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip()) and not label_names_other_volume(gen_s, ser_now) and not _mks(gen_s):
+                        # F472: only the own series label after the real subtitle goes (Tai-Pan)
+                        abs_updates['subtitle'] = keep472_
+                        log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
+                        log_updates.append(f"Subtitle: '{meta.get('subtitle') or ''}' -> '{keep472_}' (the series label after the subtitle)")
 
                     # recording details come only from the SAME recording: runtime within EDITION_FILL_MIN (unknown ABS runtime: as before)
                     same_rec_rt = not (abs_dur and aud_data.get('runtime_sec')) or abs(abs_dur - aud_data['runtime_sec']) <= EDITION_FILL_MIN * 60
@@ -8951,7 +9000,15 @@ def process_queue(work_queue, history, failed, recheck):
                         # 'Romance' from the Gollancz listing, Outcast of Redwall 'Contemporary Fiction') while Hardcover's readers vote Fantasy /
                         # Science Fiction and not it - Hardcover's main genre instead
                         logging.info(f"        🔁 Genres: {g_now} -> {fx464_} (Audible's only genre contradicts Hardcover's readers)")
+                        # F476 (pre-deploy review 2026-12-03): the odd genre's ladder stays in GENRE_LADDERS - both rebuilds (book step, series
+                        # task) added it back (Outcast of Redwall 'Contemporary Fiction', Steelheart 'Romance'): remembered as a series drop
+                        from abs_series import HCFIX_PREFIX as _hfx, genre_key as _gk476
+                        gone464_ = {_gk476(x) for x in g_now} - {_gk476(x) for x in fx464_ if isinstance(x, str)}
                         upd_['genres'] = fx464_; g_now = list(fx464_)
+                        if gone464_:
+                            with IO_LOCK:
+                                GENRE_SERIES_DROPS[key] = sorted(set(GENRE_SERIES_DROPS.get(key) or ()) | gone464_)
+                                GENRE_SERIES_DROPS[_hfx + key] = sorted(set(GENRE_SERIES_DROPS.get(_hfx + key) or ()) | gone464_)
                     add_ = hc_fill_genres(g_now, hc_data.get('genre_votes'), GENRE_MAX or 6, map_language(meta.get('language') or lang), known_genre_keys()) if 'lock_genres' not in tags else []
                     from abs_series import genre_key as _gk2
                     add_ = [g for g in add_ if _gk2(g) not in user_dropped(key, 'genres')]  # F128

@@ -1010,6 +1010,33 @@ def single_step_genre(lad):
     return g
 
 
+# F470 (main-library dry run 2026-12-03): single-step leaves that are shop shelves, topics or general fiction - 'Women's Fiction' (The
+# Priory of the Orange Tree, Anathem), 'Medical' (The Vastalimi Gambit), the children's shelf 'Scary Stories' (Shadow and Bone, Percy
+# Jackson) never; 'Sagas' (Gamer for Love, The Road), 'Contemporary Fiction' (The Familiar, Outcast of Redwall), 'Psychological'
+# (The Magicians) and 'Political' (Tower Lord) not on a fantasy / science fiction / LitRPG book; 'Magical Realism' not on a LitRPG /
+# light novel (Judicator Jane, Sovereign Mage). Satire, Animal Fiction, Religious Fiction, Crime Fiction, Sports ... stay.
+SINGLE_STEP_NEVER = {genre_key(x) for x in ("Women's Fiction", 'Medical', 'Scary Stories')}
+SINGLE_STEP_NOT_SPECULATIVE = {genre_key(x) for x in ('Sagas', 'Contemporary Fiction', 'Psychological', 'Political')}
+SINGLE_STEP_NOT_HINT = {genre_key(x) for x in ('Magical Realism',)}
+
+
+def single_step_ok(g, keys):
+    """F470: may the single-step leaf g join a book whose other genre keys are keys? (see SINGLE_STEP_NEVER ...)"""
+    k, keys = genre_key(g), set(keys or ())
+    spec_ = {'fantasy', 'sciencefiction'} | set(HINT_KEYS) | FANTASY_SUBGENRES | SF_SUBGENRES
+    if k in SINGLE_STEP_NEVER: return False
+    if k in SINGLE_STEP_NOT_SPECULATIVE and keys & spec_: return False
+    return not (k in SINGLE_STEP_NOT_HINT and keys & set(HINT_KEYS))
+
+
+# F471 (main-library dry run 2026-12-03): Audible's 'Fantasy > Epic' is its catch-all - not ADDED to a book that already has another fantasy
+# sub-genre or is cozy (The Shepherd's Crown: Sword & Sorcery, Bookshops & Bonedust: Gaslamp, Mushoku Tensei 23: High Fantasy), nor next to
+# humour from anywhere (Discworld / Tiffany Aching: Humorous, Satire); an Epic Fantasy the book has stays. LitRPG / light novels keep
+# Audible's Epic Fantasy (Defiance of the Fall, the genre rework's tests)
+EPIC_BLOCKERS = (FANTASY_SUBGENRES - {genre_key(x) for x in ('Epic Fantasy', 'Fairy Tales', 'Fantasy Romance')}) | {genre_key(x) for x in ('High Fantasy', 'Cozy')}
+EPIC_HUMOUR = {genre_key(x) for x in ('Humorous', 'Satire', 'Dark Humor', 'Absurdist')}
+
+
 def ladder_leaf_genre(lad):
     """F381 (review round 27): the genre the LAST step of an Audible ladder names, read in context like genres_from_audible does
     ('Fantasy > Epic' = Epic Fantasy, 'Fantasy > Historical' = Historical Fantasy, 'Paranormal & Urban > Contemporary' = Contemporary Fantasy) -
@@ -1033,6 +1060,9 @@ def genres_from_audible(ladders, cur=None, hc=None):
     spec, lad_main, mcount = [], [], {}
     fiction_ = any(str((lad or [''])[0] or '').strip() not in NF_ROOTS for lad in ladders or [] if lad)  # F316
     lit_ = 'litrpg' in {genre_key(g) for g in cur or [] if isinstance(g, str)}
+    # F474 (main-library dry run 2026-12-03, Mockingjay): Audible's children's shelf is no audience next to its Teen & Young Adult shelf -
+    # the narrower audience (Young Adult) is the book's
+    ya_root_ = any(GENRE_TOP.get(str((l_ or [''])[0] or '').strip()) == 'Young Adult' for l_ in ladders or [] if l_)
     for lad in ladders or []:
         n = [str(x or '').strip() for x in lad if str(x or '').strip()]
         if not n: continue
@@ -1040,7 +1070,8 @@ def genres_from_audible(ladders, cur=None, hc=None):
         # Science Fiction & Fantasy > Fantasy' on Scythe) is a sub-genre of that ladder, no main genre of the book
         core = [x for x in n if x not in UMBRELLA_NODES]
         # F316: a bare 'Children's Audiobooks > Literature & Fiction' is no audience proof (Mushoku Tensei 18/22/24/25); F324: Young Adult stays
-        if n[0] in GENRE_TOP and ([x for x in core if x not in GENRE_TOP] or GENRE_TOP[n[0]] != "Children's Audiobooks"): spec.append(GENRE_TOP[n[0]])  # F424
+        if n[0] in GENRE_TOP and ([x for x in core if x not in GENRE_TOP] or GENRE_TOP[n[0]] != "Children's Audiobooks") \
+                and not (ya_root_ and GENRE_TOP[n[0]] == "Children's Audiobooks"): spec.append(GENRE_TOP[n[0]])  # F424, F474
         if not core: continue
         c0 = canonical_genre(core[0])
         main_here = c0 if c0 and genre_key(c0) in MAIN_GENRES else None
@@ -1178,6 +1209,11 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
             if k not in am: (big_old if k in ('fantasy', 'sciencefiction') else old_mains).append(g)
             continue
         keep.append(g)
+    cur_k_ = {genre_key(x) for x in cur or [] if isinstance(x, str)}
+    if 'epicfantasy' not in cur_k_ and (cur_k_ & EPIC_BLOCKERS or (cur_k_ | am | {genre_key(g) for g in spec}) & EPIC_HUMOUR):
+        spec = [g for g in spec if genre_key(g) != 'epicfantasy']  # F471: Audible's catch-all next to an own sub-genre / humour
+    if 'childrensaudiobooks' not in cur_k_ and 'youngadult' in cur_k_:
+        spec = [g for g in spec if genre_key(g) != 'childrensaudiobooks']  # F474: no children's shelf added to a Young Adult book
     fm = am | {genre_key(g) for g in old_mains + big_old}
     if {'fantasy', 'sciencefiction'} <= fm and not big_evidence(ladders, 'sciencefiction', lit_cur) \
             and not ('fantasy' in am and 'sciencefiction' in am and not big_evidence(ladders, 'fantasy', lit_cur)
@@ -1196,7 +1232,10 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     if 'fantasy' not in fm and 'sciencefiction' not in fm and any(genre_key(g) in FANTASY_SUBGENRES for g in spec + keep):
         out.append('Fantasy'); fm = fm | {'fantasy'}  # F252 (parallel review round 4): ok() saw no Fantasy yet - 'Space Opera' went one pass later
     one_ = {genre_key(g) for g in (single_step_genre(l_) for l_ in ladders or []) if g}  # F423
-    out += [g for g in spec if ok(g) and genre_key(g) not in one_] + [g for g in keep if ok(g)] + old_mains + [g for g in spec if ok(g) and genre_key(g) in one_]
+    out += [g for g in spec if ok(g) and genre_key(g) not in one_] + [g for g in keep if ok(g)] + old_mains
+    # F470: a single-step leaf only where it fits the rest (no Sagas on a fantasy book, no shop shelf); one the book already has stays
+    oth_k_ = {genre_key(g) for g in out if isinstance(g, str)} | cur_k_
+    out += [g for g in spec if ok(g) and genre_key(g) in one_ and (genre_key(g) in cur_k_ or single_step_ok(g, oth_k_ - {genre_key(g)}))]
     seen, res = set(), []
     for g in out:
         k = genre_key(canonical_genre(g) or g) if isinstance(g, str) else genre_key(g)  # F360: 'Sci-Fi' next to 'Science Fiction' is one genre
@@ -1212,8 +1251,11 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     # first out - Spice and Wolf ladders), only non-hint genres are cut, the order is kept
     hk_ = {genre_key(g) for g in res if genre_key(g) in HINT_KEYS}
     if hk_ and any(genre_key(g) in hk_ for g in res[gmax:]):
-        rest_ = [g for g in res if genre_key(g) not in hk_][:max(0, gmax - len(hk_))]
-        return [g for g in res if g in rest_ or genre_key(g) in hk_][:gmax]
+        # F473 (main-library dry run 2026-12-03, The Haunted Bookstore 2 lost 'Young Adult' for Light Novel): an audience genre is no cut
+        # candidate either - the last other genres go first
+        prot_ = hk_ | (AUDIENCE_GENRES & {genre_key(g) for g in res})
+        rest_ = [g for g in res if genre_key(g) not in prot_][:max(0, gmax - len(prot_))]
+        return [g for g in res if g in rest_ or genre_key(g) in prot_][:gmax]
     return res[:gmax]
 
 
@@ -1224,6 +1266,9 @@ def modern_book(year):
     """F87: the book was first published in CLASSICS_CUTOFF or later - Audible's 'Classics' is no genre for it."""
     m = re.match(r'\s*(\d{4})', str(year or ''))
     return bool(m and int(m.group(1)) >= CLASSICS_CUTOFF)
+
+
+HCFIX_PREFIX = 'hcfix|'  # F476: genre_series_drops entry of a book whose only Audible genre F464 replaced
 
 
 def series_genre_fill(ctx, records):
@@ -1246,6 +1291,11 @@ def series_genre_fill(ctx, records):
     # sub-category), loses it with its sub-genres ('Science Fiction' on Malice / The Wise Man's Fear / Drizzt, 'Fantasy' on All Systems
     # Red). Judged from Audible's static data only (counting current genres made volumes flip each other) and remembered for the book step.
     sdrops = {k: {str(x).lower() for x in v} for k, v in (ctx.get('user_genre_drops') or {}).items() if v}  # F128: removed by you - never filled again
+    # F476 (pre-deploy review 2026-12-03): the F464 fix of the book step (Hardcover's main genre instead of Audible's odd only genre) is kept
+    # under 'hcfix|<key>' - the series drops below are rebuilt every run, these marks stay and block the genre like your own drops
+    hcfix_ = {k[len(HCFIX_PREFIX):]: list(v) for k, v in (ctx.get('genre_series_drops') or {}).items()
+              if isinstance(k, str) and k.startswith(HCFIX_PREFIX) and isinstance(v, (list, tuple, set))}
+    for k_, v_ in hcfix_.items(): sdrops.setdefault(k_, set()).update(str(x).lower() for x in v_)
 
     def series_check():
         """returns True when it removed something (re-run after each fill round: a book that just got 'LitRPG' from its series judges
@@ -1304,6 +1354,7 @@ def series_genre_fill(ctx, records):
                     if new_: r['genres'] = new_; sdrops.setdefault(key_(r), set()).add(k); moved_ = True
         if isinstance(ctx.get('genre_series_drops'), dict):
             ctx['genre_series_drops'].clear(); ctx['genre_series_drops'].update({k: sorted(v) for k, v in sdrops.items()})
+            ctx['genre_series_drops'].update({HCFIX_PREFIX + k: sorted(v) for k, v in hcfix_.items()})  # F476: the marks stay
         return moved_
 
     series_check()
@@ -1355,6 +1406,7 @@ def series_genre_fill(ctx, records):
             # Jade War) never comes from the series; and a book whose own Audible ladders name a fantasy sub-genre takes no further one from the
             # series ('Epic Fantasy' on 20 Urban Fantasy books - Monster Hunter, Alex Verus)
             if k in ('shortstories', 'anthologies', 'anthologiesshortstories'): continue
+            if not single_step_ok(names[k], have): continue  # F470: the same shelves / topics as the book step (Sagas on Darkhand from its series)
             own_l_ = [l_ for l_ in (lads_all.get(key_(r)) or [] if isinstance(lads_all, dict) else []) if isinstance(l_, list) and l_
                       and 'Fantasy' in [str(x_).strip() for x_ in l_] and str(l_[-1]).strip() not in ('Zeitgenössische Fantasy',)]
             if k in FANTASY_SUBGENRES and any(genre_key(canonical_genre(str(l_[-1]).strip()) or '') in FANTASY_SUBGENRES - {'fairytales'}

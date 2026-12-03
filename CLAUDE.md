@@ -406,6 +406,17 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F465 Hardcover search without an audio edition label ('Booktrack Edition'), the top hit's rejection reason in the INFO line.
   F466 F460 keeps Audible's 'Series: Title' when the series' other library volumes mostly (>= half, >= 1) carry that prefix
   (series_prefix_siblings over SERIES_BOOKS: The Remaining, Syl, Space Team ...; Ajax's Ascension / Drachenelfen stay stripped).
+  F470-F476 (main-library dry run 2026-12-03, 3338 books, 13 wrong writes): F470 single-step leaves (single_step_ok, book step + series
+  fill): never Women's Fiction / Medical / Scary Stories; Sagas / Contemporary Fiction / Psychological / Political not on fantasy / SF /
+  LitRPG books, Magical Realism not on LitRPG / light novels (Satire, Animal Fiction, Religious Fiction, Sagas on Follett stay); a leaf the
+  book has stays. F471 Audible's 'Fantasy > Epic' is not ADDED to a book with an own other fantasy sub-genre / Cozy, nor next to humour
+  (EPIC_BLOCKERS / EPIC_HUMOUR: Shepherd's Crown, Bookshops & Bonedust; LitRPG / light novels keep it). F472 label-shaped subtitles with a real head stay (label_subtitle_keep: edition
+  note '(20th Anniversary Edition), ...', 'An Illustrated History of ..., Volume One'; Tai-Pan keeps 'The Epic Novel of the Founding of
+  Hong Kong'). F473 the hint cut never drops an audience genre. F474 no Children's Audiobooks shelf next to Young Adult (Mockingjay).
+  F475 a last paragraph of Audible's summary that is only a reading / running-time note goes (Lichtbringer, Schattenblender).
+  F476 F464's dropped genre is a series drop + 'hcfix|<key>' mark in genre_series_drops.json (the series task keeps the mark) - both
+  rebuilds no longer add it back. The Wandering Inn (Rewrite) 2017 -> 2018: Hardcover changed its record (same id, slug -2017 -> -2018),
+  no code flip; tests/test_shadow_p7.py.
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
