@@ -1690,7 +1690,7 @@ def test_parallel_review_batch2_source():
     src = open('abs_ratings.py', encoding='utf-8').read()
     assert "else: logging.info(f\"        ⏭️ ASIN {found} not written" in src and "ok_hc_ = abs_update(" in src
     assert src.count('aud_rejected_ = True') == 5 and "old_blocks.pop('Audible', None)" in src
-    assert "locals().get('th_ok_')" in src and "manual_ = {f\"{lib_id}_{it['id']}\" for it in work_queue if it.get('_manual_trigger')}" in src
+    assert "locals().get('th_ok_')" in src and "manual_ = {f\"{lib_id}_{it['id']}\" for it in work_queue if it.get('_manual_trigger') or it.get('_reverted')}" in src  # F394
     assert "ASIN_OWNERS.get(asin, set()).discard(key)" not in src  # F188 dropped: the stale owner helps the other book (golden)
 
 

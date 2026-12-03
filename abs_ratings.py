@@ -5550,7 +5550,7 @@ def build_queue(lib_id, history, recheck):
     if not DRY_RUN:  # the state seen now is the reference for the next run (also after our own writes of this run: they are stamped)
         # F187 (parallel review 2026-12-02): a manual update that is queued but not processed in this run (batch full, source down, abort)
         # kept its new fingerprint as the reference - it never counted as a manual update again. Its old reference stays until processed
-        manual_ = {f"{lib_id}_{it['id']}" for it in work_queue if it.get('_manual_trigger')}
+        manual_ = {f"{lib_id}_{it['id']}" for it in work_queue if it.get('_manual_trigger') or it.get('_reverted')}  # F394: re-checks too
         fp_store.update({f"{lib_id}_{it['id']}": meta_fingerprint(it) for it in items if f"{lib_id}_{it['id']}" not in manual_ or not fp_store.get(f"{lib_id}_{it['id']}")})
         rw_json(META_FP_FILE, fp_store)
     logging.info(f"Due: {count_new} New, {count_manual} Manual Updates, {count_due} Due, {count_recheck} Re-checks, {count_rating} only missing ratings ({count_locked} locked via lock_all). "
@@ -5820,7 +5820,9 @@ def watch_changes(key, item):
         if how != 'is back at its old value' or field not in REAPPLY_FIELDS:
             # log check 2026-11-16: also a value back at its OLD state (years / series reset by hand) - the re-check decides; if it keeps the
             # value, the same 15 books were 're-checked' in every run (only re-apply fields keep 'ours' for the write-again below)
-            with IO_LOCK: e['ours'] = cur
+            # F394 (round 31): noted on the item, taken over only when the book is really processed (one()) - set here at once, a
+            # re-check that missed the batch (50 of 67) or an aborted run lost it for good (17 books of 2026-12-02 never came back)
+            item.setdefault('_ours_now', {})[field] = cur
         else: item.setdefault('_reapply', []).append(field)
         logging.info(f"  ↩️ '{(item.get('media') or {}).get('metadata', {}).get('title')}': {field} {how} - checked again (lock_ tags protect a field)")
     return 'reverted' if reverted else None
@@ -6279,6 +6281,10 @@ def process_queue(work_queue, history, failed, recheck):
         if stats['aborted_ratelimit'] or 'audible' in SOURCE_DOWN or net_guard.any_down(): return
         net_guard.book_start()
         lib_id = item['_lib']
+        if item.get('_ours_now'):  # F394: the re-check runs now - the value seen in the listing is the new reference
+            with IO_LOCK:
+                for f_, v_ in item['_ours_now'].items():
+                    if isinstance((LAST_WRITTEN.get(f"{lib_id}_{item['id']}") or {}).get(f_), dict): LAST_WRITTEN[f"{lib_id}_{item['id']}"][f_]['ours'] = v_
         
         eta_str = eta_text(idx, total) if not LOG_ROUTER or WORKERS <= 1 else '…'  # parallel: the log router writes the real ETA when the book is finished
         
@@ -8351,13 +8357,16 @@ def process_queue(work_queue, history, failed, recheck):
                         base_desc = summary  # user rule 2026-11-03: only a provably truncated / very short text, never an own long one
                         stats['desc_filled'] += 1
                         logging.info(f"        📝 Description replaced by Audible's complete summary ({why_d})")
-                    hc_desc = hc_description_ok(hc_data, title, b_lang, authors) if not aud_good and not kept_f89_ and base_desc == cur_desc and not body_lock_ else ''
+                    # F395 (round 31): an Audible product read from the web page (API down) carries no summary - 'no usable Audible text'
+                    # is not known then: no Hardcover text and no junk emptying in this run ('Syl: Nucleus' 2026-11-24)
+                    aud_web_ = bool(aud_data) and 'summary' not in aud_data
+                    hc_desc = hc_description_ok(hc_data, title, b_lang, authors) if not aud_good and not aud_web_ and not kept_f89_ and base_desc == cur_desc and not body_lock_ else ''
                     if hc_desc and _sum_norm(own_) != _sum_norm(hc_desc):
                         # user 2026-11-16: Hardcover's text as fallback when Audible has nothing usable (no product, < 200 characters)
                         base_desc = hc_desc
                         stats['desc_filled'] += 1
                         logging.info("        📝 Description from Hardcover (Audible has no usable text for this book)")
-                    elif not aud_good and not kept_f89_ and not hc_desc and base_desc == cur_desc and not body_lock_ and (why_j := description_junk(own_)):
+                    elif not aud_good and not aud_web_ and not kept_f89_ and not hc_desc and base_desc == cur_desc and not body_lock_ and (why_j := description_junk(own_)):
                         # user 2026-11-16: neither source has a text and the existing one is no description at all -> empty
                         base_desc = ''
                         logging.info(f"        📝 Description emptied: {why_j}, and neither Audible nor Hardcover has a text")
