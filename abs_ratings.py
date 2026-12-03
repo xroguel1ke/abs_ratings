@@ -7007,7 +7007,10 @@ def process_queue(work_queue, history, failed, recheck):
                     # F286 (parallel review round 5): F170 / F270 are for NEWLY ADDED books only - lib_ok_ includes NEW_RULES_LIBRARY (on), the next
                     # full scan would have cleared ~305 library subtitles ('A LitRPG Adventure', 'Dragonlady of Pern: ...'). Generic ones as before
                     if gen_s and not ({'lock_subtitle', 'lock_title'} & set(tags)) and (
-                            (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or ((recent_ or not meta.get('subtitle')) and (_mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())))):  # F307: also a subtitle this run adds
+                            (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or ((recent_ or not meta.get('subtitle')) and (_mks(gen_s) or (RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())
+                             # F373 (parallel review round 23): only a label of the book's OWN series ('Shadow of Terra, Book 2' on Duchy of Terra #8 is the
+                             # sub-series - its only mention; clean_series_label_subtitle keeps it too)
+                             and __import__('abs_series').clean_series_label_subtitle(gen_s, abs_updates.get('series') or meta.get('series') or [], meta.get('language') or lang) != gen_s)))):  # F307: also a subtitle this run adds
                         # F170: also a series' marketing tail ('A Military Portal Fantasy LitRPG Series' - Audible's own subtitle of The Second Realm)
                         abs_updates['subtitle'] = ''
                         log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
@@ -8071,16 +8074,8 @@ def process_queue(work_queue, history, failed, recheck):
                                 if (c or {}).get('contribution') == 'Author'} - {''}  # only an explicit role (old answers without roles prove nothing)
                     add_ = [an for an in co_late[1] if not is_role_name(an) and author_key_s(an) not in hc_role_]
                     add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_]  # F74
-                    # F371 (parallel review round 21): a name WITHOUT books of its own that credits only a minority of this series' volumes
-                    # ('Yusuke Shiba' on 1 of 12 Slime volumes - the manga artist) is no co-author; only this book's Hardcover entry adds them
-                    def _minority(an):
-                        if SOLO_AUTHORS.get(name_key(an), 0) or author_key_s(an) in hc_auth_: return False
-                        for x_ in meta.get('series') or []:
-                            sk_ = str(x_.get('name') or '').strip().lower(); n_ = int((SERIES_FACTS.get((lib_id, sk_)) or {}).get('n', 0) or 0)
-                            if n_ >= 4 and SERIES_AUTHOR_N.get((lib_id, sk_, name_key(an)), 0) * 2 < n_: return True
-                        return False
-                    for an in [a_ for a_ in add_ if _minority(a_)]:
-                        add_.remove(an); logging.info(f"        ℹ️ Not added as author: {an} (no books of their own, credited on only a few volumes of the series - illustrator?)")
+                    # (F371 taken back, round 23: it refused real co-authors on their first shared volume - Janci Patterson, Sarah A. Hoyt -
+                    # to catch one illustrator; illustrators are left to role credits / the review list)
                     for an in co_late[2]:
                         if an in add_: logging.info(f"        ℹ️ {an}: a role name elsewhere, but this book's Hardcover entry credits them as author")
                     for an in co_late[1]:

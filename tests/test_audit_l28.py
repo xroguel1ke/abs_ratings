@@ -1800,7 +1800,7 @@ def test_parallel_review_round5_ratings():
 def test_round5_subtitle_rules_only_for_new_books():
     """F286: F170 / F270 only for recently added books (NEW_RULES_LIBRARY made them library-wide)."""
     src = open('abs_ratings.py', encoding='utf-8').read()
-    assert "((recent_ or not meta.get('subtitle')) and (_mks(gen_s) or RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())))" in src
+    assert "((recent_ or not meta.get('subtitle')) and (_mks(gen_s) or (RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())" in src  # F286 / F307 / F373
     for t in ('F287', 'F290', 'F291', 'F292'): assert t in src, t
 
 

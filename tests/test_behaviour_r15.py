@@ -356,3 +356,10 @@ def test_round22_narrator_and_prequel_rules():
     A.GR_CTX['series'] = [('The Witcher', '0.1')]
     try: assert not A.gr_volume_conflict('The Last Wish', 'The Last Wish (The Witcher, #0.5)')
     finally: A.GR_CTX['series'] = []
+
+
+def test_round23_sub_series_subtitle_kept():
+    """F373: a sub-series label ('Shadow of Terra, Book 2' on The Duchy of Terra #8) is no own-series label - it stays."""
+    assert S.clean_series_label_subtitle('Shadow of Terra, Book 2', [{'name': 'The Duchy of Terra', 'sequence': '8'}], 'English') == 'Shadow of Terra, Book 2'
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'abs_ratings.py'), encoding='utf-8').read()
+    assert "__import__('abs_series').clean_series_label_subtitle(gen_s" in src and '_minority' not in src
