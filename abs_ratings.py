@@ -1185,6 +1185,13 @@ def author_language(lib_id, authors):
     if not c: return None
     l_, n_ = c.most_common(1)[0]
     return l_ if n_ >= 2 and n_ >= 0.9 * sum(c.values()) else None
+def author_language_sure(lib_id, authors):
+    """F436 (user decision 2026-12-03): the language WRITTEN to a book that has none and gets none from Audible (no ASIN / other edition) -
+    at least 3 other books of its first author in the library, all in one language (F390's 2 books / 90 % stay for the search only)."""
+    c = AUTHOR_LANG.get((lib_id, name_key(authors[0]))) if authors else None
+    if not c or len([l_ for l_, n_ in c.items() if n_ > 0]) != 1: return None
+    l_, n_ = c.most_common(1)[0]
+    return l_ if n_ >= 3 else None
 TITLE_OWNERS = {}  # (lib, normalized title) -> item keys: a title held by several books says nothing about WHICH volume it is
 KEY_LANG = {}  # item key -> book language (who of two books sharing an ISBN holds the one of its own language)
 KEY_ASIN = {}  # item key -> ABS ASIN (an ISBN shared by two books with different ASINs is wrong on at least one)
@@ -2375,6 +2382,13 @@ def strip_title_junk(title, people=(), keep_format=False):
     t = re.sub(r'\s+[-–—|]\s+(?:[-–—|]\s+)+', ' - ', t)
     return t.strip(), hit
 
+def title_sim_head(title, other):
+    """F433 (shadow test 2026-12-03): a book folder title 'Dragon's Kin - Dragonriders of Pern, Book 16' is compared with its head before
+    ' - ' too (the co-author checks wanted 0.9 on the raw title: Pern 16 / 19 / 22 lost Todd McCaffrey)."""
+    s = title_similarity(title, other)
+    if ' - ' in (title or '') and (head := title.split(' - ', 1)[0].strip()): s = max(s, title_similarity(head, other))
+    return s
+
 def title_similarity(a, b):
     na, nb = normalize_title_text(a), normalize_title_text(b)
     if not na or not nb: return 0.0
@@ -2422,6 +2436,9 @@ def format_time(seconds):
 
 NARR_PLACEHOLDERS = frozenset({'fullcast', 'afullcast', 'thefullcastfamily', 'various', 'variousnarrators', 'multiplenarrators', 'variousreaders',
                                'libraryofcongressrecording', 'unknown', 'unknownnarrator'})
+# F430 (shadow test 2026-12-03): the CAST placeholders among them - 'Unknown' / 'Library of Congress recording' stand for ONE unnamed reader.
+# A book folder '{Full Cast}' names a cast of more than 3 people (folder rename 2026-11-17)
+NARR_CAST_PH = frozenset({'fullcast', 'afullcast', 'thefullcastfamily', 'various', 'variousnarrators', 'multiplenarrators', 'variousreaders'})
 
 def narr_keys(names):
     """Comparable narrator keys; a joint credit counts per person too: 'Bridget & Jake Bordeaux' (Audible) = 'Bridget' + 'Jake Bordeaux'
@@ -2446,20 +2463,35 @@ def fold_accents(s):
     return "".join(c for c in unicodedata.normalize("NFKD", (s or "").translate(_FOLD_EXTRA)) if not unicodedata.combining(c))
 
 _NAME_SUFFIX_TOK = {'jr', 'sr', 'ii', 'iii', 'iv', 'phd', 'md', 'dr', 'mr', 'mrs', 'ms', 'prof', 'sir'}
+_TRANSLIT_DE = str.maketrans({'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'Ä': 'Ae', 'Ö': 'Oe', 'Ü': 'Ue', 'ß': 'ss'})
+
+
+def fold_translit(s):
+    """F432 (shadow test 2026-12-03): German transliteration before the accent folding - 'Machmüller' -> 'Machmueller' (the book folder of
+    an import writes 'Lars Machmueller', Audible 'Lars Machmüller'; fold_accents alone gives 'Machmuller')."""
+    return fold_accents(unicodedata.normalize('NFC', s or '').translate(_TRANSLIT_DE))
 
 
 def match_author(abs_authors, web_author):
+    if _match_author(abs_authors, web_author): return True
+    # F432: also compared with ä/ö/ü/ß written as ae/oe/ue/ss on BOTH sides (Theft of Decks 1-4 got no ASIN: author ✗)
+    if abs_authors and web_author and any(c in 'äöüÄÖÜß' for c in unicodedata.normalize('NFC', ' '.join(str(a or '') for a in abs_authors) + ' ' + web_author)):
+        return _match_author(abs_authors, web_author, fold_translit)
+    return False
+
+
+def _match_author(abs_authors, web_author, fold=fold_accents):
     if not abs_authors or not web_author: return False
     # code loop 2026-12-01 (F145): an empty part ('A, B,' -> '') was 'contained' in every name, and a name ending in '.' ('Robert Downey
     # Jr.') gave an empty token - with the shared 'jr' that made two different people one ('Harry Connick Jr.'). Empty parts / tokens
     # never count, and titles / generational suffixes are no shared name word
-    web_clean = [x for x in (fold_accents(w).strip().lower() for w in web_author.split(','))
+    web_clean = [x for x in (fold(w).strip().lower() for w in web_author.split(','))
                  if {t for t in re.split(r'[^a-z0-9]+', x) if t} - _NAME_SUFFIX_TOK]  # 'Robert Downey, Jr.': the part 'jr.' alone is no name
     # F230 (parallel review round 3): a name in another script ('村上春樹', 'Лев Толстой') never matched - not even itself
     from abs_series import name_key as _nk_
     web_other = {k for k in (_nk_(w) for w in web_author.split(',')) if k}
     for abs_auth in abs_authors:
-        abs_clean = fold_accents(abs_auth).strip().lower()
+        abs_clean = fold(abs_auth).strip().lower()
         if not re.search(r'[a-z0-9]', abs_clean):
             if (k_ := _nk_(abs_auth)) and k_ in web_other: return True
             continue
@@ -3360,6 +3392,10 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
     """Find an ASIN via the Audible catalog search API. Every candidate is verified by loading
     the product (title, author, runtime). Returns the ASIN, None (no match) or False (API error)."""
     narrators = [n for n in (narrators or []) if not any(same_person_name(n, a) for a in (authors_list or []))]  # an ABS "narrator" equal to the author is a data error, not evidence
+    # F430: ABS names only a cast placeholder (folder '{Full Cast}') - judged per candidate below
+    cast_ph_ = bool(narrators) and all(name_key(n) in NARR_CAST_PH for n in narrators if n)
+    # F437: a real narrator name for the narrator queries (an inexact listing waits for them)
+    narr_real_ = bool(narrators and narrators[0] and name_key(narrators[0]) not in NARR_PLACEHOLDERS)
     prim_auth = authors_list[0] if authors_list else ""
     short = re.split(r'\s*[:(]\s*|\s+-\s+', title)[0].strip()  # 'Dragon's Kin: Dragonriders of Pern, Book 16' -> 'Dragon's Kin'
     queries = [{"keywords": f"{title} {prim_auth}".strip()}]
@@ -3381,6 +3417,7 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
     near_pick = None  # accepted only via 'same narrator, runtime inside tolerance'; used if no candidate with exact runtime follows
     best_pick = None  # accepted with an INEXACT title: keep looking, a later candidate may match the title exactly ('The Wild Robot' vs '...: Booktrack Edition')
     pending_pick = None  # exact title accepted WITHOUT publisher+year although ABS knows both: keep looking for a re-release that matches (2020 vs 2023 listing of the same recording)
+    inexact_pick = None  # F437: exact title, runtime 2-10 min off - the narrator queries may hold the listing of this exact file
     if only_extra: queries = []  # series-listing path: no search queries, only the given candidates
     domains = [only_domain] if only_domain else search_domains(required_lang or lang)
     if only_extra: domains = domains[:1]
@@ -3443,12 +3480,30 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                 rest = nf[len(na):].strip() if nf.startswith(na + ' ') else ''
                 if rest and rest in {normalize_title_text(re.sub(r'(?i)\s+series$', '', s.get('name') or '')) for s in abs_series}: t_score = 0.85
             if t_score < 0.85 and abs_series and series_prefixed_title(title, found_title, abs_series): t_score = 0.9
-            if t_score < 0.85 and ':' in (title or ''):  # 'Dragon Harper: Dragonriders of Pern, Book 19' vs 'Dragon Harper'
-                head_, tail_ = title.split(':', 1)
+            for sep_ in (':', ' - '):  # 'Dragon Harper: Dragonriders of Pern, Book 19' vs 'Dragon Harper'
+                # F433 (shadow test 2026-12-03): a book FOLDER title writes that tail with ' - ' ('Dragon Harper - Dragonriders of Pern, Book 19'
+                # scored 0.52, 'Dragonheart - Anne McCaffrey's Dragonriders of Pern' 0.76): the same rule. A tail without a number must name
+                # one of the candidate's own series (2+ words)
+                if t_score >= 0.85 or sep_ not in (title or ''): continue
+                head_, tail_ = title.split(sep_, 1)
+                if normalize_title_text(head_) != normalize_title_text(found_title): continue
                 mv = RE_VOL.search(tail_)
-                if mv and normalize_title_text(head_) == normalize_title_text(found_title) and any(
-                        cn is not None and cn == float(mv.group(1)) for _, cn in _series_pairs((p.get('meta_raw') or {}).get('series'))):
+                c_ser_ = (p.get('meta_raw') or {}).get('series')
+                if mv and any(cn is not None and cn == float(mv.group(1)) for _, cn in _series_pairs(c_ser_)):
                     t_score = 0.85  # tail = series info + a volume number that equals the candidate's series number
+                elif not mv and not extract_volume(tail_) and any(
+                        len(sn_.split()) >= 2 and f" {sn_} " in f" {normalize_title_text(tail_)} "
+                        for sn_ in (normalize_title_text(re.sub(r'(?i)\s+series$', '', x.get('name') or x.get('title') or '')) for x in (c_ser_ or []))):
+                    t_score = 0.85
+            if t_score < 0.85 and abs_series and ':' in found_title:
+                # F433: Audible 'The Remaining: Fractured' for the folder title 'Fractured' (series 'The Remaining' #4, scored 0.56) - Audible's
+                # title = the book's own series name + ': ' + the ABS title, and the candidate holds the same number in that series
+                fh_, ft_ = found_title.split(':', 1)
+                own_ = {normalize_title_text(re.sub(r'(?i)\s+series$', '', s.get('name') or '')) for s in abs_series} - {''}
+                if normalize_title_text(ft_) == normalize_title_text(title) and normalize_title_text(fh_) in own_ and any(
+                        an is not None and cn is not None and an == cn and (ak == ck or difflib.SequenceMatcher(None, ak, ck).ratio() >= 0.9)
+                        for ak, an in _series_pairs(abs_series) for ck, cn in _series_pairs((p.get('meta_raw') or {}).get('series'))):
+                    t_score = 0.85
             if t_score < 0.85 and (mm := re.match(r'^(.*?)\s*#?\s*(\d{1,2})\s*$', title or '')):  # arabic number in ABS = roman numeral on Audible
                 stem, num_, nf_all = normalize_title_text(mm.group(1)), int(mm.group(2)), normalize_title_text(found_title)
                 nxt = nf_all[len(stem) + 1:].split()[:1] if stem and nf_all.startswith(stem + ' ') else []
@@ -3502,6 +3557,13 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
             dur_ok = bool(duration and p.get('runtime_sec') and abs(duration - p['runtime_sec']) < 600)
             dur_conflict = bool(duration and p.get('runtime_sec') and not dur_ok)
             a_narr, c_narr = narr_keys(narrators), narr_keys(p.get('narrators_raw'))
+            # F430 (shadow test 2026-12-03: Anathem / Crooked Kingdom stayed 'weak evidence' with title, author and runtime to 2 min; Once Upon a
+            # Time in the North took David Harewood's solo reading): ABS 'Full Cast' / 'Various' ONLY is narrator evidence when the candidate lists
+            # 4+ people or a cast placeholder itself, and a conflict when it lists exactly one other person (a solo reading of the book)
+            c_ppl_ = [n for n in (p.get('narrators_raw') or []) if n and name_key(n) not in NARR_PLACEHOLDERS]
+            c_cast_ = any(n and name_key(n) in NARR_CAST_PH for n in (p.get('narrators_raw') or []))
+            cast_hit_ = bool(cast_ph_ and not a_narr and (len(c_ppl_) >= 4 or c_cast_))
+            cast_conflict_ = bool(cast_ph_ and not a_narr and len(c_ppl_) == 1 and not c_cast_)
             # Same book, possibly another recording (runtime/narrator differ): remembered as a ratings-only fallback
             rel_dur_ok = not (duration and p.get('runtime_sec')) or abs(duration - p['runtime_sec']) <= max(2700, 0.25 * duration)
             if t_score >= 0.85 and auth_ok and int(p.get('count') or 0) > 0 and rel_dur_ok and is_boxset_title(found_title) == is_boxset_title(title) \
@@ -3541,6 +3603,9 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
             if a_narr and c_narr and not a_narr & c_narr and not swapped_:  # other recording (e.g. UK vs US narrator): known and different narrators veto the hit, with or without an existing ASIN
                 logging.info(f"        ↪️ Rejected '{found_title}' [{cand}] (narrator {', '.join(p.get('narrators_raw') or [])} differs)")
                 continue
+            if cast_conflict_:  # F430: one reader vs the folder's full cast = another recording
+                logging.info(f"        ↪️ Rejected '{found_title}' [{cand}] (one reader, {c_ppl_[0]}; the book is a full-cast recording)")
+                continue
             # same narrator + runtime inside the library tolerance (15 % / 20 min): same recording, ABS file just differs a little
             dur_near_n = bool(duration and p.get("runtime_sec") and not runtime_mismatch(duration, p["runtime_sec"]) and a_narr and c_narr and a_narr & c_narr)
             na_w, nf_w = set(normalize_title_text(title).split()), set(normalize_title_text(found_title).split())
@@ -3577,7 +3642,7 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
             near_only = bool(not strict and not accept and dur_near_n and t_score >= 0.85 and auth_ok and rt_off_ <= 1200 and rt_off_ <= 0.03 * (p.get('runtime_sec') or 0))
             if near_only: accept = True
             if accept:
-                narr_hit = bool(a_narr and c_narr and a_narr & c_narr) or swapped_ or narr_as_author or narr_in_title
+                narr_hit = bool(a_narr and c_narr and a_narr & c_narr) or swapped_ or narr_as_author or narr_in_title or cast_hit_  # F430
                 vol_hit = bool(f_nums and t_nums and f_nums & t_nums)
                 ser_hit = any(an is not None and cn is not None and an == cn and (ak == ck or difflib.SequenceMatcher(None, ak, ck).ratio() >= 0.9)
                               for ak, an in _series_pairs(abs_series) for ck, cn in _series_pairs((p.get('meta_raw') or {}).get('series')))
@@ -3628,6 +3693,11 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                 if not pub_year and SEARCH_CTX.get('pub') and SEARCH_CTX.get('year'):
                     if pending_pick is None: pending_pick = (cand, dict(LAST_MATCH), msg)
                     continue
+                if not strict and not only_queries and not only_extra and narr_real_ and (nq or nq2) and dur_ok and not exact_rt:
+                    # F437 (shadow test 2026-12-03, Temeraire 6-9 / Throne of Glass 1 took another listing): exact title, runtime 2-10 min off -
+                    # the rest of this store's hits and the narrator queries are checked for the exact listing first (see below)
+                    if inexact_pick is None: inexact_pick = (cand, dict(LAST_MATCH), msg)
+                    continue
                 logging.info(msg)
                 return cand
             if duration and p.get('runtime_sec') and abs(duration - p['runtime_sec']) <= 120 and a_narr and c_narr and a_narr & c_narr and not LAST_SEARCH.get('weak'):
@@ -3636,6 +3706,13 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                                                 'runtime_min': round(p['runtime_sec'] / 60), 'series': [f"{n} #{q}" if q else n for n, q in ((x.get('name') or x.get('title'), x.get('part') or x.get('sequence')) for x in ((p.get('meta_raw') or {}).get('series') or []))],
                                                 'store': domain}}  # runtime to the minute + narrator agree, title/author do not: a human decides
             logging.info(f"        ↪️ Rejected '{found_title}' [{cand}] (title {t_score:.2f}, author {'✓' if auth_ok else '✗'}, runtime {'✓' if dur_ok else '✗' if dur_conflict else '?'})")
+        if inexact_pick is not None:  # F437: no exact listing among this store's hits - the narrator queries, else the inexact one
+            ex_ = exact_narrator_listing(title, authors_list, duration, lang, raw_title, required_lang, domain, narrators, abs_series,
+                                         [q_ for q_ in (nq, nq2) if q_], inexact_pick[1].get('title'))
+            if ex_: return ex_
+            LAST_MATCH.clear(); LAST_MATCH.update(inexact_pick[1])
+            logging.info(inexact_pick[2])
+            return inexact_pick[0]
         if domain == domains[0] and (nq or nq2) and not best_pick and not near_pick and not only_queries and not only_extra:  # preferred store first: author+narrator filter there before another store wins
             rel_b = LAST_SEARCH['related']
             res = search_audible_api(title, authors_list, duration, lang, raw_title, required_lang, strict, domain, narrators, abs_series, only_queries=[q_ for q_ in (nq, nq2) if q_])
@@ -3650,6 +3727,11 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
         LAST_MATCH.clear(); LAST_MATCH.update(best_pick[2])
         logging.info(best_pick[3])
         return best_pick[1]
+    if near_pick and not strict and narr_real_ and (nq or nq2) and not only_queries and not only_extra:
+        # F437 (Throne of Glass 1: the same narrator's listing 10-20 min off was taken, the narrator queries never ran after it)
+        ex_ = exact_narrator_listing(title, authors_list, duration, lang, raw_title, required_lang, near_pick[1].get('domain'), narrators, abs_series,
+                                     [q_ for q_ in (nq, nq2) if q_], near_pick[1].get('title'))
+        if ex_: return ex_
     if near_pick:
         LAST_MATCH.clear(); LAST_MATCH.update(near_pick[1])
         logging.info(near_pick[2])
@@ -3675,6 +3757,26 @@ def search_audible_api(title, authors_list, duration, lang, raw_title=None, requ
                                      extra_candidates=exact_, only_extra=True)
             if res: return res
     return None if api_ok else False
+
+def exact_narrator_listing(title, authors_list, duration, lang, raw_title, required_lang, domain, narrators, abs_series, queries, pick_title):
+    """F437 (shadow test 2026-12-03, Temeraire 6-9 / Throne of Glass 1): an exact-title listing 2-20 min off the file is taken only when the
+    narrator queries (author + narrator, title + narrator) of that store hold no listing of the SAME title with the runtime to 2 min.
+    Returns that ASIN (LAST_MATCH = its evidence) or None (LAST_MATCH, LAST_SEARCH 'related' as before)."""
+    if not queries or not domain or not duration: return None
+    keep_ = {k_: SEARCH_CTX.get(k_) for k_ in ('need_exact_rt', 'exact_why')}
+    lm_, rel_ = dict(LAST_MATCH), LAST_SEARCH.get('related')
+    SEARCH_CTX['need_exact_rt'], SEARCH_CTX['exact_why'] = True, 'looking for the exact listing of an inexact hit'
+    try:
+        res = search_audible_api(title, authors_list, duration, lang, raw_title, required_lang, False, domain, narrators, abs_series, only_queries=queries)
+    finally:
+        for k_, v_ in keep_.items(): SEARCH_CTX[k_] = v_
+    if rel_ and not LAST_SEARCH.get('related'): LAST_SEARCH['related'] = rel_
+    if res and LAST_MATCH.get('asin') == res and LAST_MATCH.get('confirmed') and pick_title \
+            and normalize_title_text(LAST_MATCH.get('title') or '') == normalize_title_text(pick_title):
+        logging.info(f"        🎯 Exact listing of the same title found by the narrator query: [{res}]")
+        return res
+    LAST_MATCH.clear(); LAST_MATCH.update(lm_)
+    return None
 
 def find_missing_asin(title, authors_list, duration, lang, raw_title=None, required_lang=None, strict=False,
                       only_domain=None, narrators=None, abs_series=None):
@@ -7642,6 +7744,22 @@ def process_queue(work_queue, history, failed, recheck):
                             abs_updates['narrators'] = aud_narr
                             narr_filled_ = True  # F203: FILLED_NARR only after the write (copied from Audible: never evidence for Audible later)
                             log_updates.append(f"Narrators: -> {aud_narr}")
+                    elif aud_narr and meta.get('narrators') and all(name_key(n_) in NARR_CAST_PH for n_ in meta['narrators'] if n_) \
+                            and abs_dur and aud_data.get('runtime_sec') and abs(abs_dur - aud_data['runtime_sec']) <= 120 \
+                            and ((ppl_ := [n_ for n_ in aud_narr if n_ and name_key(n_) not in NARR_PLACEHOLDERS])
+                                 or any(n_ and name_key(n_) in NARR_CAST_PH for n_ in aud_narr)):
+                        # F431 (user decision 2026-12-03): the narrator field holds only the cast placeholder ('Full Cast' from the book folder) and
+                        # Audible's recording is the same (runtime to 2 min): Audible's narrator list is written; 'Full Cast' stays only when Audible
+                        # names no person either. Audible's own cast credit stays in its list ('Full Cast, Philip Pullman'), spelled 'Full Cast';
+                        # 'Various' next to names and single-reader placeholders go (F370 / F372)
+                        new_n_ = list(dict.fromkeys('Full Cast' if name_key(n_) in ('fullcast', 'afullcast') else n_ for n_ in aud_narr
+                                                    if n_ and (name_key(n_) not in NARR_PLACEHOLDERS or name_key(n_) in NARR_CAST_PH))) if ppl_ else ['Full Cast']
+                        if new_n_ == list(meta['narrators']): pass
+                        elif 'lock_narrators' in tags: logging.info(f"        🔒 Narrators Update Skipped (Locked): {new_n_}")
+                        else:
+                            abs_updates['narrators'] = new_n_
+                            narr_filled_ = bool(ppl_)  # F203 / F256: names copied from Audible are no evidence for Audible later
+                            log_updates.append(f"Narrators: {meta['narrators']} -> {new_n_} (placeholder; the cast of Audible's same recording)")
                     elif aud_narr and meta.get('narrators') and same_rec_rt and abs_dur and aud_data.get('runtime_sec') \
                             and abs(abs_dur - aud_data['runtime_sec']) <= 120:  # same recording (runtime to 2 min)
                         # hygiene: ABS lists the AUTHOR as narrator (file tags) while the same recording on Audible has other narrators
@@ -7674,7 +7792,9 @@ def process_queue(work_queue, history, failed, recheck):
                                 log_updates.append(f"Narrators: {meta['narrators']} -> {aud_narr} (spelling of the same recording's narrator)")
                         elif lib_ok_ and (k_(meta['narrators']) < k_(aud_narr)) and fn_ \
                                 and (miss_ := [n_ for n_ in aud_narr if not (k_([n_]) & k_(meta['narrators'])) and not re.search(r'(?i)full\s*cast', n_)]) \
-                                and all(k_([n_]) & k_(fn_) for n_ in miss_):
+                                and all(k_([n_]) & (k_(fn_) | k_(authors)) for n_ in miss_):
+                            # F435 (shadow test 2026-12-03, On Writing / Holly): a missing narrator may also be the book's OWN author - the folder
+                            # never names him ({Joe Hill, Owen King}), Audible's same recording does
                             # loop 2026-11-29 ('For the Emperor': ABS only Stephen Perring, Audible's same recording AND the book folder
                             # '{Stephen Perring, Penelope Rawlins, Emma Gregory}' name all three; 'Sword of Kings' without Bernard Cornwell): the
                             # missing narrators are added - only people the folder names too ('Full Cast' is never added: library convention)
@@ -7694,6 +7814,7 @@ def process_queue(work_queue, history, failed, recheck):
                         new_n = []
                         for n_ in meta['narrators']:
                             c_ = narrator_canonical(_rb_n(n_) if lib_ok_ and _irc_n(n_) else n_)  # 'X - introduction' -> 'X' (audit 2026-11-28)
+                            if name_key(c_) in ('fullcast', 'afullcast'): c_ = 'Full Cast'  # F431: 'A Full Cast' / 'full cast' (Redwall 7) = the library's spelling
                             if not any(narr_fold(c_) == narr_fold(x_) for x_ in new_n): new_n.append(c_)
                         if new_n != list(meta['narrators']):
                             abs_updates['narrators'] = new_n
@@ -7749,14 +7870,14 @@ def process_queue(work_queue, history, failed, recheck):
                             if meta.get('series') else set()
                         co_ser_ok = lambda names_: bool(lib_ok_ and names_ and not lang_conflict and ser_auth_
                                                         and all(name_key(an) in ser_auth_ for an in names_)
-                                                        and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)
+                                                        and title_sim_head(title, aud_data.get('title_raw') or '') >= 0.9)
                         co_series_ = co_ser_ok([an for an in co_maybe if not is_role_name(an)])  # F74: role names (only via Hardcover) do not decide
                         # loop 2026-11-29 ('Lucifer's Hammer' without Jerry Pournelle: same narrator, 3.5 min off - same_recording wants 2 min):
                         # authors belong to the book - the same narrator, the title and a runtime within 5 min are enough for a co-author
                         _nn = lambda xs: {_k_ for x in (xs or []) if x and (_k_ := name_key(x))}
                         co_close_ = bool(lib_ok_ and abs_dur and aud_data.get('runtime_sec') and abs(abs_dur - aud_data['runtime_sec']) <= 300
                                          and _nn(meta.get('narrators')) & _nn(aud_data.get('narrators_raw'))
-                                         and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)
+                                         and title_sim_head(title, aud_data.get('title_raw') or '') >= 0.9)
                         if co_maybe and not co_ and 'lock_authors' not in tags and (same_recording(abs_dur, meta.get('narrators'), aud_data) or co_series_ or co_close_):
                             # import 2026-11-28 ('Dragons of Autumn Twilight': Weis only, Audible 'Margaret Weis, Tracy Hickman', file 26 min off):
                             # authors belong to the BOOK - another recording of it still names them when the co-author is already credited on
@@ -7780,10 +7901,12 @@ def process_queue(work_queue, history, failed, recheck):
                             abs_updates['authors'] = [{'name': n_} for n_ in dict.fromkeys(new_a)]
                             log_updates.append(f"Authors: {authors} -> {list(dict.fromkeys(new_a))} (co-author on Audible, writes own books in the library)")
                         ko2_ = lambda n_: ''.join(sorted(re.findall(r'[a-z]+', fold_accents_s(n_).lower())))
+                        ko3_ = lambda n_: ''.join(sorted(re.findall(r'[a-z]+', fold_translit(n_).lower())))  # F432: 'Machmueller' = 'Machmüller'
                         if new_book and 'lock_authors' not in tags and not abs_updates.get('authors') and len(authors) == len(aud_auth) \
                                 and verified_recording(abs_dur, meta.get('narrators'), authors, aud_data) and (
                                     (any(re.search(r'[^\x00-ɏ]', a_) for a_ in authors) and not any(re.search(r'[^\x00-ɏ]', a_) for a_ in aud_auth))
-                                    or ({ko2_(a_) for a_ in authors} == {ko2_(a_) for a_ in aud_auth} and _nk(authors) != _nk(aud_auth))):
+                                    or ({ko2_(a_) for a_ in authors} == {ko2_(a_) for a_ in aud_auth} and _nk(authors) != _nk(aud_auth))
+                                    or ({ko3_(a_) for a_ in authors} == {ko3_(a_) for a_ in aud_auth} and _nk(authors) != _nk(aud_auth))):
                             # user 2026-11-15 (Berserk of Gluttony): a NEW book's author in another script ('一色一凛') or with first and last
                             # name swapped ('Isshiki Ichika') -> Audible's spelling of the same recording (kept the series from merging)
                             abs_updates['authors'] = [{'name': n_} for n_ in aud_auth]
@@ -7829,7 +7952,9 @@ def process_queue(work_queue, history, failed, recheck):
                     # was already replaced by the identity rule (IDENTITY_DESC) had it applied before this marker existed.
                     if id_switch and key not in IDENTITY_META and key not in IDENTITY_DESC:
                         if not DRY_RUN: IDENTITY_META.add(key); rw_json(IDENTITY_META_FILE, sorted(IDENTITY_META))
-                        id_aut = [n for n in (aud_data.get('authors_raw') or []) if not is_role_credit(n)]
+                        # F434 (shadow test 2026-12-03, Tanya 10/14 got the illustrator Shinobu Shinotsuki): role names learned elsewhere go like
+                        # in Audible's author list above (never the first credit)
+                        id_aut = [n for i_, n in enumerate(aud_data.get('authors_raw') or []) if not is_role_credit(n) and not (i_ > 0 and _ak(n) in _roles)]
                         id_ser = [{'name': canonical_series(lib_id, (x.get('name') or '').strip(), id_aut)[0], 'sequence': aud_part(x.get('part'))}
                                   for x in (md_raw.get('series') or []) if (x.get('name') or '').strip()]
                         for fld, val, lk in (('title', aud_data['title_raw'], 'lock_title'), ('subtitle', aud_data.get('subtitle_raw'), 'lock_title'),
@@ -8499,6 +8624,18 @@ def process_queue(work_queue, history, failed, recheck):
                         and 'language' not in (locals().get('abs_updates') or {}) and not ov.get('ignore'):
                     if abs_update(iid, key, title, {'language': LANGUAGE_MAP[lang_now.lower()]}, meta, 'language_code'):
                         logging.info(f"        🛠️ Language: '{lang_now}' -> '{LANGUAGE_MAP[lang_now.lower()]}' (code spelled out)")
+                # F436 (user decision 2026-12-03): a book WITHOUT a language that got none from Audible (no ASIN, other edition, metadata
+                # skipped) takes the language of its first author's other library books - 3 or more, all in one language; an other
+                # edition's language must be that one too. Journaled, lock_language respected
+                elif not lang_now and not meta.get('language') and 'lock_language' not in tags and not ov.get('ignore') \
+                        and 'language' not in (locals().get('abs_updates') or {}) \
+                        and (al_ := author_language_sure(lib_id, authors)) and book_lang_allowed(al_):
+                    rl_ = map_language(((aud_data or {}).get('meta_raw') or {}).get('language')) if (aud_data or {}).get('related_edition') else None
+                    if rl_ and rl_ != al_:
+                        logging.info(f"        ℹ️ Language not set: the other edition is {rl_}, the author's other books are {al_}")
+                    elif abs_update(iid, key, title, {'language': al_}, meta, 'author_language'):
+                        meta['language'] = al_
+                        logging.info(f"        🛠️ Language: -> '{al_}' (all other books of {authors[0]} in the library){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
 
                 # Result for the web UI dashboard / problem list
                 if aud_data and aud_data.get('related_edition'):

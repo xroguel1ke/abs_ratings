@@ -412,7 +412,7 @@ def test_series_coauthor_added_for_another_recording():
     assert "SERIES_AUTHORS.setdefault((lib_id, sn_.lower()), set()).update(" in SRC
     assert "(same_recording(abs_dur, meta.get('narrators'), aud_data) or co_series_ or co_close_)" in SRC
     assert "(same_recording(abs_dur, meta.get('narrators'), aud_data) or co_ser_ok(co_) or co_close_)" in SRC  # F387
-    assert "and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9)" in SRC
+    assert "and title_sim_head(title, aud_data.get('title_raw') or '') >= 0.9)" in SRC  # F433: the folder title's head too
 
 
 def test_aligned_chapters_already_there_are_not_written_again(monkeypatch):

@@ -2092,7 +2092,8 @@ def wrong_languages(records, allowed):
 EDITOR_ROLE_RE = re.compile(r'\s+[-–—]\s+(?:editors?|edited by|herausgeb\w*|hrsg\.?)\s*$', re.I)
 # 'Ellen Datlow - author/editor': an AUTHOR credit with a role note - never removed (audit 2026-11-28: the first version counted it as a
 # role and the library task dropped the editor of 'The Best Horror of the Year 4', leaving a contributor), only the note goes (new_rule_ok)
-AUTHOR_NOTE_RE = re.compile(r'\s+[-–—]\s+authors?\s*(?:/|&|and)\s*(?:editors?|illustrat\w*|translat\w*|narrat\w*)\s*$', re.I)
+# F434 (shadow test 2026-12-03): a book FOLDER writes '/' as '_' ('Ellen Datlow - author_editor') - the same note
+AUTHOR_NOTE_RE = re.compile(r'\s+[-–—]\s+authors?\s*(?:/|_|&|and|\s)\s*(?:editors?|illustrat\w*|translat\w*|narrat\w*)\s*$', re.I)
 
 
 def new_rule_ok(ctx, r):
