@@ -1430,6 +1430,15 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     # User decision 2026-11-08: only lock_<field> tags protect a field. A value changed in ABS (by you or by an ABS rescan -
     # ABS cannot tell them apart) is checked again and corrected like any other value.
     if not updates and tags is None: return True
+    if isinstance(updates.get('narrators'), list) and updates['narrators']:
+        # F370 (parallel review round 21): placeholders are 'Full Cast' (library convention) - and no placeholder next to real names
+        # ('Various' replaced 'Full Cast' on Waking Gods, 'Dominic Hoffman, Various' on The Starless Sea)
+        # ('Full Cast' itself stays - also next to names, Audible's own credit; only 'Various' & co. go)
+        nk_ = lambda n: name_key(n) in NARR_PLACEHOLDERS and name_key(n) not in ('fullcast', 'afullcast', 'thefullcastfamily')
+        real_ = [n for n in updates['narrators'] if n and not nk_(n)]
+        updates = dict(updates, narrators=real_ or ['Full Cast'])
+        if updates['narrators'] == list((old_meta or {}).get('narrators') or []): updates.pop('narrators')
+        if not updates and tags is None: return True
     if updates and key and not str(source).startswith(('applied:', 'review', 'manual', 'series_page', 'book_page')):
         # a change YOU undid (history / undo) is your decision: the script never writes the same value again (2026-11-09) - unless you apply it yourself
         journal_last(key, 'asin')
@@ -5226,6 +5235,8 @@ NARR_SPELL = {}  # folded narrator key -> Counter of the spellings in the librar
 
 def narr_fold(n):
     from abs_series import name_key
+    # F370 (parallel review round 21): a doubled word from file tags ('Patricia Rodriguez Rodriguez') is the same narrator
+    n = re.sub(r'(?i)\b(\w+)(?:\s+\1\b)+', r'\1', str(n or ''))
     return name_key(n)  # F97: '花澤香菜' / '小倉唯' were both '' - narrator_canonical could give one the other's name
 
 def _edits(x, y):
@@ -7567,12 +7578,14 @@ def process_queue(work_queue, history, failed, recheck):
                     from abs_series import role_base as _rb
                     ed0_ = anthology_editor(aud_auth) if lib_ok_ else None  # an anthology's editor named first is its main author (Unfettered)
                     roles_here = {_ak(_rb(n)) for n in aud_auth if is_role_credit(n)} - ({_ak(ed0_)} if ed0_ else set())  # 'Ken Liu - translator' on THIS product
+                    _rt = lambda n: frozenset(re.findall(r'[a-z0-9]+', fold_accents(_rb(n or '')).lower()))
+                    roles_tok_ = {_rt(n) for n in aud_auth if is_role_credit(n)} - ({_rt(ed0_)} if ed0_ else set())  # F370: 'Mitz Mitz Vah' = 'Mitz Vah - illustrator'
                     # F74: the same list WITH role names elsewhere (Stephen King's forewords) - they can only become a co-author through this
                     # book's Hardcover entry (co_late[2]), never through the direct path below
                     aud_auth_r_ = ([ed0_] if ed0_ else []) + [n for n in aud_auth if not is_role_credit(n)]
                     aud_auth = ([ed0_] if ed0_ else []) + [n for i, n in enumerate(aud_auth) if not is_role_credit(n) and not (i > 0 and _ak(n) in _roles)]  # only real authors
                     if roles_here and authors and 'lock_authors' not in tags and not abs_updates.get('authors'):
-                        keep_ = [a_ for a_ in authors if _ak(a_) not in roles_here]
+                        keep_ = [a_ for a_ in authors if _ak(a_) not in roles_here and _rt(a_) not in roles_tok_]  # F370: word set too (order / doubled word)
                         if keep_ and len(keep_) < len(authors) and {_ak(a_) for a_ in keep_} & {_ak(n) for n in aud_auth}:
                             # Audible credits this person with a ROLE on exactly this product (The Three-Body Problem: ABS 'Ken Liu, Cixin Liu',
                             # Audible 'Cixin Liu, Ken Liu - translator'); a real author stays and agrees with Audible

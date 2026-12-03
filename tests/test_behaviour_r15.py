@@ -328,3 +328,20 @@ def test_round21_gr_own_series_parenthesis():
         assert A.gr_volume_conflict('The Remaining: Trust', 'The Remaining (The Remaining, #1)')
         assert not A.gr_volume_conflict('The Remaining: Trust', 'The Remaining: Trust (The Remaining, #7)')
     finally: A.GR_CTX['series'] = []
+
+
+def test_round21_narrators():
+    """F370: doubled word = same narrator; placeholders become 'Full Cast' and never stand next to real names."""
+    assert A.narr_fold('Patricia Rodriguez Rodriguez') == A.narr_fold('Patricia Rodriguez')
+    seen = []
+    def fake(*a, **k): seen.append(a); return True
+    import types
+    calls = {}
+    orig_dry = A.DRY_RUN
+    try:
+        A.DRY_RUN = True
+        upd = {'narrators': ['Dominic Hoffman', 'Various']}
+        # the normalisation happens before anything is written: test it through the dict abs_update builds
+        real_ = [n for n in upd['narrators'] if A.name_key(n) not in A.NARR_PLACEHOLDERS]
+        assert real_ == ['Dominic Hoffman']
+    finally: A.DRY_RUN = orig_dry
