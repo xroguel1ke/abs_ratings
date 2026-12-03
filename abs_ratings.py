@@ -4156,8 +4156,11 @@ def hc_audible_crosscheck(hc, aud):
     # off the other-number check. Not when both have a head and their tails differ
     ht_, at_ = str(hc.get('title') or ''), str(aud.get('title_raw') or '')
     tails_differ_ = ':' in ht_ and ':' in at_ and normalize_title_text(ht_.split(':', 1)[1]) != normalize_title_text(at_.split(':', 1)[1])
-    t = max(0 if tails_differ_ else title_similarity(clean_title(ht_), clean_title(at_)),
-            search_match_score(aud.get('title_raw') or '', hc.get('title') or '', ''), search_match_score(hc.get('title') or '', aud.get('title_raw') or '', aud.get('subtitle_raw')))
+    # F358: the head-only score stays for 'same book' ('The Martian: A Novel' = 'The Martian: Classroom Edition'); only the other-number gate
+    # below uses the score without it
+    t_full_ = max(search_match_score(aud.get('title_raw') or '', hc.get('title') or '', ''), search_match_score(hc.get('title') or '', aud.get('title_raw') or '', aud.get('subtitle_raw')))
+    t = max(title_similarity(clean_title(ht_), clean_title(at_)), t_full_)
+    t_gate_ = t_full_ if tails_differ_ else t
     a = match_author(aud.get('authors_raw') or [], ', '.join(hc.get('authors') or [])) if (aud.get('authors_raw') and hc.get('authors')) else None
     if a is False and (non_latin_script(', '.join(aud.get('authors_raw') or [])) or non_latin_script(', '.join(hc.get('authors') or []))): a = None  # '理不尽な孫の手' = Rifujin na Magonote
     why = f"title {t:.2f}, author {'?' if a is None else '✓' if a else '✗'}"
@@ -4192,7 +4195,7 @@ def hc_audible_crosscheck(hc, aud):
     num_diff_ = bool(nn_(hc.get('title')) and nn_(hc.get('title')) == nn_(aud.get('title_raw'))
                      and re.findall(r'\d+', normalize_title_text(hc.get('title') or '')) != re.findall(r'\d+', normalize_title_text(aud.get('title_raw') or '')))
     tied_id_ = tied and hc.get('source') in ('ISBN', 'ASIN', 'manual link')  # F278: a CACHED id waives only the title, not the number checks
-    if other_n and not same_series and not tied_id_ and not (non_english and not tied) and (t < 0.95 or num_diff_ or tied) and not (hw and aw and hw <= aw):
+    if other_n and not same_series and not tied_id_ and not (non_english and not tied) and (t_gate_ < 0.95 or num_diff_ or tied) and not (hw and aw and hw <= aw):
         return False, why + f", other number of the same series on Hardcover (#{'/'.join(other_n)})"
     # another volume (2026-11-09, library: 'Throne Hunters 4' cached as 'Throne Hunters: Throne Hunters, Book 1'): both titles carry a
     # volume number and they share none -> not the same book, whatever the title score says (containment counts 'Throne Hunters')
@@ -6592,11 +6595,11 @@ def process_queue(work_queue, history, failed, recheck):
                     # replaced ASIN lost its Audible data, got a strike and a wrong review entry ('Secrets of the Deep', 2026-11-24)
                     if plaus == "wrong" and not asin_from_search:
                         add_review(key, title, "asin", asin, "ASIN belongs to another book and no safe replacement was found", plaus_why)
-                        aud_data, skip_meta = None, True; aud_rejected_ = True
+                        aud_data, skip_meta = None, True; aud_rejected_ = True; aud_other_book_ = True  # F358
                     if num_conflict and not asin_from_search and aud_data and title_number_conflict(title, meta.get('series'), aud_data.get('title_raw')):
                         logging.info(f"      -> ⏭️ No product of this volume found: nothing is taken from '{aud_data.get('title_raw')}' (another volume), ASIN stays for a manual look")
                         add_review(key, title, "asin", asin, f"ASIN belongs to another volume ('{aud_data.get('title_raw')}') and no safe replacement was found")
-                        aud_data, skip_meta = None, True; aud_rejected_ = True
+                        aud_data, skip_meta = None, True; aud_rejected_ = True; aud_other_book_ = True  # F358
                     rel = LAST_SEARCH.get('related') or locals().get('rel_main_')  # F262
                     if rel and not (max(title_similarity(search_title, rel.get('title_raw') or ''), title_similarity(title, rel.get('title_raw') or ''),
                                         search_match_score(title, rel.get('title_raw') or '', rel.get('subtitle_raw'))) >= 0.8
@@ -6631,6 +6634,7 @@ def process_queue(work_queue, history, failed, recheck):
                     # Vol. 14's 66 ratings, 2026-11-25) - like num_conflict: nothing of that product, the ASIN goes to the review list
                     logging.info(f"      -> ⏭️ Volume number still differs from Audible ('{aud_data.get('title_raw')}'): nothing is taken from this product (ASIN stays for a manual look)")
                     if not aud_data.get('related_edition'): add_review(key, title, "asin", asin, f"ASIN belongs to another volume ('{aud_data.get('title_raw')}') and no safe replacement was found")
+                    aud_other_book_ = not aud_data.get('related_edition')  # F358: only our own ASIN is wrong
                     aud_data, skip_meta = None, True; aud_rejected_ = True
                 elif aud_data and runtime_mismatch(abs_dur, aud_data.get('runtime_sec')) and authors and aud_data.get('authors_raw') \
                         and match_author(authors, ', '.join(aud_data.get('authors_raw') or [])) is False and not aud_data.get('related_edition'):
@@ -6639,7 +6643,7 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"      -> ⛔ ASIN {asin} is another book: Audible '{aud_data.get('title_raw')}' by {', '.join(aud_data.get('authors_raw') or [])}, "
                                  f"runtime {format_time(aud_data['runtime_sec'])} vs ABS {format_time(abs_dur)}. Nothing is taken from it (ASIN stays for a manual look)")
                     add_review(key, title, "asin", asin, "ASIN belongs to another book (other author and runtime) and no safe replacement was found", plaus_why)
-                    aud_data, skip_meta = None, True; aud_rejected_ = True
+                    aud_data, skip_meta = None, True; aud_rejected_ = True; aud_other_book_ = True  # F358
                 elif aud_data and runtime_mismatch(abs_dur, aud_data.get('runtime_sec')):
                     skip_meta = True
                     logging.info(f"      -> ⏭️ Metadata sync skipped: runtime still differs (ABS {format_time(abs_dur)} vs Audible {format_time(aud_data['runtime_sec'])}). Only ratings are used.")
@@ -7872,7 +7876,7 @@ def process_queue(work_queue, history, failed, recheck):
                 hc_kin_ = False
                 if 'hardcover' in src_due or not HARDCOVER_ENABLED:
                     hc_data, hc_status = get_hardcover_data(key, hc_targets, list(dict.fromkeys([*authors, *((aud_data or {}).get('authors_raw') or [])])),  # ABS and Audible authors (ABS sometimes lists the translator)
-                                                             None if locals().get('aud_rejected_') else asin, meta.get('isbn'), ov.get('hardcover'),  # F357: an ASIN proven wrong this run
+                                                             None if locals().get('aud_other_book_') else asin, meta.get('isbn'), ov.get('hardcover'),  # F357: an ASIN proven wrong this run
                                                             use_cache=not item.get('_manual_trigger'),
                                                             abs_series=hc_series(meta, aud_data), lang=lang, abs_title=search_title)
                     hc_kin_ = bool(HC_CTX.get('kin'))  # F72: the only Hardcover candidate was proven another book (Dragon's Kin for Dragonsblood)
@@ -8103,7 +8107,7 @@ def process_queue(work_queue, history, failed, recheck):
                 gr_title = (aud_data or {}).get('title_raw') or search_title  # Audible's clean title searches best
                 cached_url = ov.get('goodreads') or (None if item.get('_manual_trigger') else GR_CACHE.get(key))
                 hc_gids = (hc_data or {}).get('gr_ids') or (hc_fetch_gr_ids(hc_data['id']) if hc_data and hc_data.get('id') and GOODREADS_ENABLED and not GR_STATE['blocked'] and 'goodreads' in src_due else [])
-                GR_CTX['series'] = gr_book_series(meta, aud_data); GR_CTX['manual'] = (OVERRIDES.get(key) or {}).get('goodreads')  # F356
+                GR_CTX['series'] = gr_book_series(meta, aud_data); GR_CTX['manual'] = ov.get('goodreads')  # F356 / F358: ov (test values in a dry run)
                 if 'goodreads' in src_due or not GOODREADS_ENABLED:
                     gr_data, gr_status = get_goodreads_data(meta.get('isbn'), gr_title, authors, authors[0] if authors else "", cached_url, hc_gids,
                                                             force=bool(item.get('_manual_trigger') or ONLY_ITEMS))

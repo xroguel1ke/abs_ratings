@@ -532,7 +532,8 @@ def review_page():
                       'languages': rv.get('languages') or [], 'outliers': rv.get('outliers') or [],
                       'lang_choices': [x.strip() for x in str(core.load_settings().get('BOOK_LANGUAGES') or 'English, German').split(',') if x.strip()]},
     }
-    counts = {'buecher': len({x.get('key') for x in queue} | {x.get('key') for x in chain_gave_up}),  # F356: a book once 'reihen': len(secs['reihen']['review']), 'autoren': len(secs['autoren']['review']),
+    counts = {'buecher': len({x.get('key') for x in queue} | {x.get('key') for x in chain_gave_up}),  # F356: a book once (F358: the comment had swallowed the next keys)
+              'reihen': len(secs['reihen']['review']), 'autoren': len(secs['autoren']['review']),
               'sonstiges': len(secs['sonstiges']['foreign']) + len(secs['sonstiges']['dups']) + len(secs['sonstiges']['same_asin']) + len(secs['sonstiges']['languages']) + len(secs['sonstiges']['outliers'])}
     return render_template('review.html', secs=secs, counts=counts, generated=rv.get('generated'))
 

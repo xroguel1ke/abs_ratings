@@ -1972,7 +1972,7 @@ def test_round13():
     assert not A.hc_sure_match({'source': 'ASIN', 'title': 'The Return of the King'}, 'The Fellowship of the Ring')  # F357
     assert A.hc_sure_match({'source': 'ASIN', 'title': 'The Fellowship of the Ring'}, 'The Fellowship of the Ring')
     ok, why = A.hc_audible_crosscheck({'title': 'The Remaining: Allegiance', 'authors': ['D.J. Molles']}, {'title_raw': 'The Remaining: Aftermath', 'authors_raw': ['D.J. Molles']})
-    assert 'title 1.15' not in why
+    assert 't_gate_ < 0.95' in open('abs_ratings.py', encoding='utf-8').read()  # F357/F358: the other-number gate without the head score
     src = open('abs_ratings.py', encoding='utf-8').read()
     assert "a2 in lib_" in src and "'lock_asin' not in tags and not ov.get('asin')" in src and "GR_CTX.get('manual')" in src
     assert "CHAPTER_CACHE_ONLY" in open('webui/core.py', encoding='utf-8').read()
@@ -1985,3 +1985,12 @@ def test_f89_not_for_editions_of_the_same_book(monkeypatch):
     monkeypatch.setattr(A, 'RESULTS', {'L_e': {'asin': 'E'}, 'L_f': {'asin': 'F'}})
     A._SUM_HEAD.clear()
     assert A.summary_of_other_asin('E') is None
+
+
+def test_round14():
+    """F358."""
+    assert A.hc_audible_crosscheck({'title': 'The Martian: A Novel', 'authors': ['Andy Weir']}, {'title_raw': 'The Martian: Classroom Edition', 'authors_raw': ['Andy Weir']})[0]
+    assert 'Historical' not in S.rebuild_genres(['Historical Fiction', 'Romance', 'Historical'], [['Literature & Fiction', 'Historical Fiction'], ['Romance', 'Historical']])
+    assert 'Rabbits' not in S.rebuild_genres(['Fantasy', 'Rabbits'], [["Children's Audiobooks", 'Animals & Nature', 'Animals', 'Rabbits'], ['Science Fiction & Fantasy', 'Fantasy', 'Epic']])
+    app_src = open('webui/app.py', encoding='utf-8').read()
+    assert "\n              'reihen': len(secs['reihen']['review'])" in app_src

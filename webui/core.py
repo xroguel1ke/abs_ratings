@@ -824,7 +824,7 @@ class RunManager:
             elif kind == 'chapters':  # chapter check of the library (chapter_check.py: Audible's chapters on the file's pauses)
                 if only_items: env['ONLY_ITEMS'] = ','.join(only_items)
                 # F356 (parallel review round 13): audio only 02:00-06:00 (user rule) - by day a chapter check uses cached pauses only
-                if not (2 <= datetime.now().hour < 6): env['CHAPTER_CACHE_ONLY'] = 'true'
+                if not (2 <= datetime.now().hour < 6) and trigger != 'quick': env['CHAPTER_CACHE_ONLY'] = 'true'  # F358: a file the chain just swapped (cache disk) is read
                 cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'chapter_check.py')]
                 log_path = os.path.join(LOG_DIR, f"run_{run_id}.log")
             elif kind == 'apply':  # apply a dry run (abs_apply.py checks every value against ABS before writing)

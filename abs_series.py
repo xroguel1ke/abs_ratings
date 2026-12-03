@@ -303,7 +303,7 @@ def series_outliers(records, decisions=None):
     for r in records:
         for s in r['series']:
             if s.get('name'): by[(r['lib'], series_key(s['name']))].setdefault(r['id'], (r, s['name']))
-    out = []
+    out, seen_mid = [], set()
     for (lib, _k), books in by.items():
         if len(books) < 4: continue
         for rid, (r, sname) in books.items():
@@ -314,7 +314,8 @@ def series_outliers(records, decisions=None):
                 others = [o for oid, (o, _) in books.items() if oid != rid]
                 if any(genre_key(v) in {genre_key(x) for x in (o.get(field) or []) if isinstance(x, str)} for o in others): continue
                 mid = f"outlier|{lib}|{rid}|{genre_key(v)}"
-                if decisions.get(mid, {}).get('action') in ('keep', 'removed'): continue
+                if decisions.get(mid, {}).get('action') in ('keep', 'removed') or mid in seen_mid: continue  # F359: once (umbrella + sub-series)
+                seen_mid.add(mid)
                 out.append({'id': mid, 'kind': 'outlier', 'lib': lib, 'key': f"{lib}_{rid}", 'item': rid, 'title': r['title'], 'series': sname,
                             'field': field, 'value': v, 'others': len(others), 'authors': r['authors'][:2]})
     return sorted(out, key=lambda x: (x['series'].lower(), x['title'].lower()))
@@ -335,6 +336,7 @@ def foreign_series_books(records, decisions=None):
         for r, _ in books:
             for a in {author_key(x) for x in r['authors']}: cnt[a] += 1
         for r, seq in books:
+            if r['tags'] & {'lock_series', 'lock_all', 'lock_metadata'}: continue  # F359: you confirmed this book's series
             mine = {author_key(x) for x in r['authors']}
             others = [b for b, _ in books if b is not r]
             if not mine or any(mine & {author_key(x) for x in b['authors']} for b in others): continue
@@ -342,6 +344,9 @@ def foreign_series_books(records, decisions=None):
             main = max((a for b in others for a in b['authors']), key=lambda a: cnt[author_key(a)])
             mid = f"other|{lib}|{r['id']}|{name}"
             if decisions.get(mid, {}).get('action') in ('keep', 'removed'): continue
+            # F359: a decision under an older spelling of the series (merge / tidy renamed it) still holds
+            if any(k_.startswith(f"other|{lib}|{r['id']}|") and series_key(k_.split('|', 3)[3]) == series_key(name) and v_.get('action') in ('keep', 'removed')
+                   for k_, v_ in decisions.items() if isinstance(v_, dict) and k_.count('|') >= 3): continue
             reason = ('the book\'s authors look like its narrators' if mine <= {author_key(x) for x in r.get('narrators') or []} else 'book of another author in this series')
             out.append({'id': mid, 'kind': 'other', 'lib': lib, 'key': f"{lib}_{r['id']}", 'item': r['id'], 'title': r['title'], 'series': name, 'sequence': seq,
                         'authors': r['authors'], 'main_author': main, 'reason': reason, 'series_books': len(books)})
@@ -1035,6 +1040,15 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     earlier sources, the series fill or Hardcover). Generic ones (Adventure, Epic ...) only when Audible itself gives them. Themes are
     no genres. Idempotent: rebuild_genres(rebuild_genres(x)) == rebuild_genres(x) (no ping-pong with the series task)."""
     mains, spec, drop = genres_from_audible(ladders, cur, hc)
+    # F358: a topic leaf of THIS book's ladders (F316) also goes from the existing genres ('Rabbits' on Loamhedge stayed, only moved back)
+    fic_ = any(str((l_ or [''])[0] or '').strip() not in NF_ROOTS for l_ in ladders or [] if l_)
+    topic_ = set()
+    for l_ in ladders or []:
+        c_ = [str(x or '').strip() for x in l_ or [] if str(x or '').strip() and str(x or '').strip() not in UMBRELLA_NODES]
+        if len(c_) >= 2 and GENRE_CTX.get((c_[-2], c_[-1]), '?') == '?' and ((c_[-2] in TOPIC_PARENTS and genre_key(canonical_genre(c_[-1]) or '') != 'mythology')
+                                                                             or (str(l_[0]).strip() in NF_ROOTS and fic_)):
+            topic_.add(genre_key(canonical_genre(c_[-1]) or c_[-1]))
+    if topic_: cur = [g for g in cur or [] if not (isinstance(g, str) and genre_key(g) in topic_)]
     if not mains and not spec:
         # loop 2026-11-29 ('On Writing': genres ['Audiobook'], Audible only non-fiction ladders - Education & Learning > Writing & Publishing):
         # a book whose genres are only placeholders gets Audible's category names (the ladders' first two steps)
@@ -1084,6 +1098,8 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
         if not k or k in seen or theme_tag(g): continue
         seen.add(k); res.append(g)
     if {'epic', 'epicfantasy'} <= seen: res = [g for g in res if genre_key(g) != 'epic']
+    if 'historical' in seen and {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery'} & seen:
+        res = [g for g in res if genre_key(g) != 'historical']  # F358: the F301 rule here too ('Historical' flipped in every run, 13 books)
     return light_novel_rule(res)[:gmax]
 
 
@@ -1453,6 +1469,9 @@ def normalize_genres(ctx, records):
         aud_g = {genre_key(x) for x in ctx.get('audible_genres') or ()}
         for _ in range(5):
             cnt_new = Counter(genre_key(g) for r, out in props for g in out if isinstance(g, str))
+            # F359 (parallel review round 14): the genres of LOCKED books count too ('Silkpunk' on 5 locked books left the 6th one as 'rare')
+            _pids = {id(r) for r, _ in props}
+            cnt_new.update(genre_key(g) for r in records if id(r) not in _pids for g in r.get('genres') or [] if isinstance(g, str))
             moved = False
             for i, (r, out) in enumerate(props):
                 rare = [g for g in out if isinstance(g, str) and cnt_new.get(genre_key(g), 0) <= 1 and genre_key(g) not in aud_g]
@@ -1714,15 +1733,16 @@ def number_shared_titles(ctx, records):
             if t and num(x.get('sequence')) is not None and (t == sn or sn.startswith(t + ' ')) and not re.search(r'\d', r['title']):
                 groups[(r['lib'], sn)].append((r, x))
     changed = 0
+    orig_t = {r['id']: r['title'] for r in records}; renamed_ = set()  # F359: bases from the titles BEFORE this pass, one rename per book
     for lst in groups.values():
         if len(lst) < 2 or len({num(x.get('sequence')) for _, x in lst}) < len(lst): continue
-        base = min((r['title'] for r, _ in lst), key=len).strip().rstrip(':,')
+        base = min((orig_t[r['id']] for r, _ in lst), key=len).strip().rstrip(':,')
         for r, x in lst:
-            if r['tags'] & {'lock_title', 'lock_all', 'lock_metadata'}: continue
+            if r['tags'] & {'lock_title', 'lock_all', 'lock_metadata'} or r['id'] in renamed_: continue  # F359: 'Foo, Vol. 1, Vol. 2'
             q = str(x['sequence']).strip()
             new = f"{base}, Vol. {q}"
             if new != r['title'] and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'title': new}, {'title': r['title']}, 'shared_title_number'):
-                changed += 1
+                changed += 1; renamed_.add(r['id'])
                 logging.info(f"   📚 TITLE{' (DRY_RUN)' if dry else ''}: '{r['title']}' -> '{new}' (several volumes had this title)")
                 r['title'] = new
     return changed
@@ -2333,7 +2353,7 @@ def run(ctx):
             try:
                 _write_atomic(ctx['aliases_file'], json.dumps(ctx['aliases'], indent=2, ensure_ascii=False))
             except OSError as e: logging.error(f"   Could not write series aliases: {e}")
-    write_series_index(ctx, records, merges if ctx['merge'] else [])
+    if not ctx['dry_run']: write_series_index(ctx, records, merges if ctx['merge'] else [])  # F359: a test run's planned renames are no index
     fixes, author_review = {}, []
     if ctx.get('author_normalize'):
         fixes, count, author_review = find_author_fixes(records, ctx['decisions'], ctx.get('author_links'), ctx.get('role_names') or (),
