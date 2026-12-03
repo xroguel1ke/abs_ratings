@@ -1057,6 +1057,15 @@ def title_is_series_name(title, abs_series, aud_title, aud_series):
     theirs = {p for p in _series_pairs(aud_series) if p[1] is not None}
     return any(p[1] is not None and p in theirs for p in _series_pairs(abs_series))
 
+def same_recording_loose(abs_dur, abs_narrators, aud, share=0.02):
+    """F445 (shadow test 2026-12-03, 13 books: At All Costs 11 min, The Skies of Pern 16 min, Throne of Glass 15 min on 15-30 h): the
+    recording details (narrators, publisher, year, abridged) need the SAME recording - EDITION_FILL_MIN (10 min) called a confirmed long
+    recording 'another one'. Also the same: runtime within share (2 %) AND a shared real narrator (no Full Cast / Various)."""
+    if not (abs_dur and aud and aud.get('runtime_sec')) or abs(abs_dur - aud['runtime_sec']) > share * aud['runtime_sec']: return False
+    n = lambda xs: {k for x in (xs or []) if x and (k := name_key(x)) and k not in NARR_PLACEHOLDERS}
+    return bool(n(abs_narrators) & n(aud.get('narrators_raw')))
+
+
 def same_recording(abs_dur, abs_narrators, aud):
     """Same recording: runtime within 2 min AND a shared narrator. Then a differing volume NUMBER is a numbering scheme difference
     ('Book 8' in ABS vs 'Book 7' on Audible), not a wrong ASIN."""
@@ -4251,9 +4260,12 @@ def hc_usage_today():
 HC_CACHE, HC_PREFETCH = {}, {}  # key -> {'id', 'slug'} (persisted) | book id -> book (bulk refresh of cached books)
 HC_DAILY_RESERVE = 25  # stop before the daily limit is used up completely
 HC_BOOK_FIELDS = "id title subtitle slug rating ratings_count compilation cached_featured_series contributions { author { name } } book_mappings(where:{platform_id:{_eq:1}}, limit:8){ external_id }"
+HC_EDITIONS_Q = "editions(where:{release_date:{_is_null:false}}, order_by:{release_date:asc}, limit:60){ release_date }"  # F446
 if not (recorder.RECORD_DIR or recorder.REPLAY_DIR):  # live: also the role of every contributor (illustrator, translator, ...); recordings keep the old query
     HC_BOOK_FIELDS = HC_BOOK_FIELDS.replace("contributions { author { name } }", "contributions { contribution author { name } }")
-    HC_BOOK_FIELDS += " release_year editions(limit:60){ release_date }"  # user 2026-11-15: the BOOK's release (+ editions to check it)
+    # F446 (shadow test 2026-12-03, Small Gods 1992 -> 2022, Good Omens 1990 -> 2009): editions(limit:60) in Hardcover's own order were a
+    # random sample of a big book - the first release was often not among them. The EARLIEST 60 dated editions now (HC_EDITIONS_Q)
+    HC_BOOK_FIELDS += " release_year " + HC_EDITIONS_Q  # user 2026-11-15: the BOOK's release (+ editions to check it)
     HC_BOOK_FIELDS += " description cached_tags"  # user 2026-11-16: fallback description / genres when Audible has none
 # Hits that are not the book itself (unless the ABS title says so too)
 RE_HC_SPECIAL = re.compile(r'(?i)\b(graphic novel|comic|manga|coloring|colouring|adventure module|sourcebook|summary of|study guide|'
@@ -4489,7 +4501,11 @@ def hc_year_language_ok(hc_data, year, book_lang, light_novel=False):
     if book_lang != 'English' or not hc_data or not hc_data.get('id') or not str(year).isdigit(): return True
     n_y, n_all = sum(1 for y in hc_data.get('edition_years') or [] if y == int(year)), len(hc_data.get('edition_years') or [])
     if not n_y or (n_y > 2 and n_y >= 0.3 * n_all): return True  # F357: also 2 editions of that year (Polish paperback + ebook)
-    d = hc_query("query($id:Int!){ editions(where:{book_id:{_eq:$id}}, limit:60){ release_date language{ language } } }", {'id': int(hc_data['id'])})
+    # F447 (shadow test 2026-12-03, 95 books: Small Gods 1992 'only from an estonian, polish ... edition'): 60 editions in Hardcover's own
+    # order missed the English ones of that year - only the editions of the year itself are asked
+    y_ = int(year)
+    d = hc_query("query($id:Int!){ editions(where:{book_id:{_eq:$id}, release_date:{_gte:\"%d-01-01\", _lte:\"%d-12-31\"}}, limit:60){ release_date language{ language } } }" % (y_, y_),
+                 {'id': int(hc_data['id'])})
     if not d or d.get('editions') is None:
         # loop 2026-11-29 (The Crown Tower 2013 -> 2011 planned again in a full dry run: the edition request got no answer and the year
         # of the ONE Polish edition was taken): no answer = no change - the next run asks again
@@ -4500,6 +4516,40 @@ def hc_year_language_ok(hc_data, year, book_lang, light_novel=False):
     if light_novel and langs & ASIAN_ORIGINAL_LANGS: return True  # F131: the original edition of a translated light novel
     logging.info(f"        ⏭️ Year {year} not taken: Hardcover has it only from a {', '.join(sorted(langs))} edition")
     return False
+
+# F448: Hardcover main titles of a collection / set - their year is not the year of one book in them ('Graveyard Shift, and Other Stories ...')
+RE_HC_COLLECTION_TITLE = re.compile(r'(?i)\b(stories|collection|omnibus|anthology|box(?:ed)? set|boxset|trilogy|duology|books?\s*\d+\s*[-–&]\s*\d+)\b')
+
+
+def hc_year_title_ok(hc, title, aud_title=None, cc_why=''):
+    """The Hardcover hit is close enough to take its year (check after the first real run 2026-11-15: a title search can land on another
+    book that lists this title as an alternative - 'Dragonsblood' -> Dragon's Kin 2003): an ASIN / ISBN / manual match or a close title.
+    F448 (shadow test 2026-12-03, 25 translations: Die unendliche Geschichte 1979 -> 2013, Alice im Wunderland 1865 -> 2009, the German
+    Tolkien, Night Angel, Licht-Saga): also the hit found by an EDITION title, and the hit whose ALTERNATIVE title is Audible's title with
+    the author confirmed (the cross-check said so) - not when Hardcover's main title is a collection / set of books."""
+    ht = str((hc or {}).get('title') or '')
+    if (hc or {}).get('source') in ('ASIN', 'ISBN', 'manual link'): return True
+    if max(title_similarity(title, ht), title_similarity(aud_title or '', ht) if aud_title else 0) >= 0.75 \
+            or search_match_score(title, ht, None) >= 0.85: return True  # loop 2026-11-29 'Syl: Catalysis' = 'Syl: Catalysis: A Monster ...'
+    if RE_HC_COLLECTION_TITLE.search(ht) and not RE_HC_COLLECTION_TITLE.search(f"{title} {aud_title or ''}"): return False
+    if (hc or {}).get('source') == 'edition title': return True
+    return 'alternative title on Hardcover' in str(cc_why or '') and 'author ✓' in str(cc_why or '')
+
+
+def hc_fill_year(hc, aud_year, lib_ok, light_novel, book_lang):
+    """F440 (shadow test 2026-12-03, 85 books without an ASIN or with another edition only: Addie LaRue, Anathem, Slewfoot ...): the year
+    of a SURE Hardcover match (hc_sure_match) for a book whose year is EMPTY, when the Audible cross-check did not run - the checks of the
+    cross-check path (first-edition / majority repair, plausible, never after Audible's release of an edition, not only a translation's
+    year). Returns the year (int) or None."""
+    hy = (hc or {}).get('year'); eys = (hc or {}).get('edition_years')
+    if not str(hy or '').isdigit(): return None
+    if lib_ok and (e_ := hc_editions_first_year(hy, eys)): hy = e_
+    elif lib_ok and not light_novel and (m_ := hc_majority_year(hy, eys, aud_year)): hy = m_
+    hy = int(hy)
+    if not 1400 < hy <= datetime.now().year: return None
+    if aud_year and str(aud_year).isdigit() and hy > int(aud_year): return None
+    if not hc_year_plausible(hy, eys): return None
+    return hy if hc_year_language_ok(hc, hy, book_lang, light_novel) else None
 
 def hc_result(book, source):
     return {'gr_ids': hc_goodreads_ids(book), 'id': book.get('id'), 'slug': book.get('slug'), 'url': f"https://hardcover.app/books/{book.get('slug')}",
@@ -4685,7 +4735,40 @@ def hc_acceptable(targets, authors, book, min_score, abs_series=(), extra_names=
         # 'Night Journey' won via its alternative title): the compilation whose MAIN title is exactly ours is our book
         exact_ = (book.get('ratings_count') or 0) >= 100 and any(normalize_title_text(clean_title(t)) == normalize_title_text(book.get('title') or '') for t in targets if t)
         if not (score >= 0.99 and (single or exact_)): return False, score, "compilation"
+    if why_o_ := hc_other_work(targets, book, abs_series): return False, score, why_o_  # F443
     return True, max(score, 1.0 if series_confirms else 0), ''
+
+# F443: spin-off / adaptation words in a Hardcover main title ('So I'm a Spider, So What? Ex, Vol. 1'); manga / comic are RE_HC_SPECIAL's
+RE_HC_SPINOFF = re.compile(r'(?i)\b(ex|gaiden|side[- ]stor(?:y|ies)|spin[- ]?off|anthology|art ?book|fan ?book)\b')
+
+
+def hc_other_work(targets, book, abs_series=()):
+    """F443 (shadow test 2026-12-03): the Hardcover book is another work than ours although title and author fit. Returns the reason or ''.
+    (a) its main title has a spin-off word none of our titles has ('So I'm a Spider, So What? Ex, Vol. 1' for Vol. 1 - via the ASIN);
+    (b) its main title is ours plus a volume number while none of our titles has one: another volume when the book has a numbered series
+    (hc_acceptable), any number but 1 when the series has no number ('Casual Farming 2' for 'Casual Farming'), any number when the book
+    has no series at all - a numbered volume of a standalone is an adaptation ('Weathering With You, Vol. 1' = the manga);
+    (c) its main title is ours joined with another title ('Die Abenteuer des Tom Sawyer und Huckleberry Finn' for 'Die Abenteuer des Tom
+    Sawyer')."""
+    h = str((book or {}).get('title') or '')
+    hn = normalize_title_text(h)
+    tn = [t for t in dict.fromkeys(normalize_title_text(x) for t in targets or [] if t for x in (t, clean_title(t))) if t]
+    if not hn or not tn or hn in tn: return ''
+    if (m := RE_HC_SPINOFF.search(h)) and not any(RE_HC_SPINOFF.search(str(t or '')) for t in targets or []):
+        return f"spin-off ('{m.group(0)}')"
+    nz = lambda xs: {str(float(x)).rstrip('0').rstrip('.') for x in xs if re.fullmatch(r'\d+(\.\d+)?', str(x)) and float(x) < 1000}
+    h_n = nz(extract_volume(h))
+    base = lambda s: re.sub(r'\s+', ' ', re.sub(r'\d+', ' ', s)).strip()
+    if h_n and not any(nz(extract_volume(t or '')) for t in targets or []) and base(hn) in {base(t) for t in tn}:
+        has_num = any(re.fullmatch(r'\d+(\.\d+)?(\s*-\s*\d+(\.\d+)?)?', str(q or '').strip()) for _, q in abs_series or [])
+        has_ser = any(n_ for n_, _ in abs_series or [])
+        if not has_num and (not has_ser or h_n != {'1'}):
+            return f"volume {sorted(h_n)} of a book {'whose series has no number' if has_ser else 'without series'}"
+    for t in tn:
+        if hn.startswith(t + ' ') and re.match(r'(?:and|und)\s+\w', hn[len(t) + 1:]) and len(t.split()) >= 2:
+            return f"our title joined with another ('{h}')"
+    return ''
+
 
 def get_hardcover_data(key, targets, authors, asin, isbn, manual_url=None, use_cache=True, abs_series=(), lang=None, abs_title=None):
     """Returns (data, status) with status in 'found', 'not_found', 'blocked', 'disabled'."""
@@ -4726,6 +4809,7 @@ def get_hardcover_data(key, targets, authors, asin, isbn, manual_url=None, use_c
 
 def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, abs_series):
     LOOKUP_HITS['hardcover'] = 0
+    id_hit_ = None  # F444
     if manual_url and (m := RE_HC_SLUG.search(manual_url)):
         data = hc_query(f"query($s:String!){{ books(where:{{slug:{{_eq:$s}}}}, limit:1){{ {HC_BOOK_FIELDS} }} }}", {'s': m.group(1)})
         if books := (data or {}).get('books'): return hc_result(books[0], 'manual link')
@@ -4769,7 +4853,13 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
             via = 'ASIN' if asin and ed.get('asin') == asin else 'ISBN'
             if not ok: logging.info(f"        ✖ {via} hit '{book.get('title')}' rejected: {why}"); continue
             if not best or (book.get('ratings_count') or 0) > (best[0].get('ratings_count') or 0): best = (book, via)
-        if best: return hc_result(best[0], best[1])
+        if best and (int(best[0].get('ratings_count') or 0) or not queries or not authors): return hc_result(best[0], best[1])
+        if best:
+            # F444 (shadow test 2026-12-03: Overlord 10 2016 -> 2023, Drizzt 19 / 25, Die Zwerge 1, Die Elfen 1): the ASIN / ISBN leads to
+            # an EMPTY audiobook entry on Hardcover (0 ratings, its own late year) - the title search asks for the real book; the same book
+            # by the same author WITH ratings wins (like F364), else the identifier hit stays
+            id_hit_ = best
+            logging.info(f"        ↪️ Hardcover {best[1]} hit '{best[0].get('title')}' has no ratings: searching the book by title too")
 
     kin_rejected_ = set()  # books rejected by the F72 rule: an edition title of our name does not bring them back ('Dragonsblood' edition of Dragon's Kin)
     for qi, q in enumerate(queries):
@@ -4810,19 +4900,24 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
             top = max(s for s, _ in cands)
             # Several near-equal titles (duplicates on Hardcover): take the one with the most ratings
             score, doc = max((c for c in cands if c[0] >= top - 0.05), key=lambda c: (c[1].get('ratings_count') or 0, c[0]))
-            logging.info(f"        🔍 Hardcover search '{q}': '{doc.get('title')}' accepted (score {score:.2f}, {len(hits)} hits)")
+            if id_hit_ and (doc.get('id') == id_hit_[0].get('id') or not int(doc.get('ratings_count') or 0)):
+                logging.info(f"        🔍 Hardcover search '{q}': no rated book beside the {id_hit_[1]} hit - it stays")  # F444
+                return hc_result(id_hit_[0], id_hit_[1])
+            logging.info(f"        🔍 Hardcover search '{q}': '{doc.get('title')}' accepted (score {score:.2f}, {len(hits)} hits)"
+                         + (f" instead of the empty {id_hit_[1]} entry '{id_hit_[0].get('title')}'" if id_hit_ else ''))
             if 'editions' in HC_BOOK_FIELDS and not doc.get('editions'):
                 # import check 2026-12-01 (F123, 'The Invisible Library': year 2021 -> 2005): a search hit is the search index's document -
                 # no editions, so every edition check of the year (majority, plausibility) saw nothing and Hardcover's wrong 2005 was taken
                 # (15 of 21 editions say 2014). One request adds the book's year + editions
                 # F357 (parallel review round 13): the same request brings the genre votes (cached_tags; search hits had none: no genre fill for
                 # books not on Audible) - and a failed request means NO year from this hit (F68: no answer = no change)
-                ed_ = hc_query("query($id:Int!){ books(where:{id:{_eq:$id}}, limit:1){ release_year cached_tags editions(limit:60){ release_date } } }", {'id': doc['id']})
+                ed_ = hc_query("query($id:Int!){ books(where:{id:{_eq:$id}}, limit:1){ release_year cached_tags " + HC_EDITIONS_Q + " } }", {'id': doc['id']})  # F446
                 b_ = ((ed_ or {}).get('books') or [None])[0]
                 if b_: doc = dict(doc, editions=b_.get('editions') or [], release_year=b_.get('release_year') or doc.get('release_year'), cached_tags=b_.get('cached_tags') or doc.get('cached_tags'))
                 else: doc = dict(doc, release_year=None)
             return hc_result(doc, 'search')
         logging.info(f"        🔍 Hardcover search '{q}': no matching hit ({len(hits)} hits)")
+    if id_hit_: return hc_result(id_hit_[0], id_hit_[1])  # F444: nothing better found
     if eds:
         data = step('ted', f"query($t:[String!]){{ editions(where:{{title:{{_in:$t}}}}, limit:10){{ title book{{ {HC_BOOK_FIELDS} }} }} }}", {'t': eds}, 'editions')
         if data is None: LOOKUP_HITS['hardcover'] = None
@@ -4873,13 +4968,33 @@ def hc_audio_asin(hc, abs_dur, authors, targets, narrators, lang):
 def hc_replacement_isbn(hc, asin, abs_dur, abs_lang="English"):
     """ISBN-13 of a PRINT edition of the (verified) Hardcover book, in the SAME language as the book (user decision 2026-11-04: the ISBN
     field holds the normal book's ISBN; the audiobook is identified by its ASIN). Audio editions (with an ASIN or an audio length) are
-    skipped; no Polish ISBN for an English audiobook. Returns (isbn, how) or None."""
-    data = hc_query("query($id:Int!){ editions(where:{book_id:{_eq:$id}, isbn_13:{_is_null:false}}, limit:25){ isbn_13 asin audio_seconds language{ language } } }", {'id': hc['id']})
-    eds = [(normalize_isbn(e.get('isbn_13')), e) for e in ((data or {}).get('editions') or [])]
-    eds = [(i, e) for i, e in eds if i and isbn_checksum_ok(i) and not e.get('asin') and not e.get('audio_seconds')]
-    same_lang = [(i, e) for i, e in eds if str(((e.get('language') or {}).get('language')) or '').lower() == str(abs_lang or '').lower()
+    skipped; no Polish ISBN for an English audiobook. Returns (isbn, how) or None.
+    F442 (shadow test 2026-12-03, 41 books without a print ISBN although Hardcover lists one): 25 editions in Hardcover's own order, the
+    language-less ones dropped and a print edition whose 'asin' is its ISBN-10 (Amazon lists print books so) taken for audio. Now (live
+    query; recordings keep the old one): only non-audio editions, the most read first (users_count); an ISBN-10 'asin' that is neither
+    this book's nor another library book's ASIN counts as print; second stage: an edition WITHOUT a language whose ISBN group fits the
+    book language (978-0/1, 979-8 English; 978-3 German)."""
+    if recorder.RECORD_DIR or recorder.REPLAY_DIR:
+        q_ = "query($id:Int!){ editions(where:{book_id:{_eq:$id}, isbn_13:{_is_null:false}}, limit:25){ isbn_13 asin audio_seconds language{ language } } }"
+    else:
+        q_ = ("query($id:Int!){ editions(where:{book_id:{_eq:$id}, isbn_13:{_is_null:false}, _or:[{audio_seconds:{_is_null:true}}, {audio_seconds:{_eq:0}}]}, "
+              "order_by:{users_count:desc_nulls_last}, limit:40){ isbn_13 asin audio_seconds users_count language{ language } } }")
+    data = hc_query(q_, {'id': hc['id']})
+    own_ = str(asin or '').strip().upper()
+
+    def print_(e):
+        a_ = str(e.get('asin') or '').strip().upper()
+        if e.get('audio_seconds'): return False
+        return not a_ or bool(re.fullmatch(r'\d{9}[\dX]', a_) and a_ != own_ and not ASIN_OWNERS.get(a_))
+    eds = [(normalize_isbn(e.get('isbn_13')), e) for e in ((data or {}).get('editions') or []) if isinstance(e, dict)]
+    eds = [(i, e) for i, e in eds if i and isbn_checksum_ok(i) and print_(e)]
+    eds.sort(key=lambda x: (bool(x[1].get('asin')), -int(x[1].get('users_count') or 0)))  # an edition without any ASIN first (surely print)
+    lang_ = lambda e: str(((e.get('language') or {}).get('language')) or '').strip().lower()
+    same_lang = [(i, e) for i, e in eds if lang_(e) == str(abs_lang or '').lower()
                  and isbn_group_fits(i, abs_lang)]  # Hardcover's edition language is sometimes wrong (a Russian 978-5 'English' edition)
-    return (same_lang[0][0], 'print edition of the same book (same language)') if same_lang else None
+    if same_lang: return same_lang[0][0], 'print edition of the same book (same language)'
+    no_lang = [(i, e) for i, e in eds if not lang_(e) and ISBN_GROUPS.get(str(abs_lang or '').lower()) and isbn_group_fits(i, abs_lang)]
+    return (no_lang[0][0], 'print edition of the same book (no language on Hardcover, ISBN group fits)') if no_lang else None
 
 ISBN_GROUPS = {'english': ('9780', '9781', '9798'), 'german': ('9783',), 'french': ('9782',), 'spanish': ('97884',), 'italian': ('97888',),
                'dutch': ('97890', '97894'), 'japanese': ('9784',)}
@@ -4999,6 +5114,11 @@ def hc_sure_match(hc, title, authors=None):
     # new-books test 2026-11-16: a title-only hit without any ABS author ('piranesi') is no proof - Hardcover's description / series /
     # genres only with a matching author
     return title_similarity(title, hc.get('title') or '') >= 0.85 and bool(authors) and match_author(authors, ', '.join(hc.get('authors') or []))
+
+def hc_isbn_sure(hc, title, authors, book_lang):
+    """F441: a Hardcover book surely this book (hc_sure_match; not tied by the ABS ISBN itself) and the book language known (English /
+    German): its print ISBN may fill / repair the ISBN without an Audible ASIN."""
+    return bool(hc and hc.get('id') and hc.get('source') != 'ISBN' and book_lang in ('English', 'German') and hc_sure_match(hc, title, authors))
 
 def description_junk(own):
     """The ABS text is no description at all (user 2026-11-16: 'complete nonsense' is emptied when no source has a text): only reader
@@ -7237,8 +7357,12 @@ def process_queue(work_queue, history, failed, recheck):
 
                     # recording details come only from the SAME recording: runtime within EDITION_FILL_MIN (unknown ABS runtime: as before)
                     same_rec_rt = not (abs_dur and aud_data.get('runtime_sec')) or abs(abs_dur - aud_data['runtime_sec']) <= EDITION_FILL_MIN * 60
-                    if not same_rec_rt: logging.info(f"        ⏭️ Narrators/publisher/year/abridged not taken: runtime differs by {abs(abs_dur - aud_data['runtime_sec']) // 60:.0f} min (other recording)")
-                    new_pub = (md_raw.get('publisher') or {}).get('name') if same_rec_rt else None
+                    # F445: the details (only these) also from a long recording within 2 % with a shared narrator; same_rec_rt itself (series /
+                    # title decisions below) is unchanged
+                    same_rec_fill_ = same_rec_rt or same_recording_loose(abs_dur, meta.get('narrators') or folder_narrators(item_data), aud_data)
+                    if not same_rec_fill_: logging.info(f"        ⏭️ Narrators/publisher/year/abridged not taken: runtime differs by {abs(abs_dur - aud_data['runtime_sec']) // 60:.0f} min (other recording)")
+                    elif not same_rec_rt: logging.info(f"        ℹ️ Runtime differs by {abs(abs_dur - aud_data['runtime_sec']) // 60:.0f} min (< 2 %), same narrator: the same recording")
+                    new_pub = (md_raw.get('publisher') or {}).get('name') if same_rec_fill_ else None
                     # loop 2026-11-29 ('Atmende B&uuml;cher GmbH'): Audible's value can carry HTML entities - written as the text they mean
                     new_pub = html_lib.unescape(new_pub).strip() if new_pub else new_pub
                     # Publisher and year are only filled when empty (Audible has the audiobook edition's data)
@@ -7264,7 +7388,7 @@ def process_queue(work_queue, history, failed, recheck):
                     elif new_pub and not meta.get('publisher'): logging.info(f"        🔒 Publisher Update Skipped (Locked): '{new_pub}'")
 
                     if 'lock_year' not in tags:
-                        new_year = parse_release_year(md_raw.get('releaseDate')) if same_rec_rt else None
+                        new_year = parse_release_year(md_raw.get('releaseDate')) if same_rec_fill_ else None  # F445
                         cur_y = re.match(r'\s*(\d{4})', str(meta.get('publishedYear') or ''))
                         if new_year and not meta.get('publishedYear'):
                             abs_updates['publishedYear'] = new_year
@@ -7304,7 +7428,7 @@ def process_queue(work_queue, history, failed, recheck):
                         if new_lang_detected and new_lang_detected != meta.get('language'): logging.info(f"        🔒 Language Update Skipped (Locked): '{new_lang_detected}'")
                     
                     fmt = str(md_raw.get('format') or '').lower()
-                    if fmt and same_rec_rt:  # Only decide when Audible actually states a format (of the same recording)
+                    if fmt and same_rec_fill_:  # Only decide when Audible actually states a format (of the same recording; F445)
                         new_abridged = 'abridged' in fmt and 'unabridged' not in fmt
                         if new_abridged != bool(meta.get('abridged')):
                             if 'lock_abridged' not in tags:
@@ -7738,7 +7862,7 @@ def process_queue(work_queue, history, failed, recheck):
                     from abs_series import is_role_credit as _irc_n, role_base as _rb_n
                     # audit 2026-11-28: Audible credits 'Robert J. Sawyer - introduction' as narrator - the person, without the role
                     aud_narr = list(dict.fromkeys(_rb_n(n_) if _irc_n(n_) else n_ for n_ in (aud_data.get('narrators_raw') or [])))
-                    if aud_narr and not meta.get('narrators') and same_rec_rt:
+                    if aud_narr and not meta.get('narrators') and same_rec_fill_:  # F445
                         if 'lock_narrators' in tags: logging.info(f"        🔒 Narrators Update Skipped (Locked): {aud_narr}")
                         else:
                             abs_updates['narrators'] = aud_narr
@@ -8202,6 +8326,10 @@ def process_queue(work_queue, history, failed, recheck):
                     # F357: your discard holds also when the cross-check below does not run (skip_meta / other edition / no Audible product)
                     logging.info(f"        ⏭️ Hardcover '{hc_data.get('title')}': you discarded this book on the review list - not used"); hc_data, hc_status = None, 'not_found'
                 if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = {'id': hc_data['id'], 'slug': hc_data.get('slug')}
+                hc_cc_ran_ = bool(hc_data and aud_data and aud_data.get('title_raw') and not aud_data.get('related_edition') and not skip_meta)  # F440
+                # F440 / F441: the book language for Hardcover's year / ISBN - ABS, this run's, the (other) Audible edition's (same language,
+                # F262), else the first author's library language (F390: >= 2 books, 90 %) - only for these Hardcover checks, never written
+                hc_bl_ = map_language(meta.get('language') or lang or ((aud_data or {}).get('meta_raw') or {}).get('language'))                     or (author_language(lib_id, authors) if authors else None)
                 if hc_data and aud_data and aud_data.get('title_raw') and not aud_data.get('related_edition') and not skip_meta:  # every Hardcover hit is cross-checked against the Audible product
                     cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud_data)
                     if not cc_ok and hc_data.get('source') == 'cache':  # the cached id came from earlier (wrong) data: forget it, search again
@@ -8256,9 +8384,7 @@ def process_queue(work_queue, history, failed, recheck):
                         # check after the first real run 2026-11-15: a title search can land on another book that lists this title as an
                         # alternative ('Dragonsblood' -> Dragon's Kin 2003, 'Bog Standard Isekai: Scarred' -> 'Scarred' 2007): the year is only
                         # taken from an ASIN / ISBN match or a close title (translations keep their year)
-                        hy_ok = hc_data.get('source') in ('ASIN', 'ISBN', 'manual link') or max(title_similarity(title, hc_data.get('title') or ''),
-                                                                                                  title_similarity(aud_data.get('title_raw') or '', hc_data.get('title') or '') if aud_data else 0) >= 0.75 \
-                            or search_match_score(title, hc_data.get('title') or '', None) >= 0.85  # loop 2026-11-29 'Syl: Catalysis' = 'Syl: Catalysis: A Monster ...'
+                        hy_ok = hc_year_title_ok(hc_data, title, (aud_data or {}).get('title_raw'), cc_why)  # F448: + edition title / alternative title with author
                         # F131: a light novel's year never moves LATER - Hardcover often lists only the English translation ('Reign of the Seven
                         # Spellblades' 2: 2019 in ABS, Hardcover's only edition the English one of 2021); the original is earlier
                         if hy_ and hy_ok and str(hy_).isdigit() and 1400 < int(hy_) <= datetime.now().year and (not ay_ or int(hy_) <= int(ay_)) \
@@ -8284,6 +8410,12 @@ def process_queue(work_queue, history, failed, recheck):
                             # Dawn: 2024) because Hardcover's own year was implausible (8, 1958) - its editions' clear majority is the book's year
                             logging.info(f"        📅 Year: '{meta.get('publishedYear')}' -> '{fy_}' (the audiobook's release; Hardcover's {hy_} fits none of its editions, {fy_} does){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                 if hc_data and hc_sure_match(hc_data, title, authors):
+                    if not hc_cc_ran_ and not str(meta.get('publishedYear') or '').strip() and 'lock_year' not in tags and hc_bl_ in ('English', 'German') \
+                            and (hy0_ := hc_fill_year(hc_data, parse_release_year(((aud_data or {}).get('meta_raw') or {}).get('releaseDate')), lib_ok_,
+                                                      is_light_novel(meta.get('genres')), hc_bl_)) \
+                            and abs_update(iid, key, title, {'publishedYear': str(hy0_)}, meta, 'book_year'):
+                        # F440 (shadow test 2026-12-03): no ASIN / only another edition - the year came only from the cross-check path
+                        logging.info(f"        📅 Year: '' -> '{hy0_}' (first release of the book, Hardcover; no Audible cross-check){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                     # user 2026-11-16: Hardcover fills EMPTY series / genres when Audible has none (books not on Audible, e.g. 'Malice')
                     hc_aud_ser = bool(aud_data and (aud_data.get('series') or (aud_data.get('meta_raw') or {}).get('series')))
                     upd_ = {}
@@ -8389,12 +8521,17 @@ def process_queue(work_queue, history, failed, recheck):
                 # empty ones filled, both only with the ISBN-13 of a print edition of the verified book (Hardcover), same language.
                 if bad_isbn or (empty_isbn and hc_data and hc_data.get('id')):
                     verified = bool(hc_data and hc_data.get('id') and hc_data.get('source') in ('ASIN', 'search', 'cache', 'manual link') and asin and aud_data and not skip_meta)
+                    isbn_lang_ = map_language(meta.get('language')) if meta.get('language') else (hc_bl_ or 'English')
+                    if not verified and hc_isbn_sure(hc_data, title, authors, hc_bl_):
+                        # F441 (shadow test 2026-12-03, 68 books): the PRINT ISBN belongs to the book, not to the recording - a sure Hardcover
+                        # match in a known language is enough, no ASIN needed (an ISBN-tied hit is not: the ISBN came from ABS)
+                        verified, isbn_lang_ = True, hc_bl_
                     fix, isbn_confirmed_ = None, False
                     old_isbn_ = normalize_isbn(meta.get('isbn')) or ''  # F389: before abs_update changes meta
                     if 'lock_isbn' in tags:
                         if bad_isbn: logging.info(f"        🔒 ISBN '{meta.get('isbn')}' looks wrong ({bad_isbn}) but is locked")
                     elif verified:
-                        try: fix = hc_replacement_isbn(hc_data, asin, abs_dur, map_language(meta.get('language')) if meta.get('language') else 'English')
+                        try: fix = hc_replacement_isbn(hc_data, asin, abs_dur, isbn_lang_)
                         except SourceBlockedException: fix = None
                         if fix and fix[0] == old_isbn_:
                             # F389 (round 29): Hardcover names exactly this ISBN as the verified book's print edition - it is THIS book's

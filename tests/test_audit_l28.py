@@ -544,7 +544,7 @@ def test_implausible_hardcover_year_in_abs_is_repaired():
     g = A.hc_editions_first_year
     assert g(1956, [1951] * 25 + [1956, 1962]) == 1951 and g(2012, [2009] * 23 + [2012] * 3) == 2009
     assert g(2001, [1995] * 3 + [2001] * 12) is None and g(1991, [1982] * 3 + [1991] * 12) is None   # Grave Peril, Druid of Shannara
-    assert "(Hardcover's {hy_} fits none of its editions)" in SRC and "search_match_score(title, hc_data.get('title') or '', None) >= 0.85" in SRC
+    assert "(Hardcover's {hy_} fits none of its editions)" in SRC and "search_match_score(title, ht, None) >= 0.85" in SRC  # F448: hc_year_title_ok
 
 
 def test_placeholder_only_genres_take_audibles_non_fiction_categories():
@@ -1161,7 +1161,7 @@ def test_hardcover_search_hit_gets_its_editions(monkeypatch):
     ('The Invisible Library': Hardcover's wrong 2005 taken, 15 of 21 editions say 2014)."""
     import inspect, abs_ratings as A
     src = inspect.getsource(A._hardcover_lookup)
-    assert "release_year cached_tags editions(limit:60){ release_date }" in src and "doc = dict(doc, editions=" in src
+    assert "release_year cached_tags \" + HC_EDITIONS_Q" in src and "doc = dict(doc, editions=" in src  # F446: earliest editions first
     d = A.hc_result({'id': 1, 'title': 'T', 'release_year': 2005, 'editions': [{'release_date': '2014-12-01'}] * 15 + [{'release_date': '2005-10-25'}]}, 'search')
     assert A.hc_majority_year(d['year'], d['edition_years'], 2021) == 2014
 

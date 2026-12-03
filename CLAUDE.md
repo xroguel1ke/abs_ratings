@@ -372,6 +372,13 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F402 (round 33 review): abs_update writes a new / renamed FIRST author in two steps (first alone, then all) and restores the old list on failure.
   F403 (round 34): review_sweep keeps 'chapters / replaced_file' unless chapters were written. F404: abs_ratings scans by day CHAPTER_CACHE_ONLY (not quick-mode new books).
   F405-F409 (round 34 sample): AudioBB junk genre; bare Fantasy + bare SF keep the book's OWN SF (never added); description lead (stray ']', foreword-PDF / re-recorded notes); ('(Narrated by X)' title rule reverted: edition labels are wanted); no day-time 'no chapters' review entry when pauses are cache-only.
+  F440-F448 (shadow test 2026-12-03, folder-only library = ABS without file tags): F440 a sure Hardcover match fills an EMPTY year
+  without the Audible cross-check (no ASIN / other edition; hc_fill_year: same checks). F441 its print ISBN without an ASIN (hc_isbn_sure:
+  known language, not ISBN-tied). F442 hc_replacement_isbn: non-audio editions by readers, ISBN-10 'asin' = print, no-language editions
+  whose group fits. F443 hc_other_work: spin-off (Ex), numbered volume of our unnumbered title (Casual Farming 2, Weathering manga),
+  joined title (Tom Sawyer und Huckleberry Finn). F444 an ASIN hit with 0 ratings: the title search's rated book wins. F445 details
+  (narrators/publisher/year/abridged) also within 2 % + shared narrator (same_rec_rt unchanged). F446 editions earliest-first; F447 the
+  language check asks the year's editions. F448 year from an edition-title hit / alternative title + author (translations), not collections.
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
