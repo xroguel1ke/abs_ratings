@@ -1568,7 +1568,8 @@ def abs_set_cover(iid, key, title, url, source, replace=False, fallback=False):
                 os.makedirs(os.path.join(SCRIPT_DIR, 'cover_backup'), exist_ok=True)
                 ext = image_ext(rb.content)  # ABS accepts only png, jpg, jpeg, webp file names on upload (undo)
                 old = os.path.join(SCRIPT_DIR, 'cover_backup', f"{iid}_{RUN_ID}.{ext}")
-                with open(old, 'wb') as f: f.write(rb.content)
+                if not os.path.exists(old):  # F399: never overwrite this run's backup (a retry after a timeout ABS still finished)
+                    with open(old, 'wb') as f: f.write(rb.content)
             except Exception as e:
                 logging.warning(f"        ⚠️ Old cover of '{title}' could not be backed up ({e}): cover NOT replaced")
                 return False

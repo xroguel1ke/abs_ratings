@@ -367,6 +367,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F394 (round 31): watch_changes notes the new reference on the item; LAST_WRITTEN 'ours' only when one() processes it; reverted items keep the old fingerprint.
   F395 (round 31): Audible data from the web page (no 'summary' key, API down) - no Hardcover description and no junk emptying in that run.
   F396-F398 (round 32): cover apply with 1215 px fallback; remove_outlier plan has mid; GENRE_CTX Fantasy/Romance > Contemporary, Romance/Mystery/Thriller > Historical.
+  F399: Historical Thriller in the 'bare Historical goes' sets; a cover backup of the run is never overwritten (retry after timeout).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).

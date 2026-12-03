@@ -1119,7 +1119,7 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
         if not k or k in seen or theme_tag(g): continue
         seen.add(k); res.append(g)
     if {'epic', 'epicfantasy'} <= seen: res = [g for g in res if genre_key(g) != 'epic']
-    if 'historical' in seen and {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery'} & seen:
+    if 'historical' in seen and {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery', 'historicalthriller'} & seen:
         res = [g for g in res if genre_key(g) != 'historical']  # F358: the F301 rule here too ('Historical' flipped in every run, 13 books)
     if 'military' in seen and {'militaryfantasy', 'militarysciencefiction'} & seen:
         res = [g for g in res if genre_key(g) != 'military']  # F368: 'Military' next to 'Military Fantasy' (The Blade Itself, 5 books)
@@ -1253,7 +1253,7 @@ def series_genre_fill(ctx, records):
             if k == 'epic' and 'epicfantasy' in have: continue
             # F377 (parallel review round 25): the F301 / F368 rules here too - 'Historical' next to Historical Fiction was removed by the
             # cleanup and added back by this fill in every run (13 books)
-            if k == 'historical' and have & {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery'}: continue
+            if k == 'historical' and have & {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery', 'historicalthriller'}: continue
             if k == 'military' and have & {'militaryfantasy', 'militarysciencefiction'}: continue
             if (k in SF_SUBGENRES and 'sciencefiction' not in have) or (k in FANTASY_SUBGENRES and 'fantasy' not in have): continue  # sub-genre needs its main
             # F375 (parallel review round 24): a FORMAT of single volumes ('Short Stories' from two novella siblings went onto 8 full novels -
@@ -1492,7 +1492,7 @@ def normalize_genres(ctx, records):
             # user 2026-11-15: 'Epic' next to 'Epic Fantasy' is a duplicate -> Epic Fantasy stays; 'Epic' alone stays 'Epic'
             out = [g for g in out if not (isinstance(g, str) and genre_key(g) == 'epic')]
         if 'historical' in {genre_key(g) for g in out if isinstance(g, str)} and \
-                {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery'} & {genre_key(g) for g in out if isinstance(g, str)}:
+                {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery', 'historicalthriller'} & {genre_key(g) for g in out if isinstance(g, str)}:
             out = [g for g in out if not (isinstance(g, str) and genre_key(g) == 'historical')]  # F301: same rule as Epic (13 books)
         if 'military' in {genre_key(g) for g in out if isinstance(g, str)} and \
                 {'militaryfantasy', 'militarysciencefiction'} & {genre_key(g) for g in out if isinstance(g, str)}:
