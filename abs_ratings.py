@@ -2727,6 +2727,12 @@ def audible_result(p, asin, domain):
 
 _AUD_POOL = ThreadPoolExecutor(max_workers=len(ALL_MARKETS) * 2, thread_name_prefix='audible')  # F346 (workers of several books share it)
 
+def index_summary(res):
+    """F352/F353: the publisher text of the Audible answer a book USES goes into SUMMARY_INDEX (F89 / other-book checks). Called from
+    get_audible_data and before the description step (the preferred-store path bypasses get_audible_data - most books)."""
+    if isinstance(res, dict) and (si_ := res.get('_sum_idx')) and si_[2]:
+        with IO_LOCK: SUMMARY_INDEX[si_[0]] = [si_[1], si_[2]]
+
 def get_audible_data(asin, language, skip=()):
     """Audible ratings + metadata from the catalog API. All marketplaces (minus 'skip') are asked IN PARALLEL (separate servers); the
     first hit in store order wins (the book language's store first). Only when the API could not answer (errors) the product pages are
@@ -2757,8 +2763,7 @@ def get_audible_data(asin, language, skip=()):
             logging.info(f"        ✅ SUCCESS on {domain} (Count: {res['count']}, Rating: {round(safe_float(res['overall']), 2)})")
         else:
             logging.info(f"        ℹ️ Product exists on {domain}, but has no ratings yet.")
-        if (si_ := res.get('_sum_idx')) and si_[2]:
-            with IO_LOCK: SUMMARY_INDEX[si_[0]] = [si_[1], si_[2]]  # F352
+        index_summary(res)  # F352
         return res
     if not api_error:
         logging.info(f"      -> Audible API: ASIN not available on {', '.join(missing) or '-'} (gone from Audible)")
@@ -4819,7 +4824,8 @@ def summary_of_other_asin(asin):
             _SUM_HEAD.clear(); _SUM_HEAD['_'] = len(SUMMARY_INDEX)
             for a2, (t2, s2) in list(SUMMARY_INDEX.items()):
                 if s2: _SUM_HEAD.setdefault(s2[:200], []).append((a2, t2, s2))
-    for a2, t2, s2 in _SUM_HEAD.get(mine[:200], []):
+        cands_ = list(_SUM_HEAD.get(mine[:200], []))  # F353: read under the lock (another thread may rebuild it)
+    for a2, t2, s2 in cands_:
         if a2 != asin and difflib.SequenceMatcher(None, mine[:400], s2[:400]).ratio() >= 0.9: return t2
     return None
 
@@ -8114,8 +8120,12 @@ def process_queue(work_queue, history, failed, recheck):
                     summary = (aud_data or {}).get('summary') if not skip_meta and not body_lock_ else None
                     base_desc = cur_desc
                     # F352: a book imported without a language took no text at all (b_lang None rejected every English text): Audible's language
-                    kept_f89_ = False
-                    own_ = strip_rating_block(cur_desc); b_lang = map_language(meta.get('language') or lang) or map_language(((aud_data or {}).get('meta_raw') or {}).get('language'))
+                    kept_f89_ = False; index_summary(aud_data)  # F353: the preferred-store answer is indexed too (F89 was off for most new books)
+                    own_ = strip_rating_block(cur_desc)
+                    # F353: no ABS language -> the language of the book's OWN text first (a German text must not give way to an English one),
+                    # Audible's only when the own text says nothing
+                    b_lang = map_language(meta.get('language') or lang) or (text_language(own_) if own_ and len(_plain_text(own_)) >= DESC_MIN_LEN else None) \
+                        or map_language(((aud_data or {}).get('meta_raw') or {}).get('language'))
                     t_raw_ = (aud_data or {}).get('title_raw') or ''
                     aud_ok = bool(summary and aud_data and not aud_data.get('related_edition')
                                   and (same_recording(abs_dur, meta.get('narrators'), aud_data) or title_similarity(title, t_raw_) >= 0.7

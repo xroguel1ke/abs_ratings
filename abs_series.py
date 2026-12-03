@@ -1489,9 +1489,10 @@ def manage_tags(ctx, records):
                 'Science-Fiction et fantasy', 'Épique', 'Urbain et paranormal', 'Contemporain', "Women's Adventure", 'Historisch')}
     # F351 (parallel review round 11): every name of Audible's category ladders is a copied category, no tag of yours ('Mystery & Suspense',
     # 'Geography & Cultures', '20th Century' stayed on 9 books)
-    for v_ in (ctx.get('genre_ladders') or {}).values():
+    lad_names = {}  # F353: per BOOK - a ladder name of another book ('Horror', 'Music') may be a tag you chose on purpose
+    for k_, v_ in (ctx.get('genre_ladders') or {}).items():
         for lad in ((v_.get('ladders') if isinstance(v_, dict) else v_) or []):
-            known |= {genre_key(n if isinstance(n, str) else (n or {}).get('name') or '') for n in lad or [] if n}
+            lad_names.setdefault(k_, set()).update(genre_key(n if isinstance(n, str) else (n or {}).get('name') or '') for n in lad or [] if n)
     known.discard('')
     tdrops = {k: {str(x).lower() for x in v} for k, v in (ctx.get('user_tag_drops') or {}).items() if v}  # F351: tags you removed
     changed = 0
@@ -1501,7 +1502,7 @@ def manage_tags(ctx, records):
         new = []
         for t in cur:
             if t.startswith('lock_') or t in managed: new.append(t)
-            elif genre_key(t) in known:
+            elif genre_key(t) in known or genre_key(t) in lad_names.get(f"{r['lib']}_{r['id']}", ()):
                 if (tt := theme_tag(t)) and tt not in new and tt.lower() not in tdrops.get(f"{r['lib']}_{r['id']}", ()): new.append(tt)  # a theme copied into the tags stays a theme tag (F351: not one you removed)
             else: new.append(t)  # the user's own tag
         new = list(dict.fromkeys(new))  # once each ('Dragons' from the book step and from a theme genre)
