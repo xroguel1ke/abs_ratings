@@ -1224,7 +1224,8 @@ def series_genre_fill(ctx, records):
             # F366 (parallel review round 18): an AUDIENCE is no series majority - 'Young Adult' from old file tags of Wayfarers 2/3 went to
             # 1 and 4 (188 adult books): only when this book's own Audible ladders name that audience (or it has none)
             if k in AUDIENCE_GENRES and (lads_ := lads_all.get(key_(r)) if isinstance(lads_all, dict) else None):
-                if not any(k == genre_key(GENRE_TOP.get(str((l_ or [''])[0]).strip(), '')) for l_ in lads_ if l_): continue
+                top_ = dict(GENRE_TOP, **{'Jugendliche & Heranwachsende': 'Young Adult', 'Kinder-Hörbücher': "Children's Audiobooks"})  # F367: German roots
+                if not any(k == genre_key(top_.get(str((l_ or [''])[0]).strip(), '')) for l_ in lads_ if l_): continue
             # a further main genre only for a book that had no real genre (Audible gave none, so the book step keeps it); otherwise the
             # book step would drop a main genre Audible does not name and this step would add it again (ping-pong)
             # Fantasy / Science Fiction may come from the series when the book has neither (Kingkiller novella with only 'Humorous'):

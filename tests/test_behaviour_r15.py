@@ -299,3 +299,12 @@ def test_round18_glued_sentences_and_audience_fill():
     d = A.build_description('<p>the Prince of Thorns.The boy lives. In the U.S.A. we go. e.g.The x. Word/Void series.But in 1991</p>', {}, {})
     assert 'Thorns. The boy' in d and 'series. But' in d and 'U.S.A. we' in d and 'e.g.The' in d
     assert 'k in AUDIENCE_GENRES and (lads_ := lads_all.get(key_(r))' in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'abs_series.py'), encoding='utf-8').read()
+
+
+def test_round19_gr_volume_from_series_and_description_cleanup(monkeypatch):
+    """F367: a numberless title is its series number for Goodreads; PDF shop notes and real line breaks."""
+    A.GR_CTX['series'] = [('Heretical Fishing', '1')]  # (thread-local dict: no monkeypatch.setitem - it cannot delete)
+    try: assert A.gr_volume_conflict('Heretical Fishing', 'Heretical Fishing 6') and not A.gr_volume_conflict('Heretical Fishing', 'Heretical Fishing (Heretical Fishing, #1)')
+    finally: A.GR_CTX['series'] = []
+    d = A.build_description('<p>Story text here.</p><p><b>PLEASE NOTE: When you purchase this title, the accompanying PDF will be available in your Audible Library along with the audio.</b></p><p>Few.\nMy job So</p>', {}, {})
+    assert 'PLEASE NOTE' not in d and 'Few.<br>My job<br>So' in d

@@ -3780,6 +3780,9 @@ def gr_volume_conflict(a, b):
     # F337: only the main title (before ' (') and no comma-grouped number ('Warhammer 40,000: Book 1' hid '#40' vs Book 1)
     tok = lambda s: {strip_lead0(x) for x in re.findall(r'(?<![\d.,])\d+(?:\.\d+)?(?![\d.]|,\d)', str(s or '').split(' (')[0])}
     ka, kb = extract_volume(a), extract_volume(b)
+    # F367 (parallel review round 19): a title without a number ('Heretical Fishing') is volume <series number> - Goodreads' '... 6' page was
+    # taken for book 1 (8966 -> 7 ratings; Path of the Berserker, He Who Fights with Monsters, Falling with Folded Wings)
+    if not ka: ka = {strip_lead0(str(n_)) for _, n_ in (GR_CTX.get('series') or []) if n_ and re.fullmatch(r'\d+(?:\.\d+)?', str(n_).strip())}
     return bool(ka and kb and not ka & kb and not ka & tok(b) and not kb & tok(a))
 
 def gr_page_matches(d, title, authors):
@@ -5024,6 +5027,11 @@ def build_description(current_desc, fresh, old):
     clean_d = re.sub(r'(?s)^\s*\*\*Audible\*\*.*?---\s*\n*', '', clean_d)  # F282: only the old block at the start, never the user's text
     clean_d = re.sub(r'^(?:\s|<br\s*/?>|<p>\s*</p>)+', '', clean_d, flags=re.I).strip()  # F333: Audible's leading empty <p></p> (26 books)
     clean_d = clean_d.replace('\\r\\n', '<br>').replace('\\n', '<br>')  # description loop 2026-11-15: a literal '\n' from a source text
+    clean_d = clean_d.replace('\u2029', '<br><br>').replace('\u2028', '<br>').replace('\r\n', '<br>').replace('\n', '<br>')  # F367: real line breaks / U+2028 (Scion)
+    # F367: Audible's shop notes about a PDF companion (33 + 8 + 5 books) - only these fixed sentences, never 'Includes a bonus PDF of ...'
+    clean_d = re.sub(r'(?i)(?:<p>\s*)?(?:<b>|<strong>)?\s*(?:PLEASE NOTE:\s*)?When you purchase this title, the accompanying (?:PDF|reference material) will be available in your (?:Audible )?Library[^.<]*\.(?:\s*</(?:b|strong)>)?(?:\s*</p>)?', '', clean_d)
+    clean_d = re.sub(r'(?i)(?:<p>\s*)?Supplemental enhancement PDF accompanies the audiobook\.?(?:\s*</p>)?', '', clean_d)
+    clean_d = re.sub(r'(?:<p>\s*)?In deiner Audible-Bibliothek findest du für dieses Hörerlebnis eine PDF-Datei mit zusätzlichem Material\.?(?:\s*</p>)?', '', clean_d)
     # F366 (parallel review round 18): sentences glued at import ('Prince of Thorns.The boy', 'series.But in 1991', 39 books) - only in the
     # text between tags, never in a URL or an abbreviation ('U.S.A.', 'e.g.')
     clean_d = re.sub(r'(?<=>)([^<]+)|^([^<]+)', lambda m_: re.sub(r'(?<=[a-z]{2}[.!?])(?=[A-Z][a-z]{2})', ' ', m_.group(0)) if not re.search(r'https?:|www\.', m_.group(0)) else m_.group(0), clean_d)
@@ -7868,8 +7876,8 @@ def process_queue(work_queue, history, failed, recheck):
                                 # ('Fairy Tale': 'length matches Audible (-3.2 s)' put chapters up to 10.6 s off, the pauses 34/35): that one too
                                 stats['chapters'] += 1
                                 ch_done_ = True
-                            elif new_chs and au0_ and (au0_[1] == SAME_CH_WHY or str(au0_[1]).endswith('kept') or 'no names either' in str(au0_[1])):  # F366: the pauses said 'keep'
-                                logging.info(f"        ℹ️ Chapters kept: {SAME_CH_WHY}")  # never Audible's raw list over its aligned one
+                            elif new_chs and au0_ and (au0_[1] == SAME_CH_WHY or (poor == 'only numbered chapters without names' and (str(au0_[1]).endswith('kept') or 'no names either' in str(au0_[1])))):  # F366/F367: 'keep' only for the names case
+                                logging.info(f"        ℹ️ Chapters kept: {au0_[1]}")  # never Audible's raw list over its aligned one (F367: the real verdict)
                             elif new_chs and au0_ is not None and au0_[1] in ('the audio file cannot be read here', 'pause analysis failed') \
                                     and (why_c.startswith("the file lacks Audible's") or why_c.startswith('length matches Audible')):  # F363: only when the audio was NOT read
                                 # F362 (parallel review round 16): a SHIFTED list (up to 8.5 s off, audit 2026-11-28) only on the file's pauses - the
