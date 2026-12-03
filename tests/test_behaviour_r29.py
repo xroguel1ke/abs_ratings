@@ -57,3 +57,10 @@ def test_author_language_for_books_without_one():
 def test_web_hit_is_unconfirmed():
     """F391: the web scraper's hit is never written directly (review list)"""
     assert "LAST_MATCH.update({'asin': res, 'confirmed': False, 'evidence': ['web search']" in SRC
+
+
+def test_author_language_only_for_the_search():
+    """pre-deploy review: the guessed language feeds only the ASIN search calls, not the ABS-language checks"""
+    assert "slang_ = lang or (author_language(lib_id, authors) if not asin else None)" in SRC
+    assert SRC.count("abs_dur, slang_,") == 4 and "lang = il_" not in SRC
+    assert "and not isbn_confirmed_:  # F389: a confirmed ISBN is no report entry" in SRC

@@ -6329,9 +6329,6 @@ def process_queue(work_queue, history, failed, recheck):
 
                 asin, lang = meta.get('asin'), meta.get('language')
                 authors = [a.get('name') if isinstance(a, dict) else a for a in meta.get('authors', [])]
-                if not lang and not asin and (il_ := author_language(lib_id, authors)):
-                    lang = il_  # F390: for the search only - the language field is written from the found Audible product
-                    logging.info(f"      -> 🌐 No language in ABS: searching as {il_} (your other books of {authors[0]})")
                 ov = OVERRIDES.get(key) or {}
                 if DRY_RUN and isinstance(ov.get('test'), dict): ov = {**ov, **ov['test']}  # F238/F255: test values only in test runs
                 if ov.get('asin') and ov['asin'] != asin:
@@ -6545,7 +6542,11 @@ def process_queue(work_queue, history, failed, recheck):
                 if should_search:
                     search_penalty = True 
                     found = None
-                    target_is_german = str(check_lang).lower() in GERMAN_LANG_CODES
+                    # F390 (round 29): a book without language and without ASIN (no file tags) is searched in its first author's library
+                    # language - for the SEARCH only (pre-deploy review: not as the ABS language for the other checks)
+                    slang_ = lang or (author_language(lib_id, authors) if not asin else None)
+                    if slang_ and not lang: logging.info(f"      -> 🌐 No language in ABS: searching as {slang_} (your other books of {authors[0]})")
+                    target_is_german = str(check_lang or slang_).lower() in GERMAN_LANG_CODES
                     
                     if plaus == 'wrong' or num_conflict: pass  # F263: never the alternate listing of a product judged another book / volume
                     elif target_is_german:
@@ -6579,7 +6580,7 @@ def process_queue(work_queue, history, failed, recheck):
                     if asin and aud_data and aud_data.get('title_raw'):
                         SEARCH_CTX.update({'old_title': aud_data['title_raw'], 'old_authors': ', '.join(aud_data.get('authors_raw') or [])})
                     srch_series = [dict(x, sequence=None) for x in (meta.get('series') or [])] if folder_fix else search_series(lib_id, meta.get("series"))  # ABS number belongs to another volume
-                    if not found: found = find_missing_asin(search_title, authors, abs_dur, lang, raw_title=None if folder_fix else title,
+                    if not found: found = find_missing_asin(search_title, authors, abs_dur, slang_, raw_title=None if folder_fix else title,
                                                             required_lang=lang_target, strict=strict_search and bool(asin),
                                                             only_domain=search_only, narrators=search_narr, abs_series=srch_series)
                     if not found and pref_miss:
@@ -6608,14 +6609,14 @@ def process_queue(work_queue, history, failed, recheck):
                             if aud_data is None: logging.info("      -> ⚠️ ASIN not found in any marketplace: searching all stores")
                             search_only, lang_target = None, None
                             LAST_MATCH.clear()
-                            found = find_missing_asin(search_title, authors, abs_dur, lang, raw_title=title, required_lang=None, strict=wide_strict,
+                            found = find_missing_asin(search_title, authors, abs_dur, slang_, raw_title=title, required_lang=None, strict=wide_strict,
                                                       only_domain=None, narrators=[] if plaus == 'wrong' else search_narr,
                                                       abs_series=search_series(lib_id, meta.get("series")))
                     weak_ = LAST_SEARCH.get('weak')
                     rel_main_ = LAST_SEARCH.get('related')  # F262: the main search's other-edition fallback (later searches reset it)
                     if not found and USE_AUDIBLE_API and meta.get('series') and abs_dur and not search_only and not folder_fix:
                         LAST_MATCH.clear()
-                        found = find_missing_asin_via_series(search_title, authors, abs_dur, lang, raw_title=title, required_lang=lang_target,
+                        found = find_missing_asin_via_series(search_title, authors, abs_dur, slang_, raw_title=title, required_lang=lang_target,
                                                              strict=strict_search and bool(asin), narrators=search_narr,
                                                              abs_series=search_series(lib_id, meta.get('series')))
                     
@@ -6627,7 +6628,7 @@ def process_queue(work_queue, history, failed, recheck):
                         # (Bee Speaker: 3 narrators + author agree, the file is 5 min shorter)
                         logging.info(f"        🔎 Searching with the book folder's title '{ft_}'" + ('' if search_narr else ' (runtime must match to ±2 min)'))
                         LAST_MATCH.clear(); SEARCH_CTX['need_exact_rt'] = not search_narr
-                        found = find_missing_asin(ft_, authors, abs_dur, lang, raw_title=None, required_lang=lang_target, strict=strict_search and bool(asin),
+                        found = find_missing_asin(ft_, authors, abs_dur, slang_, raw_title=None, required_lang=lang_target, strict=strict_search and bool(asin),
                                                   only_domain=None, narrators=search_narr, abs_series=search_series(lib_id, meta.get('series')))
                     if not found and weak_ and weak_.get('series_ok') and 'lock_asin' not in tags and not (ASIN_OWNERS.get(weak_['asin'], set()) - {key}):
                         found = weak_['asin']
@@ -6670,6 +6671,7 @@ def process_queue(work_queue, history, failed, recheck):
                                 asin_from_search = True
                                 if lang_target: lang = lang_target
                                 elif not target_is_german: lang = "English"
+                                elif not lang: lang = slang_  # F390: the German product found by the German search
                                 aud_data = get_audible_data(asin, lang)
                                 if aud_data and aud_data.get('meta_raw'):
                                     raw_l = aud_data['meta_raw'].get('language')
@@ -8228,12 +8230,12 @@ def process_queue(work_queue, history, failed, recheck):
                         # user 2026-11-15: an ASIN in the ISBN field goes (the book has its own ASIN; 135 books, mostly Kindle ASINs)
                         logging.info(f"        🧹 ISBN '{meta.get('isbn')}' is an ASIN, not an ISBN: removed{' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                         fix = ('', 'removed'); isbn_written = True
-                    if not fix and bad_isbn and 'lock_isbn' not in tags:
+                    if not fix and bad_isbn and 'lock_isbn' not in tags and not isbn_confirmed_:  # F389: a confirmed ISBN is no report entry
                         # nothing to decide (no candidate): not on the review list but in the report missing_isbn.json (status page)
                         logging.info(f"        ℹ️ ISBN '{meta.get('isbn')}' looks wrong ({bad_isbn}); no verified replacement, left unchanged (ISBN report)")
                         reports['isbn'][key] = {'key': key, 'title': title, 'author': ', '.join(authors or []), 'isbn': meta.get('isbn'), 'reason': bad_isbn,
                                                 'hardcover_asked': bool(HARDCOVER_ENABLED and not HC_STATE.get('disabled')), 'ts': datetime.now().strftime('%Y-%m-%d')}
-                if not bad_isbn or isbn_written: reports['isbn'].pop(key, None)
+                if not bad_isbn or isbn_written or (bad_isbn and isbn_confirmed_): reports['isbn'].pop(key, None)
                 gr_title = (aud_data or {}).get('title_raw') or search_title  # Audible's clean title searches best
                 cached_url = ov.get('goodreads') or (None if item.get('_manual_trigger') else GR_CACHE.get(key))
                 hc_gids = (hc_data or {}).get('gr_ids') or (hc_fetch_gr_ids(hc_data['id']) if hc_data and hc_data.get('id') and GOODREADS_ENABLED and not GR_STATE['blocked'] and 'goodreads' in src_due else [])
