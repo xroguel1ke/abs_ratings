@@ -6091,14 +6091,17 @@ def title_drops_volume(cur, new, series):
     one of the book's series while the current title carries that series' own number - taking it would drop the volume. True = keep."""
     nn = normalize_title_text(new or '')
     if not nn or re.search(r'\d', new or ''): return False
-    nums = re.findall(r'\d+(?:\.\d+)?', cur or '')
+    # regression 2026-12-03: only a number AT THE END of the current title ('Hell Mode - Volume 1') - 'Children of Time, Book 1:
+    # Children of Time' names the book itself after the label, Audible's 'Children of Time' drops nothing
+    mt_ = re.search(r'(?i)(?:vol\.?|volume|book|band|teil|part|#)?\s*(\d+(?:\.\d+)?)\s*$', cur or '')
+    nums = [mt_.group(1)] if mt_ else []
     for x in series or []:
         if not isinstance(x, dict) or normalize_title_text(x.get('name') or '') != nn: continue
         q = str(x.get('sequence') or '').strip()
         if re.fullmatch(r'\d+(?:\.\d+)?', q) and any(float(n) == float(q) for n in nums): return True
     return False
 
-def audible_title_label_cut(t, series):
+def audible_title_label_cut(t, series, cur=None):
     """F455 (shadow test 2026-12-03 P5, 'Sea of Swords' -> Audible's 'Sea of Swords: Legend of Drizzt: Paths of Darkness, Book 3'): a new
     book does not take the series label Audible appends after ': ' (RE_SERIES_LABEL_SUB) - only when the label names one of the book's /
     Audible's series (a number in it), and the rest is neither only a series name ('The Godling Chronicles: The Reborn King, Book 6') nor
@@ -6111,6 +6114,11 @@ def audible_title_label_cut(t, series):
     if any(normalize_title_text(head) == normalize_title_text(x['name']) for x in ser): return t
     pl = lambda s: ' ' + re.sub(r'[\W_]+', ' ', fold_accents(s or '').lower()).strip() + ' '
     named = any(pl(x['name']).strip() and pl(x['name']) in pl(tail) for x in ser)
+    if cur is not None:
+        # pre-deploy review: 'Neon Genesis Evangelion: ANIMA, Vol. 2' / 'Star Wars: Thrawn Ascendancy, Book 1' - the tail IS the book's
+        # title (its series name is in the current title) or the head shares no word with it: nothing is cut
+        cw_ = set(pl(cur).split())
+        if any(pl(x['name']).strip() and pl(x['name']) in pl(cur) and pl(x['name']) in pl(tail) for x in ser) or not (set(pl(head).split()) & cw_): return t
     return head if named and re.search(r'\d', tail) else t
 
 def hc_series_foreign(name, hc, title, aud_title=None, book_lang=None):
@@ -7382,7 +7390,7 @@ def process_queue(work_queue, history, failed, recheck):
                         # F455 (shadow test 2026-12-03 P5): Audible's appended series label ('Sea of Swords: Legend of Drizzt: Paths of Darkness,
                         # Book 3') is no part of a new book's title
                         aud_ser_ = ser_ + _aud_series_list(md_raw.get('series'))
-                        aud_nb_ = audible_title_label_cut(fmt_(aud_title), aud_ser_)
+                        aud_nb_ = audible_title_label_cut(fmt_(aud_title), aud_ser_, cur_)
                         if aud_nb_ != fmt_(aud_title): logging.info(f"        ✂️ Audible's title '{aud_title}' without its series label: '{aud_nb_}'")
                         new_t = cur_ if same_lbl or normalize_title_text(aud_nb_) == normalize_title_text(cur_) or not new_book_title_ok(cur_, aud_nb_, folder_book_title(item_data)) else aud_nb_
                         if new_t != cur_ and title_drops_volume(cur_, new_t, aud_ser_):
@@ -8743,7 +8751,7 @@ def process_queue(work_queue, history, failed, recheck):
                         # Spellblades' 2: 2019 in ABS, Hardcover's only edition the English one of 2021); the original is earlier
                         if hy_ and hy_ok and str(hy_).isdigit() and 1400 < int(hy_) <= datetime.now().year and (not ay_ or int(hy_) <= int(ay_)) \
                                 and hc_year_plausible(hy_, hc_data.get('edition_years'), ln457_) \
-                                and not (is_light_novel(meta.get('genres')) and str(meta.get('publishedYear') or '').strip().isdigit()
+                                and not (ln457_ and str(meta.get('publishedYear') or '').strip().isdigit()
                                          and int(hy_) > int(str(meta.get('publishedYear')).strip())) \
                                 and str(hy_) != str(meta.get('publishedYear') or '').strip() and 'lock_year' not in tags and not skip_meta \
                                 and hc_year_language_ok(hc_data, hy_, map_language(meta.get('language') or lang), is_light_novel(meta.get('genres'))) \

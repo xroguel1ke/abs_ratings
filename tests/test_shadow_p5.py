@@ -186,3 +186,15 @@ def test_f456_every_year_skip_is_logged():
     assert any("Hardcover's year 2009 not taken: it fits none of its editions" in x for x in lines), [x for x in lines if 'ear' in x]
     assert A.hc_year_skip_reason(2025, True, 2022, [], '2022', False, False, False, False) == "later than Audible's release of this recording (2022)"
     assert A.hc_year_skip_reason(2015, True, 2022, [2015], '2015', False, False, False, False) is None  # the same year: nothing to say
+
+
+def test_p5_review_fixes():
+    """pre-deploy review / regression: F455 never cuts a franchise or own-series title; F454 only a number at the END; F457 'never later' uses the hint flag"""
+    import abs_ratings as A
+    c = A.audible_title_label_cut
+    assert c('Neon Genesis Evangelion: ANIMA, Vol. 2', [{'name': 'ANIMA', 'sequence': '2'}], 'ANIMA, Vol. 2') == 'Neon Genesis Evangelion: ANIMA, Vol. 2'
+    assert c('Star Wars: Thrawn Ascendancy, Book 1', [{'name': 'Thrawn Ascendancy', 'sequence': '1'}], 'Chaos Rising') == 'Star Wars: Thrawn Ascendancy, Book 1'
+    assert c('Sea of Swords: Legend of Drizzt: Paths of Darkness, Book 3', [{'name': 'Legend of Drizzt: Paths of Darkness', 'sequence': '3'}], 'Sea of Swords') == 'Sea of Swords'
+    assert not A.title_drops_volume('Children of Time, Book 1: Children of Time', 'Children of Time', [{'name': 'Children of Time', 'sequence': '1'}])
+    assert A.title_drops_volume('Hell Mode - Volume 1', 'Hell Mode', [{'name': 'Hell Mode', 'sequence': '1'}])
+    assert "and not (ln457_ and str(meta.get('publishedYear')" in open(A.__file__, encoding='utf-8').read()
