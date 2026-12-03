@@ -319,3 +319,12 @@ def test_round20_gr_series_numbering_and_military():
         assert A.gr_volume_conflict('Heretical Fishing', 'Heretical Fishing 6') and not A.gr_volume_conflict('Heretical Fishing', 'Heretical Fishing 1')
     finally: A.GR_CTX['series'] = []
     assert 'Military' not in S.rebuild_genres(['Fantasy', 'Military', 'Military Fantasy'], [['Science Fiction & Fantasy', 'Fantasy', 'Military']])
+
+
+def test_round21_gr_own_series_parenthesis():
+    """F369: Goodreads' '(Series, #N)' counts when it names the book's OWN series (The Remaining: Trust #7 vs The Remaining #1)."""
+    A.GR_CTX['series'] = [('The Remaining', '7')]
+    try:
+        assert A.gr_volume_conflict('The Remaining: Trust', 'The Remaining (The Remaining, #1)')
+        assert not A.gr_volume_conflict('The Remaining: Trust', 'The Remaining: Trust (The Remaining, #7)')
+    finally: A.GR_CTX['series'] = []

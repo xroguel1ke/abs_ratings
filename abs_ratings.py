@@ -3785,6 +3785,11 @@ def gr_volume_conflict(a, b):
     if not ka:
         ka = {f"{float(n_):g}" for _, n_ in (GR_CTX.get('series') or []) if n_ and re.fullmatch(r'\d+(?:\.\d+)?', str(n_).strip())}  # F368: '1.0' = '#1'
         kb = extract_volume(str(b or '').split(' (')[0])  # F368: only the MAIN title - '(Legacy of the Drow, #4)' is Goodreads' own numbering
+        # F369: ... unless that parenthesis names one of the book's OWN series ('The Remaining (The Remaining, #1)' for The Remaining: Trust #7)
+        if (m_ := re.search(r'\(([^()]*?),?\s*(?:#|Book\s+)(\d+(?:\.\d+)?)\)\s*$', str(b or ''))) and any(
+                title_similarity(re.sub(r'(?i)\b(series|saga|novels?)\b', '', m_.group(1)).strip(), re.sub(r'(?i)\b(series|saga|novels?)\b', '', str(n_ or '')).strip()) >= 0.9
+                for n_, _ in (GR_CTX.get('series') or [])):
+            kb = kb | {f"{float(m_.group(2)):g}"}
     return bool(ka and kb and not ka & kb and not ka & tok(b) and not kb & tok(a))
 
 def gr_page_matches(d, title, authors):
