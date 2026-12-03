@@ -4079,8 +4079,9 @@ if not (recorder.RECORD_DIR or recorder.REPLAY_DIR):  # live: also the role of e
     HC_BOOK_FIELDS += " description cached_tags"  # user 2026-11-16: fallback description / genres when Audible has none
 # Hits that are not the book itself (unless the ABS title says so too)
 RE_HC_SPECIAL = re.compile(r'(?i)\b(graphic novel|comic|manga|coloring|colouring|adventure module|sourcebook|summary of|study guide|'
-                           r'sparknotes|cliffsnotes|box(?:ed)? set|boxset|omnibus|collection|collector\W?s edition|books? \d+\s*[-–&]\s*\d+|summary|workbook|'
-                           r'special edition|anniversary edition|deluxe edition)\b')  # F364: 'The Hidden Kingdom: Special Edition' (0 ratings) won
+                           r'sparknotes|cliffsnotes|box(?:ed)? set|boxset|omnibus|collection|collector\W?s edition|books? \d+\s*[-–&]\s*\d+|summary|workbook)\b')
+# F364/F366: edition labels apart - an ABS title 'Elantris: Tenth Anniversary Special Edition' must not switch off the FORMAT checks above
+RE_HC_EDITION = re.compile(r'(?i)\b(special edition|anniversary edition|deluxe edition)\b')
 # Hardcover main titles that name a whole series ('The High Druid of Shannara Trilogy')
 RE_HC_SET_TITLE = re.compile(r'(?i)\b(trilogy|duology|quartet|quintet|series|saga|set|bundle|collection|books?\s*\d+\s*[-–]\s*\d+)\s*$')
 RE_HC_SLUG = re.compile(r'hardcover\.app/books/([\w-]+)')
@@ -4495,6 +4496,9 @@ def hc_acceptable(targets, authors, book, min_score, abs_series=(), extra_names=
         # exception: the label is only in the SUBTITLE of the main book (Hardcover lists 'Harry Potter and the Prisoner of Azkaban'
         # with the subtitle 'Collector's Edition', 1000s of ratings) and the title is exactly ours -> the work itself, not an edition
         return False, score, f"other format ('{m.group(0)}')"
+    if (m := RE_HC_EDITION.search(found_text)) and not any(RE_HC_EDITION.search(t) for t in targets) and not (
+            not RE_HC_EDITION.search(book.get('title') or '') and (book.get('ratings_count') or 0) >= 100):
+        return False, score, f"special edition ('{m.group(0)}')"  # F364: 'The Hidden Kingdom: Special Edition' (0 ratings) won
     if book.get('compilation') and not any(RE_HC_SPECIAL.search(t) for t in targets):
         # 'Midnight Tides' is flagged as compilation because Parts 1+2 exist separately, but it sits as ONE book (single position) in its series
         pos = fs.get('position')
@@ -4556,7 +4560,7 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
             book = ((data or {}).get('books') or [None])[0]
         # F364 (parallel review round 17): a cached EDITION without ratings ('The Hidden Kingdom: Special Edition', 0) was kept for good -
         # such a cache entry is searched again (the main book has the ratings)
-        if book and not int(book.get('ratings_count') or 0) and RE_HC_SPECIAL.search(str(book.get('title') or '')):
+        if book and not int(book.get('ratings_count') or 0) and RE_HC_EDITION.search(str(book.get('title') or '')):
             logging.info(f"        ↪️ Cached Hardcover '{book.get('title')}' is a special edition without ratings: searching again..."); book = None
         elif book: return hc_result(book, 'cache')
         else: logging.info("        ↪️ Cached Hardcover book not found anymore, searching again...")
@@ -5020,6 +5024,9 @@ def build_description(current_desc, fresh, old):
     clean_d = re.sub(r'(?s)^\s*\*\*Audible\*\*.*?---\s*\n*', '', clean_d)  # F282: only the old block at the start, never the user's text
     clean_d = re.sub(r'^(?:\s|<br\s*/?>|<p>\s*</p>)+', '', clean_d, flags=re.I).strip()  # F333: Audible's leading empty <p></p> (26 books)
     clean_d = clean_d.replace('\\r\\n', '<br>').replace('\\n', '<br>')  # description loop 2026-11-15: a literal '\n' from a source text
+    # F366 (parallel review round 18): sentences glued at import ('Prince of Thorns.The boy', 'series.But in 1991', 39 books) - only in the
+    # text between tags, never in a URL or an abbreviation ('U.S.A.', 'e.g.')
+    clean_d = re.sub(r'(?<=>)([^<]+)|^([^<]+)', lambda m_: re.sub(r'(?<=[a-z]{2}[.!?])(?=[A-Z][a-z]{2})', ' ', m_.group(0)) if not re.search(r'https?:|www\.', m_.group(0)) else m_.group(0), clean_d)
     clean_d = re.sub(r'(?is)<a\b[^>]*>(.*?)</a>', r'\1', clean_d)  # F364: no links ('adrift. So' auto-linked to adrift.so - Nothing but Brew Skies)
     clean_d = re.sub(r'(?<=[a-z,;])\s*<br\s*/?>\s*(?=[a-z])', ' ', clean_d)  # F364: a hard-wrapped source line ('But to <br />do so he must')
     clean_d = re.sub(r'(?:<br\s*/?>\s*){3,}', '<br><br>', clean_d, flags=re.I)  # 2026-11-16: Audible's '<br /><br /><br />' = an empty line too many
@@ -7861,7 +7868,7 @@ def process_queue(work_queue, history, failed, recheck):
                                 # ('Fairy Tale': 'length matches Audible (-3.2 s)' put chapters up to 10.6 s off, the pauses 34/35): that one too
                                 stats['chapters'] += 1
                                 ch_done_ = True
-                            elif new_chs and au0_ and au0_[1] == SAME_CH_WHY:
+                            elif new_chs and au0_ and (au0_[1] == SAME_CH_WHY or str(au0_[1]).endswith('kept') or 'no names either' in str(au0_[1])):  # F366: the pauses said 'keep'
                                 logging.info(f"        ℹ️ Chapters kept: {SAME_CH_WHY}")  # never Audible's raw list over its aligned one
                             elif new_chs and au0_ is not None and au0_[1] in ('the audio file cannot be read here', 'pause analysis failed') \
                                     and (why_c.startswith("the file lacks Audible's") or why_c.startswith('length matches Audible')):  # F363: only when the audio was NOT read

@@ -290,5 +290,12 @@ def test_round17_description_links_and_wraps():
     d = A.build_description('<p>feeling somewhat <a href="http://adrift.so/">adrift.</a></p> <p><a href="http://adrift.so/">So</a>, when</p><p>But to <br />do so. Next<br />Line</p>',
                             {'Audible': {'val': 4.5, 'count': 100}}, {})
     assert '<a ' not in d and 'adrift.</p>' in d and 'But to do so.' in d and 'Next<br />Line' in d
-    assert A.RE_HC_SPECIAL.search('The Hidden Kingdom: Special Edition')
+    assert A.RE_HC_EDITION.search('The Hidden Kingdom: Special Edition') and not A.RE_HC_SPECIAL.search('Elantris: Tenth Anniversary Special Edition')
     assert 'Exploration & Discoveries' not in str(S.genres_from_audible([["Children's Audiobooks", 'Literature & Fiction', 'Historical Fiction', 'Exploration & Discoveries']]))
+
+
+def test_round18_glued_sentences_and_audience_fill():
+    """F366: glued sentences get their space (not abbreviations / URLs); an audience genre is no series majority."""
+    d = A.build_description('<p>the Prince of Thorns.The boy lives. In the U.S.A. we go. e.g.The x. Word/Void series.But in 1991</p>', {}, {})
+    assert 'Thorns. The boy' in d and 'series. But' in d and 'U.S.A. we' in d and 'e.g.The' in d
+    assert 'k in AUDIENCE_GENRES and (lads_ := lads_all.get(key_(r))' in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'abs_series.py'), encoding='utf-8').read()

@@ -427,7 +427,7 @@ def test_aligned_chapters_already_there_are_not_written_again(monkeypatch):
     moved = [dict(chs[0]), dict(chs[1], start=101.5)]
     assert A.audio_chapters('i', 'k', 't', {}, moved, 200.0, ([], 0, 0))[0] and len(writes) == 1
     # the caller never writes Audible's raw list over its aligned one, and a list within 3 s is Audible's already
-    i = SRC.index("elif new_chs and au0_ and au0_[1] == SAME_CH_WHY:")
+    i = SRC.index("elif new_chs and au0_ and (au0_[1] == SAME_CH_WHY")
     assert i < SRC.index("elif new_chs and abs_set_chapters(iid, key, title, new_chs, abs_chs, 'audible_chapters')") and 'au0_ = None' in SRC[i - 1500:i]
     assert "if new_chs and (same_chapters(new_chs, abs_chs, tol=3.0) or (" in SRC
     assert "if new and A.same_chapters(new, chs0):" in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chapter_check.py'), encoding='utf-8').read()
