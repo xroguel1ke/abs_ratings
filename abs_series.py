@@ -1487,6 +1487,13 @@ def manage_tags(ctx, records):
                 'Animals & Nature', 'Christian Fiction', 'Collections & Anthologies', 'Anthologien & Kurzgeschichten', 'Kulturen & Geografie',
                 'Mit Videospiel-', 'Film- & Fernsehbezug', 'Belletristik', 'Mystery, Thriller & Suspense', 'Kinder-Hörbücher', 'Jugendliche & Heranwachsende',
                 'Science-Fiction et fantasy', 'Épique', 'Urbain et paranormal', 'Contemporain', "Women's Adventure", 'Historisch')}
+    # F351 (parallel review round 11): every name of Audible's category ladders is a copied category, no tag of yours ('Mystery & Suspense',
+    # 'Geography & Cultures', '20th Century' stayed on 9 books)
+    for v_ in (ctx.get('genre_ladders') or {}).values():
+        for lad in ((v_.get('ladders') if isinstance(v_, dict) else v_) or []):
+            known |= {genre_key(n if isinstance(n, str) else (n or {}).get('name') or '') for n in lad or [] if n}
+    known.discard('')
+    tdrops = {k: {str(x).lower() for x in v} for k, v in (ctx.get('user_tag_drops') or {}).items() if v}  # F351: tags you removed
     changed = 0
     for r in records:
         if r['tags'] & {'lock_all', 'lock_metadata', 'lock_tags'}: continue
@@ -1495,11 +1502,11 @@ def manage_tags(ctx, records):
         for t in cur:
             if t.startswith('lock_') or t in managed: new.append(t)
             elif genre_key(t) in known:
-                if (tt := theme_tag(t)) and tt not in new: new.append(tt)  # a theme copied into the tags stays as a theme tag
+                if (tt := theme_tag(t)) and tt not in new and tt.lower() not in tdrops.get(f"{r['lib']}_{r['id']}", ()): new.append(tt)  # a theme copied into the tags stays a theme tag (F351: not one you removed)
             else: new.append(t)  # the user's own tag
         new = list(dict.fromkeys(new))  # once each ('Dragons' from the book step and from a theme genre)
         for tt in sorted(r.get('_themes') or ()):
-            if tt not in new: new.append(tt)
+            if tt not in new and tt.lower() not in tdrops.get(f"{r['lib']}_{r['id']}", ()): new.append(tt)  # F351
         # 'Audible 4.5+' (user 2026-11-15): Audible's overall rating of the rating block >= 4.5 with at least 50 ratings; gone when it drops
         m_ = re.search(r'Audible \((\d+)\):(?:<br\s*/?>|\s)*\S*\s*\S*\s*([\d.]+) / 5 - (?:Overall|Gesamt)', r.get('description') or '')
         # user 2026-11-15: cumulative - a 4.8 book has 'Audible 4.5+', 'Audible 4.7+' and 'Audible 4.8+' (filter 4.7+ = everything >= 4.7)

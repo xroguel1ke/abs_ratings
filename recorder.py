@@ -41,7 +41,8 @@ def install():
         # up to 25 parallel test containers. A REUSE run now sends NOTHING live without RECORD_ALLOW_LIVE=1
         if RECORD_DIR and not REPLAY_DIR and not reuse and (any(h in url for h in no_live) or (os.environ.get("RECORD_REUSE") == "1" and os.environ.get("RECORD_ALLOW_LIVE") != "1")):
             with open(os.path.join(folder, "_misses.jsonl"), "a", encoding="utf-8") as f:
-                f.write(json.dumps({"method": method, "url": url, "params": kw.get("params"), "blocked": "no live requests to this host"}, default=str) + "\n")
+                f.write(json.dumps({"method": method, "url": url, "params": kw.get("params"), "blocked": "no live requests to this host" if any(h in url for h in no_live)
+                                    else "REUSE run without RECORD_ALLOW_LIVE=1"}, default=str) + "\n")
             r = requests.Response(); r.status_code, r._content, r.url = 599, b"", url
             return r
         if REPLAY_DIR or reuse:

@@ -27,7 +27,7 @@ fi
 LIB=$(jq -r '.LIBRARY_IDS' "$SET")
 HCT=$(jq -r '.HARDCOVER_TOKEN' "$SET")
 HC_ON=true; [ "$HARDCOVER_OFF" = "1" ] && HC_ON=false
-EXTRA=(-e RECORD_DIR=/src/tests/private/recordings -e RECORD_REUSE=${REUSE:-0})
+EXTRA=(-e RECORD_DIR=/src/tests/private/recordings -e RECORD_REUSE=${REUSE:-0} -e RECORD_ALLOW_LIVE=${RECORD_ALLOW_LIVE:-${LIVE:-0}})  # F350: a live batch sets LIVE=1 (F345 blocks everything else)
 [ "$MODE" = "replay" ] && EXTRA=(-e REPLAY_DIR=/src/tests/private/recordings)
 timeout 14400 docker run --rm --cpuset-cpus=${ABS_CPUS:-0-9,12-31} --name "abs_ratings_test_${R}" --network host -e PYTHONDONTWRITEBYTECODE=1 -e WORKERS="${WORKERS:-3}" \
   -v "$DEV":/src -v "$DATA":/data \

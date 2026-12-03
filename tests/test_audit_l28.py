@@ -1926,3 +1926,28 @@ def test_round10():
     assert 'RECORD_ALLOW_LIVE' in open('recorder.py', encoding='utf-8').read()  # F345
     src = open('abs_ratings.py', encoding='utf-8').read()
     for t in ('F342', 'F344', 'F346', 'F347'): assert t in src, t
+
+
+def test_round11_language_verdict():
+    """F350: no series / narrator evidence stays 'unclear'; a series match up to 10 min off is the same recording."""
+    aud = {'title_raw': 'Blood Moon', 'narrators_raw': [], 'runtime_sec': 600 * 60, 'meta_raw': {}}
+    assert A.language_verdict('Blood Moon', [], aud, False, [], abs_dur=615 * 60) == 'unclear'
+    aud2 = {'title_raw': 'Dune', 'narrators_raw': [], 'runtime_sec': 1260 * 60, 'meta_raw': {'series': [{'name': 'Dune'}]}}
+    assert A.language_verdict('Dune', [], aud2, False, ['Dune'], abs_dur=1264 * 60) == 'abs_wrong'
+
+
+def test_round11_covers_tags():
+    """F351."""
+    A.COVER_STATE['i_t'] = 'B1@small:2020-01-01'; assert A.cover_due('i_t', 'B1')
+    A.COVER_STATE['i_t'] = 'B1@orig'; assert not A.cover_due('i_t', 'B1')
+    A.COVER_STATE.pop('i_t', None)
+    src = open('abs_series.py', encoding='utf-8').read(); assert 'tdrops' in src and "known.discard('')" in src
+
+
+def test_round11_descriptions():
+    """F352."""
+    import webui.core as C
+    old = A.build_description('Old text', {'Audible': {'val': 4.5, 'count': 100}}, {})
+    assert '<br><br>' not in C.keep_rating_block(old, 'New text')
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    assert 'kept_f89_' in src and "_SUM_HEAD.get('_') != len(SUMMARY_INDEX)" in src and "res['_sum_idx']" in src

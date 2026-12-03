@@ -67,7 +67,7 @@ def test_cover_of_the_accepted_asin_for_recent_books():
     # user 2026-11-28 ('1922': metadata synced, the old cover stayed): a recently added book takes the cover of its accepted ASIN
     src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'abs_ratings.py')).read()
     assert "cover_ok_ = cover_verified or bool(lib_ok_ and asin and not lang_conflict and not aud_data.get('related_edition'))" in src
-    assert '(cover_ok_ and (UPDATE_COVERS or id_switch) and has_cover and COVER_STATE.get(iid) != cover_token(asin))' in src
+    assert '(cover_ok_ and (UPDATE_COVERS or id_switch) and has_cover and cover_due(iid, asin))' in src  # F351
 
 
 def test_series_number_with_label_word_becomes_audibles():

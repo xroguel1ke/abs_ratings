@@ -1014,8 +1014,8 @@ def language_verdict(abs_title, abs_narrators, aud, lang_locked, abs_series_name
     # F343 (parallel review round 10): a series name is the same in both languages (Dune, Eragon, Witcher) - without a narrator it says the
     # LANGUAGE of ABS is wrong only when the runtime is the same recording (+-2 min); a clearly other length = another language edition
     rt_ = float(aud.get('runtime_sec') or 0)
-    if abs_dur and rt_ and abs(float(abs_dur) - rt_) > 600: return 'asin_wrong'
-    if a_ser and b_ser: return 'abs_wrong' if (not abs_dur or not rt_ or abs(float(abs_dur) - rt_) <= 120) else 'unclear'
+    if a_ser and b_ser:  # F350: only here (no series / narrator evidence stays 'unclear'); up to 10 min = the same recording (other master)
+        return 'asin_wrong' if (abs_dur and rt_ and abs(float(abs_dur) - rt_) > 600) else 'abs_wrong'
     return 'unclear'
 
 def volume_conflict(abs_title, aud_title, aud_sub):
@@ -1444,7 +1444,8 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
         journal_last(key, 'asin')
         gone_ = _UNDONE_TAGS.get(key) or set()
         had_ = {str(t).lower() for t in (old_tags or [])}
-        if gone_ and (drop_ := [t for t in tags if str(t).lower() in gone_ and str(t).lower() not in had_]):
+        if gone_ and (drop_ := [t for t in tags if str(t).lower() in gone_ and str(t).lower() not in had_
+                                and not re.fullmatch(r'(?:audible|hardcover) \d\.\d\+', str(t).lower())]):  # F351: rating tags follow the rating
             logging.info(f"        ↩️ tags {drop_} were undone by you before - not added again")
             tags = [t for t in tags if t not in drop_]
             if sorted(map(str, tags)) == sorted(map(str, old_tags or [])): tags = None
@@ -2699,8 +2700,9 @@ def audible_result(p, asin, domain):
             if up_ and up_ not in categories: categories.append(up_)
     res['narrators_raw'] = [n['name'].strip() for n in (p.get('narrators') or []) if str(n.get('name') or '').strip()]
     res['summary'] = strip_promo_lead(p.get('publisher_summary') or p.get('merchandising_summary'))
-    if res['summary'] and p.get('asin'):
-        with IO_LOCK: SUMMARY_INDEX[p['asin']] = [p.get('title') or '', _sum_norm(res['summary'])[:800]]
+    # F352 (parallel review round 11): the index entry only for the store answer get_audible_data USES, and only from the publisher text -
+    # every store wrote it (the last one won, merchandising teasers of 67 chars); kept here as a candidate
+    res['_sum_idx'] = (p['asin'], p.get('title') or '', _sum_norm(strip_promo_lead(p.get('publisher_summary')))[:800]) if p.get('publisher_summary') and p.get('asin') else None
     res['adult'] = bool(p.get('is_adult_product'))
     imgs = {k: v for k, v in (p.get('product_images') or {}).items() if str(k).isdigit() and v}
     if imgs:
@@ -2755,6 +2757,8 @@ def get_audible_data(asin, language, skip=()):
             logging.info(f"        ✅ SUCCESS on {domain} (Count: {res['count']}, Rating: {round(safe_float(res['overall']), 2)})")
         else:
             logging.info(f"        ℹ️ Product exists on {domain}, but has no ratings yet.")
+        if (si_ := res.get('_sum_idx')) and si_[2]:
+            with IO_LOCK: SUMMARY_INDEX[si_[0]] = [si_[1], si_[2]]  # F352
         return res
     if not api_error:
         logging.info(f"      -> Audible API: ASIN not available on {', '.join(missing) or '-'} (gone from Audible)")
@@ -4811,8 +4815,8 @@ def summary_of_other_asin(asin):
     mine = (SUMMARY_INDEX.get(asin) or [None, ''])[1]
     if not mine or len(mine) < 120: return None
     with IO_LOCK:
-        if not _SUM_HEAD:
-            _SUM_HEAD['_'] = True
+        if _SUM_HEAD.get('_') != len(SUMMARY_INDEX):  # F352: rebuilt when the index grew (new imports of this run were never indexed)
+            _SUM_HEAD.clear(); _SUM_HEAD['_'] = len(SUMMARY_INDEX)
             for a2, (t2, s2) in list(SUMMARY_INDEX.items()):
                 if s2: _SUM_HEAD.setdefault(s2[:200], []).append((a2, t2, s2))
     for a2, t2, s2 in _SUM_HEAD.get(mine[:200], []):
@@ -5573,6 +5577,29 @@ def _undone_ids():
         except OSError: pass
         _UNDONE_VAL['_ids'] = ids
     return _UNDONE_VAL['_ids']
+
+def cover_undone(key):
+    """F351 (parallel review round 11): the newest real cover write of this book was undone by you - the fill must not set it again."""
+    if '_cover_last' not in _UNDONE_VAL:
+        last = {}
+        try:
+            for l in open(CHANGES_FILE, encoding='utf-8'):
+                if '"cover"' not in l: continue
+                try: e = json.loads(l)
+                except ValueError: continue
+                if e.get('field') == 'cover' and not e.get('dry_run') and e.get('key'): last[e['key']] = f"{e['run']}|{e['item']}|{e['field']}|{e['ts']}"
+        except OSError: pass
+        _UNDONE_VAL['_cover_last'] = last
+    return _UNDONE_VAL['_cover_last'].get(key) in _undone_ids()
+
+def cover_due(iid, asin):
+    """F351: a cover that only came in the 1215 px fallback ('<asin>@small:<date>') is tried in original size again after 30 days."""
+    st = str(COVER_STATE.get(iid) or '')
+    if st == cover_token(asin): return False
+    if st.startswith(f"{asin}@small:"):
+        try: return (datetime.now() - datetime.fromisoformat(st.split(':', 1)[1])).days >= 30
+        except ValueError: return True
+    return True
 
 def block_lost(key, item):
     """Our rating block is gone from the description (an ABS rescan of the book folder reloads the old description - 86 Vol. 6,
@@ -7674,13 +7701,15 @@ def process_queue(work_queue, history, failed, recheck):
                     if aud_data.get('cover_url') and not has_cover and FILL_COVERS and not lang_conflict and not fill_ok:
                         logging.info(f"        🖼️ No cover set: {'only another edition matched' if aud_data.get('related_edition') else 'no accepted ASIN'}")
                     if aud_data.get('cover_url') and not lang_conflict and ((FILL_COVERS and not has_cover and fill_ok) or
-                                                                            (cover_ok_ and (UPDATE_COVERS or id_switch) and has_cover and COVER_STATE.get(iid) != cover_token(asin))):
+                                                                            (cover_ok_ and (UPDATE_COVERS or id_switch) and has_cover and cover_due(iid, asin))):
                         if 'lock_cover' in tags: logging.info("        🔒 Cover Update Skipped (Locked)")
+                        elif not has_cover and cover_undone(key): logging.info("        ↩️ Cover not set: you undid this book's cover before")  # F351
                         elif cover_used := next((u for u in dict.fromkeys(filter(None, (aud_data['cover_url'], aud_data.get('cover_url_small'))))
                                                  if abs_set_cover(iid, key, title, u, 'audible_cover' if not has_cover else 'audible_cover_verified', replace=has_cover,
                                                                   fallback=u == aud_data['cover_url'] and bool(aud_data.get('cover_url_small')) and aud_data['cover_url_small'] != u)), None):
                             stats['cover_added'] += 1
-                            COVER_STATE[iid] = cover_token(asin)
+                            # F351: only the original size is '@orig' - the 1215 px fallback was never upgraded (6 books)
+                            COVER_STATE[iid] = cover_token(asin) if cover_used == aud_data['cover_url'] else f"{asin}@small:{datetime.now().date().isoformat()}"
                             if not DRY_RUN:
                                 with IO_LOCK: COVER_RETRY.pop(key, None)
                             logging.info(f"        🖼️ Cover {'would be ' if DRY_RUN else ''}{'replaced (verified book)' if has_cover else 'set'} from Audible: {cover_used}")
@@ -8084,15 +8113,20 @@ def process_queue(work_queue, history, failed, recheck):
                     body_lock_ = 'lock_metadata' in tags
                     summary = (aud_data or {}).get('summary') if not skip_meta and not body_lock_ else None
                     base_desc = cur_desc
-                    own_ = strip_rating_block(cur_desc); b_lang = map_language(meta.get('language') or lang)
+                    # F352: a book imported without a language took no text at all (b_lang None rejected every English text): Audible's language
+                    kept_f89_ = False
+                    own_ = strip_rating_block(cur_desc); b_lang = map_language(meta.get('language') or lang) or map_language(((aud_data or {}).get('meta_raw') or {}).get('language'))
+                    t_raw_ = (aud_data or {}).get('title_raw') or ''
                     aud_ok = bool(summary and aud_data and not aud_data.get('related_edition')
-                                  and (same_recording(abs_dur, meta.get('narrators'), aud_data) or title_similarity(title, aud_data.get('title_raw') or '') >= 0.7))
+                                  and (same_recording(abs_dur, meta.get('narrators'), aud_data) or title_similarity(title, t_raw_) >= 0.7
+                                       # F352: 'Changes: The Dresden Files, Book 12' is 'Changes' (the series label is no title difference)
+                                       or title_similarity(title, re.sub(r'(?i):\s*[^:]*,\s*(?:book|volume|vol\.?)\s*\d+(?:\.\d+)?\s*$', '', t_raw_)) >= 0.9))
                     aud_good = aud_ok and len(_plain_text(summary)) >= DESC_MIN_LEN and text_language(summary) in (None, b_lang)
                     if aud_good and own_ and len(_plain_text(own_)) >= DESC_MIN_LEN and _sum_norm(own_) != _sum_norm(summary) and (dup_ := summary_of_other_asin(asin)):
                         # user 2026-11-30 (F89): Audible's summary of this ASIN is the text of another library book ('The Rise of Endymion'
                         # carries 'The Fall of Hyperion''s blurb, Bookworm P1V2 = V3's) - the book's own text stays
                         logging.info(f"        ℹ️ Description kept: Audible's summary is the text of '{dup_}' too")
-                        aud_good = False
+                        aud_good = False; kept_f89_ = True  # F352: the own text stays - also against Hardcover / the junk rule
                     if aud_good and _sum_norm(own_) != _sum_norm(summary):  # text only: Audible's <p> vs ABS's <br> is no difference
                         # user 2026-11-16: Audible's text of the verified recording wins when it has a minimum length (lock_description keeps
                         # an own text); before, an existing long text was never replaced (274 books had texts of other editions / sources)
@@ -8133,13 +8167,13 @@ def process_queue(work_queue, history, failed, recheck):
                         base_desc = summary  # user rule 2026-11-03: only a provably truncated / very short text, never an own long one
                         stats['desc_filled'] += 1
                         logging.info(f"        📝 Description replaced by Audible's complete summary ({why_d})")
-                    hc_desc = hc_description_ok(hc_data, title, b_lang, authors) if not aud_good and base_desc == cur_desc and not body_lock_ else ''
+                    hc_desc = hc_description_ok(hc_data, title, b_lang, authors) if not aud_good and not kept_f89_ and base_desc == cur_desc and not body_lock_ else ''
                     if hc_desc and _sum_norm(own_) != _sum_norm(hc_desc):
                         # user 2026-11-16: Hardcover's text as fallback when Audible has nothing usable (no product, < 200 characters)
                         base_desc = hc_desc
                         stats['desc_filled'] += 1
                         logging.info("        📝 Description from Hardcover (Audible has no usable text for this book)")
-                    elif not aud_good and not hc_desc and base_desc == cur_desc and not body_lock_ and (why_j := description_junk(own_)):
+                    elif not aud_good and not kept_f89_ and not hc_desc and base_desc == cur_desc and not body_lock_ and (why_j := description_junk(own_)):
                         # user 2026-11-16: neither source has a text and the existing one is no description at all -> empty
                         base_desc = ''
                         logging.info(f"        📝 Description emptied: {why_j}, and neither Audible nor Hardcover has a text")
@@ -8585,7 +8619,7 @@ def main():
                 'decisions_file': os.path.join(SCRIPT_DIR, 'merge_decisions.json'), 'merges_file': os.path.join(SCRIPT_DIR, 'merges.json'),
                 'review_file': os.path.join(SCRIPT_DIR, 'merge_review.json'), 'shared_desc_file': SHARED_DESC_FILE, 'summary_index': SUMMARY_INDEX,
                 'author_links': {n: sorted(a) for n, a in AUTHOR_LINKS.items()},
-                'remove_role_credits': REMOVE_ROLE_CREDITS, 'new_rules_library': NEW_RULES_LIBRARY, 'new_book_days': NEW_BOOK_DAYS, 'genre_cleanup': GENRE_CLEANUP, 'audible_genres': AUD_GENRES, 'genre_drops': GENRE_DROPS, 'genre_series_drops': GENRE_SERIES_DROPS, 'user_genre_drops': {k_: v_.get('genres') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('genres')}, 'genre_ladders': GENRE_LADDERS, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3),
+                'remove_role_credits': REMOVE_ROLE_CREDITS, 'new_rules_library': NEW_RULES_LIBRARY, 'new_book_days': NEW_BOOK_DAYS, 'genre_cleanup': GENRE_CLEANUP, 'audible_genres': AUD_GENRES, 'genre_drops': GENRE_DROPS, 'genre_series_drops': GENRE_SERIES_DROPS, 'user_genre_drops': {k_: v_.get('genres') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('genres')}, 'user_tag_drops': {k_: v_.get('tags') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('tags')}, 'genre_ladders': GENRE_LADDERS, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3),
                 'genre_hc': {**{k_: v_['gv'] for k_, v_ in HC_CACHE.items() if isinstance(v_, dict) and v_.get('gv')}, **GENRE_HC}, 'genre_max': GENRE_MAX, 'book_languages': list(BOOK_LANGUAGES), 'remove_empty_authors': REMOVE_EMPTY_AUTHORS, 'role_names': sorted(ROLE_NAMES), 'journal': journal_change,
                 'audible_series_names': set(SERIES_ASINS),
                 'new_book_days': NEW_BOOK_DAYS,

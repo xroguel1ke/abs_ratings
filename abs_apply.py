@@ -108,7 +108,12 @@ def main():
                             logging.info(f"  ⏭️ {title}: cover moved or changed since the dry run - skipped"); res['conflict'] += 1
                         elif A.cover_to_metadata(iid, key, title, cp_): res['applied'] += 1
                         else: res['failed'] += 1
-                    elif A.abs_set_cover(iid, key, title, e['new'], 'applied:' + a.run, replace=has_cover): res['applied'] += 1
+                    elif A.abs_set_cover(iid, key, title, e['new'], 'applied:' + a.run, replace=has_cover):
+                        res['applied'] += 1
+                        if (asin_ := meta.get('asin')):  # F351: the next scan uploaded the same image again (cover_state not updated)
+                            if not A.COVER_STATE: A.COVER_STATE.update(A.rw_json(A.COVER_STATE_FILE) or {})  # read first: the merge base (never one key over the file)
+                            A.COVER_STATE[iid] = A.cover_token(asin_) if 'SL1215' not in str(e['new']) else f"{asin_}@small:{A.datetime.now().date().isoformat()}"
+                            A.rw_json(A.COVER_STATE_FILE, A.COVER_STATE)
                     else: res['failed'] += 1  # F334: a failed cover write ended green (rc 0)
                     continue
                 if f == 'chapters':  # own endpoint (abs_set_chapters): compared and written on their own

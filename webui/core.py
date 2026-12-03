@@ -458,7 +458,7 @@ def keep_rating_block(old, new_text):
     """F245: Audible's text with the book's rating block where it was (top / bottom)."""
     m = RE_RATING_BLOCK_W.search(old or '')
     if not m: return new_text
-    block = m.group(0).strip()
+    block = re.sub(r'(?:\s*<br\s*/?>)+\s*$', '', m.group(0).strip())  # F352: the block's own trailing <br> made an empty line
     return (block + '<br>' + (new_text or '')) if m.start() < len(old or '') / 2 else ((new_text or '') + '<br><br>' + block)
 
 
