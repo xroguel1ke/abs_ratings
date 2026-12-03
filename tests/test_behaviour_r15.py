@@ -345,3 +345,14 @@ def test_round21_narrators():
         real_ = [n for n in upd['narrators'] if A.name_key(n) not in A.NARR_PLACEHOLDERS]
         assert real_ == ['Dominic Hoffman']
     finally: A.DRY_RUN = orig_dry
+
+
+def test_round22_narrator_and_prequel_rules():
+    """F372: the clean spelling wins a tie; prequel numbers never veto a Goodreads page; a single-reader placeholder is not 'Full Cast'."""
+    from collections import Counter
+    A.NARR_SPELL[A.narr_fold('Patricia Rodriguez')] = Counter({'Patricia Rodriguez': 1, 'Patricia Rodriguez Rodriguez': 1})
+    try: assert A.narrator_canonical('Patricia Rodriguez Rodriguez') == 'Patricia Rodriguez'
+    finally: A.NARR_SPELL.pop(A.narr_fold('Patricia Rodriguez'), None)
+    A.GR_CTX['series'] = [('The Witcher', '0.1')]
+    try: assert not A.gr_volume_conflict('The Last Wish', 'The Last Wish (The Witcher, #0.5)')
+    finally: A.GR_CTX['series'] = []

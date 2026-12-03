@@ -1430,14 +1430,17 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     # User decision 2026-11-08: only lock_<field> tags protect a field. A value changed in ABS (by you or by an ABS rescan -
     # ABS cannot tell them apart) is checked again and corrected like any other value.
     if not updates and tags is None: return True
-    if isinstance(updates.get('narrators'), list) and updates['narrators']:
+    if isinstance(updates.get('narrators'), list) and updates['narrators'] and not str(source).startswith(('applied:', 'review', 'manual', 'book_page')):  # F372: your own values stay
         # F370 (parallel review round 21): placeholders are 'Full Cast' (library convention) - and no placeholder next to real names
         # ('Various' replaced 'Full Cast' on Waking Gods, 'Dominic Hoffman, Various' on The Starless Sea)
         # ('Full Cast' itself stays - also next to names, Audible's own credit; only 'Various' & co. go)
         nk_ = lambda n: name_key(n) in NARR_PLACEHOLDERS and name_key(n) not in ('fullcast', 'afullcast', 'thefullcastfamily')
         real_ = [n for n in updates['narrators'] if n and not nk_(n)]
-        updates = dict(updates, narrators=real_ or ['Full Cast'])
-        if updates['narrators'] == list((old_meta or {}).get('narrators') or []): updates.pop('narrators')
+        cast_ = any(name_key(n) in ('various', 'variousnarrators', 'multiplenarrators', 'variousreaders') for n in updates['narrators'] if n)
+        # F372: 'Full Cast' only for a CAST placeholder ('Various'); 'Library of Congress recording' / 'Unknown' alone = nothing to write
+        if real_ or cast_: updates = dict(updates, narrators=real_ or ['Full Cast'])
+        else: updates = {k_: v_ for k_, v_ in updates.items() if k_ != 'narrators'}
+        if 'narrators' in updates and updates['narrators'] == list((old_meta or {}).get('narrators') or []): updates.pop('narrators')
         if not updates and tags is None: return True
     if updates and key and not str(source).startswith(('applied:', 'review', 'manual', 'series_page', 'book_page')):
         # a change YOU undid (history / undo) is your decision: the script never writes the same value again (2026-11-09) - unless you apply it yourself
@@ -3797,8 +3800,8 @@ def gr_volume_conflict(a, b):
         # F369: ... unless that parenthesis names one of the book's OWN series ('The Remaining (The Remaining, #1)' for The Remaining: Trust #7)
         if (m_ := re.search(r'\(([^()]*?),?\s*(?:#|Book\s+)(\d+(?:\.\d+)?)\)\s*$', str(b or ''))) and any(
                 title_similarity(re.sub(r'(?i)\b(series|saga|novels?)\b', '', m_.group(1)).strip(), re.sub(r'(?i)\b(series|saga|novels?)\b', '', str(n_ or '')).strip()) >= 0.9
-                for n_, _ in (GR_CTX.get('series') or [])):
-            kb = kb | {f"{float(m_.group(2)):g}"}
+                for n_, _ in (GR_CTX.get('series') or [])) and '.' not in m_.group(2) and int(m_.group(2)) >= 1 and all('.' not in x_ and float(x_) >= 1 for x_ in ka):
+            kb = kb | {f"{float(m_.group(2)):g}"}  # F372: whole numbers only (prequels 0.1 / 0.5 are numbered differently by each source)
     return bool(ka and kb and not ka & kb and not ka & tok(b) and not kb & tok(a))
 
 def gr_page_matches(d, title, authors):
@@ -5275,7 +5278,8 @@ def narrator_canonical(n):
     """The library's most used spelling of this narrator (ties: the one with accents / initials with periods)."""
     c = NARR_SPELL.get(narr_fold(n))
     if not c or len(c) < 2: return n
-    return max(c.items(), key=lambda kv: (kv[1], kv[0] != fold_accents(kv[0]), kv[0].count('.'), kv[0]))[0]
+    # F372: a spelling WITHOUT a doubled word wins a tie ('Patricia Rodriguez' over 'Patricia Rodriguez Rodriguez')
+    return max(c.items(), key=lambda kv: (kv[1], re.sub(r'(?i)\b(\w+)(?:\s+\1\b)+', r'\1', kv[0]) == kv[0], kv[0] != fold_accents(kv[0]), kv[0].count('.'), kv[0]))[0]
 
 def note_listing_item(lib_id, it):
     """Library-wide facts from the listing: ASIN/ISBN owners (duplicate guards), runtimes, and which books share a series number."""
@@ -8067,6 +8071,16 @@ def process_queue(work_queue, history, failed, recheck):
                                 if (c or {}).get('contribution') == 'Author'} - {''}  # only an explicit role (old answers without roles prove nothing)
                     add_ = [an for an in co_late[1] if not is_role_name(an) and author_key_s(an) not in hc_role_]
                     add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_]  # F74
+                    # F371 (parallel review round 21): a name WITHOUT books of its own that credits only a minority of this series' volumes
+                    # ('Yusuke Shiba' on 1 of 12 Slime volumes - the manga artist) is no co-author; only this book's Hardcover entry adds them
+                    def _minority(an):
+                        if SOLO_AUTHORS.get(name_key(an), 0) or author_key_s(an) in hc_auth_: return False
+                        for x_ in meta.get('series') or []:
+                            sk_ = str(x_.get('name') or '').strip().lower(); n_ = int((SERIES_FACTS.get((lib_id, sk_)) or {}).get('n', 0) or 0)
+                            if n_ >= 4 and SERIES_AUTHOR_N.get((lib_id, sk_, name_key(an)), 0) * 2 < n_: return True
+                        return False
+                    for an in [a_ for a_ in add_ if _minority(a_)]:
+                        add_.remove(an); logging.info(f"        ℹ️ Not added as author: {an} (no books of their own, credited on only a few volumes of the series - illustrator?)")
                     for an in co_late[2]:
                         if an in add_: logging.info(f"        ℹ️ {an}: a role name elsewhere, but this book's Hardcover entry credits them as author")
                     for an in co_late[1]:
