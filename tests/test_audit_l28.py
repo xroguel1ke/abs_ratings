@@ -227,7 +227,7 @@ def test_first_release_year_only_from_a_translation_is_not_taken(monkeypatch):
     hc = {'id': 1, 'edition_years': [2011, 2013, 2013, 2013]}
     assert A.hc_year_language_ok(hc, 2011, 'English') is False
     assert A.hc_year_language_ok(hc, 2011, 'German') is True and len(calls) == 1  # translations keep the original's year
-    assert A.hc_year_language_ok({'id': 1, 'edition_years': [2011, 2011, 2013]}, 2011, 'English') is True  # two editions: no question
+    assert A.hc_year_language_ok({'id': 1, 'edition_years': [2011, 2011, 2013]}, 2011, 'English') is False  # F357: two editions of a translation year are asked too (Polish paperback + ebook)
     monkeypatch.setattr(A, 'hc_query', lambda q, v=None: None)
     assert A.hc_year_language_ok(hc, 2011, 'English') is False  # no answer: no change (F68, loop 2026-11-29)
     monkeypatch.setattr(A, 'hc_query', lambda q, v=None: {'editions': [{'release_date': '2011-05-01', 'language': {'language': 'English'}}]})
@@ -890,7 +890,7 @@ def test_audible_summary_shared_with_another_asin_does_not_win(monkeypatch):
     import abs_ratings as A
     t = 'in the stunning continuation of the epic adventure begun in hyperion simmons returns us to a far future ' * 3
     monkeypatch.setattr(A, 'SUMMARY_INDEX', {'E': ['The Rise of Endymion', t], 'F': ['The Fall of Hyperion', t], 'X': ['Other', 'something else entirely ' * 10]})
-    A._SUM_HEAD.clear()
+    A._SUM_HEAD.clear(); monkeypatch.setattr(A, 'RESULTS', {'L_e': {'asin': 'E'}, 'L_f': {'asin': 'F'}})  # F356: library ASINs only
     assert A.summary_of_other_asin('E') == 'The Fall of Hyperion' and A.summary_of_other_asin('X') is None
     A._SUM_HEAD.clear()
 
@@ -1976,3 +1976,12 @@ def test_round13():
     src = open('abs_ratings.py', encoding='utf-8').read()
     assert "a2 in lib_" in src and "'lock_asin' not in tags and not ov.get('asin')" in src and "GR_CTX.get('manual')" in src
     assert "CHAPTER_CACHE_ONLY" in open('webui/core.py', encoding='utf-8').read()
+
+
+def test_f89_not_for_editions_of_the_same_book(monkeypatch):
+    """F356: the same title (another edition) or a non-library ASIN is no 'other book'."""
+    t = 'in the stunning continuation of the epic adventure begun in hyperion simmons returns us to a far future ' * 3
+    monkeypatch.setattr(A, 'SUMMARY_INDEX', {'E': ['Chapterhouse Dune', t], 'F': ['Chapterhouse: Dune', t], 'G': ['Other Book', t]})
+    monkeypatch.setattr(A, 'RESULTS', {'L_e': {'asin': 'E'}, 'L_f': {'asin': 'F'}})
+    A._SUM_HEAD.clear()
+    assert A.summary_of_other_asin('E') is None
