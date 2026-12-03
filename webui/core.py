@@ -832,6 +832,9 @@ class RunManager:
                 cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'abs_apply.py')] + list(undo_args or [])
                 log_path = os.path.join(LOG_DIR, f"run_{run_id}.log")
             else:
+                # F404 (round 34): the audio rule (pauses read only 02:00-06:00) for scans too - by day a single-book / selection / review
+                # run used ffmpeg on array files (only quick mode's NEW books are read: they sit on the cache disk; the cover retry is not)
+                if not (2 <= datetime.now().hour < 6) and not (trigger == 'quick' and 'cover' not in str(label or '').lower()): env['CHAPTER_CACHE_ONLY'] = 'true'
                 cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'abs_ratings.py')]
                 log_path = os.path.join(LOG_DIR, f"run_{run_id}.log")
             out = open(os.path.join(LOG_DIR, f"console_{run_id}.log"), 'w', encoding='utf-8')

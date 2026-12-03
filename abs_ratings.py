@@ -3234,7 +3234,7 @@ def _add_review(key, title, kind, candidate, reason, evidence=None, ctx=None):
     if ctx: q[-1]['ctx'] = ctx
     rw_json(REVIEW_FILE, q)
 
-def review_sweep(key, kinds):
+def review_sweep(key, kinds, chapters_written=False):
     """Open review entries of this book that this run did NOT raise again are obsolete (the book was fixed, locked or changed since - the
     list kept 66 entries of which most were long done, 2026-11-08). Only for the kinds this run really checked; not in a test run."""
     if DRY_RUN: return
@@ -3243,6 +3243,9 @@ def review_sweep(key, kinds):
         n = 0
         for x in q if isinstance(q, list) else []:
             if x.get('key') == key and x.get('kind') in kinds and x.get('status', 'open') == 'open' and RUN_ID not in (x.get('seen'), x.get('run')):
+                # F403 (round 34): 'the audio file was replaced, its chapters shifted' goes only when this run WROTE chapters (or the chapter
+                # check settles it) - the book has its old, shifted chapters, so 'more than one chapter' closed it silently (Dragonflight)
+                if x.get('kind') == 'chapters' and x.get('candidate') == 'replaced_file' and not chapters_written: continue
                 x['status'], x['obsolete_run'] = 'obsolete', RUN_ID; n += 1
         if n:
             rw_json(REVIEW_FILE, q)
@@ -8514,7 +8517,7 @@ def process_queue(work_queue, history, failed, recheck):
                              # only goes when the file is as long as Audible's edition too (the 5 min of the check), not because its chapters fit
                              | ({'incomplete'} if ch_checked_ and not ch_incomplete_ and not ((aud_data or {}).get('runtime_sec') and abs_dur
                                                                                                and abs_dur < aud_data['runtime_sec'] - 300) else set())
-                             | ({'description'} if 'lock_description' not in tags else set()))  # the description step runs for every unlocked book
+                             | ({'description'} if 'lock_description' not in tags else set()), chapters_written=bool(ch_done_))  # F403; the description step runs for every unlocked book
                 if ch_checked_ and not ch_incomplete_ and (ch_done_ or not chapters_poor((item_data.get('media') or {}).get('chapters') or [], abs_dur)):
                     # 2026-11-26: the file (e.g. replaced by the chain) has fitting chapters now; 'incomplete' only goes when it is as long as Audible's
                     rt_ = (aud_data or {}).get('runtime_sec')
