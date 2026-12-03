@@ -383,6 +383,17 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   joined title (Tom Sawyer und Huckleberry Finn). F444 an ASIN hit with 0 ratings: the title search's rated book wins. F445 details
   (narrators/publisher/year/abridged) also within 2 % + shared narrator (same_rec_rt unchanged). F446 editions earliest-first; F447 the
   language check asks the year's editions. F448 year from an edition-title hit / alternative title + author (translations), not collections.
+  F450-F457 (shadow test P5 2026-12-03, first 400 folder-only books): F450 a new book's Audible subtitle is judged with Audible's series of
+  the verified recording too (new_book_subtitle: 'Discworld, Book 4' on Mort in the folder series 'Death', 'Harry Potter 4') - only an
+  Audible series that is the book's own label under another name (number of the folder series, 'Discworld: Death', an edition of it);
+  sub-series labels stay (F373: 'Forgotten Realms: Transitions, Book 2' on The Pirate King, Homecoming on Maestro / Hero); F451 the
+  identity switch keeps this run's publisher / year / subtitle, its subtitle passes the label / marketing checks (identity_subtitle) and its
+  genres come from the rebuild (hints, ladders, Classics cutoff) - The Two Week Curse, Tanya 10 / 14; F452 series_cleanup replaces the
+  folder series by Audible's longer name of it instead of adding it ('Expert System' -> "Expert System's Brother", folder_series_of);
+  F453 Hardcover's featured series is not filled when it is Hardcover's own title or another language's work (hc_series_foreign: Alice im
+  Wunderland); F454 a new book never takes Audible's bare series name as title when that drops its volume ('Hell Mode - Volume 1'); F455
+  Audible's appended ': <series label>' is cut for new books ('Sea of Swords'); F456 every skip of the Hardcover year is logged
+  (hc_year_skip_reason); F457 a light novel's Hardcover year before all (translation) editions is plausible (Tanya the Evil 3-6).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
