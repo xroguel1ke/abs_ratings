@@ -771,7 +771,7 @@ class RunManager:
     def _reconcile(self, runs):
         """A 'running' entry whose process is gone (started by another process that ended before the script did): finished,
         with the end time and error count of its log - never 'running' for ever."""
-        live = bool(other_script_pids(None))
+        live = bool(other_script_pids(self.proc.pid if getattr(self, 'proc', None) and self.proc.poll() is None else None))  # F355: not our own run
         changed = False
         for r in runs[:20]:
             if r.get('status') != 'running' or (self.current and r.get('id') == self.current.get('id')) or live: continue
@@ -1294,7 +1294,12 @@ def chain_split(queue):
         # F296 (parallel review round 6): 'replaced' with an order updated AFTER the swap = the file is still bad - nobody works on it
         stale_ = c_.get('status') == 'replaced' and str(v.get('updated') or '') > str(c_.get('ts') or '')
         (gave_up if c_.get('status') in CHAIN_GAVE_UP or stale_ else busy).append(e)
-    hidden = {e['key'] for e in busy}
+    # F355 (parallel review round 12): a book you discarded ('incomplete' / 'chapters' rejected) is no 'chain found nothing better' card, and a
+    # book on the card is not counted a second time from the queue (badge 34 for 30 books)
+    rej_ = {k_.split('|')[1] for k_, v_ in queue_decisions().items() if isinstance(v_, dict) and v_.get('action') == 'reject'
+            and k_.split('|')[0] in ('chapters', 'incomplete') and k_.count('|') >= 2}
+    gave_up = [e for e in gave_up if e['key'] not in rej_]
+    hidden = {e['key'] for e in busy} | {e['key'] for e in gave_up}
     return [x for x in queue if not (x.get('kind') in ('chapters', 'incomplete') and x.get('key') in hidden)], busy, gave_up
 
 
@@ -1322,6 +1327,12 @@ def reopen_failed_review(args):
         with open(os.path.join(REPORT_DIR, f'planned_changes_{rid}.failed.json'), encoding='utf-8') as f: failed_ = set(json.load(f))
     except (OSError, ValueError): failed_ = None
     back = [p['qid'] for p in plan if p.get('qid') and (p.get('key'), p.get('field')) not in done and (failed_ is None or p.get('key') in failed_)]
+    mids_ = [p['mid'] for p in plan if p.get('mid') and (p.get('key'), p.get('field')) not in done and (failed_ is None or p.get('key') in failed_)]
+    if mids_:  # F355: 'remove from series' (merge_decisions.json 'removed') comes back on the list too
+        with _lock:
+            d_ = decisions()
+            for m_ in mids_: d_.pop(m_, None)
+            _save_json(os.path.join(CONFIG_DIR, 'merge_decisions.json'), d_)
     if back:
         with _lock:
             d = queue_decisions()

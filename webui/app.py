@@ -815,7 +815,7 @@ def review_action(mid, action):
         os.makedirs(core.REPORT_DIR, exist_ok=True)
         with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
             f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': x['item'], 'key': x['key'], 'title': x['title'],
-                                'field': 'series', 'old': old, 'new': new, 'source': 'review_list', 'dry_run': True}, ensure_ascii=False) + '\n')
+                                'field': 'series', 'old': old, 'new': new, 'source': 'review_list', 'dry_run': True, 'mid': mid}, ensure_ascii=False) + '\n')  # F355: mid
         core.set_decision(mid, 'removed')
         job_ = {'undo_args': ['--run', rid, '--apply'], 'label': f"Series removed from the review list: {x['title']}", 'run_settings': {'ABS_BACKUP': False}}
         new_id, err = core.RUNNER.start('apply', **job_)
@@ -1098,11 +1098,15 @@ def series_rename():
             try: md = (core.abs_get(s, f"/api/items/{b['id']}").json().get('media') or {}).get('metadata') or {}
             except Exception: unread_ += 1; continue
             cur = [{'name': x.get('name'), 'sequence': x.get('sequence')} for x in md.get('series') or []]
-            newl, seen = [], set()
+            newl, seen = [], {}
             for x in cur:
                 nm = new if x['name'] == old else x['name']
-                if nm.lower() in seen: continue
-                seen.add(nm.lower()); newl.append({'name': nm, 'sequence': x['sequence']})
+                if nm.lower() in seen:
+                    # F355 (parallel review round 12): the book already IS in the target series - its own number wins (the renamed entry came
+                    # first in ABS order and kept ITS number: 'X' #2 + 'Other' #1 -> 'Other' #2)
+                    if x['name'] != old and x.get('sequence'): newl[seen[nm.lower()]]['sequence'] = x['sequence']
+                    continue
+                seen[nm.lower()] = len(newl); newl.append({'name': nm, 'sequence': x['sequence']})
             f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': b['id'], 'key': b['key'], 'title': b['title'],
                                 'field': 'series', 'old': cur, 'new': newl, 'source': 'series_page', 'dry_run': True}, ensure_ascii=False) + '\n')
     core._SERIES_CACHE['data'] = None

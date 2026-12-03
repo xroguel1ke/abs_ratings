@@ -1689,7 +1689,7 @@ def test_parallel_review_batch2_source():
     F187 queued manual updates keep their old fingerprint, F188 old ASIN released."""
     src = open('abs_ratings.py', encoding='utf-8').read()
     assert "else: logging.info(f\"        ⏭️ ASIN {found} not written" in src and "ok_hc_ = abs_update(" in src
-    assert src.count('aud_rejected_ = True') == 4 and "old_blocks.pop('Audible', None)" in src
+    assert src.count('aud_rejected_ = True') == 5 and "old_blocks.pop('Audible', None)" in src
     assert "locals().get('th_ok_')" in src and "manual_ = {f\"{lib_id}_{it['id']}\" for it in work_queue if it.get('_manual_trigger')}" in src
     assert "ASIN_OWNERS.get(asin, set()).discard(key)" not in src  # F188 dropped: the stale owner helps the other book (golden)
 
@@ -1951,3 +1951,17 @@ def test_round11_descriptions():
     assert '<br><br>' not in C.keep_rating_block(old, 'New text')
     src = open('abs_ratings.py', encoding='utf-8').read()
     assert 'kept_f89_' in src and "_SUM_HEAD.get('_') != len(SUMMARY_INDEX)" in src and "res['_sum_idx']" in src
+
+
+def test_round12():
+    """F354-F355."""
+    src = open('abs_ratings.py', encoding='utf-8').read()
+    assert "nothing is taken from this product (ASIN stays for a manual look)" in src and "F354: a recycled line below the minimum" in src
+    keep = A.RATING_MIN_COUNT
+    try:
+        A.RATING_MIN_COUNT = 10
+        d = A.build_description('Text', {}, {'Hardcover': 'Hardcover (4): ⭐⭐⭐ 3.2 / 5 - Rating'})
+        assert 'Hardcover (4)' not in d
+    finally: A.RATING_MIN_COUNT = keep
+    app_src = open('webui/app.py', encoding='utf-8').read(); assert "'mid': mid" in app_src and 'F355' in app_src
+    assert 'data-hidvol' in open('webui/templates/series.html', encoding='utf-8').read()

@@ -26,7 +26,7 @@
 {% macro rel(m) %}{% if m.upcoming and m.release %}{{ _('releases %(d)s', d=m.release) }}{% elif m.upcoming %}{{ _('announced') }}{% elif m.release %}{{ m.release[:4] }}{% endif %}{% endmacro %}
 
 {% macro attrs(s) %}data-name="{{ (s.name ~ ' ' ~ s.author)|lower }}" data-rel="{{ s.missing_rel }}" data-up="{{ s.missing_up }}" data-new="{{ s.missing_new }}"
- data-known="{{ 1 if s.known else 0 }}" data-hid="{{ 1 if s.hidden else 0 }}" data-prob="{{ 1 if s.dups or s.langs|length > 1 else 0 }}"{% endmacro %}
+ data-known="{{ 1 if s.known else 0 }}" data-hid="{{ 1 if s.hidden else 0 }}" data-hidvol="{{ s.missing_hidden or 0 }}" data-prob="{{ 1 if s.dups or s.langs|length > 1 else 0 }}"{% endmacro %}
 
 <div id="tiles" class="serlist">
 {% for s in series %}
@@ -94,7 +94,7 @@ function serFilter(){
     if (f === 'new') ok = ok && +d.new > 0 && !hid;
     else if (f === 'ok') ok = ok && open === 0 && d.known === '1';
     else if (f === 'prob') ok = ok && d.prob === '1';
-    if (d.hid === '1' && showHid) ok = !q || d.name.includes(q);
+    if ((d.hid === '1' || +d.hidvol > 0) && showHid) ok = !q || d.name.includes(q);  // F355: hidden VOLUMES can be shown (and unhidden) again
     c.style.display = ok ? '' : 'none'; if (ok) shown++;
   });
   const nm = document.getElementById('nomiss'); if (nm) nm.hidden = !list || shown > 0;

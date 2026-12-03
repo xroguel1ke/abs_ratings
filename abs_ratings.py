@@ -2753,7 +2753,12 @@ def get_audible_data(asin, language, skip=()):
             answers.append(None)
     if rl_ is not None and not any(isinstance(x, dict) for x in answers): raise rl_
     api_error, missing = False, [d.replace('www.audible.', '.') for d in skip]
-    for domain, res in zip(domains, answers):
+    for i_, (domain, res) in enumerate(zip(domains, answers)):
+        if res is None and i_ == 0 and not skip:
+            # F354 (parallel review round 12): the PREFERRED store failed (error / timeout) - another store's numbers (and metadata) were taken,
+            # next run the preferred again: the line jumped. The web fallback asks the preferred store's page instead
+            logging.info(f"      -> Audible API: {domain} did not answer - its product page instead of another store's numbers")
+            return get_audible_data_web(asin, language)
         if res is None: api_error = True; continue
         if res == 'missing':
             missing.append(domain.replace('www.audible.', '.'))
@@ -3828,7 +3833,8 @@ def _gr_book_pages(isbn, title, authors, hc_ids, cached_url):
 def _goodreads_lookup(isbn, title, authors, prim_auth, cached_url, hc_ids=None):
     GR_CTX['cache_rejected'] = False  # F322: per book (the page path may be skipped - the previous book's flag stayed)
     known = {str(g) for g in (hc_ids or [])}
-    if cached_url and (m := RE_GR_BOOK_ID.search(cached_url)): known.add(m.group(1))
+    # F354 (parallel review round 12): the CACHED id is no confirmation for the list path - a cached page of another volume came back in
+    # through 'Text Search (known id)' (which skips the volume check); only Hardcover's ids confirm a row
     # 1) book page (robots.txt allows /book/show and /book/isbn) - small budget per run
     if GR_BOOK_PAGES and not GR_STATE.get('pages_blocked') and GOODREADS_PAGES_PER_RUN > 0:
         try:
@@ -3843,6 +3849,9 @@ def _goodreads_lookup(isbn, title, authors, prim_auth, cached_url, hc_ids=None):
         return None, 'deferred'
     GR_STATE['searches'] += 1
     d = _search_goodreads(isbn, title, authors, prim_auth, known_ids=known, list_only=True)
+    if d and cached_url and GR_CTX.get('cache_rejected') and RE_GR_BOOK_ID.search(cached_url) and RE_GR_BOOK_ID.search(str(d.get('url') or '')) \
+            and RE_GR_BOOK_ID.search(cached_url).group(1) == RE_GR_BOOK_ID.search(str(d['url'])).group(1):
+        return None, 'not_found'  # F354: the list row of the page just rejected as another book
     return d, ('found' if d else 'not_found')
 
 RE_GR_LIST_RATING = re.compile(r'(\d[.,]\d{1,2})\s*avg rating\s*[—–-]?\s*([\d,.]+)\s*ratings?', re.IGNORECASE)
@@ -4975,6 +4984,8 @@ def build_description(current_desc, fresh, old):
     lines = [f"{BLOCK_RULE} {LABELS.get(RATING_LABELS, LABELS['en'])['head']} {BLOCK_RULE}"]
     for src in RATING_ORDER:
         if new := source_lines(src, fresh.get(src)): lines += new
+        elif not fresh.get(src) and old.get(src) and RATING_MIN_COUNT and int((re.search(r'\((\d+)\)', str(old[src])) or [0, 0])[1]) < RATING_MIN_COUNT:
+            continue  # F354: a recycled line below the minimum (source not asked this run) - F281 only covered fresh data
         elif fresh.get(src) and RATING_MIN_COUNT and int(fresh[src].get('count', 0) or 0) < RATING_MIN_COUNT: continue  # F281: below the minimum now - no old line
         elif old.get(src):
             stats['recycled'] += 1; lines.append(_refresh_line(old[src]))  # F281: current labels and symbols
@@ -6599,8 +6610,11 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"      -> ⏭️ Metadata sync skipped: no {lang_target} edition found, ASIN stays as it is. Only ratings are used.")
                 elif aud_data and aud_data.get('title_raw') and volume_conflict(title, aud_data.get('title_raw'), aud_data.get('subtitle_raw')) and not same_recording(abs_dur, meta.get('narrators'), aud_data) \
                         and not asin_from_search and not (ov.get('identity') and ov.get('asin') == asin):  # identity: the user confirmed this ASIN for the file (ABS title = the other volume's)
-                    skip_meta = True
-                    logging.info(f"      -> ⏭️ Metadata sync skipped: volume number still differs from Audible ('{aud_data.get('title_raw')}'). Only ratings are used.")
+                    # F354 (parallel review round 12): 'Only ratings are used' wrote ANOTHER volume's Audible rating ('Tanya the Evil, Vol. 1' got
+                    # Vol. 14's 66 ratings, 2026-11-25) - like num_conflict: nothing of that product, the ASIN goes to the review list
+                    logging.info(f"      -> ⏭️ Volume number still differs from Audible ('{aud_data.get('title_raw')}'): nothing is taken from this product (ASIN stays for a manual look)")
+                    add_review(key, title, "asin", asin, f"ASIN belongs to another volume ('{aud_data.get('title_raw')}') and no safe replacement was found")
+                    aud_data, skip_meta = None, True; aud_rejected_ = True
                 elif aud_data and runtime_mismatch(abs_dur, aud_data.get('runtime_sec')) and authors and aud_data.get('authors_raw') \
                         and match_author(authors, ', '.join(aud_data.get('authors_raw') or [])) is False and not aud_data.get('related_edition'):
                     # 2026-11-26 ('Imaginary Friends' by Terry Brooks, 52 min, had the ASIN of 'Confessions of an Imaginary Friend' by another
