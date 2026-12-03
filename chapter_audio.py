@@ -594,7 +594,9 @@ def decide_lists(abs_chs, dur, aud, sil):
             k0, end0 = idx_[0], float(abs_chs[1].get('start') or 0)
             if new[k0]['end'] - new[k0]['start'] < 60 and idx_.count(k0) == 1:
                 fill_ = [j for j in range(k0 + 1, len(new)) if new[j]['start'] < end0 - 60 and j not in idx_]
-                if fill_: idx_[0] = max(fill_, key=lambda j: min(end0, new[j]['end']) - new[j]['start'])
+                # (pre-deploy review: the FIRST chapter of >= 60 s, not the longest - with 2+ hidden chapters the longest named the book
+                # one chapter late; a short Dedication is still skipped)
+                if fill_: idx_[0] = next((j for j in fill_ if min(end0, new[j]['end']) - new[j]['start'] >= 60), max(fill_, key=lambda j: min(end0, new[j]['end']) - new[j]['start']))
             if len(set(idx_)) < len(idx_):
                 # loop 2026-11-29 ('Steel Gods': an extra file mark 16 s into chapter 19 got 'Chapter 19' a second time, Audible's last
                 # chapter had no mark and went): the marks are not one per chapter - Audible's list on the pauses instead

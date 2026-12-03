@@ -713,7 +713,7 @@ def test_role_name_elsewhere_is_added_when_this_books_hardcover_entry_says_autho
     import abs_ratings as A
     src = open(A.__file__, encoding='utf-8').read()
     assert "[an for an in co_maybe if an not in role_], role_)" in src
-    assert "add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_]  # F74" in src
+    assert "add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_" in SRC  # F74 (F379 adds the user-drop filter)
     assert "if (c or {}).get('contribution') == 'Author'} - {''}" in src
 
 

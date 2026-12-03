@@ -7120,7 +7120,9 @@ def process_queue(work_queue, history, failed, recheck):
                             # genre rework 2026-11-16: Audible's ladders with context decide the main genres; existing specific genres stay
                             hcv_ = GENRE_HC.get(key) or (HC_CACHE.get(key) or {}).get('gv')
                             from abs_series import modern_book as _mb
-                            mod_ = _mb(meta.get('publishedYear'))  # F87: no 'Classics' on books first published since 2000 (user 2026-11-30)
+                            # F87: no 'Classics' on books first published since 2000 (user 2026-11-30); F380: the year this run writes counts too (a new
+                            # book without file tags has no year yet - 'Across the Green Grass Fields' got Classics, the series task removed it later)
+                            mod_ = _mb(abs_updates.get('publishedYear') or meta.get('publishedYear'))
                             rebuilt_ = _rg(current_genres, lads_, GENRE_MAX or 6, set(GENRE_SERIES_DROPS.get(key) or ()) | ({'classics'} if mod_ else set()) | user_dropped(key, 'genres'), hcv_)
                             m_, sp_, drop_ = _gfa(lads_, current_genres, hcv_)
                             with IO_LOCK:
@@ -7146,7 +7148,7 @@ def process_queue(work_queue, history, failed, recheck):
                             from abs_series import modern_book as _mb
                             added_genres = [g for g in new_genres_list if _gk(g) not in have_g and not have_g.add(_gk(g))
                                             and not (_gk(g) == 'epic' and 'epicfantasy' in have_g)  # the series task drops 'Epic' next to Epic Fantasy
-                                            and not (_gk(g) == 'classics' and _mb(meta.get('publishedYear')))  # F87
+                                            and not (_gk(g) == 'classics' and _mb(abs_updates.get('publishedYear') or meta.get('publishedYear')))  # F87 / F380
                                             and _gk(g) not in user_dropped(key, 'genres')]  # F128: removed by you on the review list
                         with IO_LOCK: AUD_GENRES.update(new_genres_list)
                         from abs_series import theme_tag as _tt
@@ -7636,6 +7638,7 @@ def process_queue(work_queue, history, failed, recheck):
                         # Brandon Sanderson on A Memory of Light). Only a person who writes books of their own in this library (no pen name
                         # of the same writer: 'Travis Deverell' = Shirtaloon, 'puddles4263' = Noret Flood), no role, no publisher
                         co_ = [an for an in aud_auth if name_key(an) not in abs_norm and not match_author(authors, an)
+                               and name_key(an) not in {name_key(x) for x in user_dropped(key, 'authors')}  # F379: an author you removed
                                and SOLO_AUTHORS.get(name_key(an), 0) >= 1 and 2 <= len(an.split()) <= 4
                                and not re.search(r'(?i)\d|\b(?:books|publishing|press|studios?|media|audio|entertainment|llc|inc)\b', an)]
                         co_maybe = [an for an in dict.fromkeys(aud_auth_r_) if name_key(an) not in abs_norm and not match_author(authors, an)
@@ -8091,7 +8094,8 @@ def process_queue(work_queue, history, failed, recheck):
                                 if (c or {}).get('contribution') == 'Author'} - {''}  # only an explicit role (old answers without roles prove nothing)
                     add_ = [an for an in co_late[1] if not is_role_name(an) and author_key_s(an) not in hc_role_
                             and name_key(an) not in {name_key(x) for x in user_dropped(key, 'authors')}]  # F379: an author YOU removed never comes back
-                    add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_]  # F74
+                    add_ += [an for an in co_late[2] if author_key_s(an) in hc_auth_ and author_key_s(an) not in hc_role_
+                             and name_key(an) not in {name_key(x) for x in user_dropped(key, 'authors')}]  # F74 / F379
                     # (F371 taken back, round 23: it refused real co-authors on their first shared volume - Janci Patterson, Sarah A. Hoyt -
                     # to catch one illustrator; illustrators are left to role credits / the review list)
                     for an in co_late[2]:
