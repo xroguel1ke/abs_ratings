@@ -6920,10 +6920,13 @@ def process_queue(work_queue, history, failed, recheck):
                     ser_now = abs_updates.get('series') or meta.get('series') or []
                     if not any(str((x_ or {}).get('sequence') or '').strip() for x_ in ser_now):
                         # F382 (review round 27): a new import has only the folder's series, often without a number ('New Realm Online',
-                        # 'Forgotten Realms: Anthologies') - the series step later in this run sets Audible's; the subtitle rules here judge with
-                        # Audible's numbered series of this recording too (Re-Roll kept 'A LitRPG Adventure' in the title, Spider Queen its label)
+                        # 'Forgotten Realms: Anthologies'); the subtitle rules here judge with Audible's numbered series of this recording too
+                        # (Re-Roll kept 'A LitRPG Adventure' in the title) - but ONLY where ABS has no series or the SAME series without a number:
+                        # ABS's series are curated and a different Audible series is not taken (pre-deploy review: Gene Wolfe 'Solar Cycle' would
+                        # have lost its only 'Book of the Long Sun, Book 1')
                         ser_now = list(ser_now) + [{'name': (x_.get('name') or '').strip(), 'sequence': str(x_.get('part') or '').strip()}
-                                                   for x_ in (md_raw.get('series') or []) if (x_.get('name') or '').strip() and str(x_.get('part') or '').strip()]
+                                                   for x_ in (md_raw.get('series') or []) if (x_.get('name') or '').strip() and str(x_.get('part') or '').strip()
+                                                   and (not ser_now or any(_ssn((x_.get('name') or '').strip(), (y_ or {}).get('name') or '') for y_ in ser_now))]
                     own_nums = set()
                     for x_ in ser_now:
                         try: own_nums.add(float(str(x_.get('sequence')).strip()))

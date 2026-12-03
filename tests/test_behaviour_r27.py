@@ -74,3 +74,11 @@ def test_subtitle_rules_see_audibles_numbered_series():
     import abs_ratings as A
     assert not A.label_names_other_volume('Forgotten Realms: War of the Spider Queen, Book 4',
                                           [{'name': 'Forgotten Realms: Anthologies', 'sequence': ''}, {'name': "R.A. Salvatore's War of the Spider Queen", 'sequence': '4'}])
+
+
+def test_f382_only_same_or_missing_series():
+    """pre-deploy review: Audible's numbered series joins ser_now only when ABS has none or the same one without a number"""
+    src = open(os.path.join(os.path.dirname(__file__), '..', 'abs_ratings.py'), encoding='utf-8').read()
+    i = src.index("ser_now = abs_updates.get('series') or meta.get('series') or []")
+    assert "(not ser_now or any(_ssn(" in src[i:i + 1600]
+    assert S._same_series_name('New Realm Online', 'New Realm Online') and not S._same_series_name('Book of the Long Sun Series', 'Solar Cycle')
