@@ -1098,7 +1098,8 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
             continue
         keep.append(g)
     fm = am | {genre_key(g) for g in old_mains + big_old}
-    if {'fantasy', 'sciencefiction'} <= fm and not big_evidence(ladders, 'sciencefiction', lit_cur):
+    if {'fantasy', 'sciencefiction'} <= fm and not big_evidence(ladders, 'sciencefiction', lit_cur) \
+            and not ('fantasy' in am and 'sciencefiction' in am and not big_evidence(ladders, 'fantasy', lit_cur)):  # F406: both bare - no winner
         # Fantasy (old or Audible) next to a Science Fiction without real evidence ('Science Fiction > Steampunk' on Second Chance Swordsman,
         # bare 'Science Fiction'): the science fiction goes
         mains = [m for m in mains if genre_key(m) != 'sciencefiction']; big_old = [g for g in big_old if genre_key(g) != 'sciencefiction']
@@ -1470,13 +1471,13 @@ def normalize_genres(ctx, records):
                 # genre / category / theme (user 2026-11-24, 'Syl': 'Dragons & Mythical Creatures, Action & Adventure' from the file tag;
                 # both parts never stay in the library as such - a theme and a synonym - so the glued entry stayed). Never a known whole
                 # name ('Mystery, Thriller & Suspense').
-                junk_ = lambda y: str(y).strip().lower() in ('audiobook', 'audiobooks', 'general', 'unknown', 'books', 'ebook', 'ebooks', 'hörbuch', 'hörbücher')
+                junk_ = lambda y: str(y).strip().lower() in ('audiobook', 'audiobooks', 'general', 'unknown', 'books', 'ebook', 'ebooks', 'hörbuch', 'hörbücher', 'audiobb')
                 parts_ += cs_ if len(cs_) > 1 and genre_key(x) not in known_ and all(y and (cnt.get(y, 0) >= 1 or genre_key(y) in known_ or junk_(y)) for y in cs_) else [x]
         en_ = str(r.get('language') or '').strip().lower() in ('english', 'eng', 'en')
         r['_themes'] = {t for t in (theme_tag(g) for g in parts_ if isinstance(g, str)) if t}  # -> tags (manage_tags)
         for g in parts_:
             if isinstance(g, str) and g.strip().lower() in ('audiobook', 'audiobooks', 'hörbuch', 'hörbücher', 'general', 'unknown', 'books', 'genre',
-                                                            'ebooks', 'ebook', 'e-books', 'kindle', 'audible'): continue
+                                                            'ebooks', 'ebook', 'e-books', 'kindle', 'audible', 'audiobb'): continue  # F405: download-site tag (Isekai Magus 6)
             if isinstance(g, str) and re.search(r'\S\s+:\s+\S', g): continue  # 'Boston : Allen & Unwin' (place : publisher of a catalogue record)
             if isinstance(g, str) and en_ and _FOREIGN_GENRE.search(g): continue  # 'Acción y aventura', 'Literatur & Belletristik' on an English book
             if isinstance(g, str):

@@ -5099,11 +5099,15 @@ def build_description(current_desc, fresh, old):
     clean_d = RE_RATING_BLOCK.sub('', current_desc)
     clean_d = re.sub(r'(?s)^\s*\*\*Audible\*\*.*?---\s*\n*', '', clean_d)  # F282: only the old block at the start, never the user's text
     clean_d = re.sub(r'^(?:\s|<br\s*/?>|<p>\s*</p>)+', '', clean_d, flags=re.I).strip()  # F333: Audible's leading empty <p></p> (26 books)
+    clean_d = re.sub(r'^[\]\)}]+(?=\s|<)\s*', '', clean_d)  # F407: a stray closing bracket in front of Audible's text (The Lost Plot)
     clean_d = clean_d.replace('\\r\\n', '<br>').replace('\\n', '<br>')  # description loop 2026-11-15: a literal '\n' from a source text
     clean_d = clean_d.replace('\u2029', '<br><br>').replace('\u2028', '<br>').replace('\r\n', '<br>').replace('\n', '<br>')  # F367: real line breaks / U+2028 (Scion)
     # F367: Audible's shop notes about a PDF companion (33 + 8 + 5 books) - only these fixed sentences, never 'Includes a bonus PDF of ...'
     clean_d = re.sub(r'(?i)(?:<p>\s*)?(?:<b>|<strong>)?\s*(?:PLEASE NOTE:\s*)?When you purchase this title, the accompanying (?:PDF|reference material) will be available in your (?:Audible )?Library[^.<]*\.(?:\s*</(?:b|strong)>)?(?:\s*</p>)?', '', clean_d)
     clean_d = re.sub(r'(?i)(?:<p>\s*)?Supplemental enhancement PDF accompanies the audiobook\.?(?:\s*</p>)?', '', clean_d)
+    # F407 (round 34): two more fixed shop notes at the start of Audible's text (Gwendy's Magic Feather, Rendezvous with Rama)
+    clean_d = re.sub(r'(?i)^(?:<p>\s*)?(?:<b>|<strong>)?\s*An? (?:FOREWORD|PREFACE|INTRODUCTION|AFTERWORD) BY [^<.!]{2,60} IS INCLUDED (?:ON|AS A|IN THE) PDF[.!]?\s*(?:</b>|</strong>)?(?:\s*</p>)?\s*', '', clean_d)
+    clean_d = re.sub(r'(?i)^(?:<p>\s*)?This audiobook was re-recorded with a new narrator[^.<]*\.(?:\s*Please note that (?:written )?reviews[^.<]*\.)?(?:\s*</p>)?\s*', '', clean_d)
     clean_d = re.sub(r'(?:<p>\s*)?In deiner Audible-Bibliothek findest du für dieses Hörerlebnis eine PDF-Datei mit zusätzlichem Material\.?(?:\s*</p>)?', '', clean_d)
     # F366 (parallel review round 18): sentences glued at import ('Prince of Thorns.The boy', 'series.But in 1991', 39 books) - only in the
     # text between tags, never in a URL or an abbreviation ('U.S.A.', 'e.g.')
@@ -6860,7 +6864,7 @@ def process_queue(work_queue, history, failed, recheck):
                         # Wandering Inn Series', 'Crow's Fortune - Ramón de Ocampo', 'Zero Enigma'): the verified recording's Audible title.
                         # A format label goes ('(Unabridged)', '(Light Novel)'); a missing subtitle comes from Audible.
                         # (user 2026-11-15: title + subtitle glued came from ABS's own match, not wanted - Audible's split like the glued_subtitle rule)
-                        fmt_ = lambda x: re.sub(r'(?i)\s*\((?:unabridged|ungek(?:ü|ue)rzt|light novel|novel)\)\s*$', '', x or '').strip()
+                        fmt_ = lambda x: re.sub(r'(?i)\s*\((?:unabridged|ungek(?:ü|ue)rzt|light novel|novel|(?:narrated|read) by [^()]{2,80})\)\s*$', '', x or '').strip()  # F408: '(Narrated by Wil Wheaton)'
                         cur_ = fmt_(title)
                         from abs_series import series_label as _sl
                         ser_ = meta.get('series') or []
@@ -7945,12 +7949,16 @@ def process_queue(work_queue, history, failed, recheck):
                     if MATCH_CHAPTERS and len(chs0_) <= 1 and 'lock_chapters' not in tags and not (cover_verified and not lang_conflict and asin and not aud_data.get('related_edition')):
                         # a book WITHOUT chapters whose recording is not verified: only the file's pauses can prove that Audible's chapter
                         # structure belongs to it (2026-11-25); otherwise -> review list (user 2026-11-10)
-                        a_ok_ = False
+                        a_ok_, a_why_ = False, None
                         if asin and not lang_conflict and not aud_data.get('related_edition') and abs_dur and (ach_ := audible_chapters(asin, aud_data.get('domain'))):
                             a_ok_, a_why_ = audio_chapters(iid, key, title, item_data, chs0_, abs_dur, ach_)
                             if a_ok_: stats['chapters'] += 1; ch_done_ = True
                             else: logging.info(f"        ℹ️ Audible's chapters not taken: recording not verified; pauses: {a_why_}")
-                        if not a_ok_:
+                        if not a_ok_ and a_why_ == 'the audio file cannot be read here' and os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true':
+                            # F409 (F404 review): by day the pauses are not read (cache only) - the night run decides; no review entry (the
+                            # chain reads a 'chapters' entry of a book with ASIN as a download order)
+                            logging.info("        ℹ️ Chapters: pauses are read at night only - decided by the next night run")
+                        elif not a_ok_:
                             add_review(key, title, 'chapters', 'no chapters' if not chs0_ else 'a single chapter',
                                        "the book has no chapters and Audible's could not be matched (recording not verified) - add them in ABS (Edit > Chapters)")
                     elif MATCH_CHAPTERS and 1 < len(chs0_) < 8 and 'lock_chapters' not in tags and not cover_verified and asin and not lang_conflict \
