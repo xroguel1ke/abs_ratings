@@ -69,7 +69,11 @@ def marketing_subtitle(sub):
     """F170 (import 2026-12-02, 'The Second Realm': Audible's subtitle 'A Military Portal Fantasy LitRPG Series'): a subtitle that is only a
     series' marketing tail (the F127 rule) - no information about the book."""
     m = SERIES_MARKETING_TAIL.search(': ' + str(sub or '').strip()) if sub and str(sub).strip() else None
-    return bool(m and m.start() == 0)
+    # F477 (import 2026-12-04, Murtagh: Audible.de 'Das große neue Fantasyabenteuer in Eragons Welt. Deutsche Ausgabe'): German shop lines
+    return bool(m and m.start() == 0) or bool(RE_DE_MARKETING.search(str(sub or '')))
+
+
+RE_DE_MARKETING = re.compile(r"(?i)\bdeutsche\s+ausgabe\b|\bspiegel-?bestseller|\b(?:das|der|die)\s+(?:große|grosse|lang erwartete|neue)\s+(?:neue\s+)?\S*(?:abenteuer|roman|thriller|bestseller)\b")
 
 @functools.lru_cache(maxsize=65536)  # improvement 2026-12-02 (I16): ~45,000 calls per series task, ~20 regexes each - pure function
 def series_key(name):

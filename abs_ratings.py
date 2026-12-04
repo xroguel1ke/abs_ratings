@@ -483,7 +483,8 @@ NEW_BOOK_DAYS = int(os.getenv('NEW_BOOK_DAYS', 30))  # 'new book' = never proces
 # library audit 2026-11-28: the rules added then (series label at the end of the title, cover of the accepted ASIN, role suffixes on narrators
 # and editors) change only recently added books - true = the whole library (the user's decision)
 NEW_RULES_LIBRARY = os.getenv('NEW_RULES_LIBRARY', 'true').lower() == 'true'  # user 2026-11-28: on for the whole library
-RE_GENERIC_SUBTITLE = re.compile(r'(?i)(?:an?\s+)?(?:novel|novella|thriller|novel of suspense|mystery novel|fantasy novel|science fiction novel)\.?')
+RE_GENERIC_SUBTITLE = re.compile(r'(?i)(?:an?\s+)?(?:novel|novella|thriller|novel of suspense|mystery novel|fantasy novel|science fiction novel)\.?'
+                                 r'|(?:ein\s+)?(?:roman|thriller|fantasy-?roman|kriminalroman)\.?')  # F477: German 'Roman' (Das Herz der Zwerge 2) = 'A Novel'
 NEW_VOLUMES = []  # missing volumes that became available since the last report (run summary / notification)
 SOURCE_DOWN = {}  # source -> reason: failed canary check or tripped breaker (source_health.py); nothing is counted or written from it
 BREAKER = None

@@ -417,6 +417,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F476 F464's dropped genre is a series drop + 'hcfix|<key>' mark in genre_series_drops.json (the series task keeps the mark) - both
   rebuilds no longer add it back. The Wandering Inn (Rewrite) 2017 -> 2018: Hardcover changed its record (same id, slug -2017 -> -2018),
   no code flip; tests/test_shadow_p7.py.
+  F477 (import 2026-12-04, Murtagh): German shop lines ('Deutsche Ausgabe', 'Das große neue ...abenteuer', Spiegel-Bestseller) are marketing subtitles; German 'Roman' generic like 'A Novel'.
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
