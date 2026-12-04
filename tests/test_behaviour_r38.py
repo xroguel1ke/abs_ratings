@@ -13,3 +13,9 @@ def test_german_marketing_and_generic():
         assert not S.marketing_subtitle(real), real
     assert A.RE_GENERIC_SUBTITLE.fullmatch('Roman') and A.RE_GENERIC_SUBTITLE.fullmatch('Ein Roman')
     assert not A.RE_GENERIC_SUBTITLE.fullmatch('Romane der Zwerge')
+
+
+def test_german_marketing_narrow():
+    assert not S.marketing_subtitle('Das neue Abenteuer von Pettersson und Findus')
+    assert not S.marketing_subtitle('Die Rückkehr des Königs. Deutsche Ausgabe')
+    assert S.marketing_subtitle('Das große neue Fantasyabenteuer in Eragons Welt. Deutsche Ausgabe')

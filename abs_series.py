@@ -73,7 +73,9 @@ def marketing_subtitle(sub):
     return bool(m and m.start() == 0) or bool(RE_DE_MARKETING.search(str(sub or '')))
 
 
-RE_DE_MARKETING = re.compile(r"(?i)\bdeutsche\s+ausgabe\b|\bspiegel-?bestseller|\b(?:das|der|die)\s+(?:große|grosse|lang erwartete|neue)\s+(?:neue\s+)?\S*(?:abenteuer|roman|thriller|bestseller)\b")
+# (review: anchored, 'große' / 'lang erwartete' needed - 'Das neue Abenteuer von Pettersson und Findus' is a real subtitle; 'Deutsche Ausgabe'
+# alone is no reason - 'Die Rückkehr des Königs. Deutsche Ausgabe')
+RE_DE_MARKETING = re.compile(r"(?i)\bspiegel-?bestseller|^\s*(?:das|der|die)\s+(?:große|grosse|lang erwartete)\s+(?:neue\s+)?\S*(?:abenteuer|roman|thriller|bestseller)\b")
 
 @functools.lru_cache(maxsize=65536)  # improvement 2026-12-02 (I16): ~45,000 calls per series task, ~20 regexes each - pure function
 def series_key(name):
