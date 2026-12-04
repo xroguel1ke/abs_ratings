@@ -760,7 +760,9 @@ def queue_action(qid, action):
             try: old = ((core.abs_get(core.load_settings(), f'/api/items/{iid}').json().get('media') or {}).get('metadata') or {}).get('authors')
             except Exception: flash(T('ABS not reachable.'), 'error'); return redirect(url_for('review_page') + '#buecher')
             item = dict(item, candidate=[{'name': n.strip()} for n in item['candidate'].split(',') if n.strip()])
-        else: old = item.get('title')
+        else:  # F479 (round 39): the CURRENT ABS title like _queue_process (F241) - the stored one made abs_apply skip it as a conflict
+            try: old = ((core.abs_get(core.load_settings(), f'/api/items/{iid}').json().get('media') or {}).get('metadata') or {}).get('title')
+            except Exception: flash(T('ABS not reachable.'), 'error'); return redirect(url_for('review_page') + '#buecher')
         os.makedirs(core.REPORT_DIR, exist_ok=True)
         with open(os.path.join(core.REPORT_DIR, f'planned_changes_{rid}.jsonl'), 'w', encoding='utf-8') as f:
             f.write(json.dumps({'run': rid, 'ts': datetime.now().isoformat(timespec='seconds'), 'item': iid, 'key': item['key'], 'title': item.get('title'),

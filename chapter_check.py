@@ -126,6 +126,18 @@ def complete(key, dur, aud):
     if aud and aud[0] and dur and core_len(aud) - dur <= 300: A.review_sweep(key, {'incomplete'})  # F294
 
 
+def chapters_present(key, n):
+    """F478 (round 39, The Martian): a book that HAS chapters now (written here or by hand) - its 'no chapters' / 'a single chapter' entry
+    is obsolete (export_review kept sending it to the chain as a download order). 'replaced_file' is not touched (F122)."""
+    if A.DRY_RUN or (n or 0) <= 1: return
+    with A.IO_LOCK:
+        q = A.rw_json(A.REVIEW_FILE) or []
+        hit = [x for x in q if isinstance(x, dict) and x.get('key') == key and x.get('kind') == 'chapters'
+               and x.get('candidate') in ('no chapters', 'a single chapter') and x.get('status', 'open') == 'open']
+        for x in hit: x['status'], x['obsolete_run'] = 'obsolete', A.RUN_ID
+        if hit: A.rw_json(A.REVIEW_FILE, q)
+
+
 def settled(key):
     """The chapters fit the file (again): an open 'replaced_file' review entry is obsolete (2026-11-26 'Forever Peace': the chain put the old
     file back - the entry stayed). Only that entry: other chapter entries are abs_ratings' own."""
@@ -229,7 +241,7 @@ def main():
                 # night 2026-12-01 (F122): no settled() here - 'marks at Audible's starts' says nothing about the REPLACED file's audio. The
                 # night run closed 15 'replaced_file' entries this way (the chain dropped their jobs at 02:25), the audio recheck reopened
                 # them at 02:56 (old chapters at 7-30 % of the new file's pauses). Only an audio check closes that entry
-                st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud); continue
+                st['ok'] += 1; clear_ok(key, dur, aud); complete(key, dur, aud); chapters_present(key, len(chs0)); continue
             todo.append((key, d, title, chs0, dur, aud, why))
         except Exception:
             seen.pop(f"{lib}_{d.get('id')}", None)  # F180
@@ -288,22 +300,22 @@ def main():
                             # 564 dry run 2026-11-29 (Catching Fire, Mockingjay, Syl: Catalysis): the old chapters moved by a steady 0-3 s are the
                             # book's list - nothing to write (settled like a write: the replaced file's check is done)
                             st['ok'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1  # (counted as fine)
-                            clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
+                            clear_ok(key, dur, aud); complete(key, dur, aud); settled(key); chapters_present(key, len(chs0))
                             logging.info(f"{pre}: ℹ️ the chapters moved onto the new file are the book's chapters already (within 3 s): kept"); continue
                         moved = (close_tail(moved, dur, aud) or moved) if moved else moved  # F75: never a list that stops before the file's end
                         if moved and A.abs_set_chapters(d['id'], key, title, moved, chs0, 'chapter_check'):
                             st['written'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1
-                            clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
+                            clear_ok(key, dur, aud); complete(key, dur, aud); settled(key); chapters_present(key, len(chs0))
                             logging.info(f"{pre}: 📑 {'would move' if A.DRY_RUN else 'moved'} the {len(moved)} chapters onto the new file ({mwhy})"); continue
                     # F338 (parallel review round 8): also when only Audible's EXTRA chapters (preview, credits) make the difference - Servant of the
                     # Shard / Legends & Lattes fell through to a download order for complete files
-                    if poor == 'chapters run past the end of the file' and ('kept' in why or 'few pauses' in why or sh >= 0.6) and (abs(tot - dur) <= 300 or abs(core_len(aud) - dur) <= 300):  # F340: F338's new wording
+                    if poor == 'chapters run past the end of the file' and ('kept' in why or sh >= 0.6 or ('few pauses' in why and key not in replaced)) and (abs(tot - dur) <= 300 or abs(core_len(aud) - dur) <= 300):  # F340: F338's new wording
                         # the own marks sit at the file's pauses, only the last one ends after the (complete) file: its end is cut to the file's
                         # end (2026-11-26 'Stardust': the chain's better file is 1.6 min shorter than the old one - no redownload for that)
                         cut = [dict(c, end=min(float(c.get('end') or 0), dur)) for c in chs0 if float(c.get('start') or 0) < dur - 1]
                         if A.abs_set_chapters(d['id'], key, title, cut, chs0, 'chapter_check'):
                             st['written'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1
-                            clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
+                            clear_ok(key, dur, aud); complete(key, dur, aud); settled(key); chapters_present(key, len(cut))
                             logging.info(f"{pre}: 📑 {'would cut' if A.DRY_RUN else 'cut'} the last chapter at the file's end ({len(cut)} chapters kept, they sit at its pauses)")
                         continue
                     # F362 (parallel review round 16): old chapters that stop early on a COMPLETE file ('The Goblin Emperor': 38 marks of the earlier
@@ -320,7 +332,7 @@ def main():
                     else: clear_ok(key, dur, aud); complete(key, dur, aud)  # F215
                     if 'kept' in why or sh >= 0.6:  # the own marks sit at the file's pauses
                         if not poor and fix_tail(d, key, title, chs0, dur, aud, pre, st): st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1
-                        settled(key)
+                        settled(key); chapters_present(key, len(chs0))
                     if key in replaced and 'kept' not in why and sh < 0.6:
                         # the old chapter times do not fit the new file and Audible's list cannot be laid on it: the user is told
                         logging.info(f"{pre}: ⚠️ the old chapters sit at only {sh:.0%} of the new file's pauses - review list")
@@ -329,7 +341,7 @@ def main():
                     continue
                 new = close_tail(new, dur, aud) or new  # F75
                 if A.abs_set_chapters(d['id'], key, title, new, chs0, 'chapter_check'):
-                    st['written'] += 1
+                    st['written'] += 1; chapters_present(key, len(new))  # F478
                     logging.info(f"{pre}: 📑 {'would take' if A.DRY_RUN else 'took'} {len(new)} chapters from Audible ({why})")
                     # F182 (parallel review 2026-12-02): by POSITION - with the file's own chapter names kept, no Audible title was 'kept'
                     lost = [c[2] for c in [x for x in aud[0] if float(x[1] or 0) >= 0.5][len(new):] if not RE_EXTRA.search(c[2] or '')]  # story chapters the file lacks (F214: 0-s part markers are not aligned)
