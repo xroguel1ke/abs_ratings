@@ -6828,6 +6828,9 @@ def rating_only_pass(item, key, idx, total):
     authors = [a.get('name') if isinstance(a, dict) else a for a in meta.get('authors', [])]
     ov = OVERRIDES.get(key) or {}
     aud = (SOURCE_STATE.get(key) or {}).get('aud') or {}
+    # F480 (round 40, 'Imaginary Friends' kept 'Confessions of an Imaginary Friend' after its wrong ASIN went): the stored product only
+    # when it is still this book's ASIN, or the related edition of an 'other_edition' book
+    if aud and str(aud.get('asin') or '') != str(meta.get('asin') or '') and (RESULTS.get(key) or {}).get('status') != 'other_edition': aud = {}
     ITEM_LOG.lines = []
     logging.info("-" * 50)
     logging.info(f"({idx+1}/{total}) {title} [ASIN: {meta.get('asin')}] [Only missing ratings: {', '.join(due)}]")
