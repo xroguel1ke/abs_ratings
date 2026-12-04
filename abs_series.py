@@ -762,6 +762,13 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
                                    'reason': 'first name vs. initial', 'series_books': total[small], 'other_books': total[big],
                                    'series_titles': sorted({r['title'] for r in records if variant in r['authors']})[:15],
                                    'other_titles': sorted({r['title'] for r in records if canon in r['authors']})[:15]})
+    # F481 (round 41, Eternal Frontier 2026-11-25): a target that is itself fixed ('By: Anthony J. Melchiorri' -> 'Anthony J. Melchiorri')
+    # is followed to its final spelling - the book got the 'By:' credit written, the next run took it back
+    for v in list(fixes):
+        c, seen = fixes[v], {v}
+        while c in fixes and c not in seen: seen.add(c); c = fixes[c]
+        if c == v: del fixes[v]
+        else: fixes[v] = c
     review = [r for r in review if r["series"] not in fixes]  # already resolved by proof
     return fixes, count, review
 
