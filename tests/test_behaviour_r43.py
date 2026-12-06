@@ -43,4 +43,4 @@ def test_f486_edition_variant_unnumbered_not_added():
     assert not cb('Stormlight Archive', '', have)
     assert not cb('The Cosmere', '', [{'name': 'The Cosmere Adaptation', 'sequence': '5'}])
     assert not cb('Mistborn', '', [{'name': 'Mistborn Saga [Dramatized Adaptation]', 'sequence': '1'}]) or S.series_key('Mistborn Saga') == S.series_key('Mistborn')
-    assert "if _cbs(canon, s_seq, new_list):" in open(os.path.join(os.path.dirname(__file__), '..', 'abs_ratings.py'), encoding='utf-8').read()
+    assert "if _cbs(canon, s_seq, new_list) and not" in open(os.path.join(os.path.dirname(__file__), '..', 'abs_ratings.py'), encoding='utf-8').read()
