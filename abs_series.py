@@ -1613,7 +1613,8 @@ def split_joined_narrators(ctx, records):
 
 _FOREIGN_GENRE = re.compile(r"(?i)(?:acci[oó]n|aventuras?\b|fantas[ií]a\b|ficci[oó]n|literatura\b|azione|avventura|\bepica\b|fantascienza|créatures|"
                             r"mythiques|[ée]pique|epopeyas|\bet\b|science-fiction et|abenteuer|belletristik|\bliteratur\b|jugendliche|heranwachsende|kinderb|krimi|"
-                            r"sachbuch|geschichte|fantastique|policier|paranormal y|y urbana|ciencia)")
+                            r"sachbuch|geschichte|fantastique|policier|paranormal y|y urbana|ciencia|"
+                            r"apocalyptique|premier contact|passage [àa] l|dystopie|litt[ée]rature|science-fiction,)")  # F499: French
 
 
 def normalize_genres(ctx, records):
@@ -1664,6 +1665,9 @@ def normalize_genres(ctx, records):
                                                             'ebooks', 'ebook', 'e-books', 'kindle', 'audible', 'audiobb'): continue  # F405: download-site tag (Isekai Magus 6)
             if isinstance(g, str) and re.search(r'\S\s+:\s+\S', g): continue  # 'Boston : Allen & Unwin' (place : publisher of a catalogue record)
             if isinstance(g, str) and en_ and _FOREIGN_GENRE.search(g): continue  # 'Acción y aventura', 'Literatur & Belletristik' on an English book
+            if isinstance(g, str) and len([y for y in g.split(',') if y.strip()]) >= 2 and genre_key(g) not in known_ \
+                    and sum(1 for o in parts_ if isinstance(o, str) and o is not g and o.strip()) >= 1:
+                continue  # F499 (round 49, 'Unique'): a glued comma list not split above (its parts are unknown, any language) next to real genres
             if isinstance(g, str):
                 g = canonical_genre(g)
                 if g is None: continue
