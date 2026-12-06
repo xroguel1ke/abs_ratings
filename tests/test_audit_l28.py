@@ -1280,7 +1280,7 @@ def test_light_novel_keeps_the_original_year(monkeypatch):
     assert A.hc_year_language_ok(hc, 2014, 'English', True) is True
     assert A.hc_year_language_ok(hc, 2014, 'English', False) is False
     src = inspect.getsource(A)
-    assert "not is_light_novel(meta.get('genres')) and (hy_m_ := hc_majority_year(" in src
+    assert "publisher=meta.get('publisher')) and (hy_m_ := hc_majority_year(" in src
     assert "and int(hy_) > int(str(meta.get('publishedYear')).strip())) \\" in src  # never later for a light novel
 
 

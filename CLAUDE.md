@@ -11,6 +11,7 @@ metadata clean (ASIN repair, titles, series, authors, genres, language, covers).
 | `abs_series.py` | ABS-only task at the end: series merge, author normalization, library report, merge history/review files. |
 | `abs_undo.py` | Undo from `changes.jsonl` (`--run`, `--item`, `--field`, `--merge-id`, `--apply`). |
 | `abs_verify.py` | Stand-alone verifier (2026-11-22): "is this downloaded file really book X?" for the Unraid Shelfmark auto import. Only CALLS the identification functions (search_audible_api, audible_chapters, match_chapters, volume_conflict); never writes, needs its own DATA_DIR. Changing those functions changes its verdicts: re-run the server test loop (/mnt/user/appdata/abs_verify/verify_loop.py, 0 FALSE_OK). |
+| `embed_new.py` | EMBED_NEW_BOOKS (2026-12-06): checks + ABS embed-metadata call for new books (abs_ratings end of quick runs, web UI quick_poll retries). |
 | `webui/` | Flask web UI (`python -m webui.app`, port 47823). `core.py` = settings, RunManager (starts the script as subprocess), scheduler, Apprise, file readers. |
 | `Dockerfile`, `.github/workflows/docker.yml`, `unraid/abs-ratings.xml` | Container: image `ghcr.io/xroguel1ke/abs_ratings:<tag>` (only `main` is built → `:latest`; since 2026-11-09 all work happens on main, the claude/* branches were merged and deleted). |
 
@@ -424,6 +425,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F482-F484 (round 42): late-answer check compares descriptions via normalize_desc; abs_apply writes a 2-step series merge in 2 PATCHes; abs_apply waits for ABS scans.
   F485 (import check 2026-12-06): series-label title cut also for '(Vol.5)' / '(Book 5)' (Teresa). F486: an unnumbered Audible series that is only the plain form of an edition-marker series of the book is not added (The Cosmere / [Dramatized Adaptation]).
   F487-F489 (round 44): joined author who also narrates stays if Audible lists him as author; language after an ASIN replacement only from the new product; language_verdict ignores placeholder narrators.
+  F490/F491 (round 45): failed Hardcover print-ISBN query -> no audio-ISBN fallback in that run; LN evidence (F457) also in the year majority correction and hc_fill_year. EMBED_NEW_BOOKS (2026-12-06, user): quick mode embeds the final metadata into new books' files (embed_new.py).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
@@ -857,6 +859,14 @@ full run (test run first, apply selectively), done: merged into main 2026-11-09.
 - Streaks: Audible 4 clean batches in a row, Hardcover 3 clean batches in a row. Any fix resets the streak. Never count a batch with a weaker mix.
 
 ## Open items
+- **EMBED_NEW_BOOKS (user decision 2026-12-06, built p45, default ON):** at the end of a quick-mode run (QUICK_RUN, real run, no record/replay)
+  abs_ratings.embed_new_books() lets ABS embed the metadata (POST /api/tools/item/<id>/embed-metadata?forceEmbedChapters=1&backup=1, wait for
+  /api/tasks max 30 min, POST /api/items/<id>/scan) for books of the run added < 24 h ago (cache, before the mover) with ABS ASIN set, no OPEN
+  review entry title/subtitle/series/authors/narrators/asin/identity, not in embedded.json, no m4b catch-up lock (EMBED_LOCK_FILE; not mounted
+  in the container = check skipped), no unfinished ABS task. Journal field 'file_tags' source 'embed' (abs_undo skips it); failures in
+  cache/embed_tries.json, max 3. quick_poll starts another quick run for a checked book once it is ready (ASIN came, entry closed). The
+  file_tag_subtitle guard CLEARS the subtitle (embed_clears_subtitle) when the book is embedded in this run, else it keeps it as before.
+  The embed's new file size goes into cache/chapter_files.json (no chapter run for a 'replaced' file).
 - **Embed metadata into files (user decision 2026-12-03, start ~2026-12-10..17):** ABS keeps reading file tags (audioMetatags ON - tags-off shadow test: ~equivalent, not clearly better; report in appdata/.backup/abs_shadow_test_20261203/report). Build a WebUI switch 'write metadata into the files of new books' (default OFF) that triggers ABS's own embed-metadata via the API with backup, only for new books with final verified metadata (on the cache, before the mover; journal; scan gate) + the ~41 conflict books (fields the script empties that ABS refills from tags, file_tag_subtitle guard). Test first on 1-2 books: emptied fields cleared in the file? item identity after the inode change (inode-takeover issue)? The chain copies new imports instead of moving them (agreed in hoerbuch_kette.md 2026-12-03 22:20/22:25 - coordinate go-live). The user embeds the rest of the library himself via ABS (~1.5-2.5 TB, 15-30 h array writes). Prepared: tag-ASIN fallback patch (scratchpad p8, F480+) for a later tags-off.
 `docs/STATUS.md` is the single list of ALL open items (task + user requests) with state. Update it after every batch/chain and whenever an item changes; read it before choosing the next task.
 - 2026-11-26 ONE list for the audiobook chain (its proposal): `review.json` (export_review, end of every real run / chapter check) = redownload

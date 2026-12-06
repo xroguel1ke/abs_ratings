@@ -150,6 +150,8 @@ def main():
         if e['field'] == 'cover' and not a.force and any(x['item'] == e['item'] and x.get('field') == 'cover' and x['ts'] > e['ts'] and id(x) not in sel_ids
                                                          and entry_id(x) not in done for x in changes):
             print("     ⏭️ a newer cover was set since - skipped (newer cover kept; undo the newer change first or use --force)"); skipped += 1; continue
+        if e['field'] == 'file_tags':  # 2026-12-06 (EMBED_NEW_BOOKS): ABS embedded the metadata into the audio files
+            print("     ℹ️ metadata embedded into the audio files - not undone here (ABS kept the original file as backup in its metadata folder)"); skipped += 1; continue
         if e['field'] != 'cover' and not a.force:
             cur = now_value(e['item'], e['field'])
             if cur == '__gone__':

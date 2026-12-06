@@ -551,6 +551,9 @@ add({  # tour 2026-11-19: Goodreads trickle mode and release calendar in detail
 add({'copy in ABS metadata': 'Kopie in ABS-Metadaten', 'image in the book folder': 'Bild im Buchordner', 'same image, only stored on the cache': 'gleiches Bild, nur auf dem Cache gespeichert',
      'ABS keeps the same image in its metadata folder now; the file in the book folder is untouched. ABS copies a folder image there again whenever it is chosen, so there is nothing to restore.':
          'ABS hält dasselbe Bild jetzt in seinem Metadaten-Ordner; die Datei im Buchordner bleibt unverändert. ABS kopiert ein Ordnerbild bei jeder Auswahl wieder dorthin, daher gibt es nichts zurückzusetzen.'})  # cover moved to /metadata 2026-11-19
+add({'Quick mode: write metadata into the files of new books': 'Schnellmodus: Metadaten in die Dateien neuer Bücher schreiben',
+     'After the check ABS writes the metadata into the audio files (backup kept). Only books added < 24 h ago':
+         'Nach der Prüfung schreibt ABS die Metadaten in die Audiodateien (mit Sicherung). Nur Bücher, die vor < 24 h dazukamen'})  # EMBED_NEW_BOOKS 2026-12-06
 add({'Keep folder covers in ABS metadata': 'Ordner-Cover in den ABS-Metadaten ablegen',
      'A cover ABS took from the book folder is copied once into its metadata folder (cache), so apps no longer wake the disk. Same image, the folder file stays; also for locked covers':
          'Ein Cover, das ABS aus dem Buchordner übernommen hat, wird einmal in seinen Metadaten-Ordner (Cache) kopiert, damit Apps die Platte nicht mehr wecken. Gleiches Bild, die Datei im Ordner bleibt; auch für gesperrte Cover'})

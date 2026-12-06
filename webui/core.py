@@ -15,6 +15,8 @@ LOG_DIR = os.path.join(CONFIG_DIR, 'logs')
 REPORT_DIR = os.path.join(CONFIG_DIR, 'reports')
 SETTINGS_FILE = os.path.join(CONFIG_DIR, 'settings.json')
 RUNS_FILE = os.path.join(CONFIG_DIR, 'webui_runs.json')
+if APP_DIR not in sys.path: sys.path.insert(0, APP_DIR)
+import embed_new as EN  # noqa: E402  (dependency-free helper of abs_ratings.py: the same embed checks in quick mode)
 
 # ---------------------------------------------------------------- settings
 # (key, label, type, default, help, group). 'secret' fields are never sent back to the browser.
@@ -34,6 +36,7 @@ FIELDS = [
     ('RUN_MODE', 'Run mode', 'choice:auto|buildup|maintain', 'auto', 'auto: every book once, then only new and changed books plus a few random ones', 'Run'),
     ('MAINTAIN_SAMPLE', 'Random books per maintenance scan', 'int', 30, 'Besides new and changed books', 'Run'),
     ('QUICK_MODE_MINUTES', 'Quick mode: look for new books every (minutes)', 'int', 0, 'Looks for new books every N minutes and processes them at once. 0 = off', 'Run'),
+    ('EMBED_NEW_BOOKS', 'Quick mode: write metadata into the files of new books', 'bool', True, 'After the check ABS writes the metadata into the audio files (backup kept). Only books added < 24 h ago', 'Run'),
     ('ABS_BACKUP', 'ABS backup before real scans', 'bool', True, 'ABS backup before writing (at most once a day). If it fails, nothing is written', 'Run'),
     ('SLEEP_TIMER', 'Extra pause between books (s)', 'float', 0, 'Every source has its own minimum interval, so 0 is safe and fastest', 'Run'),
     ('NO_RATINGS_RECHECK_DAYS', 'Re-check books without ratings (days)', 'int', 7, '', 'Run'),
@@ -814,6 +817,7 @@ class RunManager:
             if kind == 'series': extra['SERIES_ONLY'] = 'true'
             if kind == 'item' or (kind == 'full' and only_items): extra['ONLY_ITEMS'] = ','.join(only_items or [])
             if kind == 'full' and only_items: extra['FOLLOW_UP_TASKS'] = 'true'  # selection run: merges + missing volumes afterwards
+            if kind == 'full' and trigger == 'quick': extra['QUICK_RUN'] = 'true'  # 2026-12-06: only quick-mode runs embed metadata (EMBED_NEW_BOOKS)
             env = script_env(s, extra)
             if (run_settings or {}).get('REMOVE_RATINGS'): env['REMOVE_RATINGS'] = run_settings['REMOVE_RATINGS']  # remove-ratings task
             if (run_settings or {}).get('REWRITE_RATING_SYMBOLS'): env['REWRITE_RATING_SYMBOLS'] = 'true'  # rewrite all rating symbols
@@ -1019,7 +1023,7 @@ def scheduler_loop():
         time.sleep(20)
 
 
-_quick = {'t': 0, 'tried': {}, 'cover': {}, 'dry_new': set()}  # F317: dry_new = new books a DRY_RUN quick run already tried  # cover: key -> failed-try count a retry was started for
+_quick = {'t': 0, 'tried': {}, 'cover': {}, 'dry_new': set(), 'embed': {}, 'embed_wait': set()}  # embed: key -> embed runs started (2026-12-06)  # F317: dry_new = new books a DRY_RUN quick run already tried  # cover: key -> failed-try count a retry was started for
 
 def file_print(item):
     """= chapter_audio.file_print (the web UI does not import the script modules; tests/test_chapter_files.py keeps both equal)."""
@@ -1044,6 +1048,12 @@ def quick_poll(s):
     new, changed, add, cover_due = [], [], {}, []
     retry = _load_json(os.path.join(CONFIG_DIR, 'cover_retry.json'), {})
     retry = retry if isinstance(retry, dict) else {}
+    # user decision 2026-12-06 (EMBED_NEW_BOOKS): a checked new book whose embed had to wait (no ASIN yet, open review entry, ABS busy,
+    # failed try) gets another quick run once it is ready - the script embeds at its end; never after 24 h in ABS (files on the array)
+    emb_on = bool(s.get('EMBED_NEW_BOOKS')) and not s.get('DRY_RUN')
+    emb_done, emb_tries = (EN.load(EN.embedded_file(CONFIG_DIR)), EN.load(EN.tries_file(CONFIG_DIR))) if emb_on else ({}, {})
+    emb_queue = _load_json(os.path.join(CONFIG_DIR, 'review_queue.json'), []) if emb_on else []
+    embed_due = []
     for lib in [l.strip() for l in (s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if l.strip()]:
         try:
             for it in abs_get(s, f'/api/libraries/{lib}/items', timeout=60).json().get('results') or []:
@@ -1051,6 +1061,13 @@ def quick_poll(s):
                 if k not in hist and k not in failed and 'lock_all' not in ((it.get('media') or {}).get('tags') or []):
                     if not (s.get('DRY_RUN') and k in _quick['dry_new']): new.append(k)  # F317: a test run writes no history - once per book  # F219: lock_all never recorded - quick mode started a run every N minutes
                 elif (r_ := retry.get(k)) and not (it.get('media') or {}).get('coverPath') and _cover_retry_due(k, r_): cover_due.append(k)
+                if emb_on and (k in hist or k in failed) and k not in emb_done:
+                    why_ = EN.why_not(k, it, emb_done, emb_tries, emb_queue)
+                    if why_ is None and _quick['embed'].get(k, 0) < EN.MAX_TRIES: embed_due.append(k)
+                    elif why_ is not None and not why_[1]: _quick['embed_wait'].add(k)
+                    elif why_ is not None and k in _quick['embed_wait'] and why_[0].startswith('added '):
+                        _quick['embed_wait'].discard(k)  # it waited (ASIN / review entry) until it was older than 24 h
+                        import logging; logging.getLogger('webui').info(f"Quick mode: {k} not embedded - {why_[0]}")
                 fp = file_print(it)
                 if not fp: continue
                 if k not in prints: add[k] = fp  # first sight: the file the book has now
@@ -1062,14 +1079,26 @@ def quick_poll(s):
                     changed.append((k, fp))
         except (requests.RequestException, ValueError) as e_:
             _quick_state('listing failed', error=f"{type(e_).__name__}: {e_}"[:200]); return
-    _quick_state('checked', new=len(new), changed=len(changed), cover=len(cover_due))
+    if embed_due and EN.lock_state() == 'present': embed_due = []  # m4b catch-up converts files: next poll
+    if embed_due:
+        try: embed_due = [] if EN.busy_tasks(abs_get(s, '/api/tasks', timeout=15).json()) else embed_due  # ABS busy: next poll
+        except (requests.RequestException, ValueError, AttributeError): embed_due = []
+    _quick_state('checked', new=len(new), changed=len(changed), cover=len(cover_due), embed=len(embed_due))
     if add:
         prints.update(add)
         try: os.makedirs(os.path.dirname(CHAPTER_FILES), exist_ok=True); _save_json(CHAPTER_FILES, prints)
         except (OSError, RuntimeError): pass  # (never in the way of the new books - F157: also a save F134 refuses)
+    def _emb_started(res_, keys_):  # embed retries counted per started run (never a run every poll for a book that cannot be embedded)
+        if not (isinstance(res_, tuple) and len(res_) > 1 and res_[1]):
+            for k_ in keys_: _quick['embed'][k_] = _quick['embed'].get(k_, 0) + 1
     if new:
-        res_n = RUNNER.start('full', trigger='quick', only_items=new[:int(s.get('BATCH_SIZE') or 300)], label=f'Quick mode: {len(new)} new book(s)')
+        emb_ = [k for k in embed_due if k not in new][:max(0, int(s.get('BATCH_SIZE') or 300) - len(new))]
+        res_n = RUNNER.start('full', trigger='quick', only_items=new[:int(s.get('BATCH_SIZE') or 300)] + emb_, label=f'Quick mode: {len(new)} new book(s)')
         if s.get('DRY_RUN') and not (isinstance(res_n, tuple) and len(res_n) > 1 and res_n[1]): _quick['dry_new'].update(new[:int(s.get('BATCH_SIZE') or 300)])  # F317 / F337: only a started run
+        _emb_started(res_n, emb_)
+    elif embed_due:
+        embed_due = embed_due[:int(s.get('BATCH_SIZE') or 300)]
+        _emb_started(RUNNER.start('full', trigger='quick', only_items=embed_due, label=f'Quick mode: metadata into the files of {len(embed_due)} new book(s)'), embed_due)
     elif changed and s.get('MATCH_CHAPTERS') and not s.get('DRY_RUN'):
         # 2026-11-26: the audiobook chain replaces audio files in place (better quality / complete file) - ABS keeps the OLD chapter times;
         # the chapter check lays them on the new file's pauses (once per new file: also when that run finds nothing to change)

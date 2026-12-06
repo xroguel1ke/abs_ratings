@@ -23,7 +23,7 @@ jobs:
       - name: Install
         run: pip install -r requirements.txt pytest
       - name: Syntax
-        run: python -m compileall -q abs_ratings.py abs_series.py abs_undo.py abs_apply.py recorder.py source_state.py source_health.py missing_series.py webui tools
+        run: python -m compileall -q abs_ratings.py abs_series.py abs_undo.py abs_apply.py recorder.py source_state.py source_health.py missing_series.py embed_new.py webui tools
       - name: Tests (one process per file - the web UI tests set their own config folder at import time)
         env:
           PYTHONDONTWRITEBYTECODE: "1"

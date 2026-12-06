@@ -12,6 +12,7 @@ net_guard.install(os.getenv('ABS_URL', ''))  # network outages: wait for the hos
 import source_health as SH
 from abs_series import name_key, plain_key  # F97 / F99: one person key for every name comparison (abs_series imports nothing from here)
 import missing_series as MS
+import embed_new as EN  # user decision 2026-12-06: metadata into the audio files of new books (EMBED_NEW_BOOKS)
 import threading, queue as _queue_mod
 from concurrent.futures import ThreadPoolExecutor
 import atexit
@@ -152,6 +153,8 @@ RUN_ID = os.getenv('RUN_ID') or datetime.now().strftime('%Y%m%d-%H%M%S')  # the 
 RESULTS_FILE = os.path.join(SCRIPT_DIR, "results.json")      # last result per book (status, reason, log excerpt)
 OVERRIDES_FILE = os.path.join(SCRIPT_DIR, "overrides.json")  # manual fixes from the web UI: asin, goodreads, ignore
 ONLY_ITEMS = [x.strip() for x in os.getenv('ONLY_ITEMS', '').split(',') if x.strip()]  # 'libid_itemid' -> single-book mode
+EMBED_NEW_BOOKS = os.getenv('EMBED_NEW_BOOKS', 'true').lower() == 'true'  # web UI switch (user 2026-12-06): embed new books' metadata into their files
+QUICK_RUN = os.getenv('QUICK_RUN', 'false').lower() == 'true'  # set by the web UI for quick-mode runs (new books) - the only runs that embed
 FOLLOW_UP_TASKS = os.getenv('FOLLOW_UP_TASKS', 'false').lower() == 'true'  # a selection run (dashboard 'only new'): series task + missing volumes after it
 ABS_BACKUP = os.getenv('ABS_BACKUP', 'false').lower() == 'true'  # create an ABS backup before a real run
 ABS_BACKUP_HOURS = float(os.getenv('ABS_BACKUP_HOURS', '24') or 24)  # no new backup when ABS has one younger than this
@@ -1443,6 +1446,9 @@ def series_seq_unconfirmed(abs_series, cand_series):
 class RateLimitException(Exception):
     def __init__(self, msg, is_hard=False): super().__init__(msg); self.is_hard = is_hard
 
+HC_ISBN_FAILED = set()  # F490: ASINs whose print-ISBN query failed in this run
+
+
 class SourceBlockedException(Exception):
     """A non-critical source (Goodreads) blocks us. Skip the source instead of aborting the run."""
 
@@ -1675,6 +1681,79 @@ def scan_gate():
 OUR_WRITTEN = set()  # keys this run wrote to
 SECOND_PASS = []  # books whose ASIN came from Hardcover in this run: processed once more after the book step
 LISTING_FAILED = set()  # F151: libraries whose listing could not be loaded in this run (library-wide reports are not written)
+
+EMBED_JOBS = {}  # key -> {'clear_subtitle': True}: books whose file-tag subtitle this run cleared for the embed (IO_LOCK)
+
+def embed_on():
+    """Embedding is possible in THIS run: switch on, a quick-mode run (new books), a real run, no record / replay test."""
+    return EMBED_NEW_BOOKS and QUICK_RUN and not DRY_RUN and not (recorder.RECORD_DIR or recorder.REPLAY_DIR)
+
+def embed_why_not(key, item, asin=None):
+    """None = the book can be embedded now (EN.why_not; asin = this run's ASIN when ABS has none yet), else (reason, final)."""
+    md_ = ((item or {}).get('media') or {}).get('metadata') or {}
+    if asin and not EN.item_asin(item): item = dict(item or {}, media=dict((item or {}).get('media') or {}, metadata=dict(md_, asin=asin)))
+    with IO_LOCK: queue_ = rw_json(REVIEW_FILE, track=False) or []
+    return EN.why_not(key, item, EN.load(EN.embedded_file(SCRIPT_DIR)), EN.load(EN.tries_file(SCRIPT_DIR)), queue_)
+
+def embed_clears_subtitle(key, item, asin):
+    """file_tag_subtitle guard (user decision 2026-12-06: never embed a wrong value ABS holds). When this book is embedded at the end of
+    the run, the subtitle abs_ratings wants cleared is cleared (journaled by the normal write) instead of kept; otherwise (switch off, test
+    run, not a quick run, book not eligible) the old guard keeps it."""
+    if not embed_on() or embed_why_not(key, item, asin) is not None: return False
+    with IO_LOCK: EMBED_JOBS.setdefault(key, {})['clear_subtitle'] = True
+    return True
+
+def embed_new_books():
+    """End of a quick-mode run: ABS embeds the checked metadata into the audio files of this run's new books that are ready (< 24 h in
+    ABS = still on the cache, ASIN set, no open title/series/author/ASIN review entry, not embedded before, no m4b catch-up, no ABS task
+    running). One book at a time; a book that has to wait is started again by the web UI's quick mode (webui/core.py quick_poll)."""
+    if not embed_on(): return
+    keys = [k for k in ONLY_ITEMS if (RESULTS.get(k) or {}).get('run') == RUN_ID and (RESULTS.get(k) or {}).get('status') != 'error']
+    if not keys: return
+    lk_ = EN.lock_state()
+    if lk_ == 'present': logging.info("   🏷️ Metadata not embedded: the m4b catch-up is running (lock file) - tried again at the next quick-mode poll"); return
+    if lk_ == 'invisible': logging.info(f"   ℹ️ m4b catch-up lock not visible here ({EN.LOCK_FILE}) - that check is skipped")
+    import chapter_audio as _CA
+    for key in keys:
+        iid = key.partition('_')[2]
+        try: item = abs_session.get(f"{ABS_URL}/api/items/{iid}", params={'expanded': 1}, timeout=30).json()
+        except Exception as e: logging.warning(f"   ⚠️ Embed: book {key} not readable ({type(e).__name__}) - tried again at the next poll"); continue
+        md_ = (item.get('media') or {}).get('metadata') or {}
+        title = md_.get('title') or key
+        why_ = embed_why_not(key, item)
+        if why_ is not None:
+            if why_[0] != 'already embedded': logging.info(f"   🏷️ '{title}': metadata not embedded - {why_[0]}{'' if why_[1] else ' (tried again later)'}")
+            continue
+        try: tasks_ = EN.get_tasks(abs_session, ABS_URL)
+        except Exception: tasks_ = None
+        if tasks_ is None or EN.busy_tasks(tasks_):
+            logging.info(f"   🏷️ '{title}': metadata not embedded - {'ABS is busy with a task' if tasks_ else 'ABS tasks not readable'} (tried again at the next poll)"); continue
+        clear_ = bool((EMBED_JOBS.get(key) or {}).get('clear_subtitle'))
+        if clear_ and str(md_.get('subtitle') or '').strip():
+            # an ABS scan since the book step put the file's subtitle tag back - cleared again, else the embed would write it into the file
+            if not abs_update(iid, key, title, {'subtitle': ''}, {'subtitle': md_.get('subtitle')}, 'embed_subtitle'): continue
+            logging.info(f"   🏷️ '{title}': subtitle '{md_.get('subtitle')}' cleared again (an ABS scan had restored it from the file)")
+        fp_old = _CA.file_print(item)
+        wait_for_abs_scan('embedding the metadata')
+        try: err = EN.embed_book(abs_session, ABS_URL, iid)
+        except Exception as e: err = f"{type(e).__name__}: {e}"
+        if err:
+            n_ = EN.note_failure(SCRIPT_DIR, key, err)
+            logging.warning(f"   ⚠️ '{title}': metadata not embedded ({err}) - try {n_}/{EN.MAX_TRIES}{', given up' if n_ >= EN.MAX_TRIES else ', tried again at the next poll'}")
+            continue
+        EN.mark_embedded(SCRIPT_DIR, key)
+        journal_change(iid, key, title, 'file_tags', None, {'asin': md_.get('asin'), 'subtitle_cleared': clear_, 'backup': True}, 'embed')
+        with IO_LOCK: OUR_WRITTEN.add(key)  # the rescan stamps the item: its fingerprint is refreshed (no 'manual update' next run)
+        logging.info(f"   🏷️ '{title}': metadata embedded into the audio file")
+        try:  # the embed changed the file size: new fingerprint, so quick mode does not take it for a file the chain replaced
+            new_ = abs_session.get(f"{ABS_URL}/api/items/{iid}", params={'expanded': 1}, timeout=30).json()
+            fp_new, files_ = _CA.file_print(new_), os.path.join(SCRIPT_DIR, 'cache', 'chapter_files.json')
+            with IO_LOCK:
+                cur_ = rw_json(files_) or {}
+                if fp_new and cur_.get(key) in (None, fp_old): cur_[key] = fp_new; rw_json(files_, cur_)
+            if clear_ and str((((new_.get('media') or {}).get('metadata') or {}).get('subtitle')) or '').strip():
+                logging.warning(f"   ⚠️ '{title}': the subtitle came back after the embed - the file still has the old tag")
+        except Exception as e: logging.warning(f"   ⚠️ '{title}': state after the embed not read ({type(e).__name__})")
 
 def refresh_own_fingerprints():
     """Check of the run 2026-11-15: 1884 'manual updates' after a run that changed genres / tags of most books - the fingerprints were
@@ -2782,6 +2861,7 @@ def audio_isbn_fallback(asin, aud, abs_dur, narrators, asin_from_search, key, cu
     """Audible audio-edition ISBN as the last fallback: same recording only (runtime +-2 min AND shared narrator or a search-confirmed
     ASIN), valid checksum, never the ASIN itself (Audible sometimes stores the ASIN as ISBN), never one another book owns."""
     if not (HARDCOVER_ENABLED and not HC_STATE.get('disabled')): return None  # Hardcover (print ISBN) not asked in this run: wait, never fall back early
+    if str(asin or '').strip().upper() in HC_ISBN_FAILED: return None  # F490: the print-ISBN query failed - ask again next run
     if not (asin and aud and abs_dur and aud.get('runtime_sec') and abs(abs_dur - aud['runtime_sec']) <= 120): return None
     if not (same_recording(abs_dur, narrators, aud) or asin_from_search): return None
     i = normalize_isbn(audible_isbn(aud.get('asin') or asin, aud.get('domain')))
@@ -5149,6 +5229,8 @@ def hc_replacement_isbn(hc, asin, abs_dur, abs_lang="English"):
         q_ = ("query($id:Int!){ editions(where:{book_id:{_eq:$id}, isbn_13:{_is_null:false}, _or:[{audio_seconds:{_is_null:true}}, {audio_seconds:{_eq:0}}]}, "
               "order_by:{users_count:desc_nulls_last}, limit:40){ isbn_13 asin audio_seconds users_count reading_format_id language{ language } } }")
     data = hc_query(q_, {'id': hc['id']})
+    if data is None:  # F490 (round 45): query failed (429 / timeout / 5xx) - not 'no print edition': no audio-ISBN fallback in this run
+        HC_ISBN_FAILED.add(str(asin or '').strip().upper()); return None
     own_ = str(asin or '').strip().upper()
 
     def print_(e):
@@ -8688,7 +8770,12 @@ def process_queue(work_queue, history, failed, recheck):
                         if s_new != s_cur:
                             abs_updates['subtitle'] = s_new
                             log_updates.append(f"Subtitle: '{s_cur}' -> '{s_new}' (only the series name and number)")
-                    if 'subtitle' in abs_updates and not abs_updates['subtitle'] and meta.get('subtitle') and file_tag_subtitle(item_data):
+                    if 'subtitle' in abs_updates and not abs_updates['subtitle'] and meta.get('subtitle') and file_tag_subtitle(item_data) \
+                            and embed_clears_subtitle(key, item_data, abs_updates.get('asin') or asin):
+                        # user decision 2026-12-06 (EMBED_NEW_BOOKS): a new book on the cache gets its metadata embedded at the end of this
+                        # run - the file's subtitle tag is overwritten, so the wrong subtitle is cleared now instead of kept (never embedded)
+                        logging.info("        🏷️ Subtitle cleared although the audio file has it as tag: the file gets the metadata embedded after this run")
+                    elif 'subtitle' in abs_updates and not abs_updates['subtitle'] and meta.get('subtitle') and file_tag_subtitle(item_data):
                         # audit 2026-11-16: ABS fills an EMPTY subtitle from the audio file's subtitle tag at every library scan (every 30 min):
                         # the same 41 subtitles were cleared in every run and back 15 min later - an empty subtitle cannot stick, keep it
                         abs_updates.pop('subtitle'); log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
@@ -8943,7 +9030,7 @@ def process_queue(work_queue, history, failed, recheck):
                         if lib_ok_ and (hy_e_ := hc_editions_first_year(hy_, hc_data.get('edition_years'))):
                             logging.info(f"        ℹ️ Hardcover's first release {hy_} does not fit its editions: {hy_e_} taken ({sum(1 for y in hc_data.get('edition_years') or [] if y == hy_e_)} editions)")
                             hy_ = hy_e_
-                        elif lib_ok_ and not is_light_novel(meta.get('genres')) and (hy_m_ := hc_majority_year(hy_, hc_data.get('edition_years'), ay_)):
+                        elif lib_ok_ and not is_light_novel(meta.get('genres'), hc_data, titles=(title, (aud_data or {}).get('title_raw')), publisher=meta.get('publisher')) and (hy_m_ := hc_majority_year(hy_, hc_data.get('edition_years'), ay_)):  # F491 (round 45): LN evidence too (F457)
                             # (F131: not for a light novel - its many English editions are the translation, the few Japanese ones the original)
                             logging.info(f"        ℹ️ Hardcover's first release {hy_} rests on {sum(1 for y in hc_data.get('edition_years') or [] if abs(y - int(hy_)) <= 1)} edition(s), "
                                          f"{sum(1 for y in hc_data.get('edition_years') or [] if hy_m_ - 1 <= y <= hy_m_ + 1)} say {hy_m_}: {hy_m_} taken")
@@ -8985,7 +9072,7 @@ def process_queue(work_queue, history, failed, recheck):
                 if hc_data and hc_sure_match(hc_data, title, authors):
                     if not hc_cc_ran_ and not str(meta.get('publishedYear') or '').strip() and 'lock_year' not in tags and hc_bl_ in ('English', 'German') \
                             and (hy0_ := hc_fill_year(hc_data, parse_release_year(((aud_data or {}).get('meta_raw') or {}).get('releaseDate')), lib_ok_,
-                                                      is_light_novel(meta.get('genres')), hc_bl_)) \
+                                                      is_light_novel(meta.get('genres'), hc_data, titles=(title, (aud_data or {}).get('title_raw')), publisher=meta.get('publisher')), hc_bl_)) \
                             and abs_update(iid, key, title, {'publishedYear': str(hy0_)}, meta, 'book_year'):
                         # F440 (shadow test 2026-12-03): no ASIN / only another edition - the year came only from the cross-check path
                         logging.info(f"        📅 Year: '' -> '{hy0_}' (first release of the book, Hardcover; no Audible cross-check){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
@@ -9585,7 +9672,7 @@ DEBUG_ENV_KEYS = ['ABS_URL', 'LIBRARY_IDS', 'GOODREADS_ENABLED', 'BATCH_SIZE', '
                   'GR_BLOCK_COOLDOWN', 'GR_MAX_COOLDOWNS', 'RUNTIME_TOLERANCE_PCT', 'RUNTIME_TOLERANCE_MIN', 'FILL_COVERS', 'GENRE_LANGUAGE',
                   'SERIES_MERGE', 'SERIES_LOCK_AFTER_MERGE', 'AUTHOR_NORMALIZE', 'LIBRARY_REPORT', 'NO_RATINGS_RECHECK_DAYS',
                   'GR_MISSING_RECHECK_DAYS', 'SEARCH_PENALTY_SLEEP', 'ABS_TIMEOUT',
-                  'HARDCOVER_ENABLED', 'HARDCOVER_INTERVAL', 'HARDCOVER_PAID', 'GR_BOOK_PAGES', 'GOODREADS_PAGES_PER_RUN', 'GR_IMPERSONATE', 'WORKERS', 'REMOVE_RATINGS', 'RATING_ICONS', 'RATING_LABELS', 'RATING_POSITION', 'RATING_MIN_COUNT', 'GENRE_RULES', 'RUN_MODE', 'MAINTAIN_SAMPLE', 'MANUAL_LOCK_TAG', 'RATING_ORDER']  # never API_TOKEN
+                  'HARDCOVER_ENABLED', 'HARDCOVER_INTERVAL', 'HARDCOVER_PAID', 'GR_BOOK_PAGES', 'GOODREADS_PAGES_PER_RUN', 'GR_IMPERSONATE', 'WORKERS', 'REMOVE_RATINGS', 'RATING_ICONS', 'RATING_LABELS', 'RATING_POSITION', 'RATING_MIN_COUNT', 'GENRE_RULES', 'RUN_MODE', 'MAINTAIN_SAMPLE', 'MANUAL_LOCK_TAG', 'RATING_ORDER', 'EMBED_NEW_BOOKS', 'QUICK_RUN']  # never API_TOKEN
 
 def write_debug_bundle(log_file):
     """One file with everything needed for troubleshooting: settings (no token), the run log, all changes
@@ -9788,6 +9875,8 @@ def main():
             logging.error("abs_series.py not found next to abs_ratings.py - series task skipped.")
         except Exception as e:
             logging.exception(f"Series task failed: {e}"); TASK_FAILED.add('series task failed')
+    try: embed_new_books()  # user decision 2026-12-06: after the series task (it may still rename a series), before the fingerprints
+    except Exception as e: logging.exception(f"Embedding the metadata failed: {e}")
     try: refresh_own_fingerprints()
     except Exception as e: logging.warning(f"Fingerprint refresh failed: {e}")
     if MISSING_SERIES and (not ONLY_ITEMS or FOLLOW_UP_TASKS) and USE_AUDIBLE_API and 'audible' not in SOURCE_DOWN:
