@@ -6217,12 +6217,14 @@ def new_book_subtitle(sub, folder_series, aud_series, lang=None, title=None):
     if m and not re.search(r'(?i)\b(?:pack|box(?:ed)?\s*set|collection|omnibus|bundle|books?\s*\d)', title or '') and any(_ssn(m.group(1), x['name']) and re.sub(r'\s+', '', str(x.get('sequence') or '')) == f"{int(m.group(2))}-{int(m.group(3))}" for x in ser): return ''
     return s
 
-def identity_subtitle(sub, series, lang=None):
+def identity_subtitle(sub, series, lang=None, aud_series=None):
     """F451 (shadow test 2026-12-03 P5): the identity switch (an ASIN you confirmed as ANOTHER book) took Audible's subtitle as it came -
     The Two Week Curse got the marketing tail 'A Military Portal Fantasy LitRPG Series' that the book step had just dropped (F170). The
     subtitle goes through the same checks: own series label (series = the identity's Audible series), marketing tail, generic kind
     ('A Novel'), a series label of the book's own number. Returns the subtitle to write ('' = none)."""
     from abs_series import clean_series_label_subtitle as _csl, marketing_subtitle as _mks
+    if sub and aud_series is not None and not new_book_subtitle(sub, [], aud_series, lang):
+        return ''  # F501 (round 50): the same own-series label checks as a new book ('Last Dragonslayer Book 3' on '...Chronicles' #3)
     s = _csl(sub, series or [], lang) if sub else ''
     s = (s or '').strip()
     if s and (_mks(s) or RE_GENERIC_SUBTITLE.fullmatch(s)): return ''
@@ -8730,8 +8732,11 @@ def process_queue(work_queue, history, failed, recheck):
                                 # F451 (shadow test 2026-12-03 P5): a subtitle this run already decided stays; Audible's goes through the
                                 # label / marketing checks (The Two Week Curse got 'A Military Portal Fantasy LitRPG Series' back, F170)
                                 if 'subtitle' in abs_updates: continue
-                                val = identity_subtitle(val, id_ser, meta.get('language') or lang)
+                                val = identity_subtitle(val, id_ser, meta.get('language') or lang, ((aud_data.get('meta_raw') or {}).get('series') or []))
                                 same_v = (cur_v or '') == (val or '')
+                                if not val and cur_v and not same_v and lk not in tags:
+                                    # F500 (round 50): the old book's subtitle goes when the confirmed book has none (file-tag guard below still applies)
+                                    abs_updates['subtitle'] = ''; log_updates.append("Subtitle: -> '' (the confirmed book has no subtitle)"); continue
                             if not val or same_v: continue
                             if lk in tags: logging.info(f"        🔒 {fld.capitalize()} not replaced (locked)"); continue
                             abs_updates[fld] = val
