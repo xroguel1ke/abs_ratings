@@ -307,7 +307,8 @@ def test_label_after_audibles_exact_title_goes():
     S = [{'name': 'Pern', 'sequence': '15'}]
     assert A.title_series_tail('The Skies of Pern: Dragonriders of Pern, Book 15', S, 'The Skies of Pern') == 'The Skies of Pern'
     assert A.title_series_tail('The Skies of Pern: Dragonriders of Pern, Book 14', S, 'The Skies of Pern') is None  # another number
-    assert A.title_series_tail('The Skies of Pern: Dragonriders of Pern, Book 15', S) is None  # without Audible's title: as before
+    # F569 (field loop titles round 2): 'Dragonriders of Pern' is an F561 spelling of the own series - goes without Audible's title too
+    assert A.title_series_tail('The Skies of Pern: Dragonriders of Pern, Book 15', S) == 'The Skies of Pern'
     assert A.title_series_tail('Azarinth Healer, Book Five', [{'name': 'Azarinth Healer', 'sequence': '5'}], 'Azarinth Healer') is None
 
 

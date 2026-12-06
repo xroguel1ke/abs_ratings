@@ -1951,7 +1951,7 @@ def joined_label_parts(t):
 
 
 _SER_TAG558 = re.compile(r"(?i)^\s*(?:an?|ein|eine|the)\s+(.+?)(?:\s+|-)(?:novels?|novellas?|books?|stor(?:y|ies)|tales?|memoirs?|mystery|"
-                         r"thriller|roman|novelle|geschichte|abenteuer)\s*$")
+                         r"thriller|roman|novelle|geschichte|abenteuer|adventures?)\s*$")  # F567: 'An Amina al-Sirafi Adventure'
 
 
 def series_tagline558(sub, series):
@@ -1959,12 +1959,39 @@ def series_tagline558(sub, series):
     Novel', 'A Mistborn Novel' on The Mistborn Saga, 'Ein Scheibenwelt-Roman', 'Drenai Series', 'Green Bone' on The Green Bone Saga,
     'A Memoir by Lady Trent' on Memoirs by Lady Trent). Genre taglines ('An Apocalypse LitRPG', 'A LitRPG Adventure') name no series: stay."""
     s = (sub or '').strip()
-    # a collection names what the book is ('The Cosmere Collection', 'The Throne of Glass Novellas') - stays
-    if not s or re.search(r'\d', s) or re.search(r'(?i)\b(?:collection|anthology|omnibus|novellas|stories)\b', s): return False
-    cands = [s, re.sub(r'(?i)^(?:an?|ein|eine)\s+', '', s)] + ([m.group(1)] if (m := _SER_TAG558.match(s)) else [])
     # "Ranger's Apprentice (chronological order)": the reading-order note is no part of the name
     names = [re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(x.get('name') or '')).strip() for x in series or [] if isinstance(x, dict) and x.get('name')]
+    # a collection names what the book is ('The Cosmere Collection', 'The Throne of Glass Novellas') - stays. F569: a digit of the series
+    # name itself is no number ('A Mickey7 Novel' on Mickey7)
+    s_nd = re.sub('|'.join(re.escape(x) for x in names if re.search(r'\d', x)) or r'(?!x)x', '', s, flags=re.I)
+    if not s or re.search(r'\d', s_nd) or re.search(r'(?i)\b(?:collection|anthology|omnibus|novellas|stories)\b', s): return False
+    cands = [s, re.sub(r'(?i)^(?:an?|ein|eine)\s+', '', s)] + ([m.group(1)] if (m := _SER_TAG558.match(s)) else [])
     return any(len(series_key(c)) >= 3 and _same_series_name(c, nm) for c in cands for nm in names)
+
+
+_GENRE567 = re.compile(r"(?i)^an?\s+(?:[\w'’-]+\s+){0,5}?(?:litrpg|gamelit|progression|cultivation|xianxia|wuxia|isekai|dungeon|apocalyptic|"
+                       r"apocalypse|portal|fantasy|sci-?fi|space opera|thriller|mystery|romance|adventure|saga|epic|series)\b[^\d()\[\]:]*$")
+
+
+def tagline_label567(sub, series):
+    """F567 (field loop titles round 2, user 2026-12-06): a tagline + the book's OWN number - 'A LitRPG Adventure, Book 1' / 'A Xianxia
+    Cultivation Series, Book 1' / 'Book 6: A Deck-Building LitRPG' -> the genre tagline alone; the own series' tagline goes whole ('An Amina
+    al-Sirafi Adventure, Book Two' on Amina al-Sirafi #2 -> ''); an own label + a genre tagline in brackets ('The Ripple System, Book 1
+    (A Fantasy LitRPG Series)') -> the tagline. Another number / no tagline -> None (the other rules decide)."""
+    t, s_ = _label_text(sub), (sub or '').strip()
+    if m := re.match(rf'^(.+?),?\s+{_LBL_WORD}\s+(\d+(?:\.\d+)?)$', t, re.I):  # 'tagline, Book N' (the tagline as written, not _label_text's)
+        tag, n, o_ = m.group(1).strip(), m.group(2), re.sub(rf'(?i),?\s+{_LBL_WORD}\s+\S+\s*$', '', s_)
+    elif m := re.match(rf'^{_LBL_WORD}\s+(\d+(?:\.\d+)?)\s*(?::|\s[-–])\s+(.+)$', t, re.I):  # 'Book N: tagline'
+        tag, n, o_ = m.group(2).strip(), m.group(1), re.sub(rf'(?i)^{_LBL_WORD}\s+\S+\s*(?::|\s[-–])\s+', '', s_)
+    else: tag = n = o_ = None
+    if tag and (own_ := _own_number(n, series)):
+        if series_tagline558(tag, [own_]): return ''  # the tagline names the series of that number ('The Shannara Series, Book 1' on #11: no)
+        if not _GENRE567.match(tag): return None
+        return o_.strip() if _GENRE567.match(o_.strip()) else tag
+    if (m := re.match(r'^(.*\S)\s*\(([^()]+)\)\s*$', (sub or '').strip())) and _GENRE567.match(m.group(2).strip()) \
+            and (_subtitle_label(m.group(1), series) or own_alias_label561(m.group(1), series)):
+        return m.group(2).strip()
+    return None
 
 
 _ORD561 = {w: i for i, w in enumerate('first second third fourth fifth sixth seventh eighth ninth tenth'.split(), 1)}
@@ -1977,11 +2004,20 @@ def _alias_name561(lbl, name):
     ':' / ' - ' / brackets ('Legend of Drizzt: Homecoming') or other words in front ('Last Chronicles of Thomas Covenant')."""
     if not lbl or not name or re.search(r':|\s[-–]\s|[()\[\]]', lbl): return False
     if _same_series_name(lbl, name): return True
+    # F566 (field loop titles round 2): a name 'X/Y' ('Abhorsen/The Old Kingdom') - each part is a spelling of the series
+    if '/' in name and any(len(p_.strip()) >= 3 and _alias_name561(lbl, p_.strip()) for p_ in name.split('/')): return True
     lw, nw = _lbl_words(lbl).split(), _lbl_words(name).split()
     while lw and lw[-1] in _ALIAS_TAIL561: lw.pop()
     while nw and nw[-1] in _ALIAS_TAIL561: nw.pop()
     if not lw or not nw or not any(len(x) >= 3 for x in nw): return False
     if lw == nw: return True
+    # F566: the same words in another order / without the generic words ('The Fallen and the Faithful' = 'The Faithful and the Fallen',
+    # 'Black Company Series' = 'Chronicles of the Black Company'), or the first 2+ words before 'and' / 'of' ('Percy Jackson' of 'Percy
+    # Jackson and the Olympians', 'Harper Hall Trilogy' of 'Harper Hall of Pern'). Other words in the label = a sub-series: no alias
+    gen_ = _ALIAS_TAIL561 | {'of', 'the', 'and', 'a', 'an'}
+    ls_, ns_ = {x for x in lw if x not in gen_}, {x for x in nw if x not in gen_}
+    if ls_ and ls_ == ns_ and any(len(x) >= 3 for x in ls_): return True
+    if len(ls_) >= 2 and len(nw) > len(lw) and nw[:len(lw)] == lw and nw[len(lw)] in ('and', 'of'): return True
     pre = lw[:-len(nw)] if len(lw) > len(nw) and lw[-len(nw):] == nw else []
     if pre and pre[-1] == 'the': pre = pre[:-1]
     return 2 <= len(pre) <= 3 and pre[-1] == 'of'
@@ -2033,6 +2069,17 @@ def clean_series_label_subtitle(sub, series, lang=None):
     w561 = sub.split()
     if any((_subtitle_label(' '.join(w561[i:]), series) or own_alias_label561(' '.join(w561[i:]), series)) and _SER_TAG558.match(' '.join(w561[:i]))
            and series_tagline558(' '.join(w561[:i]), series) for i in range(1, len(w561))): return ''
+    if (t567 := tagline_label567(sub, series)) is not None: return t567
+    # F568 (field loop titles round 2): the own label after ': ' - 'Dragonlady of Pern: Dragonriders of Pern, Book 7' on Pern #7 -> the
+    # real subtitle; after another own series name ('Legend of Drizzt: Companions Codex, Book 2' on Companions Codex #2 + Legend of
+    # Drizzt) -> nothing. A one-word head stays whole ('Warformed: Stormweaver, Book 2' = the series' full name); sub-series labels
+    # ('Legend of Drizzt: Dark Elf Trilogy, Book 3') are no own label and stay
+    if (m568 := re.match(r'^(.+?)\s*:\s+([^:]+)$', sub.strip())) and (_subtitle_label(m568.group(2), series) or own_alias_label561(m568.group(2), series)):
+        h568 = m568.group(1).strip()
+        if any(_same_series_name(h568, x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')): return ''
+        if len(h568.split()) >= 2 and not re.search(r'\d', h568) and not any(_lbl_words(h568) and f" {_lbl_words(h568)} " in f" {_lbl_words(x.get('name'))} "
+                                                                           for x in series or [] if isinstance(x, dict) and x.get('name')):
+            return clean_series_label_subtitle(h568, series, lang)
     if _MARKETING.search(sub) or _EDITION.search(sub): return ''
     if re.fullmatch(r'(?i)\W*(?:light novel|novel|unabridged|ungek(?:ü|ue)rzt|audiobook|hörbuch)\W*', sub): return ''
     if str(lang or '').lower() in ('english', 'eng', 'en'):

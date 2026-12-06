@@ -54,7 +54,6 @@ def test_f561_other_volume_and_sub_series_labels_stay():
     keep = [('Dragonriders of Pern, Book 18', S(('Pern', '17'))),  # another number
             ('Legend of Drizzt: Homecoming, Book I', S(('Legend of Drizzt', '31'))),  # F373 / F450 sub-series
             ('Legend of Drizzt: Dark Elf Trilogy, Book 1', S(('Legend of Drizzt', '1'))),
-            ('Legend of Drizzt: Companions Codex, Book 2', S(('Legend of Drizzt', '29'), ('Companions Codex', '2'))),
             ('The Last Chronicles of Thomas Covenant, Book 3', S(('The Chronicles of Thomas Covenant', '9'))),
             ('Light of Terra, Book 4 (The Duchy of Terra, Book 1)', S(('The Duchy of Terra', '4'))),
             ('Shadow of Terra, Book 2', S(('Duchy of Terra', '8'))),
@@ -63,7 +62,6 @@ def test_f561_other_volume_and_sub_series_labels_stay():
             ('Die Elfen-Saga 4', S(('Die Elfen', '5'))),  # another number
             ('Book Six', S(("Ranger's Apprentice (chronological order)", '7'))),
             ('The Shannara Series, Book 1', S(('The Original Shannara Trilogy', '1'), ('Shannara (Chronological Order)', '11'))),
-            ('Dragonlady of Pern: Dragonriders of Pern, Book 7', S(('Pern', '7'))),  # a real head (F472 is for new books)
             ('Star Wars Legends (Fate of the Jedi)', S(('Star Wars: Fate of the Jedi', '1'))),
             ('Apollo 13', S(('Apollo', '12')))]
     for s, ser in keep:

@@ -485,6 +485,22 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   own_alias_label561) - sub-series / other numbers stay (Drizzt, Light of Terra, Moreta). F562 a subtitle the title already ends with goes (Faraway
   Paladin). F557 guard: the bare '<series> N' tail needs a 2+ word head or Audible's title ('Mission: Apollo 13' stays). Library impact: 13 titles,
   93 subtitles. tests/test_behaviour_r94.py.
+  F563-F569 (field loop titles round 2, user decisions 2026-12-06; same library-wide last title / subtitle step, locks as before):
+  F563 a series with a volume that already carries only the volume name of Audible's '<label N>: <name>' (F559) takes only the name for
+  ALL its volumes ('12 Miles Below VI: The Icon of Stars' -> 'The Icon of Stars', bare 'Chrysalis 4' + subtitle 'Between a Rock and a
+  Carapace: A LitRPG Adventure' -> that name + 'A LitRPG Adventure'; volume_name_series563 / label_prefix_volume563); uniform series stay
+  (Hell Divers, Artemis Fowl 8). F564 F559's sibling case: the volume name goes into the EMPTY subtitle (Sword Art Online 1-5 'Aincrad' ...).
+  F565 an empty subtitle takes Audible's volume subtitle of the same recording when the series' other volumes (2+, >= half) carry theirs
+  (Overlord 1, 86 Vol. 10; subtitle_siblings565, SERIES_BOOKS holds the subtitle) - never a tagline / label / digit / series name.
+  F566 F561 aliases: other word order, without generic words ('Black Company Series' = 'Chronicles of the Black Company'), the first 2+
+  words before 'and' / 'of' ('Percy Jackson', 'Harper Hall Trilogy'), each part of an 'X/Y' name. F567 tagline + own number: genre tagline
+  stays without the label ('A LitRPG Adventure, Book 1', 'Book 6: A Deck-Building LitRPG', 'The Ripple System, Book 1 (A Fantasy LitRPG
+  Series)'), the own series' tagline goes whole ('An Amina al-Sirafi Adventure, Book Two'; only with THAT series' number - Shannara stays);
+  tagline_label567. F568 own label after ': ' -> the real subtitle ('Dragonlady of Pern'), after another own series name -> '' (Companions
+  Codex 1-3); one-word heads ('Warformed: Stormweaver, Book 2') and Drizzt sub-series labels stay. F569 title tails: own label under an
+  alias ('Dragonsong: Harper Hall Trilogy, Volume 1'), own series tagline after ':' ('Antimatter Blues: A Mickey7 Novel'; a digit of the
+  series name is no number in series_tagline558). Library impact 7 titles, 26 subtitles; one-offs (Shield Hero form, Lux, Macindaw,
+  Elfenkönigin, Shannara, Outcast, Magos, Life Reset 2/3, Merchant Crab, House Witch 3, Camp Half-Blood) are no rules: a write list for the user. tests/test_behaviour_r95.py.
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
