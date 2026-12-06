@@ -89,8 +89,10 @@ def main():
     by_item, res = {}, Counter()
     for e in plan: by_item.setdefault(e['item'], []).append(e)
     failed_keys = set()  # F337: books with a failed write (the web UI reopens only their review entries)
+    if a.apply: A.wait_for_abs_scan('the apply')  # F484 (round 42): an ABS scan saved its older reading over our writes (2026-11-15)
     for iid, changes in by_item.items():
         f0_ = res['failed']
+        if a.apply: A.scan_gate()
         try:  # code loop 2026-11-30 (F104): one timed-out request stopped the apply - the rest unapplied and last_written.json unsaved
             r = A.abs_session.get(f"{A.ABS_URL}/api/items/{iid}", params={'expanded': 1})
             if r.status_code == 404: logging.warning(f"  ⚠️ {changes[0]['title']}: not in ABS any more - skipped"); res['missing'] += len(changes); continue
@@ -153,6 +155,10 @@ def main():
                         continue
                 if f == 'asin' and e.get('new') and (owners.get(e['new'], set()) - {key}):
                     logging.info(f"  ⛔ {title}: ASIN {e['new']} belongs to another book by now - skipped"); res['conflict'] += 1; continue
+                if f == 'series' and f in updates and a.apply:  # F483 (round 42): a case-only series merge plans 2 steps (remove, then the target) -
+                    # one PATCH old -> target left the book on the old spelling (ABS ignores case in names) but journaled it; write the 1st step now
+                    if A.abs_update(iid, key, title, {f: updates.pop(f)}, {f: old_meta.pop(f)}, 'applied:' + a.run): res['applied'] += 1
+                    else: res['failed'] += 1; failed_keys.add(key); continue
                 updates[f] = e['new']; old_meta.setdefault(f, cur)  # journal 'old' = the value ABS had before this apply
             if 'tags' in updates:  # F128: tags are no metadata field - inside 'metadata' ABS ignored them (journaled, never written)
                 t_new, t_old = updates.pop('tags'), old_meta.pop('tags', None)

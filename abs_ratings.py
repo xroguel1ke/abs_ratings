@@ -1622,7 +1622,8 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
             # F246 (parallel review round 3): a timeout AFTER ABS took the write left a change without journal (no undo). Read back once
             try:
                 md_ = ((abs_session.get(f"{ABS_URL}/api/items/{iid}", timeout=30).json().get('media') or {}).get('metadata') or {})
-                took_ = all(listing_value(f_, md_.get(f_)) == listing_value(f_, v_) for f_, v_ in (updates or {}).items() if f_ in md_)
+                took_ = all((normalize_desc(md_.get(f_)) == normalize_desc(v_)) if f_ == 'description' else (listing_value(f_, md_.get(f_)) == listing_value(f_, v_))  # F482: ABS stores '&amp;' / '<br />'
+                            for f_, v_ in (updates or {}).items() if f_ in md_)
             except Exception: took_ = False
             if not took_ or tags is not None:
                 if not took_: _restore_authors()
