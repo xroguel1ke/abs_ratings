@@ -89,10 +89,12 @@ def test_no_entry_embeds(monkeypatch):
 
 
 def test_open_book_entry_blocks(monkeypatch):
-    for entry, label in ((OTHER, 'other'), (OUTLIER, 'outlier')):
+    for entry, label in ((OTHER, 'other'),):
         state(rv(entry))
         assert poll(monkeypatch) == [], f'quick mode started the embed although the book has an open {label} entry'
         assert script_why(monkeypatch) == (f'open series-task review entry ({label})', False)
+    state(rv(OUTLIER))  # F551 (round 87): a genre outlier no longer blocks
+    assert poll(monkeypatch) == [('full', [KEY])]
 
 
 def test_decided_book_entry_no_longer_blocks(monkeypatch):
