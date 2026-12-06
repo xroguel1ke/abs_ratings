@@ -1524,7 +1524,7 @@ def covered_by_series(name, seq, series):
         if mine and mine == w(b_): return True  # the same words apart from generic ones ('Pern Novels [publication order]' / 'Pern')
         a_, b_ = fw(a_), fw(b_)
         if a_.strip() == '' or len(a_) > len(b_): return False
-        return b_.startswith(a_) or b_.endswith(a_)
+        return a_ in b_  # F502 (round 51): whole words anywhere, like drop_duplicate_series ('Witness' / 'Tales of Witness (Malazan Universe)')
     return bool(mine) and num(seq) is not None and any((phrase_ok(name, x.get('name')) or series_key(name) == series_key(x.get('name') or ''))
                                                        and num(x.get('sequence')) == num(seq) for x in series or [])
 

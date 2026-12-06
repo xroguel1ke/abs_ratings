@@ -21,3 +21,14 @@ def test_short_names_still_covered():
 def test_cleanup_source():
     s = open(os.path.join(os.path.dirname(__file__), '..', 'abs_ratings.py'), encoding='utf-8').read()
     assert 'covered_by_series(canon, a.get(\'sequence\'), out)' in s
+
+
+def test_middle_phrase_covered_r51():
+    assert cb('Witness', '1', [{'name': 'Tales of Witness (Malazan Universe)', 'sequence': '1'}])
+    assert not cb('The First Law Trilogy', '1', [{'name': 'First Law World', 'sequence': '1'}])
+
+
+def test_embed_waits_for_chapter_check_r51():
+    d = os.path.join(os.path.dirname(__file__), '..')
+    assert "the audio file changed: chapter check first" in open(os.path.join(d, 'abs_ratings.py'), encoding='utf-8').read()
+    assert "ch_k_ = {c[0] for c in changed}" in open(os.path.join(d, 'webui', 'core.py'), encoding='utf-8').read()

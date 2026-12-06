@@ -1693,6 +1693,10 @@ def embed_why_not(key, item, asin=None):
     md_ = ((item or {}).get('media') or {}).get('metadata') or {}
     if asin and not EN.item_asin(item): item = dict(item or {}, media=dict((item or {}).get('media') or {}, metadata=dict(md_, asin=asin)))
     with IO_LOCK: queue_ = rw_json(REVIEW_FILE, track=False) or []
+    # F503 (round 51): the file differs from its chapter fingerprint (the chain swapped it) - the chapter check runs first, else
+    # forceEmbedChapters writes ABS's OLD chapter times into the new file
+    fp_old_ = (EN.load(EN.chapter_files_path(SCRIPT_DIR)) or {}).get(key)
+    if fp_old_ and EN.file_print(item) and fp_old_ != EN.file_print(item): return ('the audio file changed: chapter check first', False)
     return EN.why_not(key, item, EN.load(EN.embedded_file(SCRIPT_DIR)), EN.load(EN.tries_file(SCRIPT_DIR)), queue_)
 
 def embed_clears_subtitle(key, item, asin):

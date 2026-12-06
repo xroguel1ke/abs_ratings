@@ -1079,6 +1079,8 @@ def quick_poll(s):
                     changed.append((k, fp))
         except (requests.RequestException, ValueError) as e_:
             _quick_state('listing failed', error=f"{type(e_).__name__}: {e_}"[:200]); return
+    if embed_due and changed:  # F503 (round 51): a swapped file gets its chapter check first - never ABS's old chapters into the new file
+        ch_k_ = {c[0] for c in changed}; embed_due = [k for k in embed_due if k not in ch_k_]
     if embed_due and EN.lock_state() == 'present': embed_due = []  # m4b catch-up converts files: next poll
     if embed_due:
         try: embed_due = [] if EN.busy_tasks(abs_get(s, '/api/tasks', timeout=15).json()) else embed_due  # ABS busy: next poll
