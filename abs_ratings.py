@@ -3364,8 +3364,9 @@ def series_candidates(abs_series, authors_list, duration, domain):
         try:
             r = requests.get(f"https://{host}/1.0/catalog/products", params={"asins": ",".join(children[i:i + 50]), "response_groups": "product_attrs,contributors,media"},
                              headers=hdr, timeout=20)
-            prods = (r.json().get('products') or []) if r.status_code == 200 else []
-        except (requests.RequestException, ValueError): prods = []
+            if r.status_code != 200: return None  # F508 (round 54): a failed chunk = listing not available (siblings never silently missing)
+            prods = r.json().get('products') or []
+        except (requests.RequestException, ValueError): return None
         for p in prods:
             rt = int(p.get('runtime_length_min') or 0) * 60
             if rt and abs(rt - duration) <= max(600, 0.25 * duration) and match_author(authors_list, ', '.join(a.get('name') or '' for a in (p.get('authors') or []))):
@@ -8982,7 +8983,7 @@ def process_queue(work_queue, history, failed, recheck):
                                 ch_done_ = True
                             elif not new_chs:
                                 logging.info(f"        ℹ️ Audible's chapters not taken: {why_c}" + (f"; pauses: {au_[1]}" if 'lock_chapters' not in tags else ''))
-                                if poor in ('no chapters', 'a single chapter') and CHAPTER_CACHE_ONLY and 'lock_chapters' not in tags and au_[1] == 'the audio file cannot be read here':
+                                if poor in ('no chapters', 'a single chapter') and os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true' and 'lock_chapters' not in tags and au_[1] == 'the audio file cannot be read here':
                                     logging.info("        🌙 no entry: the file's pauses are measured only at night (02:00-06:00) - the night run decides")  # F505 (round 53, like F409)
                                 elif poor in ('no chapters', 'a single chapter') and why_c != 'Audible lists a single chapter too':  # user 2026-11-10: books WITHOUT chapters that cannot be matched go on the list
                                     add_review(key, title, 'chapters', poor, f"the book has no chapters and Audible's do not fit reliably ({why_c}) - add them in ABS (Edit > Chapters)")
@@ -9851,7 +9852,9 @@ def main():
         if 'audible' in SOURCE_DOWN: logging.error("🚨 Per-book part skipped: the Audible check failed (see above). The library task still runs.")
         run_libraries(history, failed, recheck)
         if net_guard.GAVE_UP: logging.error(f"🌐 Run stopped early - network outage: {', '.join(f'{h} ({w})' for h, (w, _t) in net_guard.GAVE_UP.items())}. Untouched books are done next run, no strikes.")
-        group_confirm()
+        try: group_confirm()
+        except (RateLimitException, requests.RequestException) as e_:  # F507 (round 54): never lose the end-of-run saves over this check
+            logging.warning(f"Group check skipped ({type(e_).__name__}: {e_})")
         if not DRY_RUN:
             rw_json(HISTORY_FILE, history); rw_json(FAILED_FILE, failed); rw_json(RECHECK_FILE, recheck); rw_json(NEW_PENDING_FILE, sorted(NEW_PENDING))
             save_source_caches(force=True)  # I4: the last books' source state / caches

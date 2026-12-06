@@ -256,8 +256,11 @@ def verify(req):
         for c in sib:
             if c == asin:
                 continue
-            q = A.get_audible_data(c, lang)
-            if isinstance(q, dict) and q.get("runtime_sec") and abs(q["runtime_sec"] - dur) <= rt_tol(dur):
+            try: q = A.get_audible_data(c, lang)
+            except Exception: q = None
+            if not isinstance(q, dict) or not q.get("runtime_sec"):  # F508 (round 54): a sibling that cannot be loaded is no proof
+                why.append(f"sibling {c} not loadable (no runtime)"); return out
+            if abs(q["runtime_sec"] - dur) <= rt_tol(dur):
                 qn = [x.get("part") for x in ((q.get("meta_raw") or {}).get("series") or []) if x.get("part")]
                 if not (num and any(num_eq(x, num) for x in qn)):
                     why.append(f"another product of the series has the same length: {q.get('title_raw')} {qn} [{c}] (no chapter proof)"); return out
