@@ -1757,7 +1757,9 @@ def embed_new_books():
             fp_new, files_ = _CA.file_print(new_), os.path.join(SCRIPT_DIR, 'cache', 'chapter_files.json')
             with IO_LOCK:
                 cur_ = rw_json(files_) or {}
-                if fp_new and cur_.get(key) in (None, fp_old): cur_[key] = fp_new; rw_json(files_, cur_)
+                if fp_new and fp_new != fp_old and cur_.get(key) in (None, fp_old): cur_[key] = fp_new; rw_json(files_, cur_)
+                elif key in cur_ and (err or fp_new == fp_old):  # F506 (round 53): ABS has not rescanned yet - no stale print, the next one is first sight
+                    cur_.pop(key, None); rw_json(files_, cur_)
             if clear_ and str((((new_.get('media') or {}).get('metadata') or {}).get('subtitle')) or '').strip():
                 logging.warning(f"   ⚠️ '{title}': the subtitle came back after the embed - the file still has the old tag")
         except Exception as e: logging.warning(f"   ⚠️ '{title}': state after the embed not read ({type(e).__name__})")
@@ -8980,7 +8982,9 @@ def process_queue(work_queue, history, failed, recheck):
                                 ch_done_ = True
                             elif not new_chs:
                                 logging.info(f"        ℹ️ Audible's chapters not taken: {why_c}" + (f"; pauses: {au_[1]}" if 'lock_chapters' not in tags else ''))
-                                if poor in ('no chapters', 'a single chapter') and why_c != 'Audible lists a single chapter too':  # user 2026-11-10: books WITHOUT chapters that cannot be matched go on the list
+                                if poor in ('no chapters', 'a single chapter') and CHAPTER_CACHE_ONLY and 'lock_chapters' not in tags and au_[1] == 'the audio file cannot be read here':
+                                    logging.info("        🌙 no entry: the file's pauses are measured only at night (02:00-06:00) - the night run decides")  # F505 (round 53, like F409)
+                                elif poor in ('no chapters', 'a single chapter') and why_c != 'Audible lists a single chapter too':  # user 2026-11-10: books WITHOUT chapters that cannot be matched go on the list
                                     add_review(key, title, 'chapters', poor, f"the book has no chapters and Audible's do not fit reliably ({why_c}) - add them in ABS (Edit > Chapters)")
                         elif not poor and new_book and CHAPTER_AUDIO and abs_dur and abs_chs and 'lock_chapters' not in tags \
                                 and (aud_ch := audible_chapters(asin, aud_data.get('domain'))) and len(aud_ch[0] or []) >= 4 \
