@@ -447,6 +447,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F522 (round 62): Hardcover cache writes keep the stored genre votes ('gv') of the same book id (rating-only passes dropped them).
   F523/F524 (round 63): a chapter list or tags write that ABS took despite a timeout is read back and journaled (undo possible).
   F525 (round 64): the new-book series-prefix rule also when the current title still carries its own series label ('Divine Creation: Ultimate Level 1, Book 10').
+  F526/F527 (round 65): an applied 'Test run first' ASIN becomes the book's real override (abs_apply); an author 'merge as <canon>' decision survives swapped book counts.
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).

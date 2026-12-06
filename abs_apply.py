@@ -181,6 +181,20 @@ def main():
             res['failed'] += len(changes); logging.exception(f"  ⚠️ {changes[0].get('title')}: not applied ({type(e).__name__}) - apply again later")
         if res['failed'] > f0_: failed_keys.add(changes[0].get('key'))  # F337
     if a.apply and res['applied']: A.rw_json(A.LAST_WRITTEN_FILE, A.LAST_WRITTEN)
+    if a.apply:  # F526 (round 65): an applied test-run ASIN ('Test run first' on the book page) becomes the book's real override -
+        # else the next real run wrote the old override ASIN back
+        promo_ = {e['key']: e['new'] for e in plan if e.get('field') == 'asin' and e.get('source') == 'manual' and e.get('new')
+                  and e.get('key') not in failed_keys}
+        if promo_:
+            with A.IO_LOCK:
+                ov_ = A.rw_json(A.OVERRIDES_FILE) or {}
+                for k_, asin_ in promo_.items():
+                    o_ = ov_.get(k_) or {}
+                    if isinstance(o_.get('test'), dict) and o_['test'].get('asin') == asin_:
+                        o_['asin'] = asin_; o_['test'].pop('asin', None)
+                        if not o_['test']: o_.pop('test')
+                        ov_[k_] = o_; logging.info(f"  ✋ {k_}: test ASIN {asin_} is now the book's manual ASIN")
+                A.rw_json(A.OVERRIDES_FILE, ov_)
     logging.info(f"SUMMARY: {dict(res)}" + (f" | undo: python3 abs_undo.py --run {A.RUN_ID} --apply" if a.apply else ''))
     if a.apply and failed_keys:
         try:

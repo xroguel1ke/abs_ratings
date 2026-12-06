@@ -753,6 +753,10 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
                     # F207: 'merge' saved for the other direction (canon -> variant): the spelling it chose wins
                     for sp in count[big]: fixes[sp] = variant
                     continue
+                if not act and rev_.get('action') == 'merge' and rev_.get('target') == canon:
+                    # F527 (round 65): 'merge as <canon>' saved before the book counts swapped - still decided
+                    for sp in count[small]: fixes[sp] = canon
+                    continue
                 if act == 'merge' and decisions[mid].get('target') == variant:  # 'merge as <variant>': the other direction
                     for sp in count[big]: fixes[sp] = variant
                 elif act == 'merge':
