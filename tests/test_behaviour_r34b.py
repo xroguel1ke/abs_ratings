@@ -30,4 +30,4 @@ def test_description_lead_cleanup():
 
 def test_sources():
     assert "(?:narrated|read) by" not in SRC and "'audiobb')" in open(S.__file__, encoding='utf-8').read()  # F408 reverted
-    assert "a_why_ == 'the audio file cannot be read here' and os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true'" in SRC
+    assert "a_why_ == 'the audio file cannot be read here' and __import__('chapter_audio').cache_only()" in SRC

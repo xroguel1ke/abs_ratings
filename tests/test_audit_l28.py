@@ -569,7 +569,7 @@ def test_co_author_with_same_narrator_and_title_within_5_min():
 def test_chapter_check_list_of_the_same_chapters_is_not_overwritten():
     assert "same_chapters(new_chs, abs_chs, tol=30.0) and str((journal_last(key, 'chapters') or {}).get('source') or '') == 'chapter_check')" in SRC
     import chapter_audio as CA
-    assert "if sil is None and CACHE_ONLY: return None" in open(CA.__file__, encoding='utf-8').read()
+    assert "if sil is None and cache_only(): return None" in open(CA.__file__, encoding='utf-8').read()
 
 
 def test_journal_last_knows_who_wrote_the_chapters(tmp_path, monkeypatch):

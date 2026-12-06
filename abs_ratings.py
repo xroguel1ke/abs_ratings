@@ -1553,7 +1553,13 @@ def journal_change(iid, key, title, field, old, new, source, extra=None):
     path = PLANNED_FILE if DRY_RUN else CHANGES_FILE
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with IO_LOCK, open(path, 'a', encoding='utf-8') as f: f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        with IO_LOCK:
+            # F542 (round 77): a torn last line (killed mid-write) must not swallow this entry - start a fresh line
+            try:
+                with open(path, 'rb') as f_:
+                    f_.seek(0, 2); lead_ = '\n' if f_.tell() and (f_.seek(-1, 2) or True) and f_.read(1) != b'\n' else ''
+            except OSError: lead_ = ''
+            with open(path, 'a', encoding='utf-8') as f: f.write(lead_ + json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError as e: logging.error(f"Journal write failed: {e}")
 
 def listing_value(field, v):
@@ -8980,7 +8986,7 @@ def process_queue(work_queue, history, failed, recheck):
                             a_ok_, a_why_ = audio_chapters(iid, key, title, item_data, chs0_, abs_dur, ach_)
                             if a_ok_: stats['chapters'] += 1; ch_done_ = True
                             else: logging.info(f"        ℹ️ Audible's chapters not taken: recording not verified; pauses: {a_why_}")
-                        if not a_ok_ and a_why_ == 'the audio file cannot be read here' and os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true':
+                        if not a_ok_ and a_why_ == 'the audio file cannot be read here' and __import__('chapter_audio').cache_only():
                             # F409 (F404 review): by day the pauses are not read (cache only) - the night run decides; no review entry (the
                             # chain reads a 'chapters' entry of a book with ASIN as a download order)
                             logging.info("        ℹ️ Chapters: pauses are read at night only - decided by the next night run")
@@ -9074,7 +9080,7 @@ def process_queue(work_queue, history, failed, recheck):
                                 ch_done_ = True
                             elif not new_chs:
                                 logging.info(f"        ℹ️ Audible's chapters not taken: {why_c}" + (f"; pauses: {au_[1]}" if 'lock_chapters' not in tags else ''))
-                                if poor in ('no chapters', 'a single chapter') and os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true' and 'lock_chapters' not in tags and au_[1] == 'the audio file cannot be read here':
+                                if poor in ('no chapters', 'a single chapter') and __import__('chapter_audio').cache_only() and 'lock_chapters' not in tags and au_[1] == 'the audio file cannot be read here':
                                     logging.info("        🌙 no entry: the file's pauses are measured only at night (02:00-06:00) - the night run decides")  # F505 (round 53, like F409)
                                 elif poor in ('no chapters', 'a single chapter') and why_c != 'Audible lists a single chapter too':  # user 2026-11-10: books WITHOUT chapters that cannot be matched go on the list
                                     add_review(key, title, 'chapters', poor, f"the book has no chapters and Audible's do not fit reliably ({why_c}) - add them in ABS (Edit > Chapters)")

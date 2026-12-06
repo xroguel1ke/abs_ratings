@@ -17,6 +17,17 @@ import bisect, hashlib, json, logging, math, os, re, shutil, subprocess
 FFMPEG = shutil.which('ffmpeg')
 SILENCE_ARGS = 'aresample=8000,silencedetect=noise=-40dB:d=0.6'  # 8 kHz mono is enough for pauses and halves the work
 CACHE_ONLY = os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true'  # loop 2026-11-29: checks by day read no audio (array sleeps)
+NIGHT_ONLY = os.getenv('CHAPTER_NIGHT_ONLY', '').lower() == 'true'  # F541: a run started in the window reads audio only while it lasts
+
+
+def cache_only():
+    """F541 (round 77): no audio read now - by day (CHAPTER_CACHE_ONLY) or, for a run started inside 02:00-06:00 (a scheduled scan
+    delayed by a busy run, F539), once the clock has left that window."""
+    if CACHE_ONLY: return True
+    if NIGHT_ONLY:
+        from datetime import datetime as _dt
+        return not (2 <= _dt.now().hour < 6)
+    return False
 FILE_TIMEOUT = int(os.getenv('CHAPTER_AUDIO_TIMEOUT', 1800) or 1800)  # seconds per audio file (a 40 h m4b takes ~2 min)
 RE_GENERIC = re.compile(r'(?i)^\s*(?:(?:chapter|kapitel|track|part|teil|cd|disc|section|file|titel)\s*)?[\divxlc]+(?:\s*[-:.]\s*\d+)?\s*$|^\s*$')
 # F378 (2nd pre-deploy review): Audible front-matter sections - never the name of a book's first real chapter
@@ -134,7 +145,7 @@ def book_silences(item_data, cache_dir):
         try:
             with open(ck, encoding='utf-8') as f: sil = [tuple(x) for x in json.load(f)]
         except (OSError, ValueError): pass
-        if sil is None and CACHE_ONLY: return None  # (daytime checks: no audio is read, only the pauses measured before)
+        if sil is None and cache_only(): return None  # (daytime checks: no audio is read, only the pauses measured before)
         if sil is None:
             sil = file_silences(path)
             if sil is None: return None

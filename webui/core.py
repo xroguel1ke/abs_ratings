@@ -829,7 +829,8 @@ class RunManager:
             elif kind == 'chapters':  # chapter check of the library (chapter_check.py: Audible's chapters on the file's pauses)
                 if only_items: env['ONLY_ITEMS'] = ','.join(only_items)
                 # F356 (parallel review round 13): audio only 02:00-06:00 (user rule) - by day a chapter check uses cached pauses only
-                if not (2 <= datetime.now().hour < 6) and trigger != 'quick': env['CHAPTER_CACHE_ONLY'] = 'true'  # F358: a file the chain just swapped (cache disk) is read
+                if not (2 <= datetime.now().hour < 6) and trigger != 'quick': env['CHAPTER_CACHE_ONLY'] = 'true'
+                elif trigger != 'quick': env['CHAPTER_NIGHT_ONLY'] = 'true'  # F541: audio only while the window lasts  # F358: a file the chain just swapped (cache disk) is read
                 cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'chapter_check.py')]
                 log_path = os.path.join(LOG_DIR, f"run_{run_id}.log")
             elif kind == 'apply':  # apply a dry run (abs_apply.py checks every value against ABS before writing)
@@ -840,6 +841,7 @@ class RunManager:
                 # F404 (round 34): the audio rule (pauses read only 02:00-06:00) for scans too - by day a single-book / selection / review
                 # run used ffmpeg on array files (only quick mode's NEW books are read: they sit on the cache disk; the cover retry is not)
                 if not (2 <= datetime.now().hour < 6) and not (trigger == 'quick' and 'cover' not in str(label or '').lower()): env['CHAPTER_CACHE_ONLY'] = 'true'
+                elif not (trigger == 'quick' and 'cover' not in str(label or '').lower()): env['CHAPTER_NIGHT_ONLY'] = 'true'  # F541
                 cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'abs_ratings.py')]
                 log_path = os.path.join(LOG_DIR, f"run_{run_id}.log")
             out = open(os.path.join(LOG_DIR, f"console_{run_id}.log"), 'w', encoding='utf-8')
