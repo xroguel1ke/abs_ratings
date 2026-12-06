@@ -7216,17 +7216,24 @@ def process_queue(work_queue, history, failed, recheck):
                 src_due = {s_ for s_ in src_due if s_ == 'audible' or not rating_removed(key, s_)}  # F237
 
                 asin_hint_note = None
+                id_mark_ = id_desc_mark_ = False  # F496: per book
                 if not asin and 'lock_asin' not in tags and isbn_bad_reason(meta.get('isbn')) == 'value is an ASIN, not an ISBN':
                     hint = re.sub(r'[\s-]', '', str(meta.get('isbn'))).upper()
                     hd = get_audible_data(hint, lang) if not (ASIN_OWNERS.get(hint, set()) - {key}) else None
                     if hd and hd.get('title_raw'):
                         hv, hwhy = asin_plausibility(search_title, authors, hd['title_raw'], hd.get('subtitle_raw'), hd.get('authors_raw'),
                                                      meta.get('narrators') or [], hd.get('narrators_raw'), abs_dur, hd.get('runtime_sec'))
-                        if hv in ('ok', 'asin_ok_metadata_differs') and not runtime_mismatch(abs_dur, hd.get('runtime_sec')):
+                        _hl = map_language(((hd.get('meta_raw') or {}).get('language')) or '') if (hd.get('meta_raw') or {}).get('language') else None
+                        if hv in ('ok', 'asin_ok_metadata_differs') and (volume_conflict(title, hd['title_raw'], hd.get('subtitle_raw'))
+                                or title_number_conflict(title, meta.get('series'), hd['title_raw'])
+                                or own_volume_conflict(title, hd['title_raw'], meta.get('series')) or (_hl and not book_lang_allowed(_hl))):
+                            # F494 (round 47): another volume of the series (KonoSuba 2 vs 1) or a not-allowed language - never written
+                            logging.info(f"      -> ℹ️ ISBN field holds {hint} = '{hd['title_raw']}': another volume / language of this book - ignored")
+                        elif hv in ('ok', 'asin_ok_metadata_differs') and not runtime_mismatch(abs_dur, hd.get('runtime_sec')):
                             logging.info(f"      -> 💡 ASIN found in the ISBN field: {hint} = '{hd['title_raw']}' ({', '.join(hwhy)}, runtime ok)")
                             if abs_update(iid, key, title, {'asin': hint}, {'asin': None}, 'isbn_field_asin'):
                                 logging.info(f"        💾 ASIN {'would be set (DRY_RUN)' if DRY_RUN else 'set in ABS'}.")
-                            ASIN_OWNERS.setdefault(hint, set()).add(key); asin = hint
+                                ASIN_OWNERS.setdefault(hint, set()).add(key); asin = hint  # F495 (round 47): only a written ASIN is used (F184)
                         else: logging.info(f"      -> ℹ️ ISBN field holds {hint} but it does not fit this book ({hv}, {', '.join(hwhy)}): ignored")
                     else: logging.info(f"      -> ℹ️ ISBN field holds {hint}, which is no Audible product: ignored")
                 # User rule 2026-11-08: English books -> audible.com, German books -> audible.de FIRST (one request). An ASIN that is
@@ -8705,7 +8712,7 @@ def process_queue(work_queue, history, failed, recheck):
                     # task had added to The Ambassador's Mission - a ping-pong); afterwards the normal rules apply. A book whose description
                     # was already replaced by the identity rule (IDENTITY_DESC) had it applied before this marker existed.
                     if id_switch and key not in IDENTITY_META and key not in IDENTITY_DESC:
-                        if not DRY_RUN: IDENTITY_META.add(key); rw_json(IDENTITY_META_FILE, sorted(IDENTITY_META))
+                        id_mark_ = True  # F496 (round 47): the marker is saved only after the identity write succeeded (below)
                         # F434 (shadow test 2026-12-03, Tanya 10/14 got the illustrator Shinobu Shinotsuki): role names learned elsewhere go like
                         # in Audible's author list above (never the first credit)
                         id_aut = [n for i_, n in enumerate(aud_data.get('authors_raw') or []) if not is_role_credit(n) and not (i_ > 0 and _ak(n) in _roles)]
@@ -8809,6 +8816,8 @@ def process_queue(work_queue, history, failed, recheck):
                             if 'narrators' in wr_ and narr_filled_:
                                 with IO_LOCK: FILLED_NARR.add(key)  # F203: only narrators really written
                     else: logging.info("        ✅ No metadata updates necessary.")
+                    if meta_ok_ and id_mark_ and not DRY_RUN:  # F496: also when nothing was left to write
+                        with IO_LOCK: IDENTITY_META.add(key); rw_json(IDENTITY_META_FILE, sorted(IDENTITY_META))
                     if asin and not aud_data.get('related_edition') and meta_ok_:
                         # F202 (parallel review round 2): a failed / refused write ended the new-book rules for good
                         with IO_LOCK: NEW_PENDING.discard(key)  # matched and synced once: the new-book rules end
@@ -9364,9 +9373,7 @@ def process_queue(work_queue, history, failed, recheck):
                     elif summary and ov.get('identity') and ov.get('asin') == asin and normalize_desc(strip_rating_block(cur_desc)) != normalize_desc(summary) \
                             and key not in IDENTITY_DESC:
                         base_desc = summary  # the old text describes the other book (identity confirmed by the user)
-                        with IO_LOCK:
-                            IDENTITY_DESC.add(key)  # once: a later own text stays
-                            if not DRY_RUN: rw_json(IDENTITY_DESC_FILE, sorted(IDENTITY_DESC))
+                        id_desc_mark_ = True  # once: a later own text stays - F496: saved only after the description write succeeded
                         logging.info("        📝 Description replaced with Audible's summary (ASIN of another book confirmed by you)")
                     elif summary and not strip_rating_block(cur_desc):
                         base_desc = summary
@@ -9432,6 +9439,8 @@ def process_queue(work_queue, history, failed, recheck):
                         logging.info(f"      -> ✅ Description already up to date ({', '.join(parts) or 'no ratings'})")
                         if has_aud or has_gr: stats['success'] += 1
                     elif abs_update(iid, key, title, {'description': final_desc}, meta, 'ratings'):
+                        if id_desc_mark_ and not DRY_RUN:
+                            with IO_LOCK: IDENTITY_DESC.add(key); rw_json(IDENTITY_DESC_FILE, sorted(IDENTITY_DESC))
                         logging.info(f"      -> ✅ {'WOULD UPDATE (DRY_RUN)' if DRY_RUN else 'SUCCESS'}: ratings block ({', '.join(parts) or 'data cleaned'})")
                         if has_aud or has_gr: stats['success'] += 1
                     else: stats['failed'] += 1
