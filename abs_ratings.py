@@ -1024,7 +1024,7 @@ def language_verdict(abs_title, abs_narrators, aud, lang_locked, abs_series_name
     if sim < 0.6: return 'asin_wrong'
     # Same title in both languages ('Dune', 'Blood Moon'): narrator and series decide
     norm = lambda n: name_key(n)
-    a_narr, b_narr = {norm(n) for n in abs_narrators if n}, {norm(n) for n in (aud.get('narrators_raw') or []) if n}
+    a_narr, b_narr = set(narr_keys(abs_narrators or [])), set(narr_keys(aud.get('narrators_raw') or []))  # F489 (round 44): placeholders prove nothing
     if a_narr and b_narr: return 'abs_wrong' if a_narr & b_narr else 'asin_wrong'
     from abs_series import series_key
     a_ser = {series_key(x) for x in abs_series_names if x}
@@ -1144,8 +1144,9 @@ def joined_authors_split(authors, aud_authors, narrators):
     parts = [p.strip() for a in authors or [] for p in re.split(r'\s*[/;]\s*', str(a or '')) if p.strip()]
     if len(parts) <= len(authors or []): return None  # nothing joined
     narr_k = {k for n in narrators or [] if (k := name_key(n))}
-    real = list(dict.fromkeys(p for p in parts if name_key(p) not in narr_k))
     aud_s = ', '.join(aud_authors or [])
+    # F487 (round 44): a narrator part that is also one of Audible's authors stays (Good Omens: Neil Gaiman writes and narrates)
+    real = list(dict.fromkeys(p for p in parts if name_key(p) not in narr_k or (aud_s and match_author([p], aud_s))))
     if not real or not aud_s or not all(match_author([p], aud_s) for p in real): return None
     return real
 
@@ -7438,7 +7439,7 @@ def process_queue(work_queue, history, failed, recheck):
                                 aud_data = get_audible_data(asin, lang)
                                 if aud_data and aud_data.get('meta_raw'):
                                     raw_l = aud_data['meta_raw'].get('language')
-                                    if raw_l: new_lang_detected = map_language(raw_l)
+                                    new_lang_detected = map_language(raw_l) if raw_l else None  # F488 (round 44): never the old edition's language
                             else: logging.info(f"        ⏭️ ASIN {found} not written - nothing is taken from that product in this run")
                         else:
                             logging.info(f"        ℹ️ Search returned same ASIN. Keeping fallback data.")
