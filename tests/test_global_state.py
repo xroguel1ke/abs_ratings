@@ -30,6 +30,7 @@ KNOWN = {
     '_MEMBERS_CACHE', '_OWN_TS', '_SCAN_GATE', '_SUM_HEAD', 'DRY_REVIEW', 'USER_DROPS', 'LISTING_FAILED', '_SERIES_REL_PREFETCH', '_SRC_SAVE_N', '_NAME_SUFFIX_TOK', '_RW_BLOCKED', 'ASIAN_ORIGINAL_LANGS', '_SERIES_CHILDREN', '_SERIES_SEQ', '_THROTTLE_LOCKS',
     '_UNDONE_VAL', '_UNDONE_TAGS', '_SUM_SH', '_HC_REJ', 'SERIES_AUTHOR_N', 'AUTHOR_LANG', '_VOL_WORDS', 'TASK_FAILED', '_gr_sample_saved', '_last_request', 'reports',
     'EMBED_JOBS',  # 2026-12-06: run-wide 'subtitle cleared for the embed' marks, written under IO_LOCK, read at the run's end
+    'PENDING_MANUAL', 'MANUAL_QUEUED', 'BOOK_DONE',  # F519: run-wide manual-update bookkeeping (IO_LOCK), pending_manual.json
 }
 
 

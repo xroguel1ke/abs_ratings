@@ -482,6 +482,21 @@ TWIN_WEB_FILE = os.path.join(SCRIPT_DIR, 'twin_web_misses.json')  # hit ASIN -> 
 REDOWNLOAD_FILE = os.path.join(SCRIPT_DIR, 'redownload.json')  # books whose FILE is the problem (user 2026-11-26): read by the audiobook chain
 NEW_PENDING_FILE = os.path.join(SCRIPT_DIR, 'new_pending.json')  # new books not matched yet (they keep the new-book rules)
 NEW_PENDING = set()
+# F519 (review round 59): a book queued as a manual update / revert that the book step did NOT process in this run (Audible canary
+# failed, net_guard / rate-limit abort, batch full) but that the library task wrote lost its manual status: history stamp + fingerprint
+# refresh + the journal time hid the user's edit until REFRESH_DAYS. Such books are kept here and queued as manual updates next run.
+PENDING_MANUAL_FILE = os.path.join(SCRIPT_DIR, 'pending_manual.json')
+PENDING_MANUAL = set()  # F519: loaded at the start (keys still owed a manual-update check)
+MANUAL_QUEUED = set()   # F519: keys build_queue queued as manual update / revert in this run
+BOOK_DONE = set()       # F519: keys whose book step ran to its end in this run (no rate-limit abort, no network outage)
+
+def manual_unprocessed():
+    """F519: manual updates / reverts (queued now or pending from earlier) the book step has not processed in this run."""
+    with IO_LOCK: return (MANUAL_QUEUED | PENDING_MANUAL) - BOOK_DONE
+
+def save_pending_manual():
+    """F519: persisted for the next run (never in DRY_RUN); a processed book leaves the file."""
+    if not DRY_RUN: rw_json(PENDING_MANUAL_FILE, sorted(manual_unprocessed()))
 NEW_BOOK_DAYS = int(os.getenv('NEW_BOOK_DAYS', 30))  # 'new book' = never processed and added to ABS within these days
 # library audit 2026-11-28: the rules added then (series label at the end of the title, cover of the accepted ASIN, role suffixes on narrators
 # and editors) change only recently added books - true = the whole library (the user's decision)
@@ -1771,13 +1786,14 @@ def refresh_own_fingerprints():
     state (one listing per library), so only YOUR later changes count as manual updates."""
     if DRY_RUN or not OUR_WRITTEN: return
     fp = rw_json(META_FP_FILE) or {}; n = 0
+    keep_ = manual_unprocessed()  # F519: an unprocessed manual update keeps its old fingerprint (F187)
     for lib in LIBRARY_IDS:
         try: items = abs_session.get(f"{ABS_URL}/api/libraries/{lib}/items", timeout=120).json().get('results') or []
         except Exception as e:
             logging.warning(f"   Fingerprints of {lib} not refreshed: {e}"); continue
         for it in items:
             k = f"{lib}_{it['id']}"
-            if k in OUR_WRITTEN: fp[k] = meta_fingerprint(it); n += 1
+            if k in OUR_WRITTEN and k not in keep_: fp[k] = meta_fingerprint(it); n += 1
     rw_json(META_FP_FILE, fp)
     logging.info(f"   Fingerprints refreshed for {n} book(s) written in this run (no 'manual update' next run)")
 
@@ -6065,6 +6081,7 @@ def build_queue(lib_id, history, recheck):
             gone = [k for k in RESULTS if k.startswith(lib_id + '_') and k not in alive]
             for k in gone: RESULTS.pop(k, None)
         if gone: logging.info(f"Results of {len(gone)} book(s) no longer in ABS removed from the result list")
+        with IO_LOCK: PENDING_MANUAL.difference_update({k for k in PENDING_MANUAL if k.startswith(lib_id + '_') and k not in raw_keys_})  # F519
         q_ = rw_json(REVIEW_FILE) or []
         if (n_ := review_drop_missing({x.get('key') for x in q_ if isinstance(x, dict) and str(x.get('key') or '').startswith(lib_id + '_')
                                        and x.get('key') not in raw_keys_ and x.get('status', 'open') == 'open'})):
@@ -6126,6 +6143,7 @@ def build_queue(lib_id, history, recheck):
                         is_manual_update = False; fp_skipped += 1
             except Exception: 
                 pass
+        if key in PENDING_MANUAL: is_manual_update = True  # F519: queued as manual update earlier, not processed yet
 
         recheck_due = False
         if key in recheck:
@@ -6171,6 +6189,7 @@ def build_queue(lib_id, history, recheck):
                  f"{count_fresh} books are up to date (refreshed within the last {REFRESH_DAYS} days).")
     stats['skipped'] += count_locked
     for it in work_queue: it['_lib'] = lib_id
+    with IO_LOCK: MANUAL_QUEUED.update(f"{lib_id}_{it['id']}" for it in work_queue if it.get('_manual_trigger') or it.get('_reverted'))  # F519
     return work_queue
 
 def gr_book_series(meta, aud):
@@ -7137,6 +7156,7 @@ def process_queue(work_queue, history, failed, recheck):
         LOOKUP_HITS['audible'] = -1  # -1 = not searched yet (None = a search got no answer: unknown)
         book_rl = 0  # F365: rate limits of THIS book (the shared counter was reset by every other worker's finished book)
         cover_job = None  # (iid, key, title, coverPath) once the book is read: its folder cover goes to /metadata after the book
+        rl_abort_ = False  # F519
 
         while True: 
             try:
@@ -9607,7 +9627,7 @@ def process_queue(work_queue, history, failed, recheck):
                 book_rl += 1
                 logging.warning(f"🛑 Rate Limit DETECTED: {e}")
                 if e.is_hard or consecutive_rl >= MAX_CONSECUTIVE_RL or book_rl >= MAX_CONSECUTIVE_RL:  # F365: also per book 
-                    logging.error("🛑 ABORTING script due to Rate Limits."); stats['aborted_ratelimit'] = True; break
+                    logging.error("🛑 ABORTING script due to Rate Limits."); stats['aborted_ratelimit'] = True; rl_abort_ = True; break
                 log_pause(((item.get('media') or {}).get('metadata') or {}).get('title'), f"rate limit ({e}), attempt {consecutive_rl}", RECOVERY_PAUSE * consecutive_rl)
                 time.sleep(RECOVERY_PAUSE * consecutive_rl)
             except Exception as e:
@@ -9619,6 +9639,8 @@ def process_queue(work_queue, history, failed, recheck):
                            [], None, 'error', f"{type(e).__name__}: {e}")
                 break
 
+        if not rl_abort_ and not net_guard.book_failed():  # F519: processed in this run - its manual update is done
+            with IO_LOCK: BOOK_DONE.add(f"{lib_id}_{item['id']}")
         if cover_job and COVERS_TO_METADATA:  # no cover from Audible set in this run and ABS still reads the book folder's image: copy it to /metadata
             try: cover_to_metadata(*cover_job)
             except Exception as e: logging.warning(f"        ⚠️ Cover copy to ABS metadata failed: {e}")
@@ -9838,6 +9860,7 @@ def main():
     GENRE_DROPS.update(rw_json(GENRE_DROPS_FILE) or {})
     USER_DROPS.update(rw_json(USER_DROPS_FILE) or {})  # F128
     NEW_PENDING.update(rw_json(NEW_PENDING_FILE) or [])
+    PENDING_MANUAL.update(k for k in (rw_json(PENDING_MANUAL_FILE) or []) if isinstance(k, str))  # F519
     GENRE_SERIES_DROPS.update(rw_json(GENRE_SERIES_DROPS_FILE) or {})
     GENRE_LADDERS.update(rw_json(GENRE_LADDERS_FILE) or {})
     if SERIES_ALIASES or SERIES_INDEX:
@@ -9901,6 +9924,7 @@ def main():
             logging.warning(f"Group check skipped ({type(e_).__name__}: {e_})")
         if not DRY_RUN:
             rw_json(HISTORY_FILE, history); rw_json(FAILED_FILE, failed); rw_json(RECHECK_FILE, recheck); rw_json(NEW_PENDING_FILE, sorted(NEW_PENDING))
+            save_pending_manual()  # F519
             save_source_caches(force=True)  # I4: the last books' source state / caches
         try: export_review()
         except Exception as e: logging.warning(f"review.json not written ({type(e).__name__}: {e})")
@@ -9947,8 +9971,9 @@ def main():
             if not DRY_RUN: rw_json(GENRE_DROPS_FILE, GENRE_DROPS); rw_json(GENRE_SERIES_DROPS_FILE, GENRE_SERIES_DROPS); rw_json(GENRE_LADDERS_FILE, GENRE_LADDERS)
             if lib_written:  # 2026-11-09: 188 genre writes made 193 'manual updates' (full lookups, 1800 Hardcover requests) next run
                 stamp = datetime.now(timezone.utc).isoformat(timespec='seconds')
+                keep_ = manual_unprocessed()  # F519: an unprocessed manual update keeps its old history time (still due as manual)
                 for k_ in lib_written:
-                    if k_ in history: history[k_] = stamp
+                    if k_ in history and k_ not in keep_: history[k_] = stamp
                 rw_json(HISTORY_FILE, history); rw_json(LAST_WRITTEN_FILE, LAST_WRITTEN)  # watched like the per-book writes
         except ImportError:
             logging.error("abs_series.py not found next to abs_ratings.py - series task skipped.")
