@@ -8983,7 +8983,7 @@ def process_queue(work_queue, history, failed, recheck):
                                 n_ = int((COVER_RETRY.get(key) or {}).get('n', 0)) + 1
                                 COVER_RETRY[key] = {'n': n_, 'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'replace': has_cover, 'asin': asin,
                                                    'cover': (item_data.get('media') or {}).get('coverPath')}
-                            logging.info(f"        🔁 Cover download failed (try {n_}): quick mode retries it" + (" later" if n_ < 4 else " no more - the next regular check does"))
+                            logging.info(f"        🔁 Cover download failed (try {n_}): quick mode retries it" + (" later" if (n_ < 8 or not has_cover) else " no more (24 h of tries) - the next regular check does"))
 
                     # Chapters (user 2026-11-10): Audible's chapters for poorly chaptered files of the SAME recording, only when they fit reliably
                     chs0_ = (item_data.get('media') or {}).get('chapters') or []
@@ -9589,7 +9589,8 @@ def process_queue(work_queue, history, failed, recheck):
                     record_attempt(key, history, failed, recheck, complete=True)
                 elif no_ratings_yet:  # on Audible, no ratings yet: asked again next day, after 5 tries paused until REFRESH_DAYS
                     stats['no_ratings_yet'] += 1
-                    sst_record(key, 'audible', 'not_found', None)
+                    # F555 (round 92): the product's facts (release date) also without ratings - the new-release interval needs them
+                    sst_record(key, 'audible', 'not_found', None, aud_facts=aud_data if (aud_data or {}).get('asin') == asin and not (aud_data or {}).get('related_edition') else None)
                     record_attempt(key, history, failed, recheck)
                 else:
                     if aud_rejected_ or aud_other_book_:

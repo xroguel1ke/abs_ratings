@@ -1135,7 +1135,9 @@ def _quick_state(outcome, **kw):
     except OSError: pass
 
 
-_COVER_RETRY_WAIT = {1: 600, 2: 3600, 3: 6 * 3600}  # seconds after the n-th failed try; after the 4th the regular check takes over
+# user 2026-12-06 (covers missing after hours of bad internet): retried over a whole day, then daily while the book has no cover at all
+_COVER_RETRY_WAIT = {1: 600, 2: 1800, 3: 3600, 4: 2 * 3600, 5: 4 * 3600, 6: 8 * 3600, 7: 8 * 3600}
+_COVER_RETRY_DAILY = 24 * 3600  # n >= 8: once a day (only books without a cover - a replacement retry ends after 24 h, F518)
 
 
 def _cover_retry_due(k, r):
@@ -1143,12 +1145,12 @@ def _cover_retry_due(k, r):
     cover step does not loop every few minutes)."""
     try: n, ts = int(r.get('n') or 0), datetime.fromisoformat(r['ts'])
     except (KeyError, TypeError, ValueError, AttributeError): return False
-    if n not in _COVER_RETRY_WAIT: return False
+    if n not in _COVER_RETRY_WAIT and (r.get('replace') or n < 1): return False  # F556: a missing cover keeps its daily retry
     # F160: a retry run that ended BEFORE the cover step (ABS listing / Audible down) left 'n' as it was - that try was never repeated.
     # Same n again after the next wait step, at most 3 starts per n (a book that never reaches the cover step does not loop for ever)
     prev = _quick['cover'].get(k)
     if prev and prev[0] == n and (prev[2] >= 3 or time.time() - prev[1] < _COVER_RETRY_WAIT.get(n + 1, 6 * 3600)): return False
-    return (datetime.now(timezone.utc) - ts).total_seconds() >= _COVER_RETRY_WAIT[n]
+    return (datetime.now(timezone.utc) - ts).total_seconds() >= _COVER_RETRY_WAIT.get(n, _COVER_RETRY_DAILY)
 
 
 _last_cleanup = {'t': 0}
