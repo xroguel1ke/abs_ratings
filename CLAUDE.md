@@ -456,6 +456,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F534 (round 72): cover_to_metadata marks a pending replacement retry 'moved' (F518 took the move for a new cover); F533's rating-only status check removed again (ignored books lost Hardcover) - process_queue already drops a rejected snapshot.
   F535 (round 73): F534's 'moved' mark sits in the real move path (was only in the dry-run branch); abs_apply promotes a test ASIN only when it really wrote it (not on conflict / lock skips).
   F536-F538 (round 74): chapter_check treats a changed file as REPLACED only when the old chapters fit before or the length changed > 2 s (a re-tag / embed is no swap); a failed chapter write drops the new fingerprint (rechecked); no fingerprint without ASIN / for a doubled listing (lock_chapters keeps it on purpose).
+  F539/F540 (round 76): a scheduled scan blocked by a running job starts as soon as it is free (given up 4 h after the slot - it was lost for 24 h); torn changes.jsonl lines are skipped in every history reader (HTTP 500 before).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
@@ -914,7 +915,7 @@ full run (test run first, apply selectively), done: merged into main 2026-11-09.
   Replaced audio files (2026-11-26: the chain swaps files in place for quality / completeness; ABS keeps the OLD chapter times, up to 6 min
   off): cache/chapter_files.json = audio fingerprint (CA.file_print: size|length) per book at its last real chapter check. web UI quick_poll
   stores it on first sight and starts a 'chapters' run for books whose fingerprint changed (once per new file, not with DRY_RUN).
-  chapter_check: changed file (or CHAPTER_RECHECK=true) -> no fast path, the pauses decide; old chapters at < 60 % of the pauses are moved
+  chapter_check: changed file (or CHAPTER_RECHECK=true) -> no fast path, the pauses decide; old chapters at < 60 % of the pauses are moved (F536: only when they fit Audible's starts before or the length moved > 2 s - a re-tag is no swap)
   onto the new file (CA.realign_own: as strict as Audible's list; CA.realign_on_marks: the new file's own marks follow the old chapters with
   a locally steady offset, 'Snow Crash' +22 s) or go to the review list. Kept marks whose last chapter only ends after a complete file
   (Audible +-5 min): the end is cut ('Stardust'), no redownload.

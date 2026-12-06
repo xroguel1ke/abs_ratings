@@ -675,6 +675,7 @@ def weekly_summary(s):
                 if '"dry_run": true' in l: continue
                 try: e = json.loads(l)
                 except ValueError: continue
+                if not isinstance(e, dict): continue  # F540 (round 76): a torn line ('5', 'null') gave HTTP 500
                 if str(e.get('ts') or '')[:10] >= since and e.get('field') != 'description': ch += 1; books.add(e.get('key'))
     except OSError: pass
     rep = _load_json(os.path.join(REPORT_DIR, 'missing_in_series.json'), {})
@@ -1007,9 +1008,11 @@ def scheduler_loop():
             s = load_settings()
             nxt = next_run_time(s)
             if planned and datetime.now() >= planned:
-                # switched off just before the slot: no run; previous run still busy: this slot is skipped
-                if s.get('schedule_enabled') and not RUNNER.running(): RUNNER.start('full', trigger='schedule', label='Scheduled scan')
-                planned = None
+                # switched off just before the slot: no run. F539 (round 76): another run busy at the slot (a quick run at 02:28) -
+                # the scan starts as soon as it is free (it held the slot for 24 h); given up only 4 h after the slot
+                if not s.get('schedule_enabled'): planned = None
+                elif not RUNNER.running(): RUNNER.start('full', trigger='schedule', label='Scheduled scan'); planned = None
+                elif datetime.now() >= planned + timedelta(hours=4): planned = None
             if planned is None or planned > datetime.now():  # a changed time / day / cron moves the planned slot (later too, not only earlier)
                 planned = nxt
         except Exception:
@@ -1371,6 +1374,7 @@ def reopen_failed_review(args):
                 if rid in l:
                     try: e = json.loads(l)
                     except ValueError: continue
+                    if not isinstance(e, dict): continue  # F540 (round 76): a torn line ('5', 'null') gave HTTP 500
                     if e.get('source') == 'applied:' + rid: done.add((e.get('key'), e.get('field')))
     except OSError: return 0
     # F337: only books whose write FAILED (rc 1 also comes with conflicts - an entry you changed by hand meanwhile must not come back);
@@ -1445,6 +1449,7 @@ def _json_lines(path):
                 if not l.strip(): continue
                 try: e = json.loads(l)
                 except ValueError: continue
+                if not isinstance(e, dict): continue  # F540 (round 76): a torn line ('5', 'null') gave HTTP 500
                 if isinstance(e, dict): out.append(e)
     except OSError: pass
     return out
@@ -1486,6 +1491,7 @@ def _history_read():
             for l in f:
                 try: e = json.loads(l)
                 except ValueError: continue
+                if not isinstance(e, dict): continue  # F540 (round 76): a torn line ('5', 'null') gave HTTP 500
                 r = runs.setdefault(e.get('run'), {'run': e.get('run'), 'start': e.get('ts'), 'end': e.get('ts'), 'changes': 0, 'books': set(), 'undone': 0, 'fields': {}})
                 r['changes'] += 1; r['books'].add(e.get('item')); r['undone'] += entry_id(e) in undone
                 r['fields'][e.get('field')] = r['fields'].get(e.get('field'), 0) + 1
@@ -1502,8 +1508,14 @@ def history_entries(run_id, q='', field=''):
     idx_ = _journal_lines('run', run_id)  # I17
     lines_ = None
     if idx_ is None:
-        try: lines_ = [json.loads(l) for l in open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') if f'"run": "{run_id}"' in l]
-        except (OSError, ValueError): lines_ = []
+        lines_ = []
+        try:
+            for l in open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8'):
+                if f'"run": "{run_id}"' not in l: continue
+                try: e_ = json.loads(l)
+                except ValueError: continue  # F540: one torn line no longer empties the whole list
+                if isinstance(e_, dict): lines_.append(e_)
+        except OSError: lines_ = []
     try:
         for e in (idx_ if idx_ is not None else lines_):
                 if e.get('run') != run_id: continue
@@ -1525,6 +1537,7 @@ def history_search(q='', field='', source='', since='', until='', limit=500):
     for l in reversed(lines):
         try: e = json.loads(l)
         except ValueError: continue
+        if not isinstance(e, dict): continue  # F540 (round 76): a torn line ('5', 'null') gave HTTP 500
         if e.get('dry_run'): continue
         if q and q.lower() not in (e.get('title') or '').lower(): continue
         if field and e.get('field') != field: continue
@@ -1601,6 +1614,7 @@ def book_changes(key, limit=200):
                     if key not in l: continue
                     try: e = json.loads(l)
                     except ValueError: continue
+                    if not isinstance(e, dict): continue  # F540 (round 76): a torn line ('5', 'null') gave HTTP 500
                     if e.get('key') != key: continue
                     e['undone'] = f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in undone
                     out.append(e)
