@@ -6993,6 +6993,7 @@ def rating_only_pass(item, key, idx, total):
     # F480 (round 40, 'Imaginary Friends' kept 'Confessions of an Imaginary Friend' after its wrong ASIN went): the stored product only
     # when it is still this book's ASIN, or the related edition of an 'other_edition' book
     if aud and str(aud.get('asin') or '') != str(meta.get('asin') or '') and (RESULTS.get(key) or {}).get('status') != 'other_edition': aud = {}
+    if aud and (RESULTS.get(key) or {}).get('status') not in (None, 'ok', 'other_edition'): aud = {}  # F533: never a rejected product
     ITEM_LOG.lines = []
     logging.info("-" * 50)
     logging.info(f"({idx+1}/{total}) {title} [ASIN: {meta.get('asin')}] [Only missing ratings: {', '.join(due)}]")
@@ -9558,8 +9559,8 @@ def process_queue(work_queue, history, failed, recheck):
                 no_ratings_yet = bool(aud_data and aud_data.get('page_ok') and not has_aud)
                 # per-source state (source_state.json): Audible found -> the book is done for Audible; a missing Goodreads/Hardcover
                 # rating is asked again on its own (next day, 5 misses -> pause), see the rating-only passes in build_queue
-                if has_aud and not rating_removed(key, 'audible'):  # F514 (round 57): a removed, not-due Audible rating keeps its mark
-                    sst_record(key, 'audible', 'found', aud_facts=aud_data)
+                if has_aud:
+                    if not rating_removed(key, 'audible'): sst_record(key, 'audible', 'found', aud_facts=aud_data)  # F514/F532: only the mark is kept
                     if GOODREADS_ENABLED and not has_gr and gr_status != 'fresh':
                         stats['gr_missing'] += 1; logging.info(f"      -> ℹ️ Audible OK, Goodreads {gr_status.replace('_', ' ')}.")
                     record_attempt(key, history, failed, recheck, complete=True)
@@ -9568,6 +9569,10 @@ def process_queue(work_queue, history, failed, recheck):
                     sst_record(key, 'audible', 'not_found', None)
                     record_attempt(key, history, failed, recheck)
                 else:
+                    if aud_rejected_ or aud_other_book_:
+                        # F533 (round 71): the rejected product's snapshot is no source any more (rating-only passes searched Hardcover with it)
+                        with IO_LOCK: (SOURCE_STATE.get(key) or {}).pop('aud', None)
+                        sst_record(key, 'audible', 'not_found', None)
                     if LOOKUP_HITS.get('audible') == 0 and not aud_data and not ov.get('asin'):
                         # negative cache (task): every search in every store answered with NO product at all -> surely not on Audible:
                         # no 5 daily attempts, the next check is after REFRESH_DAYS

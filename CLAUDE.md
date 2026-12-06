@@ -452,6 +452,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F529 (round 68): series_variant NFC-normalizes (a decomposed 'Hörspiel' merged into the plain series). Improvement (round 67): folder_book_title keeps '11-22-63'.
   F530 (round 69): NFC also in missing_series norm_title / EDITION_RE and the Full Cast tag marker.
   F531 (round 70): results.json / compare view store the title ABS has after the run's writes (web UI lookups by title).
+  F532/F533 (round 71): F514 only skips the 'found' mark (the book still completes - it got 5 strikes); a rejected product's 'aud' snapshot is dropped and Audible set not_found, rating_only_pass never uses it.
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).

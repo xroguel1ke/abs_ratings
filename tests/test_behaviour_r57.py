@@ -20,7 +20,7 @@ def test_source_state_merge_per_source(monkeypatch):
 
 def test_sources():
     s = open(A.__file__, encoding='utf-8').read()
-    assert "if has_aud and not rating_removed(key, 'audible'):" in s and "(asin_from_search or asin_switched_)" in s
+    assert "if not rating_removed(key, 'audible'): sst_record" in s and "(asin_from_search or asin_switched_)" in s
 
 
 def test_new_book_per_source_merge(monkeypatch):
