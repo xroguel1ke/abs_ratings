@@ -470,6 +470,11 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   Improvement (round 90): missing_series.EDITION_RE knows audio drama / abridged / gekürzt / comic / graphic novel like VARIANT_MARKERS (the report feeds the chain's download jobs).
   F554 (round 91): no Hardcover description fallback while only a related edition matched (the recording's own Audible text would be replaced and come back later).
   F555/F556: a product without ratings yet keeps its facts (release date -> new-release interval); cover retries 10 min, 30 min, 1/2/4/8/8 h, then daily while a book has no cover (user 2026-12-06: bad internet for hours).
+  F557 (user 2026-12-06, import check): title_series_tail also cuts ': <series name> <own number>' without a label word ('A Time of Blood: Of Blood and Bone 2'),
+  a label naming a PART of the series name at the end or in the MIDDLE after another part of it ('Star Wars: Dark Force Rising: The Thrawn Trilogy, Book 2' ->
+  'Star Wars: Dark Force Rising', 'Star Wars: The Thrawn Trilogy, Book 3: The Last Command' -> 'Star Wars: The Last Command'; not 'Vol. N', not before a format label /
+  tagline) and a SHORT series-name part + own number in front when the rest is Audible's title ('Prydain 03 - The Castle of Llyr'; the full series name in front stays:
+  F460/F466). Library-wide last title step (also no_ratings_yet books); library impact 6 titles. tests/test_behaviour_r93.py.
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).

@@ -2533,6 +2533,29 @@ def series_tail_head(title, abs_series, aud_title):
                 return head
     return None
 
+_GENERIC557 = frozenset({'series', 'saga', 'trilogy', 'chronicles', 'chronicle', 'cycle', 'book', 'books', 'legends', 'legend', 'novel',
+                         'novels', 'tales', 'universe', 'world', 'sequence', 'quartet', 'duology', 'collection', 'of', 'and', 'in'})
+
+def _name_part557(part, name):
+    """F557: 'part' is whole words, in order, of the series name 'name' ('Prydain' of 'The Prydain Chronicles', 'The Thrawn Trilogy' /
+    'Star Wars' of 'Star Wars - The Thrawn Trilogy - Legends') with at least one word that is no generic series word."""
+    from abs_series import _lbl_words
+    p, w = _lbl_words(part), _lbl_words(name)
+    return bool(p and w) and f" {p} " in f" {w} " and any(len(x) >= 3 and x not in _GENERIC557 for x in p.split())
+
+def _part_label557(t, series):
+    """F557: the text is a label 'name part + Book/Volume/Part N' (or '#N') with the own number of the series it is part of -> that series."""
+    from abs_series import _label_text as _lt
+    m = re.match(r'(?i)^\s*(.+?)(?:,?\s+(?:books?|volume|vol\.|part|band|teil)\s+|\s*#\s*)(\d+(?:\.\d+)?)\s*$', _lt(t or ''))
+    if not m: return None
+    return next((x for x in series or [] if str(x.get('sequence') or '').strip() and strip_lead0(str(x.get('sequence')).strip()) == strip_lead0(m.group(2))
+                 and _name_part557(m.group(1), x.get('name'))), None)
+
+def _sl557(t, series):
+    """F557: '<series name> <own number>' without a label word ('Of Blood and Bone 2') - only after ':' / ' - ' in a title."""
+    from abs_series import series_label as _sl
+    return bool(_sl(t, series))
+
 def title_series_tail(title, series, aud_title=None):
     """'Shaman's Crossing, Book One of the Soldier Son Trilogy' / 'X: Soldier Son Trilogy, Book 1' / 'X (Soldier Son Trilogy #1)' / 'X - Book 1 of the
     Soldier Son Trilogy': the title ends with one of the book's OWN series names + its own number -> the title without it, else None.
@@ -2564,6 +2587,29 @@ def title_series_tail(title, series, aud_title=None):
         # number in brackets / without a space ('(Vol.5)', '(Vol. 5)', '(Book 5)', 'Vol.6') is the same label as ', Vol. 5'
         tail_f = re.sub(r'(?i)\b(vol\.|volume|book)\s*(?=\d)', r'\1 ', re.sub(r'(?i)\s*\(\s*((?:vol\.?|volume|book)\s*\d+(?:\.\d+)?)\s*\)\s*$', r', \1', tail))
         if tail and named(tail) and (_sbl(tail, series) or _sbl(tail_f, series)) and (h := ok_head(t[:m.start()])): return h
+        # F557 (import 2026-12-06): ': <series name> <own number>' without a label word ('A Time of Blood: Of Blood and Bone 2') and a
+        # label naming a PART of the series name ('Star Wars: Dark Force Rising: The Thrawn Trilogy, Book 2' in 'Star Wars - The Thrawn
+        # Trilogy - Legends' #2) are the same series label
+        if tail and ((m.group(0).strip() in (':', '-', '–') and named(tail) and _sl557(tail, series)) or _part_label557(tail_f, series)) \
+                and (h := ok_head(t[:m.start()])): return h
+    # F557: the label in the MIDDLE, after a part of the same series name ('Star Wars: The Thrawn Trilogy, Book 3: The Last Command' ->
+    # 'Star Wars: The Last Command'). 'Vol. N' (light-novel style) stays, and the rest must be a title - no format label / genre tagline
+    # ('Neon Genesis Evangelion: ANIMA, Vol. 2: Light Novel')
+    segs_ = re.split(r'\s*:\s+', t)
+    for i_ in range(1, len(segs_) - 1):
+        hd_, rest_ = ': '.join(segs_[:i_]), ': '.join(segs_[i_ + 1:])
+        sx_ = None if re.search(r'(?i)\bvol(?:\.|ume)', segs_[i_]) else _part_label557(segs_[i_], series)
+        if sx_ and _name_part557(hd_, sx_.get('name')) and len(n(rest_)) >= 3 and not _sbl(rest_, series) and ok_head(rest_) \
+                and not re.search(r'(?i)\b(?:novel(?:la)?|litrpg|gamelit|edition|unabridged|ungek(?:ü|ue)rzt|audiobook|h(?:ö|oe)rbuch)\b', rest_) \
+                and not re.match(r'(?i)^an?\s.*\b(?:fantasy|sci-?fi|adventure|saga|thriller|epic|progression|cultivation|isekai|xianxia|wuxia|romance)\b', rest_):
+            return f"{hd_}: {rest_}"
+    # F557 (import 2026-12-06, 'Prydain 03 - The Castle of Llyr' in 'The Prydain Chronicles' #3, Audible 'The Prydain Chronicles Book Three:
+    # The Castle of Llyr'): a SHORT part of the series name + the own number in FRONT, the rest exactly Audible's title (without its own
+    # label). The full series name in front stays ('Mark of the Crijik 4: The Burning Lake': F460 / F466 decide such prefixes)
+    if aud_title and (m := re.match(r'^(?P<s>[^\d:]+?)\s+(?P<n>\d{1,3}(?:\.\d+)?)\s*(?::|\.|\s[-–])\s+(?P<t>.+)$', t)) \
+            and any(strip_lead0(str(x.get('sequence') or '')) == strip_lead0(m.group('n')) and _name_part557(m.group('s'), x.get('name'))
+                    and not _ssn(m.group('s'), x.get('name') or '') for x in series) \
+            and n(m.group('t')) in {n(aud_title), n(title_series_tail(aud_title, series) or '')} and (h := ok_head(m.group('t'))): return h
     # audit 2026-11-28, user's open question (a) decided by his OK "so, wie die Metadaten sauberer werden": the OWN series name in FRONT
     # with the own number ('The Godling Chronicles: The Reborn King, Book 6', 'Lockwood & Co., Book Five: The Empty Grave') -> the title
     from abs_series import _same_series_name as _ssn2, _label_text as _lt2
