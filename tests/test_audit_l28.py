@@ -449,7 +449,7 @@ def test_chapters_moved_by_0_to_3_s_are_not_written_again():
     # 564 dry run 2026-11-29: Catching Fire's old chapters 'moved' by the file's own marks (median +0 s) were the same list
     cc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chapter_check.py'), encoding='utf-8').read()
     i = cc.index("moved, mwhy = CA.realign_on_marks(chs0, fch, dur)")
-    j = cc.index("if moved and A.abs_set_chapters(d['id'], key, title, moved, chs0, 'chapter_check'):")
+    j = cc.index("if moved and (w_ := A.abs_set_chapters(d['id'], key, title, moved, chs0, 'chapter_check')):")
     assert "if moved and A.same_chapters(moved, chs0, tol=3.0):" in cc[i:j]
     assert "st['ok'] += 1; st['kept' if 'kept' in why or 'no names either' in why else 'not_aligned'] -= 1" in cc[i:j]  # counted as fine
     a = [{'start': 0, 'end': 20, 'title': 'Part I'}, {'start': 20, 'end': 900, 'title': 'Chapter 1'}]
