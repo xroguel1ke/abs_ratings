@@ -10,7 +10,7 @@ recorder.install()  # record / replay of outside HTTP traffic (tests); a no-op w
 import net_guard
 net_guard.install(os.getenv('ABS_URL', ''))  # network outages: wait for the host instead of 'not found' + strike (user 2026-11-24)
 import source_health as SH
-from abs_series import name_key, plain_key  # F97 / F99: one person key for every name comparison (abs_series imports nothing from here)
+from abs_series import name_key, plain_key, append_jsonl  # F97 / F99: one person key for every name comparison (abs_series imports nothing from here)
 import missing_series as MS
 import embed_new as EN  # user decision 2026-12-06: metadata into the audio files of new books (EMBED_NEW_BOOKS)
 import threading, queue as _queue_mod
@@ -1553,13 +1553,7 @@ def journal_change(iid, key, title, field, old, new, source, extra=None):
     path = PLANNED_FILE if DRY_RUN else CHANGES_FILE
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with IO_LOCK:
-            # F542 (round 77): a torn last line (killed mid-write) must not swallow this entry - start a fresh line
-            try:
-                with open(path, 'rb') as f_:
-                    f_.seek(0, 2); lead_ = '\n' if f_.tell() and (f_.seek(-1, 2) or True) and f_.read(1) != b'\n' else ''
-            except OSError: lead_ = ''
-            with open(path, 'a', encoding='utf-8') as f: f.write(lead_ + json.dumps(entry, ensure_ascii=False) + "\n")
+        append_jsonl(path, entry, IO_LOCK)  # F542 (round 77) fresh line after a torn one; F543 (round 78): one helper for every appender
     except OSError as e: logging.error(f"Journal write failed: {e}")
 
 def listing_value(field, v):
@@ -6545,9 +6539,10 @@ def _undone_ids():
     if '_ids' not in _UNDONE_VAL:
         ids = set()
         try:
-            for l in open(os.path.join(SCRIPT_DIR, 'undone.jsonl'), encoding='utf-8'):
+            # F543 (round 78): errors='replace' - a line cut inside a multi-byte char raised UnicodeDecodeError for the whole file
+            for l in open(os.path.join(SCRIPT_DIR, 'undone.jsonl'), encoding='utf-8', errors='replace'):
                 try: ids.add(json.loads(l)['id'])
-                except (ValueError, KeyError): pass
+                except (ValueError, KeyError, TypeError): pass
         except OSError: pass
         _UNDONE_VAL['_ids'] = ids
     return _UNDONE_VAL['_ids']
@@ -6557,10 +6552,11 @@ def cover_undone(key):
     if '_cover_last' not in _UNDONE_VAL:
         last = {}
         try:
-            for l in open(CHANGES_FILE, encoding='utf-8'):
+            for l in open(CHANGES_FILE, encoding='utf-8', errors='replace'):  # F543 (round 78): a torn multi-byte char skips one line only
                 if '"cover"' not in l: continue
                 try: e = json.loads(l)
                 except ValueError: continue
+                if not isinstance(e, dict): continue  # F543
                 if e.get('field') == 'cover' and not e.get('dry_run') and e.get('key'): last[e['key']] = f"{e['run']}|{e['item']}|{e['field']}|{e['ts']}"
         except OSError: pass
         _UNDONE_VAL['_cover_last'] = last
@@ -6628,10 +6624,10 @@ def journal_last(key, field):
         if not _JOURNAL_LAST:
             _JOURNAL_LAST['_'] = True
             try:
-                for line in open(CHANGES_FILE, encoding='utf-8'):
+                for line in open(CHANGES_FILE, encoding='utf-8', errors='replace'):  # F543 (round 78): a torn multi-byte char skips one line only
                     try: e = json.loads(line)
                     except ValueError: continue
-                    if e.get('dry_run'): continue
+                    if not isinstance(e, dict) or e.get('dry_run'): continue  # F543
                     if e.get('ts') and e.get('key') and e['ts'] > _OWN_TS.get(e['key'], ''): _OWN_TS[e['key']] = e['ts']
                     if e.get('field') not in ('description', 'cover', 'tags') and f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in _undone_ids():
                         _UNDONE_VAL.setdefault((e.get('key'), e['field']), set()).add(listing_value(e['field'], e.get('new')))
@@ -9833,8 +9829,13 @@ def write_debug_bundle(log_file):
     try:
         # improvement 2026-12-01 (I1): only lines naming this run are parsed (the journal has 100+ MB - every line was json-parsed)
         tag_ = f'"run": "{RUN_ID}"'
-        with open(jf, encoding='utf-8') if os.path.exists(jf) else open(os.devnull, encoding='utf-8') as f_:
-            entries = [e for e in (json.loads(l) for l in f_ if tag_ in l) if e.get('run') == RUN_ID]
+        with open(jf, encoding='utf-8', errors='replace') if os.path.exists(jf) else open(os.devnull, encoding='utf-8') as f_:
+            entries = []
+            for l in f_:  # F543 (round 78): one torn line emptied the whole summary list - skipped alone
+                if tag_ not in l: continue
+                try: e = json.loads(l)
+                except ValueError: continue
+                if isinstance(e, dict) and e.get('run') == RUN_ID: entries.append(e)
     except (OSError, ValueError) as e: entries = []; out.append(f"(journal not readable: {e})")
     counts = defaultdict(int)
     for e in entries: counts[f"{e['source']}/{e['field']}"] += 1
@@ -9915,7 +9916,7 @@ def main():
     IDENTITY_META.update(rw_json(IDENTITY_META_FILE) or [])
     SUMMARY_INDEX.update(rw_json(SUMMARY_INDEX_FILE) or {})
     try:  # also every narrator fill already in the journal (runs before this file existed)
-        with open(CHANGES_FILE, encoding='utf-8') as f_:
+        with open(CHANGES_FILE, encoding='utf-8', errors='replace') as f_:  # F543 (round 78)
             for l in f_:
                 if '"field": "narrators"' not in l or 'audible_meta' not in l: continue
                 try: e_ = json.loads(l)  # F153: one broken line stopped the whole scan of the journal (and every line was parsed twice)

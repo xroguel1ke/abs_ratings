@@ -59,7 +59,11 @@ def main():
     A.LAST_WRITTEN.update(A.rw_json(A.LAST_WRITTEN_FILE) or {})
     path = os.path.join(A.REPORT_DIR, f"planned_changes_{a.run}.jsonl")
     if not os.path.exists(path): logging.error(f"No planned changes for run {a.run} ({path})"); return 2
-    plan = [dict(json.loads(l), _n=n) for n, l in enumerate(open(path, encoding='utf-8')) if l.strip()]
+    plan = []
+    for n, l in enumerate(open(path, encoding='utf-8', errors='replace')):  # F543 (round 78): a torn line stopped the apply - skipped
+        try: e = json.loads(l) if l.strip() else None
+        except ValueError: e = None
+        if isinstance(e, dict): plan.append(dict(e, _n=n))  # _n stays the line number (run_review counts the same way)
     if a.select:
         sel = set(json.load(open(a.select, encoding='utf-8')))
         plan = [e for e in plan if e['_n'] in sel]

@@ -437,10 +437,14 @@ def run_review(run_id):
     q, only = request.args.get('q', '').lower(), request.args.get('field', '')
     plan = []
     try:
-        with open(os.path.join(core.REPORT_DIR, f'planned_changes_{run_id}.jsonl'), encoding='utf-8') as f:
+        with open(os.path.join(core.REPORT_DIR, f'planned_changes_{run_id}.jsonl'), encoding='utf-8', errors='replace') as f:
             for n, l in enumerate(f):
                 if not l.strip(): continue
-                e = json.loads(l); e['n'] = n
+                # F543 (round 78): a torn line (killed mid-write) gave HTTP 500 - skipped; n stays the line number (abs_apply --select)
+                try: e = json.loads(l)
+                except ValueError: continue
+                if not isinstance(e, dict) or 'field' not in e: continue
+                e['n'] = n
                 # risky = can change WHICH book the entry points to or what it is called (CLAUDE.md "riskant")
                 e['risky'] = e['field'] in RISKY and not (e['field'] == 'isbn' and not e.get('old')) and not (e['field'] == 'series' and e.get('old'))
                 if e['field'] == 'language': e['risky'] = bool(e.get('old')) and _lang(e.get('old')) != _lang(e.get('new'))  # 'eng' -> 'English' is no change
@@ -1031,7 +1035,7 @@ def api_whatsnew():
     except ValueError: since_utc, since_local = since, since[:16].replace('T', ' ')
     ch, books = 0, set()
     try:
-        with open(os.path.join(core.CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') as f:
+        with open(os.path.join(core.CONFIG_DIR, 'changes.jsonl'), encoding='utf-8', errors='replace') as f:  # F543 (round 78)
             for l in f:
                 if '"dry_run": true' in l: continue
                 # improvement 2026-12-01 (I9): the time stamp read from the text first - only newer lines are parsed (0.7 s per dashboard view)
@@ -1039,6 +1043,7 @@ def api_whatsnew():
                 if i_ >= 0 and l[i_ + 7:i_ + 26] <= since_utc: continue
                 try: e = json.loads(l)
                 except ValueError: continue
+                if not isinstance(e, dict): continue  # F543 (round 78): like F540 - a torn line ('5', 'null') gave HTTP 500
                 if str(e.get('ts') or '')[:19] > since_utc and e.get('field') != 'description': ch += 1; books.add(e.get('key'))
     except OSError: pass
     rv = sum(1 for x in core.open_queue() if str(x.get('ts') or '')[:19] > since_utc)

@@ -34,6 +34,19 @@ FORMAT_PHRASES = [r'light\s*novels?', r'\bunabridged\b', r'\bungek(ü|ue)rzt\b',
 FUZZY_NAME_RATIO = 0.9
 
 
+def append_jsonl(path, obj, lock=None):
+    """F542/F543 (rounds 77/78): append one line to a .jsonl journal (changes / planned changes / undone). A torn last line (killed
+    mid-write) must not swallow this entry - a fresh line is started first. lock: held for check + write (abs_ratings: IO_LOCK).
+    Here because abs_undo must not import abs_ratings (its atexit savers) and abs_ratings imports this module already. OSError raises."""
+    import contextlib
+    with (lock if lock is not None else contextlib.nullcontext()):
+        try:
+            with open(path, 'rb') as f_:
+                f_.seek(0, 2); lead_ = '\n' if f_.tell() and (f_.seek(-1, 2) or True) and f_.read(1) != b'\n' else ''
+        except OSError: lead_ = ''
+        with open(path, 'a', encoding='utf-8') as f: f.write(lead_ + json.dumps(obj, ensure_ascii=False) + "\n")
+
+
 METADATA_LOCKS = {'lock_title', 'lock_series', 'lock_language', 'lock_genres', 'lock_publisher', 'lock_year', 'lock_narrators',
                   'lock_authors', 'lock_cover', 'lock_chapters', 'lock_explicit', 'lock_abridged', 'lock_isbn', 'lock_asin'}
 

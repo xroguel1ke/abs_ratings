@@ -14,6 +14,7 @@ Undone entries are recorded in undone.jsonl and skipped next time.
 import os, re, sys, json, time, argparse
 from collections import Counter
 import requests
+from abs_series import append_jsonl  # F543 (round 78): one appender with the F542 fresh-line rule
 
 SCRIPT_DIR = os.getenv('DATA_DIR') or os.path.dirname(os.path.abspath(__file__))
 CHANGES_FILE = os.path.join(SCRIPT_DIR, "changes.jsonl")
@@ -72,7 +73,7 @@ def load(path):
     """code loop 2026-12-01 (F152): one broken line (a write cut off by a container stop) stopped every undo - it is skipped (and counted)."""
     if not os.path.exists(path): return []
     out, bad = [], 0
-    with open(path, encoding='utf-8') as f:
+    with open(path, encoding='utf-8', errors='replace') as f:  # F543 (round 78): a line cut inside a multi-byte char stopped every undo
         for l in f:
             if not l.strip(): continue
             try: e = json.loads(l)
@@ -138,7 +139,7 @@ def main():
     pos = {id(x): i for i, x in enumerate(changes)}
     sel_ids = {id(x) for x in sel}
     def mark_done(e):
-        with open(UNDONE_FILE, 'a', encoding='utf-8') as f: f.write(json.dumps({'id': entry_id(e)}) + "\n")
+        append_jsonl(UNDONE_FILE, {'id': entry_id(e)})  # F543: a torn last line no longer swallows this id
     # F335 (parallel review round 8): newest first by time AND journal position - two writes of one field in the same second (19 pairs:
     # folder_series + subseries_number, merge remove + add) were undone in file order: the older skipped, the field ended on the middle value
     for e in sorted(sel, key=lambda x: (x['ts'], pos.get(id(x), 0)), reverse=True):  # newest first
@@ -205,8 +206,7 @@ def main():
                 ok += 1; undone_fields.append((e.get('key'), e.get('field'))); current[(e['item'], e['field'])] = e.get('old')
                 forget_written([(e.get('key'), e.get('field'))])  # F225: at once (a stopped undo left the fields 'ours' - re-applied every run)
                 if e.get('field') == 'asin' and str(e.get('source') or '').startswith(('manual', 'review', 'applied:')): drop_override(e.get('key'))  # F239
-                with open(UNDONE_FILE, 'a', encoding='utf-8') as f:
-                    f.write(json.dumps({'id': entry_id(e)}) + "\n")
+                append_jsonl(UNDONE_FILE, {'id': entry_id(e)})  # F543
             else:
                 fail += 1; print(f"     ❌ HTTP {r.status_code}: {r.text[:150]}")
         except requests.RequestException as ex:

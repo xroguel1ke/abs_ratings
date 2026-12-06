@@ -670,7 +670,7 @@ def weekly_summary(s):
     since = (now - timedelta(days=7)).strftime('%Y-%m-%d')
     ch, books = 0, set()
     try:
-        with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') as f:
+        with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8', errors='replace') as f:  # F543 (round 78)
             for l in f:
                 if '"dry_run": true' in l: continue
                 try: e = json.loads(l)
@@ -1367,11 +1367,12 @@ def reopen_failed_review(args):
     rid = next((args[i + 1] for i, a in enumerate(args[:-1]) if a == '--run'), '')
     if not rid.startswith('review-'): return 0
     try:
-        with open(os.path.join(REPORT_DIR, f'planned_changes_{rid}.jsonl'), encoding='utf-8') as f: plan = [json.loads(l) for l in f if l.strip()]
-    except (OSError, ValueError): return 0
+        plan = _json_lines(os.path.join(REPORT_DIR, f'planned_changes_{rid}.jsonl'), missing=None)  # F543 (round 78): a torn line is skipped
+    except OSError: return 0
+    if plan is None: return 0
     done = set()
     try:
-        with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') as f:
+        with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8', errors='replace') as f:  # F543
             for l in f:
                 if rid in l:
                     try: e = json.loads(l)
@@ -1442,18 +1443,19 @@ def remove_alias(lib, member):
         if a.get(lib, {}).pop(member, None) is not None: _save_json(path, a)
 
 
-def _json_lines(path):
-    """code loop 2026-12-01 (F153): the dicts of a .jsonl file - a broken line is skipped (it used to empty the whole result)."""
+def _json_lines(path, missing=()):
+    """code loop 2026-12-01 (F153): the dicts of a .jsonl file - a broken line is skipped (it used to empty the whole result).
+    F543 (round 78): errors='replace' - a line cut inside a multi-byte char raised UnicodeDecodeError. missing: returned when unreadable."""
     out = []
     try:
-        with open(path, encoding='utf-8') as f:
+        with open(path, encoding='utf-8', errors='replace') as f:
             for l in f:
                 if not l.strip(): continue
                 try: e = json.loads(l)
                 except ValueError: continue
                 if not isinstance(e, dict): continue  # F540 (round 76): a torn line ('5', 'null') gave HTTP 500
                 if isinstance(e, dict): out.append(e)
-    except OSError: pass
+    except OSError: return [] if missing == () else missing
     return out
 
 
@@ -1489,7 +1491,7 @@ def history():
 def _history_read():
     undone, runs = _undone_ids(), {}
     try:
-        with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') as f:
+        with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8', errors='replace') as f:  # F543 (round 78)
             for l in f:
                 try: e = json.loads(l)
                 except ValueError: continue
@@ -1512,7 +1514,7 @@ def history_entries(run_id, q='', field=''):
     if idx_ is None:
         lines_ = []
         try:
-            for l in open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8'):
+            for l in open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8', errors='replace'):  # F543 (round 78)
                 if f'"run": "{run_id}"' not in l: continue
                 try: e_ = json.loads(l)
                 except ValueError: continue  # F540: one torn line no longer empties the whole list
@@ -1533,7 +1535,7 @@ def history_search(q='', field='', source='', since='', until='', limit=500):
     """Applied changes across all scans (newest first): filter by book title, field, source (script, review list, manual ...) and date."""
     undone, out = _undone_ids(), []
     try:
-        with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8') as f: lines = f.readlines()
+        with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), encoding='utf-8', errors='replace') as f: lines = f.readlines()  # F543 (round 78)
     except OSError: return [], 0
     total = 0
     for l in reversed(lines):
@@ -1592,8 +1594,9 @@ def _journal_lines(kind, value):
             with open(os.path.join(CONFIG_DIR, 'changes.jsonl'), 'rb') as f:
                 for o in offs:
                     f.seek(o)
-                    try: out.append(json.loads(f.readline().decode('utf-8')))
-                    except ValueError: pass
+                    try: e_ = json.loads(f.readline().decode('utf-8'))
+                    except ValueError: continue
+                    if isinstance(e_, dict): out.append(e_)  # F543 (round 78): a non-dict line gave AttributeError in the callers
         except OSError: return None
     return out
 
@@ -1611,7 +1614,7 @@ def book_changes(key, limit=200):
             out.append(e)
     for path in ([] if idx_ is not None else [os.path.join(CONFIG_DIR, 'changes.jsonl')]) + planned:
         try:
-            with open(path, encoding='utf-8') as f:
+            with open(path, encoding='utf-8', errors='replace') as f:  # F543 (round 78)
                 for l in f:
                     if key not in l: continue
                     try: e = json.loads(l)
@@ -1629,11 +1632,12 @@ def run_changes(run_id):
     out = []
     for path in (os.path.join(CONFIG_DIR, 'changes.jsonl'), os.path.join(REPORT_DIR, f'planned_changes_{run_id}.jsonl')):
         try:
-            with open(path, encoding='utf-8') as f:
+            with open(path, encoding='utf-8', errors='replace') as f:  # F543 (round 78)
                 for l in f:
                     if f'"run": "{run_id}"' in l:
-                        try: out.append(json.loads(l))
-                        except ValueError: pass
+                        try: e_ = json.loads(l)
+                        except ValueError: continue
+                        if isinstance(e_, dict): out.append(e_)  # F543
         except OSError: pass
     return out
 
