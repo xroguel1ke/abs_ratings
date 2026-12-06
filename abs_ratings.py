@@ -1771,6 +1771,12 @@ def embed_new_books():
             logging.info(f"   🏷️ '{title}': subtitle '{md_.get('subtitle')}' cleared again (an ABS scan had restored it from the file)")
         fp_old = _CA.file_print(item)
         wait_for_abs_scan('embedding the metadata')
+        if clear_:
+            # F552 (round 88): a scan that ran between the clear and here put the file's subtitle back - never embed it (next poll)
+            try: sub_now_ = ((abs_session.get(f"{ABS_URL}/api/items/{iid}", timeout=30).json().get('media') or {}).get('metadata') or {}).get('subtitle')
+            except Exception: sub_now_ = 'unknown'
+            if str(sub_now_ or '').strip():
+                logging.info(f"   🏷️ '{title}': metadata not embedded - an ABS scan restored the subtitle (tried again at the next poll)"); continue
         try: done_, err = EN.embed_book(abs_session, ABS_URL, iid)
         except Exception as e: done_, err = False, f"{type(e).__name__}: {e}"
         if done_ and err: logging.warning(f"   ⚠️ '{title}': {err}")
