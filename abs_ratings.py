@@ -8867,7 +8867,7 @@ def process_queue(work_queue, history, failed, recheck):
                     # Cover: set when ABS has none; REPLACED when the book is verified as the same recording (runtime ±2 min + narrator,
                     # or an ASIN confirmed by this run's search + runtime ±2 min). cover_state.json avoids re-uploading the same cover every run.
                     has_cover = bool((item_data.get('media') or {}).get('coverPath'))
-                    if has_cover and key in COVER_RETRY and not DRY_RUN:
+                    if has_cover and key in COVER_RETRY and not DRY_RUN and not (COVER_RETRY.get(key) or {}).get('replace'):
                         with IO_LOCK: COVER_RETRY.pop(key, None)  # the book has a cover now (set elsewhere): nothing to retry
                     rt_exact = bool(abs_dur and aud_data.get('runtime_sec') and abs(abs_dur - aud_data['runtime_sec']) <= 120)
                     cover_verified = (same_recording(abs_dur, meta.get('narrators'), aud_data) and key not in FILLED_NARR) or (asin_from_search and rt_exact) \
@@ -8898,10 +8898,12 @@ def process_queue(work_queue, history, failed, recheck):
                             if not DRY_RUN:
                                 with IO_LOCK: COVER_RETRY.pop(key, None)
                             logging.info(f"        🖼️ Cover {'would be ' if DRY_RUN else ''}{'replaced (verified book)' if has_cover else 'set'} from Audible: {cover_used}")
-                        elif not has_cover and not DRY_RUN:
+                        elif not DRY_RUN:
+                            # F516 (user 2026-12-06, 'A Time of Courage': ABS timed out on Amazon on 12-05, 9 verified books kept the worse file cover):
+                            # a failed REPLACEMENT is retried too ('replace' - quick mode retries books that have a cover only for it)
                             with IO_LOCK:
                                 n_ = int((COVER_RETRY.get(key) or {}).get('n', 0)) + 1
-                                COVER_RETRY[key] = {'n': n_, 'ts': datetime.now(timezone.utc).isoformat(timespec='seconds')}
+                                COVER_RETRY[key] = {'n': n_, 'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'replace': has_cover}
                             logging.info(f"        🔁 Cover download failed (try {n_}): quick mode retries it" + (" later" if n_ < 4 else " no more - the next regular check does"))
 
                     # Chapters (user 2026-11-10): Audible's chapters for poorly chaptered files of the SAME recording, only when they fit reliably

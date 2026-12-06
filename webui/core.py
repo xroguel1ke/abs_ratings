@@ -1060,7 +1060,7 @@ def quick_poll(s):
                 k = f"{lib}_{it['id']}"
                 if k not in hist and k not in failed and 'lock_all' not in ((it.get('media') or {}).get('tags') or []):
                     if not (s.get('DRY_RUN') and k in _quick['dry_new']): new.append(k)  # F317: a test run writes no history - once per book  # F219: lock_all never recorded - quick mode started a run every N minutes
-                elif (r_ := retry.get(k)) and not (it.get('media') or {}).get('coverPath') and _cover_retry_due(k, r_): cover_due.append(k)
+                elif (r_ := retry.get(k)) and (r_.get('replace') or not (it.get('media') or {}).get('coverPath')) and _cover_retry_due(k, r_): cover_due.append(k)  # F516
                 if emb_on and (k in hist or k in failed) and k not in emb_done:
                     why_ = EN.why_not(k, it, emb_done, emb_tries, emb_queue)
                     if why_ is None and _quick['embed'].get(k, 0) < EN.MAX_TRIES: embed_due.append(k)
