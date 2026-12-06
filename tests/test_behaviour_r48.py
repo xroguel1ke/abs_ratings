@@ -32,3 +32,8 @@ def test_embed_waits_for_chapter_check_r51():
     d = os.path.join(os.path.dirname(__file__), '..')
     assert "the audio file changed: chapter check first" in open(os.path.join(d, 'abs_ratings.py'), encoding='utf-8').read()
     assert "ch_k_ = {c[0] for c in changed}" in open(os.path.join(d, 'webui', 'core.py'), encoding='utf-8').read()
+
+
+def test_short_name_with_own_books_r52():
+    s = open(os.path.join(os.path.dirname(__file__), '..', 'abs_ratings.py'), encoding='utf-8').read()
+    assert s.count("SERIES_FACTS.get((lib_id, canon.strip().lower())) or {}).get('n', 0)") >= 1 and "F504 (round 52, Unsouled)" in s
