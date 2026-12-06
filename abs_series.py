@@ -2252,7 +2252,7 @@ def fill_from_subseries(ctx, records):
         while lo_ - 1 in hs_: lo_ -= 1  # the whole gapless run of S around book + anchor: a foreign U number anywhere inside it
         while hi_ + 1 in hs_: hi_ += 1  # proves S is interleaved (Wintersmith TA #3 -> DW #37 next to Making Money #36)
         ulo_, uhi_ = lo_ + d_, hi_ + d_
-        return not any(ulo_ <= qu_ <= uhi_ and ks_ not in keys_ for qu_, keys_ in u_nums.get((lib_, ku_), ()))
+        return not any(ulo_ <= qu_ <= uhi_ and qu_ == int(qu_) and ks_ not in keys_ for qu_, keys_ in u_nums.get((lib_, ku_), ()))  # F545 (round 81): a .5 novella (Osten Ard #2.5) shifts no whole number
     changed = 0
     for r in records:
         if 'lock_series' in r['tags'] or 'lock_all' in r['tags'] or 'lock_metadata' in r['tags']: continue

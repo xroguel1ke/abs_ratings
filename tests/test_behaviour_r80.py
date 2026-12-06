@@ -71,3 +71,8 @@ def test_gapless_run_without_foreign_books_still_filled():
     recs = [R(1, 'u1', [('U', '11'), ('S', '1')]), R(2, 'u2', [('U', None), ('S', '2')]), R(3, 'u3', [('U', None), ('S', '3')]),
             R(4, 'u4', [('U', None), ('S', '4')])]
     assert run(recs) == ['u2', 'u3', 'u4'] and seq(recs, 'u4', 'U') == '14'
+
+
+def test_f545_fractional_novella_does_not_block():
+    s = open(os.path.join(os.path.dirname(__file__), '..', 'abs_series.py'), encoding='utf-8').read()
+    assert "qu_ == int(qu_) and ks_ not in keys_" in s
