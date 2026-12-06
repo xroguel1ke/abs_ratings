@@ -7746,7 +7746,12 @@ def process_queue(work_queue, history, failed, recheck):
                         if aud_nb_ != fmt_(aud_title): logging.info(f"        ✂️ Audible's title '{aud_title}' without its series label: '{aud_nb_}'")
                         new_t = cur_ if same_lbl or normalize_title_text(aud_nb_) == normalize_title_text(cur_) or not new_book_title_ok(cur_, aud_nb_, folder_book_title(item_data)) else aud_nb_
                         kp_ = series_prefix_title(new_t, cur_, aud_ser_) if new_t != cur_ else None
-                        if kp_ and series_prefix_siblings(lib_id, key, new_t, cur_, aud_ser_):
+                        cur_c_ = cur_
+                        if not kp_ and new_t != cur_ and (cur_c_ := audible_title_label_cut(cur_, aud_ser_)) != cur_:
+                            # F525 (round 64, 'Divine Creation: Ultimate Level 1, Book 10' -> 'Ultimate Level 1: Divine Creation'): the current
+                            # title still had its own series label glued on - compared without it
+                            kp_ = series_prefix_title(new_t, cur_c_, aud_ser_)
+                        if kp_ and series_prefix_siblings(lib_id, key, new_t, cur_c_, aud_ser_):
                             # F466: the series' other library volumes carry this prefix ('The Remaining: Trust') - Audible's form like theirs
                             logging.info(f"        ℹ️ Title '{new_t}': the other volumes of the series carry the series prefix too")
                             kp_ = kl_ = None
