@@ -1717,6 +1717,12 @@ def embed_why_not(key, item, asin=None):
     # forceEmbedChapters writes ABS's OLD chapter times into the new file
     fp_old_ = (EN.load(EN.chapter_files_path(SCRIPT_DIR)) or {}).get(key)
     if key in (EN.load(EN.embedded_file(SCRIPT_DIR)) or {}): return ('already embedded', True)  # (before the print check: no log noise)
+    # F548 (round 85): a change you saved for this book waits for its run, or your override changed after this run loaded it
+    if key in EN.pending_keys(SCRIPT_DIR): return ('a change you saved waits for its run', False)
+    try:
+        with open(OVERRIDES_FILE, encoding='utf-8') as f_: ov_now_ = (json.load(f_) or {}).get(key)
+    except (OSError, ValueError): ov_now_ = OVERRIDES.get(key)
+    if (ov_now_ or {}) != (OVERRIDES.get(key) or {}): return ('your book-page change waits for its run', False)
     if fp_old_ and EN.file_print(item) and fp_old_ != EN.file_print(item): return ('the audio file changed: chapter check first', False)
     return EN.why_not(key, item, EN.load(EN.embedded_file(SCRIPT_DIR)), EN.load(EN.tries_file(SCRIPT_DIR)), queue_, decisions=dec_, journal=CHANGES_FILE)
 

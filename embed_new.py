@@ -22,6 +22,22 @@ LOCK_FILE = os.getenv('EMBED_LOCK_FILE', '/mnt/user/appdata/abs_m4b_catchup/lock
 LOCK_STALE_SEC = 8 * 3600  # = catchup.sh: an older lock is stale
 
 
+def pending_keys(data_dir):
+    """F548 (round 85): books with a saved change that waits for its run (web UI pending_items.json: jobs with kw.only_items) - their
+    metadata is about to change, so they are not embedded yet (user rule: never embed a value that is about to change)."""
+    out = set()
+    for j in load_list(os.path.join(data_dir, 'pending_items.json')):
+        if isinstance(j, dict): out.update(str(k) for k in ((j.get('kw') or {}).get('only_items') or []))
+    return out
+
+
+def load_list(path):
+    try:
+        with open(path, encoding='utf-8') as f: v = json.load(f)
+        return v if isinstance(v, list) else []
+    except (OSError, ValueError): return []
+
+
 def embedded_file(data_dir): return os.path.join(data_dir, 'embedded.json')               # {key: iso time of the embed}
 def tries_file(data_dir): return os.path.join(data_dir, 'cache', 'embed_tries.json')      # {key: {'n': failed tries, 'error', 'ts'}}
 
