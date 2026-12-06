@@ -88,7 +88,8 @@ def main():
             if x: owners.setdefault(x, set()).add(f"{lib}_{it['id']}")
     by_item, res = {}, Counter()
     for e in plan: by_item.setdefault(e['item'], []).append(e)
-    failed_keys = set()  # F337: books with a failed write (the web UI reopens only their review entries)
+    failed_keys = set()  # F337
+    applied_asin_ = {}  # F535 (round 73): key -> ASIN this apply really wrote: books with a failed write (the web UI reopens only their review entries)
     if a.apply: A.wait_for_abs_scan('the apply')  # F484 (round 42): an ABS scan saved its older reading over our writes (2026-11-15)
     for iid, changes in by_item.items():
         f0_ = res['failed']
@@ -171,6 +172,7 @@ def main():
                 if a.apply:
                     if A.abs_update(iid, key, title, updates, old_meta, 'applied:' + a.run):
                         res['applied'] += len(updates); logging.info(f"  💾 {title}: {', '.join(updates)}")
+                        if 'asin' in updates: applied_asin_[key] = updates['asin']  # F535: only a written ASIN is promoted
                     else: res['failed'] += len(updates)
                 else:
                     res['would'] += len(updates); logging.info(f"  ✓ {title}: would write {', '.join(updates)}")
@@ -184,7 +186,7 @@ def main():
     if a.apply:  # F526 (round 65): an applied test-run ASIN ('Test run first' on the book page) becomes the book's real override -
         # else the next real run wrote the old override ASIN back
         promo_ = {e['key']: e['new'] for e in plan if e.get('field') == 'asin' and e.get('source') == 'manual' and e.get('new')
-                  and e.get('key') not in failed_keys}
+                  and e.get('key') not in failed_keys and applied_asin_.get(e.get('key')) == e['new']}
         if promo_:
             with A.IO_LOCK:
                 ov_ = A.rw_json(A.OVERRIDES_FILE) or {}

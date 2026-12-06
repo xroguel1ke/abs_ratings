@@ -1850,8 +1850,6 @@ def cover_to_metadata(iid, key, title, cover_path):
     if DRY_RUN:
         logging.info(f"        🖼️ Cover would be copied from the book folder to ABS metadata (DRY_RUN): {cover_path}")
         journal_change(iid, key, title, 'cover', cover_path, f'/metadata/items/{iid}/', 'cover_to_metadata', {'cover_move': True})
-        with IO_LOCK:  # F534 (round 72): the same cover only moved - a pending replacement retry stays valid
-            if (COVER_RETRY.get(key) or {}).get('replace'): COVER_RETRY[key]['moved'] = True
         return True
     try:
         rb = abs_session.get(f"{ABS_URL}/api/items/{iid}/cover", params={'raw': 1}, timeout=60)
@@ -1871,6 +1869,8 @@ def cover_to_metadata(iid, key, title, cover_path):
         same = abs_session.get(f"{ABS_URL}/api/items/{iid}/cover", params={'raw': 1}, timeout=60).content == rb.content
     except requests.exceptions.RequestException: same = None
     journal_change(iid, key, title, 'cover', cover_path, new, 'cover_to_metadata', {'cover_move': True})
+    with IO_LOCK:  # F534 (round 72/73): the same cover only moved - a pending replacement retry stays valid (real runs: COVER_RETRY is saved only there)
+        if (COVER_RETRY.get(key) or {}).get('replace'): COVER_RETRY[key]['moved'] = True
     logging.info(f"        🖼️ Cover copied from the book folder to ABS metadata: {new}{'' if same is not False else ' (bytes differ - check)'}")
     with IO_LOCK: COVERS_SET.add(iid)
     return True
