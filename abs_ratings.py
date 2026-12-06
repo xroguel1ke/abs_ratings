@@ -2241,6 +2241,12 @@ _LOADED = {}  # path -> {key: fingerprint} of a shared per-book state file as TH
 def _merged_files():
     return {RESULTS_FILE, SOURCE_STATE_FILE, HISTORY_FILE, FAILED_FILE, RECHECK_FILE, GR_CACHE_FILE, HC_CACHE_FILE, COVER_STATE_FILE, COVER_RETRY_FILE, LAST_WRITTEN_FILE}  # F225: last_written too
 
+def _base_of(path, d):
+    """Merge base of a state file: per book, and for source_state.json per book AND source (F513)."""
+    if path == SOURCE_STATE_FILE:
+        return {k: ({s: _fp(sv) for s, sv in v.items()} if isinstance(v, dict) else _fp(v)) for k, v in d.items()}
+    return {k: _fp(v) for k, v in d.items()}
+
 def _fp(v):
     try: return json.dumps(v, sort_keys=True, ensure_ascii=False, default=str)
     except (TypeError, ValueError, RuntimeError): return None
@@ -2256,6 +2262,23 @@ def _merge_onto_file(path, data):
         with open(path, 'r', encoding='utf-8') as f: cur = json.load(f)
     except Exception: return data
     if not isinstance(cur, dict): return data
+    if path == SOURCE_STATE_FILE:
+        # F513 (round 57, Malice / Imaginary Friends lost their 'rating removed by you' mark): one level deeper - only the SOURCES this
+        # process changed go onto the file; another process's change of another source of the same book stays
+        for k, v in data.items():
+            b = base.get(k)
+            if isinstance(v, dict) and isinstance(b, dict):
+                ch = {s for s, sv in v.items() if b.get(s, '\0') != _fp(sv)} | {s for s in b if s not in v}
+                if not ch: continue
+                c = dict(cur.get(k)) if isinstance(cur.get(k), dict) else {}
+                for s in ch:
+                    if s in v: c[s] = v[s]
+                    else: c.pop(s, None)
+                cur[k] = c
+            elif b is None or (not isinstance(b, dict) and b != _fp(v)): cur[k] = v
+        for k in [k for k in base if k not in data]: cur.pop(k, None)
+        data.clear(); data.update(cur)
+        return cur
     ours = {k for k, v in data.items() if base.get(k, '\0') != _fp(v)}
     for k in ours: cur[k] = data[k]
     for k in [k for k in base if k not in data]: cur.pop(k, None)
@@ -2274,7 +2297,7 @@ def rw_json(path, data=None, track=True):
                 with open(path, 'r', encoding='utf-8') as f: out_ = json.load(f)
                 with IO_LOCK: _RW_BLOCKED.discard(path)
                 if track and isinstance(out_, dict) and path in _merged_files():
-                    with IO_LOCK: _LOADED[path] = {k: _fp(v) for k, v in out_.items()}
+                    with IO_LOCK: _LOADED[path] = _base_of(path, out_)
                 return out_
             except Exception as e:
                 # an unreadable state file counts as empty (as before), but it is no longer lost silently: the next write would
@@ -2318,7 +2341,7 @@ def rw_json(path, data=None, track=True):
                     if os.path.exists(tmp_path):
                         try: os.remove(tmp_path)
                         except OSError: pass
-                if merged: _LOADED[path] = {k: _fp(v) for k, v in out_.items()}
+                if merged: _LOADED[path] = _base_of(path, out_)
     except Exception as e:
         if data is not None: logging.getLogger('abs_ratings').warning(f"⚠️ {os.path.basename(path)} not written ({type(e).__name__}: {e})")
         return {} if data is None else None
@@ -7152,7 +7175,9 @@ def process_queue(work_queue, history, failed, recheck):
                 authors = [a.get('name') if isinstance(a, dict) else a for a in meta.get('authors', [])]
                 ov = OVERRIDES.get(key) or {}
                 if DRY_RUN and isinstance(ov.get('test'), dict): ov = {**ov, **ov['test']}  # F238/F255: test values only in test runs
+                asin_switched_ = False  # F515
                 if ov.get('asin') and ov['asin'] != asin:
+                    asin_switched_ = bool(asin)  # F515 (round 57): the old product's Audible line must not stay on the new ASIN
                     # Manual ASIN from the web UI: written to ABS and protected like lock_asin
                     logging.info(f"      -> ✋ Manual ASIN {ov['asin']} (was {asin})")
                     abs_update(iid, key, title, {'asin': ov['asin']}, {'asin': asin}, 'manual')
@@ -9353,7 +9378,7 @@ def process_queue(work_queue, history, failed, recheck):
                         logging.info("        🧹 Old Hardcover rating removed: it belonged to another book")
                     # F185 (parallel review 2026-12-02): the rejected product's (or the replaced ASIN's) Audible line was put back from the old block
                     if locals().get('gr_gone_') and old_blocks.pop('Goodreads', None): logging.info("        🧹 Old Goodreads rating removed: its page is another book")  # F274
-                    if (aud_rejected_ or (asin_from_search and not source_lines('Audible', aud_data))) and old_blocks.pop('Audible', None):
+                    if (aud_rejected_ or ((asin_from_search or asin_switched_) and not source_lines('Audible', aud_data))) and old_blocks.pop('Audible', None):
                         logging.info("        🧹 Old Audible rating removed: it belonged to another product")
                     # Empty description (apart from our rating block): use Audible's summary
                     # code loop 2026-11-30 (F93): lock_metadata = 'only ratings' (README): the rating block is renewed, the text itself stays
@@ -9473,7 +9498,7 @@ def process_queue(work_queue, history, failed, recheck):
                 no_ratings_yet = bool(aud_data and aud_data.get('page_ok') and not has_aud)
                 # per-source state (source_state.json): Audible found -> the book is done for Audible; a missing Goodreads/Hardcover
                 # rating is asked again on its own (next day, 5 misses -> pause), see the rating-only passes in build_queue
-                if has_aud:
+                if has_aud and not rating_removed(key, 'audible'):  # F514 (round 57): a removed, not-due Audible rating keeps its mark
                     sst_record(key, 'audible', 'found', aud_facts=aud_data)
                     if GOODREADS_ENABLED and not has_gr and gr_status != 'fresh':
                         stats['gr_missing'] += 1; logging.info(f"      -> ℹ️ Audible OK, Goodreads {gr_status.replace('_', ' ')}.")
