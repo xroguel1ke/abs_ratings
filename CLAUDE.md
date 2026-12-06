@@ -501,6 +501,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   alias ('Dragonsong: Harper Hall Trilogy, Volume 1'), own series tagline after ':' ('Antimatter Blues: A Mickey7 Novel'; a digit of the
   series name is no number in series_tagline558). Library impact 7 titles, 26 subtitles; one-offs (Shield Hero form, Lux, Macindaw,
   Elfenkönigin, Shannara, Outcast, Magos, Life Reset 2/3, Merchant Crab, House Witch 3, Camp Half-Blood) are no rules: a write list for the user. tests/test_behaviour_r95.py.
+  Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).

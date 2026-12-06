@@ -8,22 +8,25 @@ function T(s) { return (window.I18N && window.I18N[s]) || s; }
   };
 
   // ---- theme ----
-  // first visit: follow the system setting (not stored); the switch toggles light <-> dark and remembers the choice in this browser
-  var ICON = window.ICONS || { light: '', dark: '' }, LABEL = { light: T('Switch to dark'), dark: T('Switch to light') };
-  function systemTheme() { try { return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) { return 'light'; } }
+  // three modes (user 2026-12-06): light -> dark -> follow the system -> light. 'auto' (also the first visit) sets no data-theme, so the
+  // CSS media query follows the system live. The button shows the icon + label of what a click switches TO.
+  var ICON = window.ICONS || { light: '', dark: '', auto: '' };
+  var LABEL = { light: T('Switch to dark'), dark: T('Follow the system setting'), auto: T('Switch to light') };
+  var NEXT = { light: 'dark', dark: 'auto', auto: 'light' };
   function applyTheme(t) {
-    document.documentElement.setAttribute('data-theme', t);
+    if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', t);
     var b = document.getElementById('theme-toggle');
     if (b) { b.innerHTML = ICON[t]; b.title = LABEL[t]; b.setAttribute('aria-label', LABEL[t]); }
   }
   var saved = store.get('abs_theme');
-  var theme = (saved === 'light' || saved === 'dark') ? saved : systemTheme();  // an old 'auto' value counts as not set
+  var theme = (saved === 'light' || saved === 'dark' || saved === 'auto') ? saved : 'auto';
   applyTheme(theme);
   document.addEventListener('DOMContentLoaded', function () {
     applyTheme(theme);
     var b = document.getElementById('theme-toggle');
     if (b) b.addEventListener('click', function () {
-      theme = theme === 'dark' ? 'light' : 'dark';
+      theme = NEXT[theme] || 'auto';
       store.set('abs_theme', theme); applyTheme(theme);
     });
     var step = parseInt(store.get('abs_tour_step') || '', 10);

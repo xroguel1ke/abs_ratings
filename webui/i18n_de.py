@@ -270,7 +270,7 @@ add({
     'Hardcover was not available in the last scan': 'Hardcover war im letzten Scan nicht verfügbar', 'Show %(n)s books': '%(n)s Bücher anzeigen',
     'ISBN field': 'ISBN-Feld', 'Caches': 'Zwischenspeicher', '%(n)s entries': '%(n)s Einträge',
     # app.js: theme, tour, dialog
-    'Switch to dark': 'Zu dunkel wechseln', 'Switch to light': 'Zu hell wechseln', 'Welcome to ABS Ratings': 'Willkommen bei ABS Ratings',
+    'Switch to dark': 'Zu dunkel wechseln', 'Switch to light': 'Zu hell wechseln', 'Follow the system setting': 'Der Systemeinstellung folgen', 'Welcome to ABS Ratings': 'Willkommen bei ABS Ratings',
     'A short tour in 9 steps. You can skip it at any time and restart it under Settings.': 'Ein kurzer Rundgang in 9 Schritten. Du kannst ihn jederzeit überspringen und unter Einstellungen neu starten.',
     'What needs you, the last and the next scan, and the state of the library.': 'Was dich braucht, der letzte und der nächste Scan und der Stand der Bibliothek.',
     'All checked books, sorted by how certain the match is. With search, ABS ↔ Audible comparison and the reasoning of every decision.':

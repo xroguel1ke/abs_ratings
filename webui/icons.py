@@ -20,6 +20,8 @@ PATHS = {
     'log-out': '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/> <polyline points="16 17 21 12 16 7"/> <line x1="21" x2="9" y1="12" y2="12"/>',
     'menu': '<line x1="4" x2="20" y1="12" y2="12"/> <line x1="4" x2="20" y1="6" y2="6"/> <line x1="4" x2="20" y1="18" y2="18"/>',
     'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    # user 2026-12-06: 'follow the system' - half light, half dark circle with a small A
+    'theme-auto': '<circle cx="10" cy="10" r="7"/> <path d="M10 3a7 7 0 0 0 0 14Z" fill="currentColor"/> <path d="m15.5 22 3-8 3 8"/> <path d="M16.6 19.3h3.8"/>',
     'play': '<polygon points="6 3 20 12 6 21 6 3"/>',
     'search': '<circle cx="11" cy="11" r="8"/> <path d="m21 21-4.3-4.3"/>',
     'square': '<rect width="18" height="18" x="3" y="3" rx="2"/>',
