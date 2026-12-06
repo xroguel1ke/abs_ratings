@@ -23,7 +23,7 @@ VARIANT_MARKERS = {
     'fullcast': [r'full[\s-]*cast'],
     'dramatized': [r'dramati[sz](ed|ation)', r'audio\s*drama', r'radio\s*drama', r'h(ö|oe)rspiel'],
     'graphicaudio': [r'graphic\s*audio'],
-    'abridged': [r'\babridged\b', r'gek(ü|ue)rzt'],
+    'abridged': [r'\babridged\b', r'(?<!un)gek(ü|ue)rzt'],  # F520 (round 60): 'ungekürzt' = unabridged
     'manga': [r'\bmanga\b', r'\bcomics?\b', r'graphic\s*novel'],
 }
 GENERIC_WORDS = {'series', 'saga', 'reihe', 'serie', 'trilogy', 'trilogie', 'cycle', 'zyklus', 'sequence',
