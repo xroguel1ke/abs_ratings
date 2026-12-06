@@ -7,7 +7,7 @@ A volume counts as present when ANY library book of the series holds its number 
 fine), or a library book has its ASIN or its title. Never listed: numberless entries, ranges and box sets ('1-3', 'Books 1-3',
 'Box Set'), dramatized / full-cast / GraphicAudio editions when the library series is the plain edition, another language,
 fractional numbers (novellas, 0.5 / 2.5) unless with_novellas. A volume released in the future is listed with its date."""
-import re
+import re, unicodedata
 from datetime import date
 
 BOX_RE = re.compile(r"\b\d+\s*[-–]\s*\d+\b|\b(box\s*set|boxed set|omnibus|sammelband|gesamtausgabe|bundle|publisher.?s pack|complete (series|collection)|"
@@ -16,7 +16,7 @@ EDITION_RE = re.compile(r"dramati[sz]ed|full[- ]cast|graphic\s*audio|radio (play
 
 
 def norm_title(t):
-    t = re.sub(r"\([^)]*\)|\[[^]]*\]", " ", str(t or '').lower())
+    t = re.sub(r"\([^)]*\)|\[[^]]*\]", " ", unicodedata.normalize('NFC', str(t or '')).lower())  # F530: decomposed umlauts
     return re.sub(r"[^a-z0-9äöüß]+", " ", t).strip()
 
 
@@ -62,7 +62,7 @@ def compare(lib_books, members, lib_variant=frozenset(), language=None, with_nov
     for m in members:
         n = num_of(m.get('num'))
         if n is None or (n != int(n) and not with_novellas): continue
-        if BOX_RE.search(m.get('title') or '') or (EDITION_RE.search(m.get('title') or '') and not lib_variant): continue
+        if BOX_RE.search(m.get('title') or '') or (EDITION_RE.search(unicodedata.normalize('NFC', m.get('title') or '')) and not lib_variant): continue
         if language and m.get('language') and str(m['language']).lower() != str(language).lower(): continue
         if n in have_nums or m.get('asin') in have_asins or held(m.get('title'), n): by_num[n] = None; continue
         rel_ = str(m.get('release') or '')[:10]

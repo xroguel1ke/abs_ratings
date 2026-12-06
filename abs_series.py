@@ -1781,7 +1781,8 @@ def manage_tags(ctx, records):
                 if l == best and tag_ not in new: new.append(tag_)
                 elif l != best and tag_ in new: new.remove(tag_)
         marker = ' '.join([r['title'] or '', r.get('subtitle') or '', r.get('path') or ''] + [x['name'] or '' for x in r['series']] + [str(g) for g in r['genres']] + list(r['narrators']))
-        fc = bool(FULL_CAST_RE.search(marker)) or len({n.strip().lower() for n in r['narrators'] if n and n.strip()}) >= 5
+        marker = unicodedata.normalize('NFC', marker)  # F530 (round 69): a decomposed 'Hörspiel' (Mac folder / file tag)
+        fc = bool(FULL_CAST_RE.search(marker)) or len({unicodedata.normalize('NFC', n).strip().lower() for n in r['narrators'] if n and n.strip()}) >= 5
         if fc and 'Full Cast' not in new: new.append('Full Cast')
         elif not fc and 'Full Cast' in new: new.remove('Full Cast')
         if new != cur and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {}, {}, 'tag_cleanup', tags=new, old_tags=cur):
