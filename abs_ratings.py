@@ -9530,7 +9530,8 @@ def process_queue(work_queue, history, failed, recheck):
                     # F395 (round 31): an Audible product read from the web page (API down) carries no summary - 'no usable Audible text'
                     # is not known then: no Hardcover text and no junk emptying in this run ('Syl: Nucleus' 2026-11-24)
                     aud_web_ = bool(aud_data) and 'summary' not in aud_data
-                    hc_desc = hc_description_ok(hc_data, title, b_lang, authors) if not aud_good and not aud_web_ and not kept_f89_ and base_desc == cur_desc and not body_lock_ else ''
+                    hc_desc = hc_description_ok(hc_data, title, b_lang, authors) if not aud_good and not aud_web_ and not kept_f89_ and base_desc == cur_desc and not body_lock_ \
+                        and not (aud_data or {}).get('related_edition') else ''  # F554 (round 91): a related edition hides this recording's own Audible text
                     if hc_desc and _sum_norm(own_) != _sum_norm(hc_desc):
                         # user 2026-11-16: Hardcover's text as fallback when Audible has nothing usable (no product, < 200 characters)
                         base_desc = hc_desc

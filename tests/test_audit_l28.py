@@ -924,7 +924,7 @@ def test_lock_metadata_keeps_the_description_text():
     src = inspect.getsource(A)
     assert "body_lock_ = 'lock_metadata' in tags" in src
     assert "get('summary') if not skip_meta and not body_lock_ else None" in src
-    assert "base_desc == cur_desc and not body_lock_ else ''" in src
+    assert "base_desc == cur_desc and not body_lock_ \\" in src
     assert "base_desc == cur_desc and not body_lock_ and (why_j := description_junk(own_))" in src
     import abs_series as S
     assert 'lock_description' not in S.expand_locks({'lock_metadata'})  # the rating block itself is still written
