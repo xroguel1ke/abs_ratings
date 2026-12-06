@@ -10,6 +10,7 @@
 <div class="row small" style="justify-content:space-between;margin:10px 0"><span class="muted">{{ _('%(n)s changes', n=total) }}{% if total > entries|length %} ({{ _('showing %(n)s', n=entries|length) }}){% endif %}</span>
 {% if entries %}<form method="post" data-confirm="{{ _('Undo all %(n)s shown changes?', n=entries|rejectattr('undone')|list|length) }}">
  {% for k in ('q', 'field', 'source', 'since', 'until') %}<input type="hidden" name="{{ k }}" value="{{ request.values.get(k, '') }}">{% endfor %}
+ <input type="hidden" name="ids" value="{{ entries|rejectattr('undone')|map('entry_id')|list|tojson|forceescape }}">
  <button class="danger">{{ icon('arrow-left', 14) }} {{ _('Undo all shown') }}</button></form>{% endif %}</div>
 <div class="card tablewrap"><table class="diff"><tr><th>{{ _('Time') }}</th><th>{{ _('Book') }}</th><th>{{ _('Field') }}</th><th>{{ _('Old') }}</th><th>{{ _('New') }}</th><th></th></tr>
 {% for e in entries %}<tr><td class="small">{{ e.ts|dt }}</td><td class="small"><a href="{{ url_for('problem', key=e.key) }}">{{ e.title }}</a></td><td class="small">{{ field_label(e.field) }}</td>

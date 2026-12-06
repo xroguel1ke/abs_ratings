@@ -8703,7 +8703,8 @@ def process_queue(work_queue, history, failed, recheck):
                                 and 'lock_authors' not in tags and same_recording(abs_dur, meta.get('narrators'), aud_data):
                             # same recording (runtime 2 min + narrator), but NO author in common ('War of the Spider Queen' books by Thomas M.
                             # Reid & co. listed under the series editor R.A. Salvatore): a person is never replaced automatically -> review list
-                            add_review(key, title, 'authors', ', '.join(aud_auth), f"Audible names other authors for the same recording (ABS: {', '.join(authors)})")
+                            add_review(key, title, 'authors', ', '.join(aud_auth), f"Audible names other authors for the same recording (ABS: {', '.join(authors)})",
+                                       ctx={'authors': list(aud_auth)})  # F511: accept writes this list ('Robert Downey, Jr.' is ONE author)
                             logging.info(f"        ⚠️ Authors: ABS {authors} vs Audible {aud_auth} for the same recording: review list")
                     # Explicit: only ever set to True when Audible marks the product as adult
                     if aud_data.get('adult') and not meta.get('explicit'):

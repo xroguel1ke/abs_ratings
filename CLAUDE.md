@@ -435,6 +435,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F504 (round 52): covered_by_series blocks a shorter Audible name only when the library has no books under it (Unwind / Unwind Dystology stayed split).
   F505/F506 (round 53): verified book without chapters by day (pauses not cached) -> no 'no chapters' entry (F409 rule); embed without ABS rescan drops the chapter print (next print = first sight, no false file swap).
   F507/F508 (round 54): group_confirm errors (rate limit) never skip the end-of-run saves; a sibling the verifier cannot load is no proof (series listing chunks stay partial: the book search needs them).
+  F509-F511 (round 56): scan page without metadata: the chapter follow-up gets the own selection (was the whole library); history 'undo all shown' posts the shown entry ids (no re-search at click time); an 'authors' review entry stores ctx['authors'] and accept uses it (old entries: comma split, a bare Jr./Sr./II/III/IV/PhD/MD joins the name before it: core.review_authors). tests/test_behaviour_r56.py.
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).
@@ -839,6 +840,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
 
 ## Testing
 - **pytest:** `tools/pytest_all.sh` (one process per test file; also step 2a of the gate).
+- **Undefined names:** `tests/test_namecheck.py` runs `tools/namecheck.py` (symtable; XCHECK=1 = cross-module attributes / imports) over the main modules; a false positive goes to its WHITELIST with a reason.
 - **Regression gate (mandatory):** every change to matching, series or author logic runs `tools/regress.sh` before it is kept (12 s: syntax, synthetic unit tests `tests/test_authors.py`/`tests/test_series.py`,
   whole-library series+author decisions vs hand-verified baseline `tools/lib_check.py`, all golden rounds replayed from recordings). A deviation is judged by hand:
   wrong -> fix the rule; better -> update golden/baseline with a note. Private data (snapshot, recordings, golden) lives in git-ignored `tests/private/` (repo is public).

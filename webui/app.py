@@ -80,6 +80,7 @@ def human_value(v, field=''):
 
 
 app.jinja_env.filters['hv'] = human_value
+app.jinja_env.filters['entry_id'] = core.entry_id  # F510: history search posts the shown ids
 
 LIST_FIELDS = {'authors', 'narrators', 'genres', 'tags', 'series'}
 
@@ -465,15 +466,23 @@ def history_search():
     """All written changes, filtered; 'undo all shown' undoes exactly the listed entries (abs_undo --ids-file)."""
     a = request.values
     q, field, source, since, until = a.get('q', ''), a.get('field', ''), a.get('source', ''), a.get('since', ''), a.get('until', '')
-    entries, total = core.history_search(q, field, source, since, until)
     if request.method == 'POST':
-        ids = [core.entry_id(e) for e in entries if not e.get('undone')]
+        # F510 (review 2026-12-06): the page posts the ids it SHOWED - re-running the search at click time also undid newer matches
+        # and skipped shown ones beyond the 500 newest; already undone ids are left out
+        try: posted = json.loads(request.form.get('ids') or 'null')
+        except ValueError: abort(400)
+        if not isinstance(posted, list) or not all(isinstance(x, str) for x in posted):
+            flash(T('The page was out of date - nothing was undone. Please check the list and try again.'), 'error')
+            return redirect(url_for('history_search', **{k: v for k, v in a.items() if k in ('q', 'field', 'source', 'since', 'until')}))
+        undone_ = core._undone_ids()
+        ids = list(dict.fromkeys(x for x in posted if x not in undone_))
         if not ids: flash(T('Nothing to undo.'), 'ok'); return redirect(url_for('history_search', **{k: v for k, v in a.items() if k in ('q', 'field', 'source', 'since', 'until')}))
         p = os.path.join(core.REPORT_DIR, f"undo_ids_{datetime.now():%Y%m%d-%H%M%S}.json")
         os.makedirs(core.REPORT_DIR, exist_ok=True); core._save_json(p, ids)
         run_id_u, err = core.RUNNER.start('undo', undo_args=['--ids-file', p, '--apply'], label=f"Undo: {len(ids)} changes (search)")
         if err: flash(T(err), 'error'); return redirect(url_for('history_search'))
         return redirect(url_for('run_view', run_id=run_id_u))
+    entries, total = core.history_search(q, field, source, since, until)
     return render_template('history_search.html', entries=entries, total=total, q=q, field=field, source=source, since=since, until=until,
                            fields=['asin', 'title', 'subtitle', 'authors', 'narrators', 'series', 'language', 'genres', 'publisher', 'publishedYear', 'isbn', 'cover', 'description', 'explicit', 'abridged'])
 
@@ -664,7 +673,7 @@ def _queue_process(accept, reject):
                 except Exception:  # F191: ABS not readable - the entry stays open (a plan with old=None was skipped as 'conflict')
                     unread_ += 1; continue
                 # (F241: the current ABS title read above is the 'old' value - the queue's stored title goes stale)
-                new = [{'name': n.strip()} for n in x['candidate'].split(',') if n.strip()] if x['kind'] == 'authors' else x['candidate']
+                new = [{'name': n} for n in core.review_authors(x)] if x['kind'] == 'authors' else x['candidate']  # F511: 'Robert Downey, Jr.' is one author
                 planned.append({'item': iid, 'key': x['key'], 'title': x.get('title'), 'field': x['kind'], 'old': old, 'new': new, 'qid': x['id']})  # F329: qid
         core.set_queue_decision(x['id'], 'accept')
     if bad: flash(T('%(c)s is no valid ISBN - nothing written.', c=', '.join(bad)), 'error')
@@ -759,7 +768,7 @@ def queue_action(qid, action):
         elif field == 'authors':
             try: old = ((core.abs_get(core.load_settings(), f'/api/items/{iid}').json().get('media') or {}).get('metadata') or {}).get('authors')
             except Exception: flash(T('ABS not reachable.'), 'error'); return redirect(url_for('review_page') + '#buecher')
-            item = dict(item, candidate=[{'name': n.strip()} for n in item['candidate'].split(',') if n.strip()])
+            item = dict(item, candidate=[{'name': n} for n in core.review_authors(item)])  # F511: ctx list / suffix-safe split
         else:  # F479 (round 39): the CURRENT ABS title like _queue_process (F241) - the stored one made abs_apply skip it as a conflict
             try: old = ((core.abs_get(core.load_settings(), f'/api/items/{iid}').json().get('media') or {}).get('metadata') or {}).get('title')
             except Exception: flash(T('ABS not reachable.'), 'error'); return redirect(url_for('review_page') + '#buecher')
@@ -922,7 +931,14 @@ def runs():
             if mode != 'all' and not items: flash(T('No books for this selection (%(n)s).', n=note), 'error'); return redirect(url_for('runs'))
             if items is None: note = f"up to {rs['BATCH_SIZE']} of all due books"  # 'all' picks from all due books, the batch size still limits it
             label += f" – {note}"
-        after_ = [('chapters', {'dry_run': dry, 'only_items': items, 'label': f"{'Test run' if dry else 'Scan (real)'}: chapters", 'run_settings': {'ABS_BACKUP': False}})] \
+        chap_items = items
+        if a == 'start' and request.form.get('task_chapters') == 'on' and kind != 'full' and request.form.get('custom') == '1' \
+                and request.form.get('selection', 'all') != 'all':
+            # F509 (review 2026-12-06): without metadata the series/author task runs on the whole library (items None) - the chapter
+            # follow-up still gets the user's own selection (like the chapters-only branch), not a whole-library chapter check
+            chap_items, cnote = core.select_items(core.load_settings(), request.form.get('selection'), request.form.get('list', ''), limit=5000)
+            if not chap_items: flash(T('No books for this selection (%(n)s).', n=cnote), 'error'); return redirect(url_for('runs'))
+        after_ = [('chapters', {'dry_run': dry, 'only_items': chap_items, 'label': f"{'Test run' if dry else 'Scan (real)'}: chapters", 'run_settings': {'ABS_BACKUP': False}})] \
             if a == 'start' and request.form.get('task_chapters') == 'on' else None  # chapters after the other tasks (one script at a time)
         run_id, err = core.RUNNER.start(kind, dry_run=dry, label=label, only_items=items, run_settings=rs, after=after_)
         if err: flash(T(err), 'error'); return redirect(url_for('runs'))

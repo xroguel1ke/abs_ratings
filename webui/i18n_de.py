@@ -619,3 +619,5 @@ add({'%(n)s entries cannot be applied automatically (fix them in ABS or discard 
          '%(n)s Einträge lassen sich nicht automatisch übernehmen (in ABS korrigieren oder verwerfen) - sie bleiben auf der Liste.',
      'ABS not reachable: %(n)s entries stay on the list - process them again later.':
          'ABS nicht erreichbar: %(n)s Einträge bleiben auf der Liste - später erneut verarbeiten.'})
+add({'The page was out of date - nothing was undone. Please check the list and try again.':
+         'Die Seite war veraltet - nichts wurde rückgängig gemacht. Bitte die Liste prüfen und erneut versuchen.'})

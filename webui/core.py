@@ -1302,6 +1302,22 @@ def review_queue():
     return q if isinstance(q, list) else []
 def queue_decisions(): return _load_json(os.path.join(CONFIG_DIR, 'review_decisions.json'), {})
 def queue_id(x): return f"{x.get('kind')}|{x.get('key')}|{x.get('candidate')}"
+_NAME_SUFFIX_RE = re.compile(r'(?i)(jr|sr|ii|iii|iv|ph\.?\s?d|m\.?\s?d)\.?')
+
+
+def review_authors(x):
+    """F511 (review 2026-12-06): the author list of an 'authors' review entry - ctx['authors'] (stored by abs_ratings.py since F511), else
+    the candidate split on commas; a bare suffix (Jr., Sr., II, III, IV, PhD, MD) belongs to the name before it ('Robert Downey, Jr.' made 2 authors)."""
+    lst = (x.get('ctx') or {}).get('authors')
+    if isinstance(lst, list) and lst and all(isinstance(n, str) for n in lst) and any(n.strip() for n in lst):
+        return [n.strip() for n in lst if n.strip()]
+    out = []
+    for n in str(x.get('candidate') or '').split(','):
+        n = n.strip()
+        if not n: continue
+        if out and _NAME_SUFFIX_RE.fullmatch(n): out[-1] += ', ' + n
+        else: out.append(n)
+    return out
 def open_queue():
     """Uncertain automatic decisions (ASIN / ISBN / title proposals) that wait for the user; decided ones are hidden."""
     d = queue_decisions()

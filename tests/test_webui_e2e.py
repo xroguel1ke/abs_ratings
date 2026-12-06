@@ -139,7 +139,9 @@ def test_5_apply_selected_changes_of_a_test_run():
     # the applied change is in the history search and 'undo all shown' undoes exactly it
     h = c.get('/history/search', query_string={'q': 'Second Dawn'}).get_data(as_text=True)
     assert 'Second Dawn' in h and '(new)' in h, h[-2000:]
-    c.post('/history/search', data={'q': 'Second Dawn', 'field': 'title'})
+    import html as _h, re as _re  # F510: the page posts the ids it showed
+    ids_ = _h.unescape(_re.search(r'name="ids" value="([^"]*)"', h).group(1))
+    c.post('/history/search', data={'q': 'Second Dawn', 'field': 'title', 'ids': ids_})
     wait_run()
     assert item('it2')['metadata']['title'] == 'Second Dawn'
     assert item('it1')['metadata']['title'] == 'First Light'
