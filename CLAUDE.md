@@ -445,6 +445,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F520 (round 60): 'ungekürzt' (unabridged) is no abridged edition marker in series names.
   F521 (round 61): abs_verify - a chapter proof does not cover a runtime outside the tolerance (only extra material up to +3 %): cut-off file / bundle -> unsure. Reported to the chain chat for its live copy.
   F522 (round 62): Hardcover cache writes keep the stored genre votes ('gv') of the same book id (rating-only passes dropped them).
+  F523/F524 (round 63): a chapter list or tags write that ABS took despite a timeout is read back and journaled (undo possible).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).

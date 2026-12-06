@@ -1643,11 +1643,14 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
         except requests.exceptions.RequestException:
             # F246 (parallel review round 3): a timeout AFTER ABS took the write left a change without journal (no undo). Read back once
             try:
-                md_ = ((abs_session.get(f"{ABS_URL}/api/items/{iid}", timeout=30).json().get('media') or {}).get('metadata') or {})
+                med_ = (abs_session.get(f"{ABS_URL}/api/items/{iid}", timeout=30).json().get('media') or {})
+                md_ = med_.get('metadata') or {}
                 took_ = all((normalize_desc(md_.get(f_)) == normalize_desc(v_)) if f_ == 'description' else (listing_value(f_, md_.get(f_)) == listing_value(f_, v_))  # F482: ABS stores '&amp;' / '<br />'
                             for f_, v_ in (updates or {}).items() if f_ in md_)
+                if tags is not None:  # F524 (round 63): a tags write that ABS took is journaled too
+                    took_ = took_ and sorted(str(t).lower() for t in (med_.get('tags') or [])) == sorted(str(t).lower() for t in tags)
             except Exception: took_ = False
-            if not took_ or tags is not None:
+            if not took_:
                 if not took_: _restore_authors()
                 raise
             logging.info("        ℹ️ ABS answered late but has the new values: journaled")
@@ -2159,7 +2162,14 @@ def abs_set_chapters(iid, key, title, new, old, source):
     if key and not str(source).startswith(('applied:', 'review', 'manual', 'book_page')) and undone_before(key, 'chapters', new):
         logging.info(f"        ↩️ Chapters for '{title}' not written: you undid this chapter list before ({source})"); return None  # F236; F340: None = a rule skip (falsy)
     if not DRY_RUN:
-        r = abs_session.post(f"{ABS_URL}/api/items/{iid}/chapters", json={'chapters': new})
+        try: r = abs_session.post(f"{ABS_URL}/api/items/{iid}/chapters", json={'chapters': new})
+        except requests.exceptions.RequestException:
+            # F523 (round 63): a timeout AFTER ABS took the list left it without journal (no undo) - read back once
+            try: took_ = same_chapters(new, ((abs_session.get(f"{ABS_URL}/api/items/{iid}", timeout=30).json().get('media') or {}).get('chapters') or []))
+            except Exception: took_ = False
+            if not took_: raise
+            logging.info("        ℹ️ ABS answered late but has the new chapters: journaled")
+            r = type('R', (), {'status_code': 200, 'text': ''})()
         if r.status_code != 200:
             logging.error(f"        ❌ Chapter update failed for '{title}' (HTTP {r.status_code}): {r.text[:150]}"); return False
     journal_change(iid, key, title, 'chapters', [{k: c.get(k) for k in ('start', 'end', 'title')} for c in old or []],
