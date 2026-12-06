@@ -21,3 +21,13 @@ def test_source_state_merge_per_source(monkeypatch):
 def test_sources():
     s = open(A.__file__, encoding='utf-8').read()
     assert "if has_aud and not rating_removed(key, 'audible'):" in s and "(asin_from_search or asin_switched_)" in s
+
+
+def test_new_book_per_source_merge(monkeypatch):
+    d = tempfile.mkdtemp(); p = os.path.join(d, 'source_state.json')
+    monkeypatch.setattr(A, 'SOURCE_STATE_FILE', p)
+    json.dump({}, open(p, 'w')); mine = {}; A._LOADED[p] = A._base_of(p, mine)
+    json.dump({'k2': {'audible': {'status': 'found'}, 'hardcover': {'why': 'rating removed by you'}}}, open(p, 'w'))
+    mine['k2'] = {'goodreads': {'status': 'found'}}
+    out = A._merge_onto_file(p, mine)
+    assert set(out['k2']) == {'audible', 'hardcover', 'goodreads'}

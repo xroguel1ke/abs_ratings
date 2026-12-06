@@ -2267,7 +2267,8 @@ def _merge_onto_file(path, data):
         # process changed go onto the file; another process's change of another source of the same book stays
         for k, v in data.items():
             b = base.get(k)
-            if isinstance(v, dict) and isinstance(b, dict):
+            if isinstance(v, dict) and (isinstance(b, dict) or b is None):  # F517 (round 58): a book new to us merges per source too
+                b = b or {}
                 ch = {s for s, sv in v.items() if b.get(s, '\0') != _fp(sv)} | {s for s in b if s not in v}
                 if not ch: continue
                 c = dict(cur.get(k)) if isinstance(cur.get(k), dict) else {}
@@ -8879,8 +8880,16 @@ def process_queue(work_queue, history, failed, recheck):
                     # just change it" - a recently added book takes the cover of the ASIN its metadata came from (not another edition / language)
                     cover_ok_ = cover_verified or bool(lib_ok_ and asin and not lang_conflict and not aud_data.get('related_edition'))
                     # F516: a replacement an earlier run had decided (verified then) but ABS could not download - same ASIN, retried
-                    if not cover_ok_ and (COVER_RETRY.get(key) or {}).get('replace') and (COVER_RETRY.get(key) or {}).get('asin') == asin and not lang_conflict:
-                        cover_ok_ = True
+                    cr_ = COVER_RETRY.get(key) or {}
+                    if cr_.get('replace'):
+                        try: cr_age_ = (datetime.now(timezone.utc) - datetime.fromisoformat(cr_.get('ts'))).total_seconds()
+                        except (TypeError, ValueError): cr_age_ = 1e9
+                        # F518 (round 58): only within 24 h and for the cover the book had then - a cover set since (by you) is never replaced
+                        if cr_age_ > 86400 or cr_.get('cover') != (item_data.get('media') or {}).get('coverPath') or cover_undone(key):
+                            if not DRY_RUN:
+                                with IO_LOCK: COVER_RETRY.pop(key, None)
+                        elif not cover_ok_ and cr_.get('asin') == asin and not lang_conflict:
+                            cover_ok_ = True
                     if aud_data.get('cover_url') and has_cover and UPDATE_COVERS and not cover_ok_ and new_book and COVER_STATE.get(iid) != cover_token(asin):
                         logging.info("        🖼️ Cover kept: the recording is not verified (runtime ±2 min + narrator, or author and title without a narrator)")
                     # user 2026-11-22 ('Battle of the Labyrinth': runtime 6.6 min off, so no cover at all): a book WITHOUT a cover takes the cover of
@@ -8906,7 +8915,8 @@ def process_queue(work_queue, history, failed, recheck):
                             # a failed REPLACEMENT is retried too ('replace' - quick mode retries books that have a cover only for it)
                             with IO_LOCK:
                                 n_ = int((COVER_RETRY.get(key) or {}).get('n', 0)) + 1
-                                COVER_RETRY[key] = {'n': n_, 'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'replace': has_cover, 'asin': asin}
+                                COVER_RETRY[key] = {'n': n_, 'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'replace': has_cover, 'asin': asin,
+                                                   'cover': (item_data.get('media') or {}).get('coverPath')}
                             logging.info(f"        🔁 Cover download failed (try {n_}): quick mode retries it" + (" later" if n_ < 4 else " no more - the next regular check does"))
 
                     # Chapters (user 2026-11-10): Audible's chapters for poorly chaptered files of the SAME recording, only when they fit reliably
