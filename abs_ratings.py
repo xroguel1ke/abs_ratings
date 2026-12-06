@@ -740,7 +740,7 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
                 # Brother" #1 was a second copy of one series - Audible's longer name of the folder series replaces it
                 x['name'], x['sequence'] = canon, a.get('sequence') or x.get('sequence')
                 notes.append(f"'{n}' -> '{canon}' (the folder's short name of Audible's series)")
-            elif not any(same(y['name'], canon) for y in out) and not (__import__("abs_series").covered_by_series(canon, a.get('sequence'), out) and not (SERIES_FACTS.get((lib, canon.strip().lower())) or {}).get('n', 0)):  # ADD: 'Chains of the Fallen' is a real sub-series of Audible's 'Soul Force Saga'; F497 (round 48): not when the book step's rule says the book's series already name it (Warbreaker / The Cosmere)
+            elif not any(same(y['name'], canon) for y in out) and not (__import__("abs_series").covered_by_series(canon, a.get('sequence'), out) and not ((SERIES_FACTS.get((lib, canon.strip().lower())) or {}).get('n', 0) and re.fullmatch(r'\d+(?:\.\d+)?', str(a.get('sequence') or '').strip()))):  # ADD: 'Chains of the Fallen' is a real sub-series of Audible's 'Soul Force Saga'; F497 (round 48): not when the book step's rule says the book's series already name it (Warbreaker / The Cosmere)
                 out.append({'name': canon, 'sequence': a.get('sequence')})
                 notes.append(f"'{canon}' #{a.get('sequence') or '-'} added (Audible's series; '{n}' stays)")
         elif folder and fact(n)['folders'] == {folder} and any(same(a['name'], folder) for a in aud_series) and not any(same(y['name'], folder) for y in out):
@@ -1696,6 +1696,7 @@ def embed_why_not(key, item, asin=None):
     # F503 (round 51): the file differs from its chapter fingerprint (the chain swapped it) - the chapter check runs first, else
     # forceEmbedChapters writes ABS's OLD chapter times into the new file
     fp_old_ = (EN.load(EN.chapter_files_path(SCRIPT_DIR)) or {}).get(key)
+    if key in (EN.load(EN.embedded_file(SCRIPT_DIR)) or {}): return ('already embedded', True)  # (before the print check: no log noise)
     if fp_old_ and EN.file_print(item) and fp_old_ != EN.file_print(item): return ('the audio file changed: chapter check first', False)
     return EN.why_not(key, item, EN.load(EN.embedded_file(SCRIPT_DIR)), EN.load(EN.tries_file(SCRIPT_DIR)), queue_)
 
@@ -8338,7 +8339,8 @@ def process_queue(work_queue, history, failed, recheck):
                                     # is added although the book has other series (Way of Kings back into 'The Stormlight Archive')
                                     from abs_series import covered_by_series as _cbs
                                     # F504 (round 52, Unsouled): a short name the library holds on its own books is no mere alias - added
-                                    if _cbs(canon, s_seq, new_list) and not (SERIES_FACTS.get((lib_id, canon.strip().lower())) or {}).get('n', 0):
+                                    if _cbs(canon, s_seq, new_list) and not ((SERIES_FACTS.get((lib_id, canon.strip().lower())) or {}).get('n', 0)
+                                                                            and re.fullmatch(r'\d+(?:\.\d+)?', str(s_seq or '').strip())):  # F512: unnumbered edition match (F486) still blocks
                                         # series loop 2026-11-15: 'Apocalypse Bringer Mynoghra' #4 next to 'Apocalypse Bringer Mynoghra: World
                                         # Conquest ...' #4 (the series task removed it again every run), 'Wax and Wayne' next to 'Mistborn, Era 2:
                                         # Wax & Wayne', 'Pre-Shannara: Word and Void' next to 'Shannara (...)' + 'The Word & The Void'

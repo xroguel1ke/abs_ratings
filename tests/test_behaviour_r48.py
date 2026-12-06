@@ -37,3 +37,8 @@ def test_embed_waits_for_chapter_check_r51():
 def test_short_name_with_own_books_r52():
     s = open(os.path.join(os.path.dirname(__file__), '..', 'abs_ratings.py'), encoding='utf-8').read()
     assert s.count("SERIES_FACTS.get((lib_id, canon.strip().lower())) or {}).get('n', 0)") >= 1 and "F504 (round 52, Unsouled)" in s
+
+
+def test_unnumbered_edition_still_blocked_f512():
+    s = open(os.path.join(os.path.dirname(__file__), '..', 'abs_ratings.py'), encoding='utf-8').read()
+    assert "# F512: unnumbered edition match (F486) still blocks" in s
