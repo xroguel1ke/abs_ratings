@@ -1806,7 +1806,7 @@ def manage_tags(ctx, records):
     return changed
 
 
-LANG_NAMES = {'en': 'English', 'eng': 'English', 'english': 'English', 'de': 'German', 'deu': 'German', 'ger': 'German', 'german': 'German'}
+LANG_NAMES = {'en': 'English', 'eng': 'English', 'english': 'English', 'englisch': 'English', 'en-us': 'English', 'en-gb': 'English', 'de': 'German', 'deu': 'German', 'ger': 'German', 'german': 'German', 'deutsch': 'German', 'de-de': 'German'}  # F553 (round 89): the spellings abs_ratings.LANGUAGE_MAP knows ('Deutsch' was a 'wrong language')
 
 
 def fix_languages(ctx, records, allowed):
