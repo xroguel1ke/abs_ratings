@@ -1850,6 +1850,8 @@ def cover_to_metadata(iid, key, title, cover_path):
     if DRY_RUN:
         logging.info(f"        🖼️ Cover would be copied from the book folder to ABS metadata (DRY_RUN): {cover_path}")
         journal_change(iid, key, title, 'cover', cover_path, f'/metadata/items/{iid}/', 'cover_to_metadata', {'cover_move': True})
+        with IO_LOCK:  # F534 (round 72): the same cover only moved - a pending replacement retry stays valid
+            if (COVER_RETRY.get(key) or {}).get('replace'): COVER_RETRY[key]['moved'] = True
         return True
     try:
         rb = abs_session.get(f"{ABS_URL}/api/items/{iid}/cover", params={'raw': 1}, timeout=60)
@@ -6993,7 +6995,6 @@ def rating_only_pass(item, key, idx, total):
     # F480 (round 40, 'Imaginary Friends' kept 'Confessions of an Imaginary Friend' after its wrong ASIN went): the stored product only
     # when it is still this book's ASIN, or the related edition of an 'other_edition' book
     if aud and str(aud.get('asin') or '') != str(meta.get('asin') or '') and (RESULTS.get(key) or {}).get('status') != 'other_edition': aud = {}
-    if aud and (RESULTS.get(key) or {}).get('status') not in (None, 'ok', 'other_edition'): aud = {}  # F533: never a rejected product
     ITEM_LOG.lines = []
     logging.info("-" * 50)
     logging.info(f"({idx+1}/{total}) {title} [ASIN: {meta.get('asin')}] [Only missing ratings: {', '.join(due)}]")
@@ -8929,7 +8930,9 @@ def process_queue(work_queue, history, failed, recheck):
                         try: cr_age_ = (datetime.now(timezone.utc) - datetime.fromisoformat(cr_.get('ts'))).total_seconds()
                         except (TypeError, ValueError): cr_age_ = 1e9
                         # F518 (round 58): only within 24 h and for the cover the book had then - a cover set since (by you) is never replaced
-                        if cr_age_ > 86400 or cr_.get('cover') != (item_data.get('media') or {}).get('coverPath') or cover_undone(key):
+                        cp_now_ = (item_data.get('media') or {}).get('coverPath')
+                        moved_ = cr_.get('moved') and str(cp_now_ or '').startswith(f'/metadata/items/{iid}/')  # F534
+                        if cr_age_ > 86400 or (cr_.get('cover') != cp_now_ and not moved_) or cover_undone(key):
                             if not DRY_RUN:
                                 with IO_LOCK: COVER_RETRY.pop(key, None)
                         elif not cover_ok_ and cr_.get('asin') == asin and not lang_conflict:
