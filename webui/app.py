@@ -364,6 +364,11 @@ def problem(key):
             else: core.save_override(key, dict(data, test=''))
         run_id, err = core.RUNNER.start('item', dry_run=(action == 'test'), only_items=[key],
                                         label=f"Single book: {res.get('title')}", run_settings={'ABS_BACKUP': False})
+        if err and action != 'test' and (data or action == 'retry'):
+            # F547 (round 84): the override is saved - like F116/F117 the book waits for the running scan (the next normal scan only
+            # takes due books, ~100 days later)
+            core.pend_items([key])
+            flash(T('Saved - written after the running scan.'), 'ok'); return redirect(url_for('problem', key=key))
         if err: flash(T(err), 'error'); return redirect(url_for('problem', key=key))
         return redirect(url_for('run_view', run_id=run_id, back=key))
     detail, locks, _it = core.book_detail(key, res.get('domain'))

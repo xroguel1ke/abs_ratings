@@ -50,10 +50,66 @@ def item_asin(item):
     return str((((item or {}).get('media') or {}).get('metadata') or {}).get('asin') or '').strip()
 
 
-def open_blocks(queue, key):
-    """Kinds of OPEN review entries of this book that block the embed (metadata / chapters / file may still change)."""
-    return sorted({str(x.get('kind')) for x in (queue if isinstance(queue, list) else []) if isinstance(x, dict) and x.get('key') == key
-                   and x.get('kind') not in NON_BLOCK_KINDS and x.get('status', 'open') == 'open'})
+# F546 (round 84): a review entry you already DECIDED stays 'open' in review_queue.json (the decision lives in review_decisions.json,
+# like core.open_queue reads it) - it blocked the embed for good. Discard-like decisions keep the current ABS value: no block. An
+# 'accept' blocks until its change is really in ABS (user rule: never embed a value ABS holds that is about to change).
+KEEP_DECISIONS = ('reject', 'keep', 'remove')
+WRITE_SOURCES = ('applied:', 'review', 'manual', 'book_page')  # journal sources of the writes your review-list decisions start
+VALUE_FIELDS = ('asin', 'title', 'isbn')  # accepted kinds whose candidate is the plain ABS value (already in ABS = written)
+
+
+def journal_file(data_dir): return os.path.join(data_dir, 'changes.jsonl')  # = abs_ratings.CHANGES_FILE
+
+
+def queue_id(x): return f"{x.get('kind')}|{x.get('key')}|{x.get('candidate')}"  # = webui core.queue_id (review_decisions.json keys)
+
+
+def _epoch(ts):
+    """Seconds of an ISO time; a time without zone is local (the web UI stores datetime.now()); None when unreadable."""
+    try: return datetime.fromisoformat(str(ts)).timestamp()
+    except (TypeError, ValueError): return None
+
+
+def written_after(journal, key, field, since):
+    """True when the change journal (path of changes.jsonl) holds a real write of this book's field by a review-list / manual source at
+    or after 'since' (epoch seconds)."""
+    if since is None or not journal: return False
+    try:
+        with open(journal, encoding='utf-8', errors='replace') as f:
+            for l in f:
+                if key not in l: continue
+                try: e = json.loads(l)
+                except ValueError: continue
+                if (isinstance(e, dict) and e.get('key') == key and e.get('field') == field and not e.get('dry_run')
+                        and str(e.get('source') or '').startswith(WRITE_SOURCES) and (t_ := _epoch(e.get('ts'))) is not None and t_ >= since):
+                    return True
+    except OSError: return False
+    return False
+
+
+def accepted_done(x, decision, item=None, journal=None):
+    """An accepted entry's change is in ABS: ABS holds the candidate (ASIN / title / ISBN) or the journal has its write after the decision."""
+    kind = x.get('kind')
+    md_ = ((item or {}).get('media') or {}).get('metadata') or {}
+    if kind in VALUE_FIELDS and str(x.get('candidate') or '').strip() and str(md_.get(kind) or '').strip() == str(x.get('candidate')).strip():
+        return True
+    return written_after(journal, x.get('key'), kind, _epoch((decision or {}).get('ts')))
+
+
+def open_blocks(queue, key, decisions=None, item=None, journal=None):
+    """Kinds of OPEN review entries of this book that block the embed (metadata / chapters / file may still change). decisions =
+    review_decisions.json: a discarded entry no longer blocks, an accepted one until its change is written (F546)."""
+    out = set()
+    for x in (queue if isinstance(queue, list) else []):
+        if not (isinstance(x, dict) and x.get('key') == key and x.get('kind') not in NON_BLOCK_KINDS and x.get('status', 'open') == 'open'): continue
+        d_ = (decisions or {}).get(queue_id(x)) if isinstance(decisions, dict) else None
+        act_ = d_.get('action') if isinstance(d_, dict) else None
+        if act_ in KEEP_DECISIONS: continue
+        if act_ == 'accept':
+            if accepted_done(x, d_, item, journal): continue
+            out.add(f"{x.get('kind')}: accepted, not written yet"); continue
+        out.add(str(x.get('kind')))
+    return sorted(out)
 
 
 def lock_state(path=None, now=None):
@@ -74,7 +130,7 @@ def busy_tasks(tasks):
     return [t for t in (tasks or []) if isinstance(t, dict) and not t.get('isFinished')]
 
 
-def why_not(key, item, embedded, tries, queue, now=None):
+def why_not(key, item, embedded, tries, queue, now=None, decisions=None, journal=None):
     """None = this book may be embedded now (static checks); else (reason, final): final = never again (too old, done, given up);
     not final = wait and try at a later poll (no ASIN yet - the chain writes it 1-3 min after the import -, open review entry)."""
     if key in (embedded or {}): return 'already embedded', True
@@ -83,7 +139,7 @@ def why_not(key, item, embedded, tries, queue, now=None):
     if a is None: return 'time the book was added is unknown', True
     if a > MAX_AGE_SEC: return f'added {a / 3600:.0f} h ago (more than 24 h: the files may be on the array already)', True
     if not item_asin(item): return 'no ASIN in ABS yet', False
-    if (b := open_blocks(queue, key)): return f"open review entry ({', '.join(b)})", False
+    if (b := open_blocks(queue, key, decisions, item, journal)): return f"open review entry ({', '.join(b)})", False
     return None
 
 

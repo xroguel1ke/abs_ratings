@@ -385,6 +385,7 @@ add({  # page tour 2026-11-08
     'A person is never replaced automatically (pen names, editors, translations).': 'Eine Person wird nie automatisch ersetzt (Pseudonyme, Herausgeber, Übersetzungen).',
     "Apply: Audible's authors are written right away (can be undone). Discard: the authors stay.": 'Übernehmen: Die Autoren von Audible werden sofort geschrieben (rückgängig machbar). Verwerfen: Die Autoren bleiben.',
     'Saved. A scan is running right now: it is written for this book with the next scan.': 'Gespeichert. Gerade läuft ein Scan: es wird für dieses Buch mit dem nächsten Scan geschrieben.',
+    'Saved - written after the running scan.': 'Gespeichert - wird nach dem laufenden Scan geschrieben.',  # F547
     'Apply: the ASIN is written right away (one scan of this book, locked). Discard: the book stays as it is and is not suggested again.': 'Übernehmen: Die ASIN wird sofort geschrieben (ein Scan nur dieses Buchs, gesperrt). Verwerfen: Das Buch bleibt wie es ist, der Vorschlag kommt nicht wieder.',
     'Apply: this Hardcover page is used for the rating right away. Discard: no Hardcover rating for this book.': 'Übernehmen: Diese Hardcover-Seite wird sofort für die Bewertung genutzt. Verwerfen: keine Hardcover-Bewertung für dieses Buch.',
     'Set %(l)s': '%(l)s setzen',

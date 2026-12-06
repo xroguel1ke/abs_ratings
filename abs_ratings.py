@@ -1710,13 +1710,15 @@ def embed_why_not(key, item, asin=None):
     """None = the book can be embedded now (EN.why_not; asin = this run's ASIN when ABS has none yet), else (reason, final)."""
     md_ = ((item or {}).get('media') or {}).get('metadata') or {}
     if asin and not EN.item_asin(item): item = dict(item or {}, media=dict((item or {}).get('media') or {}, metadata=dict(md_, asin=asin)))
-    with IO_LOCK: queue_ = rw_json(REVIEW_FILE, track=False) or []
+    with IO_LOCK:
+        queue_ = rw_json(REVIEW_FILE, track=False) or []
+        dec_ = rw_json(os.path.join(SCRIPT_DIR, 'review_decisions.json'), track=False) or {}  # F546 (round 84): your decisions (open_blocks)
     # F503 (round 51): the file differs from its chapter fingerprint (the chain swapped it) - the chapter check runs first, else
     # forceEmbedChapters writes ABS's OLD chapter times into the new file
     fp_old_ = (EN.load(EN.chapter_files_path(SCRIPT_DIR)) or {}).get(key)
     if key in (EN.load(EN.embedded_file(SCRIPT_DIR)) or {}): return ('already embedded', True)  # (before the print check: no log noise)
     if fp_old_ and EN.file_print(item) and fp_old_ != EN.file_print(item): return ('the audio file changed: chapter check first', False)
-    return EN.why_not(key, item, EN.load(EN.embedded_file(SCRIPT_DIR)), EN.load(EN.tries_file(SCRIPT_DIR)), queue_)
+    return EN.why_not(key, item, EN.load(EN.embedded_file(SCRIPT_DIR)), EN.load(EN.tries_file(SCRIPT_DIR)), queue_, decisions=dec_, journal=CHANGES_FILE)
 
 def embed_clears_subtitle(key, item, asin):
     """file_tag_subtitle guard (user decision 2026-12-06: never embed a wrong value ABS holds). When this book is embedded at the end of

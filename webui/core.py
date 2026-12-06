@@ -1058,6 +1058,7 @@ def quick_poll(s):
     emb_on = bool(s.get('EMBED_NEW_BOOKS')) and not s.get('DRY_RUN')
     emb_done, emb_tries = (EN.load(EN.embedded_file(CONFIG_DIR)), EN.load(EN.tries_file(CONFIG_DIR))) if emb_on else ({}, {})
     emb_queue = _load_json(os.path.join(CONFIG_DIR, 'review_queue.json'), []) if emb_on else []
+    emb_dec = queue_decisions() if emb_on else {}  # F546 (round 84): a decided entry (still 'open' in the queue file) blocks only an unwritten accept
     embed_due = []
     for lib in [l.strip() for l in (s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if l.strip()]:
         try:
@@ -1067,7 +1068,7 @@ def quick_poll(s):
                     if not (s.get('DRY_RUN') and k in _quick['dry_new']): new.append(k)  # F317: a test run writes no history - once per book  # F219: lock_all never recorded - quick mode started a run every N minutes
                 elif (r_ := retry.get(k)) and (r_.get('replace') or not (it.get('media') or {}).get('coverPath')) and _cover_retry_due(k, r_): cover_due.append(k)  # F516
                 if emb_on and (k in hist or k in failed) and k not in emb_done:
-                    why_ = EN.why_not(k, it, emb_done, emb_tries, emb_queue)
+                    why_ = EN.why_not(k, it, emb_done, emb_tries, emb_queue, decisions=emb_dec, journal=EN.journal_file(CONFIG_DIR))
                     if why_ is None and _quick['embed'].get(k, 0) < EN.MAX_TRIES: embed_due.append(k)
                     elif why_ is not None and not why_[1]: _quick['embed_wait'].add(k)
                     elif why_ is not None and k in _quick['embed_wait'] and why_[0].startswith('added '):
