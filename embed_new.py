@@ -164,6 +164,9 @@ def merge_blocks(review, key, item=None, decisions=None):
             d_ = dec.get(x.get('id'))
             if isinstance(d_, dict) and d_.get('action') in MERGE_DONE: continue
             kind = str(x.get('kind') or sec)
+            # F551 (round 87): a genre / tag outlier or a language question is cosmetic and often undecided for weeks - it no longer
+            # costs the embed (a later decision changes genres: the re-embed rule takes it); series / author questions still block
+            if sec in ('outliers', 'languages') or kind in ('outlier', 'language'): continue
             if x.get('key') == key: out.add(kind)
             elif kind == 'series' and x.get('lib') and str(key).startswith(f"{x.get('lib')}_") \
                     and any(_named(n, ser, md.get('seriesName'), True) for n in (x.get('series'), x.get('other'))):
