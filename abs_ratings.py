@@ -6953,6 +6953,14 @@ def source_note(key, source):
     nxt = f"{SST.RETRY_HOURS} h" if e.get('st') == 'missing' else f"{refresh_for(key)} days"  # log check 2026-11-16: 'missing' waits RETRY_HOURS, not REFRESH_DAYS
     return f"{'found' if e.get('st') == 'found' else e.get('why') or e.get('st')} on {str(e.get('ts', ''))[:10]}, next check after {nxt}"
 
+def hc_cache_entry(key, hc_data):
+    """F522 (round 62): the cache entry for a Hardcover book - its stored genre votes ('gv') stay while the book is the same id (a
+    rating-only pass dropped them: the next run's genre step lost the LitRPG / Fantasy votes for ~90 days)."""
+    old = HC_CACHE.get(key) or {}
+    e = {'id': hc_data['id'], 'slug': hc_data.get('slug')}
+    if old.get('gv') and old.get('id') == hc_data['id']: e['gv'] = old['gv']
+    return e
+
 def rating_only_pass(item, key, idx, total):
     """Audible is fresh for this book, only some rating sources are due (user rule): no Audible request, no metadata change -
     just the missing ratings, added to the existing rating block. Returns True if a source was asked."""
@@ -7003,7 +7011,7 @@ def rating_only_pass(item, key, idx, total):
             hc_data, LOOKUP_HITS['hardcover'], hc_status = None, None, 'not_found'  # F277: not 'found' (no re-check for 90 days)
         if HARDCOVER_ENABLED: stats['hc_found' if hc_data else 'hc_missing'] += 1
         sst_record(key, 'hardcover', 'found' if hc_data else hc_status, LOOKUP_HITS['hardcover'])
-        if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = {'id': hc_data['id'], 'slug': hc_data.get('slug')}
+        if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = hc_cache_entry(key, hc_data)
     if 'goodreads' in due:
         hc_gids = (hc_data or {}).get('gr_ids') or (hc_fetch_gr_ids(hc_data['id']) if hc_data and hc_data.get('id') and not GR_STATE['blocked'] else [])
         GR_CTX['series'] = gr_book_series(meta, aud); GR_CTX['manual'] = ov.get('goodreads')  # F356
@@ -9076,7 +9084,7 @@ def process_queue(work_queue, history, failed, recheck):
                 if hc_data and hc_rejected(key, hc_data.get('url')) and not (aud_data and aud_data.get('title_raw') and not aud_data.get('related_edition') and not skip_meta):
                     # F357: your discard holds also when the cross-check below does not run (skip_meta / other edition / no Audible product)
                     logging.info(f"        ⏭️ Hardcover '{hc_data.get('title')}': you discarded this book on the review list - not used"); hc_data, hc_status = None, 'not_found'
-                if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = {'id': hc_data['id'], 'slug': hc_data.get('slug')}
+                if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = hc_cache_entry(key, hc_data)
                 hc_cc_ran_ = bool(hc_data and aud_data and aud_data.get('title_raw') and not aud_data.get('related_edition') and not skip_meta)  # F440
                 # F440 / F441: the book language for Hardcover's year / ISBN - ABS, this run's, the (other) Audible edition's (same language,
                 # F262), else the first author's library language (F390: >= 2 books, 90 %) - only for these Hardcover checks, never written
@@ -9089,7 +9097,7 @@ def process_queue(work_queue, history, failed, recheck):
                         hc_data, hc_status = get_hardcover_data(key, hc_targets, list(dict.fromkeys([*authors, *((aud_data or {}).get('authors_raw') or [])])), asin, meta.get('isbn'),
                                                                 ov.get('hardcover'), use_cache=False, abs_series=hc_series(meta, aud_data),
                                                                 lang=lang, abs_title=search_title)
-                        if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = {'id': hc_data['id'], 'slug': hc_data.get('slug')}
+                        if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = hc_cache_entry(key, hc_data)
                         cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud_data) if hc_data else (True, '')
                     if hc_data and not cc_ok and hc_data.get('source') in ('ASIN', 'ISBN') and not ov.get('hardcover'):
                         # user 2026-11-24 (Gryphon Chronicles 2 and 3: Hardcover maps their ASINs to book 1 'The Lost Heir'): Hardcover's
@@ -9099,7 +9107,7 @@ def process_queue(work_queue, history, failed, recheck):
                         hc_data, hc_status = get_hardcover_data(key, hc_targets, list(dict.fromkeys([*authors, *((aud_data or {}).get('authors_raw') or [])])), None, None,
                                                                 None, use_cache=False, abs_series=hc_series(meta, aud_data),
                                                                 lang=lang, abs_title=search_title)
-                        if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = {'id': hc_data['id'], 'slug': hc_data.get('slug')}
+                        if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = hc_cache_entry(key, hc_data)
                         cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud_data) if hc_data else (True, '')
                     if hc_data and cc_ok and hc_rejected(key, hc_data.get('url')):
                         cc_ok, cc_why = False, 'you discarded this Hardcover book on the review list'  # F276 (parallel review round 5): the decision was ignored
