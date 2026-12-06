@@ -1847,7 +1847,8 @@ def test_round6_series_search_genres():
     fa = [R('1', 'Cruel', [('The Folk of the Air', '1'), ('Elfhame', '1')]), R('2', 'Wicked', [('The Folk of the Air', '2'), ('Elfhame', '2')]),
           R('4', 'Stolen Heir', [('The Folk of the Air', None), ('Elfhame', '4')]), R('5', 'Prisoner', [('Elfhame', '5')])]
     S.fill_from_subseries(ctx, fa); assert not w  # F310
-    fl = [R('1', 'Last Argument', [('First Law World', '3'), ('The First Law Trilogy', '3')]), R('2', 'Blade Itself', [('First Law World', None), ('The First Law Trilogy', '1')])]
+    fl = [R('1', 'Last Argument', [('First Law World', '3'), ('The First Law Trilogy', '3')]), R('2', 'Blade Itself', [('First Law World', None), ('The First Law Trilogy', '1')]),
+          R('3', 'Before They Are Hanged', [('First Law World', '2'), ('The First Law Trilogy', '2')])]  # F544: no jump over a missing #2
     S.fill_from_subseries(ctx, fl); assert w and w[0][0] == 'Blade Itself'
     assert A.search_match_score('Iron Gold', 'Iron Gold (Part 2 of 2) (Dramatized Adaptation)', '') <= 0.75  # F313
     assert A.extract_volume('Unfettered III') == {'3'} and A.extract_volume('Generation X') == set() and A.extract_volume('Lockwood & Co., Book Five') == {'5'}  # F314

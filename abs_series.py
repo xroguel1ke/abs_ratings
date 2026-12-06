@@ -2219,10 +2219,13 @@ def fill_from_subseries(ctx, records):
     """Umbrella number from a sub-series (user 2026-11-10, First Law World): a book in umbrella U WITHOUT a number but in sub-series S
     with number k, while another book of S has U #M at S #m (Last Argument of Kings: First Law World #3 = First Law Trilogy #3) ->
     U #(M - m + k) (The Blade Itself = First Law Trilogy #1 -> First Law World #1). Only when every book of S that has both numbers
-    gives the same offset, the result is a whole number not held by another book of U, and no lock_series."""
+    gives the same offset, the result is a whole number not held by another book of U, and no lock_series.
+    F544 (review round 80): the offset only carries over a stretch the library proves - EVERY S number between the book and its
+    nearest anchor is in the library, and no book outside S holds a U number inside the U span of that whole gapless run of S
+    (Tiffany Aching #1 got Discworld #35 from I Shall Wear Midnight #38 = TA #4, real #30; Pern New Series #12 got #24, real #2)."""
     abs_update, dry = ctx['abs_update'], ctx['dry_run']
     num = lambda q: float(q) if re.fullmatch(r"\d+(\.\d+)?", str(q or '').strip()) else None
-    held, offs, keys_of = {}, {}, {}
+    held, offs, keys_of, anchors, u_nums = {}, {}, {}, {}, {}
     for r in records:
         for x in r['series']: keys_of.setdefault((r['lib'], series_key(x['name'])), []).append({series_key(y['name']) for y in r['series']})
     # F310 (parallel review round 6): S must sit INSIDE U - every library book of S also holds U (The Stolen Heir got 'The Folk of the Air'
@@ -2233,9 +2236,23 @@ def fill_from_subseries(ctx, records):
         for k_, q in sers:
             if q is not None: held.setdefault((r['lib'], k_), set()).add(q)
         for ku, qu in sers:
+            if qu is not None: u_nums.setdefault((r['lib'], ku), []).append((qu, {k_ for k_, _ in sers}))
             for ks, qs in sers:
                 if ku != ks and qu is not None and qs is not None:
                     offs.setdefault((r['lib'], ku, ks), set()).add(qu - qs)
+                    anchors.setdefault((r['lib'], ku, ks), set()).add(qs)
+    import math as _m
+
+    def proven(lib_, ku_, ks_, qs_, d_):  # F544: gapless S numbers up to the nearest anchor, no foreign U number in the run
+        m_ = min(anchors.get((lib_, ku_, ks_), ()), key=lambda a_: (abs(a_ - qs_), a_), default=None)
+        if m_ is None: return False
+        lo_, hi_ = sorted((qs_, m_))
+        if any(float(i_) not in held.get((lib_, ks_), set()) for i_ in range(_m.floor(lo_) + 1, _m.ceil(hi_))): return False
+        hs_ = held.get((lib_, ks_), set())
+        while lo_ - 1 in hs_: lo_ -= 1  # the whole gapless run of S around book + anchor: a foreign U number anywhere inside it
+        while hi_ + 1 in hs_: hi_ += 1  # proves S is interleaved (Wintersmith TA #3 -> DW #37 next to Making Money #36)
+        ulo_, uhi_ = lo_ + d_, hi_ + d_
+        return not any(ulo_ <= qu_ <= uhi_ and ks_ not in keys_ for qu_, keys_ in u_nums.get((lib_, ku_), ()))
     changed = 0
     for r in records:
         if 'lock_series' in r['tags'] or 'lock_all' in r['tags'] or 'lock_metadata' in r['tags']: continue
@@ -2249,6 +2266,7 @@ def fill_from_subseries(ctx, records):
                 o = offs.get((r['lib'], ku, ks))
                 if qs is None or ks == ku or not o or not inside(r['lib'], ks, ku): continue  # F310
                 if len(o) != 1: cands = None; break  # the sub-series does not map onto the umbrella with ONE offset
+                if not proven(r['lib'], ku, ks, qs, next(iter(o))): cands = None; break  # F544
                 cands.add(next(iter(o)) + qs)
             if not cands or len(cands) != 1: continue
             q = cands.pop()
