@@ -115,6 +115,13 @@ def embed_book(session, abs_url, iid, sleep=None, monotonic=None, wait_sec=None)
     backup=1 copy of the ORIGINAL file with the already embedded one). Nothing is rescanned after a failed / unfinished embed."""
     sleep, monotonic = sleep or (lambda s_: time.sleep(s_)), monotonic or time.monotonic
     wait_sec = TASK_WAIT_SEC if wait_sec is None else wait_sec
+    def _stamps():  # F528 (round 66): ABS drops a failed task from /api/tasks at once - only the files tell whether it wrote
+        try:
+            af = ((session.get(f"{abs_url}/api/items/{iid}", timeout=30).json().get('media') or {}).get('audioFiles') or [])
+            return tuple(sorted((str((f.get('metadata') or {}).get('path') or f.get('ino')), (f.get('metadata') or {}).get('mtimeMs'),
+                                 (f.get('metadata') or {}).get('size')) for f in af)) or None
+        except Exception: return None
+    before_ = _stamps()
     r = session.post(f"{abs_url}/api/tools/item/{iid}/embed-metadata", params={'forceEmbedChapters': '1', 'backup': '1'}, timeout=60)
     if r.status_code != 200: return False, f"embed request refused (HTTP {r.status_code}: {str(getattr(r, 'text', ''))[:120]})"
     t0, mine = monotonic(), None
@@ -135,6 +142,8 @@ def embed_book(session, abs_url, iid, sleep=None, monotonic=None, wait_sec=None)
     try: r = session.post(f"{abs_url}/api/items/{iid}/scan", timeout=300)
     except Exception as e: return True, f"embedded, but the rescan failed ({type(e).__name__}: {e})"[:300]
     if r.status_code != 200: return True, f"embedded, but the rescan was refused (HTTP {r.status_code})"
+    if before_ is not None and _stamps() == before_:
+        return False, "ABS's embed task failed or wrote nothing (the audio files are unchanged after the rescan)"
     return True, None
 
 

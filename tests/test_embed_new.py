@@ -38,7 +38,9 @@ class FakeABS:
                   'error': 'ffmpeg failed' if self.task_failed else None}] if self.embedded else []
             return R(js={'tasks': t, 'queuedTaskData': {}})
         if f'/api/items/{IID}' in url:
-            if self.embedded: self.it['media']['size'] = 1100  # the rewritten file
+            if self.embedded and not self.task_failed:  # the rewritten file (F528: a failed task leaves the files unchanged)
+                self.it['media']['size'] = 1100
+                for f_ in self.it['media'].get('audioFiles') or []: f_.setdefault('metadata', {})['mtimeMs'] = 2
             return R(js=self.it)
         raise AssertionError(url)
     def post(self, url, **k):
@@ -330,3 +332,17 @@ def test_refresh_chapter_fingerprints_helper(tmp_path):
     out = EN.refresh_chapter_fingerprints(S(), 'http://x', d, [KEY], log=lambda m: None)
     assert out['changed'] == 1 and json.load(open(EN.chapter_files_path(d))) == {KEY: '1100|3600', 'lib_other': '7|7'}
     assert EN.refresh_chapter_fingerprints(S(), 'http://x', d, [KEY], log=lambda m: None) == {'changed': 0, 'same': 1, 'failed': 0}
+
+
+def test_f528_failed_task_not_listed_counts_as_failure():
+    """F528 (round 66): real ABS drops a failed task from /api/tasks at once - unchanged files = failure"""
+    import embed_new as EN_
+    class S:
+        def __init__(s): s.n = 0
+        def get(s, url, **k):
+            if url.endswith('/api/tasks'): return R(js={'tasks': [], 'queuedTaskData': {}})
+            return R(js={'media': {'audioFiles': [{'metadata': {'path': '/a.m4b', 'mtimeMs': 1, 'size': 5}}]}})
+        def post(s, url, **k): return R(200, {})
+    t = [0]
+    ok, msg = EN_.embed_book(S(), 'http://x', IID, sleep=lambda s_: t.__setitem__(0, t[0] + s_), monotonic=lambda: t[0])
+    assert ok is False and 'unchanged' in msg
