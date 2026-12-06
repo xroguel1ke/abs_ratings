@@ -9635,9 +9635,9 @@ def process_queue(work_queue, history, failed, recheck):
                 cert, cert_parts = certainty_score(search_title, authors, meta.get('narrators') or [], abs_dur, meta.get('publisher'), meta.get('publishedYear'),
                                                    meta.get('series') or [], aud_data, hc_data, asin_from_search,
                                                    any(x.get('key') == key and x.get('status', 'open') == 'open' for x in (rw_json(REVIEW_FILE) or []) if isinstance(x, dict)))
-                set_result(key, lib_id, iid, title, authors, asin, status, reason,
+                set_result(key, lib_id, iid, meta.get('title') or title, authors, asin, status, reason,  # F531 (round 70): the title ABS has now
                            {'notes': notes, 'certainty': cert, 'certainty_parts': cert_parts, 'domain': (aud_data or {}).get('domain'), 'goodreads': (gr_data or {}).get('url') or (None if gr_status == 'not_found' else (RESULTS.get(key) or {}).get('goodreads') or GR_CACHE.get(key)),  # scans never ask Goodreads (background mode): keep the known page
-                            'hardcover': ((hc_data or {}).get('url') or (RESULTS.get(key) or {}).get('hardcover')) if hc_status == 'fresh' else (hc_data or {}).get('url'), 'compare': compare_view(title, authors, meta, abs_dur, aud_data, hc_data),
+                            'hardcover': ((hc_data or {}).get('url') or (RESULTS.get(key) or {}).get('hardcover')) if hc_status == 'fresh' else (hc_data or {}).get('url'), 'compare': compare_view(meta.get('title') or title, authors, meta, abs_dur, aud_data, hc_data),
                             'asin_source': 'manual' if ov.get('asin') else ('search' if asin_from_search else ('ABS (confirmed)' if asin else '')), 'hc_source': (hc_data or {}).get('source'),
                             'evidence': (LAST_MATCH.get('evidence') or []) if asin_from_search else [],
                             'locks': sorted(t for t in item_tags(item_data) if t.startswith('lock_'))})
