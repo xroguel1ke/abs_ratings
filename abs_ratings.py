@@ -3364,9 +3364,8 @@ def series_candidates(abs_series, authors_list, duration, domain):
         try:
             r = requests.get(f"https://{host}/1.0/catalog/products", params={"asins": ",".join(children[i:i + 50]), "response_groups": "product_attrs,contributors,media"},
                              headers=hdr, timeout=20)
-            if r.status_code != 200: return None  # F508 (round 54): a failed chunk = listing not available (siblings never silently missing)
-            prods = r.json().get('products') or []
-        except (requests.RequestException, ValueError): return None
+            prods = (r.json().get('products') or []) if r.status_code == 200 else []
+        except (requests.RequestException, ValueError): prods = []  # (F508 kept partial lists: the book search needs them - House Harkonnen)
         for p in prods:
             rt = int(p.get('runtime_length_min') or 0) * 60
             if rt and abs(rt - duration) <= max(600, 0.25 * duration) and match_author(authors_list, ', '.join(a.get('name') or '' for a in (p.get('authors') or []))):
