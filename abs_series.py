@@ -1508,6 +1508,10 @@ def covered_by_series(name, seq, series):
     w = lambda n: {x for x in re.sub(r"[^a-z0-9\s]", ' ', fold_accents((n or '').lower()).replace("'", '').replace('&', ' and ')).split() if x not in _CB_STOP}
     num = lambda q: float(q) if re.fullmatch(r'\d+(?:\.\d+)?', str(q or '').strip()) else None
     mine = w(name)
+    # F486 (import 2026-12-06, 'Warbreaker: Tenth Anniversary Edition (1 of 2) [Dramatized Adaptation]'): Audible's UNNUMBERED 'The Cosmere'
+    # next to the book's 'The Cosmere [Dramatized Adaptation]' #5 is only the plain name of an edition-marker variant the book has - not added
+    ed_ = lambda n: series_key(re.sub(r'\s*[\(\[]([^()\[\]]*)[\)\]]\s*$', lambda m: ' ' if series_variant(m.group(1)) else m.group(0), n or ''))
+    if mine and num(seq) is None and ed_(name) and any(series_variant(x.get('name') or '') and ed_(x.get('name')) == ed_(name) for x in series or []): return True
     # also the same name with an edition marker ('The Witcher (Full-Cast Editions)' #7 next to 'The Witcher' #7: the task drops it)
     return bool(mine) and num(seq) is not None and any((mine <= w(x.get('name')) or series_key(name) == series_key(x.get('name') or ''))
                                                        and num(x.get('sequence')) == num(seq) for x in series or [])

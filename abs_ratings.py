@@ -2399,7 +2399,10 @@ def title_series_tail(title, series, aud_title=None):
     if (m := re.match(r'^(.+?)\s*\(([^()]+)\)\s*$', t)) and named(m.group(2)) and _sbl(m.group(2), series) and (h := ok_head(m.group(1))): return h
     for m in re.finditer(r'\s*[,:]\s+|\s+[-–—]\s+', t):
         tail = t[m.end():]
-        if tail and named(tail) and _sbl(tail, series) and (h := ok_head(t[:m.start()])): return h
+        # F485 (import 2026-12-06, 'Teresa: Everybody Loves Large Chests (Vol.5)' stayed, 'Mortimer: ..., Vol.6' was cut): the label's
+        # number in brackets / without a space ('(Vol.5)', '(Vol. 5)', '(Book 5)', 'Vol.6') is the same label as ', Vol. 5'
+        tail_f = re.sub(r'(?i)\b(vol\.|volume|book)\s*(?=\d)', r'\1 ', re.sub(r'(?i)\s*\(\s*((?:vol\.?|volume|book)\s*\d+(?:\.\d+)?)\s*\)\s*$', r', \1', tail))
+        if tail and named(tail) and (_sbl(tail, series) or _sbl(tail_f, series)) and (h := ok_head(t[:m.start()])): return h
     # audit 2026-11-28, user's open question (a) decided by his OK "so, wie die Metadaten sauberer werden": the OWN series name in FRONT
     # with the own number ('The Godling Chronicles: The Reborn King, Book 6', 'Lockwood & Co., Book Five: The Empty Grave') -> the title
     from abs_series import _same_series_name as _ssn2, _label_text as _lt2
