@@ -48,7 +48,7 @@ def expand_locks(tags):
 
 
 def series_variant(name):
-    n = name.lower()
+    n = unicodedata.normalize('NFC', str(name or '')).lower()  # F529 (round 68): decomposed umlauts like series_key (F92); None-safe
     return frozenset(k for k, pats in VARIANT_MARKERS.items() if any(re.search(p, n) for p in pats))
 
 

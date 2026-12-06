@@ -1196,7 +1196,7 @@ def folder_book_title(item_data):
     t = re.sub(r'\{[^}]*\}', '', base)
     # F412 (shadow test 2026-12-03): a range prefix '01-02 - Mage Errant - Publisher's Pack' is ONE prefix (left '02 - Mage Errant ...');
     # a number chain without the ' - ' after it stays as before ('11-22-63')
-    t = re.sub(r'(?i)^\s*(?:book\s*)?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?(?=\s+-\s))?\s*-\s*', '', t).strip()
+    t = re.sub(r'(?i)^\s*(?:book\s*)?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?(?=\s+-\s))?(?:\s+-\s*|\s*-\s+)', '', t).strip()  # (round 67: '11-22-63' stays)
     parts = [x.strip() for x in t.split(' - ') if x.strip()]
     if len(parts) >= 2 and folder_narrators(item_data) and not re.search(r'\{[^}]*\}\s*$', base): parts = parts[:-1]  # '{Narrator}' is gone already
     t = ' - '.join(parts).strip()
