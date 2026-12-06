@@ -8878,6 +8878,9 @@ def process_queue(work_queue, history, failed, recheck):
                     # user 2026-11-28 ('1922', file 3 min off Audible: metadata synced, the old cover stayed): "if the book is the right one,
                     # just change it" - a recently added book takes the cover of the ASIN its metadata came from (not another edition / language)
                     cover_ok_ = cover_verified or bool(lib_ok_ and asin and not lang_conflict and not aud_data.get('related_edition'))
+                    # F516: a replacement an earlier run had decided (verified then) but ABS could not download - same ASIN, retried
+                    if not cover_ok_ and (COVER_RETRY.get(key) or {}).get('replace') and (COVER_RETRY.get(key) or {}).get('asin') == asin and not lang_conflict:
+                        cover_ok_ = True
                     if aud_data.get('cover_url') and has_cover and UPDATE_COVERS and not cover_ok_ and new_book and COVER_STATE.get(iid) != cover_token(asin):
                         logging.info("        🖼️ Cover kept: the recording is not verified (runtime ±2 min + narrator, or author and title without a narrator)")
                     # user 2026-11-22 ('Battle of the Labyrinth': runtime 6.6 min off, so no cover at all): a book WITHOUT a cover takes the cover of
@@ -8903,7 +8906,7 @@ def process_queue(work_queue, history, failed, recheck):
                             # a failed REPLACEMENT is retried too ('replace' - quick mode retries books that have a cover only for it)
                             with IO_LOCK:
                                 n_ = int((COVER_RETRY.get(key) or {}).get('n', 0)) + 1
-                                COVER_RETRY[key] = {'n': n_, 'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'replace': has_cover}
+                                COVER_RETRY[key] = {'n': n_, 'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'replace': has_cover, 'asin': asin}
                             logging.info(f"        🔁 Cover download failed (try {n_}): quick mode retries it" + (" later" if n_ < 4 else " no more - the next regular check does"))
 
                     # Chapters (user 2026-11-10): Audible's chapters for poorly chaptered files of the SAME recording, only when they fit reliably
