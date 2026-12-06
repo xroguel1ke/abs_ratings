@@ -2275,9 +2275,11 @@ def _merge_onto_file(path, data):
                     if s in v: c[s] = v[s]
                     else: c.pop(s, None)
                 cur[k] = c
-            elif b is None or (not isinstance(b, dict) and b != _fp(v)): cur[k] = v
+            elif b is None or isinstance(b, dict) or b != _fp(v): cur[k] = v  # new book / type change / changed non-dict
         for k in [k for k in base if k not in data]: cur.pop(k, None)
-        data.clear(); data.update(cur)
+        for k in [k for k in data if k not in cur]: data.pop(k, None)  # in place: parallel book threads never see an empty dict
+        for k, v in cur.items():
+            if data.get(k) is not v: data[k] = v
         return cur
     ours = {k for k, v in data.items() if base.get(k, '\0') != _fp(v)}
     for k in ours: cur[k] = data[k]
