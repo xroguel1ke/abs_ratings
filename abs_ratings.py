@@ -740,7 +740,7 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
                 # Brother" #1 was a second copy of one series - Audible's longer name of the folder series replaces it
                 x['name'], x['sequence'] = canon, a.get('sequence') or x.get('sequence')
                 notes.append(f"'{n}' -> '{canon}' (the folder's short name of Audible's series)")
-            elif not any(same(y['name'], canon) for y in out):  # ADD: 'Chains of the Fallen' is a real sub-series of Audible's 'Soul Force Saga'
+            elif not any(same(y['name'], canon) for y in out) and not __import__("abs_series").covered_by_series(canon, a.get('sequence'), out):  # ADD: 'Chains of the Fallen' is a real sub-series of Audible's 'Soul Force Saga'; F497 (round 48): not when the book step's rule says the book's series already name it (Warbreaker / The Cosmere)
                 out.append({'name': canon, 'sequence': a.get('sequence')})
                 notes.append(f"'{canon}' #{a.get('sequence') or '-'} added (Audible's series; '{n}' stays)")
         elif folder and fact(n)['folders'] == {folder} and any(same(a['name'], folder) for a in aud_series) and not any(same(y['name'], folder) for y in out):

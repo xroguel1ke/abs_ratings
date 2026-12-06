@@ -1513,7 +1513,19 @@ def covered_by_series(name, seq, series):
     ed_ = lambda n: series_key(re.sub(r'\s*[\(\[]([^()\[\]]*)[\)\]]\s*$', lambda m: ' ' if series_variant(m.group(1)) else m.group(0), n or ''))
     if mine and num(seq) is None and ed_(name) and any(series_variant(x.get('name') or '') and ed_(x.get('name')) == ed_(name) for x in series or []): return True
     # also the same name with an edition marker ('The Witcher (Full-Cast Editions)' #7 next to 'The Witcher' #7: the task drops it)
-    return bool(mine) and num(seq) is not None and any((mine <= w(x.get('name')) or series_key(name) == series_key(x.get('name') or ''))
+    # F498 (round 48): full words in ORDER (like drop_duplicate_series) - one name starts the other, or the short one ends the long one
+    # ('Wax and Wayne' / 'Mistborn, Era 2: Wax & Wayne'); a word SUBSET was too loose: 'The First Law Trilogy' #1 is no name of 'First Law
+    # World' #1, 'The Mistborn Saga' #1 none of 'Mistborn, Era 1: Original Trilogy' #1 - those umbrella series stay
+    def fw(n):
+        x = re.sub(r"[^a-z0-9\s]", ' ', fold_accents((n or '').lower()).replace("'", '').replace('&', ' and ')).split()
+        while x and x[0] in ('the', 'a', 'an'): x = x[1:]
+        return ' ' + ' '.join(x) + ' '
+    def phrase_ok(a_, b_):  # a_ = the candidate: the SHORTER name (a longer one like 'Discworld: Tiffany Aching' is still added)
+        if mine and mine == w(b_): return True  # the same words apart from generic ones ('Pern Novels [publication order]' / 'Pern')
+        a_, b_ = fw(a_), fw(b_)
+        if a_.strip() == '' or len(a_) > len(b_): return False
+        return b_.startswith(a_) or b_.endswith(a_)
+    return bool(mine) and num(seq) is not None and any((phrase_ok(name, x.get('name')) or series_key(name) == series_key(x.get('name') or ''))
                                                        and num(x.get('sequence')) == num(seq) for x in series or [])
 
 
