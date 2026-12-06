@@ -8,7 +8,7 @@ ABS does the writing itself (POST /api/tools/item/<id>/embed-metadata?forceEmbed
 goes to ABS's metadata folder), then the book is rescanned. Dependency-free (no abs_ratings import): abs_ratings.py runs it at the end
 of a quick-mode run, the web UI (webui/core.py quick_poll) uses the same checks to start a retry run for a book that had to wait.
 """
-import json, os, sys, time
+import json, os, re, sys, time
 from datetime import datetime, timezone
 
 # review 2026-12-06: EVERY open review entry blocks (chapters / replaced_file, incomplete, too_long, tmpfile, duplicate_file, nested, moved,
@@ -128,6 +128,51 @@ def open_blocks(queue, key, decisions=None, item=None, journal=None):
     return sorted(out)
 
 
+# F549 (review round 86): the series task's review list (merge_review.json) holds per-book entries ('other': maybe the wrong series on
+# the book, 'outliers': an odd genre / tag, 'languages') and uncertain series merges / author spelling variants - your decision there may
+# still change the book's series, genres, tags, language or authors. Such an entry blocks the embed until you decided it
+# (merge_decisions.json; the same actions that take it off the list: abs_series.run / webui core.set_decision).
+MERGE_DONE = ('keep', 'undone', 'merge', 'removed')
+
+
+def merge_review_file(data_dir): return os.path.join(data_dir, 'merge_review.json')        # = abs_series ctx['review_file']
+def merge_decisions_file(data_dir): return os.path.join(data_dir, 'merge_decisions.json')  # = abs_series ctx['decisions_file']
+
+
+def _named(name, names, joined, numbered):
+    """The book carries this series / author name: in the expanded item's list, or in the listing's joined string ('A #1, B' /
+    'Author, Other') - a whole entry, never a part of a longer name (F235)."""
+    n = str(name or '').strip()
+    if not n: return False
+    if any(str(x or '').strip().casefold() == n.casefold() for x in names): return True
+    tail = r'(?:\s+#[^,]*)?' if numbered else ''
+    return bool(joined) and re.search(r'(?:^|,\s*)' + re.escape(n) + tail + r'\s*(?:,|$)', str(joined), re.I) is not None
+
+
+def merge_blocks(review, key, item=None, decisions=None):
+    """Kinds of UNDECIDED merge_review.json entries that concern this book: its own entries (by key), an uncertain series merge of a
+    series it carries (same library), an author spelling variant of one of its authors (both names: 'merge as ...' may go either way)."""
+    if not isinstance(review, dict): return []
+    dec = decisions if isinstance(decisions, dict) else {}
+    md = ((item or {}).get('media') or {}).get('metadata') or {}
+    ser = [s.get('name') for s in (md.get('series') or []) if isinstance(s, dict)]
+    auth = [a.get('name') if isinstance(a, dict) else a for a in (md.get('authors') or [])]
+    out = set()
+    for sec, entries in review.items():
+        for x in (entries if isinstance(entries, list) else []):
+            if not isinstance(x, dict): continue
+            d_ = dec.get(x.get('id'))
+            if isinstance(d_, dict) and d_.get('action') in MERGE_DONE: continue
+            kind = str(x.get('kind') or sec)
+            if x.get('key') == key: out.add(kind)
+            elif kind == 'series' and x.get('lib') and str(key).startswith(f"{x.get('lib')}_") \
+                    and any(_named(n, ser, md.get('seriesName'), True) for n in (x.get('series'), x.get('other'))):
+                out.add('series merge')
+            elif kind == 'author' and any(_named(n, auth, md.get('authorName'), False) for n in (x.get('series'), x.get('other'))):
+                out.add('author spelling')
+    return sorted(out)
+
+
 def lock_state(path=None, now=None):
     """'absent' / 'present' (m4b catch-up runs) / 'invisible' (its folder is not mounted here - the check is skipped)."""
     path = path or LOCK_FILE
@@ -146,7 +191,7 @@ def busy_tasks(tasks):
     return [t for t in (tasks or []) if isinstance(t, dict) and not t.get('isFinished')]
 
 
-def why_not(key, item, embedded, tries, queue, now=None, decisions=None, journal=None):
+def why_not(key, item, embedded, tries, queue, now=None, decisions=None, journal=None, merge_review=None, merge_decisions=None):
     """None = this book may be embedded now (static checks); else (reason, final): final = never again (too old, done, given up);
     not final = wait and try at a later poll (no ASIN yet - the chain writes it 1-3 min after the import -, open review entry)."""
     if key in (embedded or {}): return 'already embedded', True
@@ -156,6 +201,7 @@ def why_not(key, item, embedded, tries, queue, now=None, decisions=None, journal
     if a > MAX_AGE_SEC: return f'added {a / 3600:.0f} h ago (more than 24 h: the files may be on the array already)', True
     if not item_asin(item): return 'no ASIN in ABS yet', False
     if (b := open_blocks(queue, key, decisions, item, journal)): return f"open review entry ({', '.join(b)})", False
+    if (b := merge_blocks(merge_review, key, item, merge_decisions)): return f"open series-task review entry ({', '.join(b)})", False  # F549
     return None
 
 

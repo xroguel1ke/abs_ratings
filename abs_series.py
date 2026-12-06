@@ -2624,7 +2624,7 @@ def run(ctx):
         # code loop 2026-12-01 (F150): the task went on with the libraries it could load - series index, review lists and report were then
         # written WITHOUT the missing library (its entries gone until the next good run). Nothing is changed or written now
         logging.error(f"   Series task stopped: library {ctx['_load_failed']} could not be loaded - index, review lists and report stay as they are (next run)")
-        return {'merges': 0, 'books_changed': 0, 'author_fixes': 0, 'authors_changed': 0}
+        return {'merges': 0, 'books_changed': 0, 'author_fixes': 0, 'authors_changed': 0, 'skipped': True}  # F550: no embed after this
     ctx['decisions'] = _load(ctx.get('decisions_file'))
     dec_start_ = json.loads(json.dumps(ctx['decisions']))  # F112: what the file held when the task started
     ctx['merge_history'] = _load(ctx.get('merges_file'))

@@ -1713,6 +1713,8 @@ def embed_why_not(key, item, asin=None):
     with IO_LOCK:
         queue_ = rw_json(REVIEW_FILE, track=False) or []
         dec_ = rw_json(os.path.join(SCRIPT_DIR, 'review_decisions.json'), track=False) or {}  # F546 (round 84): your decisions (open_blocks)
+        mrv_ = rw_json(EN.merge_review_file(SCRIPT_DIR), track=False) or {}  # F549 (round 86): the series task's review list
+        mdec_ = rw_json(EN.merge_decisions_file(SCRIPT_DIR), track=False) or {}
     # F503 (round 51): the file differs from its chapter fingerprint (the chain swapped it) - the chapter check runs first, else
     # forceEmbedChapters writes ABS's OLD chapter times into the new file
     fp_old_ = (EN.load(EN.chapter_files_path(SCRIPT_DIR)) or {}).get(key)
@@ -1724,7 +1726,8 @@ def embed_why_not(key, item, asin=None):
     except (OSError, ValueError): ov_now_ = OVERRIDES.get(key)
     if (ov_now_ or {}) != (OVERRIDES.get(key) or {}): return ('your book-page change waits for its run', False)
     if fp_old_ and EN.file_print(item) and fp_old_ != EN.file_print(item): return ('the audio file changed: chapter check first', False)
-    return EN.why_not(key, item, EN.load(EN.embedded_file(SCRIPT_DIR)), EN.load(EN.tries_file(SCRIPT_DIR)), queue_, decisions=dec_, journal=CHANGES_FILE)
+    return EN.why_not(key, item, EN.load(EN.embedded_file(SCRIPT_DIR)), EN.load(EN.tries_file(SCRIPT_DIR)), queue_, decisions=dec_, journal=CHANGES_FILE,
+                     merge_review=mrv_, merge_decisions=mdec_)
 
 def embed_clears_subtitle(key, item, asin):
     """file_tag_subtitle guard (user decision 2026-12-06: never embed a wrong value ABS holds). When this book is embedded at the end of
@@ -9985,7 +9988,10 @@ def main():
         if not DRY_RUN: rw_json(FILLED_NARR_FILE, sorted(FILLED_NARR))
 
     series_result = {}
-    if (SERIES_MERGE or LIBRARY_REPORT) and (not ONLY_ITEMS or FOLLOW_UP_TASKS):  # user 2026-11-15: 'only new' left merges + missing list undone
+    # F550 (review round 86): the embed runs after the series task because that task may still rename a series / author - when it was due
+    # but failed or stopped early (library listing failed), its changes and review entries (F549) are missing: no embed in this run
+    series_due_, series_done_ = (SERIES_MERGE or LIBRARY_REPORT) and (not ONLY_ITEMS or FOLLOW_UP_TASKS), False
+    if series_due_:  # user 2026-11-15: 'only new' left merges + missing list undone
         lib_written = set()
         def lib_update(iid, key, *a, **kw):  # library-task writes are OUR writes: not a 'manual update' in the next run
             scan_gate()  # no write while an ABS scan runs (it would overwrite it)
@@ -10012,6 +10018,7 @@ def main():
                 'new_book_days': NEW_BOOK_DAYS,
                 'extra': {'author_notes': AUTHOR_NOTES, 'unmapped_genres': UNMAPPED_GENRES},
             })
+            series_done_ = not (series_result or {}).get('skipped')
             stats['series_merged'] = series_result.get('merges', 0)
             if not DRY_RUN and AUD_GENRES: rw_json(AUD_GENRES_FILE, {'genres': sorted(AUD_GENRES)})
             if not DRY_RUN: rw_json(GENRE_DROPS_FILE, GENRE_DROPS); rw_json(GENRE_SERIES_DROPS_FILE, GENRE_SERIES_DROPS); rw_json(GENRE_LADDERS_FILE, GENRE_LADDERS)
@@ -10025,8 +10032,11 @@ def main():
             logging.error("abs_series.py not found next to abs_ratings.py - series task skipped.")
         except Exception as e:
             logging.exception(f"Series task failed: {e}"); TASK_FAILED.add('series task failed')
-    try: embed_new_books()  # user decision 2026-12-06: after the series task (it may still rename a series), before the fingerprints
-    except Exception as e: logging.exception(f"Embedding the metadata failed: {e}")
+    if series_due_ and not series_done_:  # F550: not final - quick mode starts another run for the book (within 24 h)
+        if embed_on(): logging.info("   🏷️ Metadata not embedded: the series & library task did not finish in this run (it may still change series / authors) - tried again at the next quick-mode poll")
+    else:
+        try: embed_new_books()  # user decision 2026-12-06: after the series task (it may still rename a series), before the fingerprints
+        except Exception as e: logging.exception(f"Embedding the metadata failed: {e}")
     try: refresh_own_fingerprints()
     except Exception as e: logging.warning(f"Fingerprint refresh failed: {e}")
     if MISSING_SERIES and (not ONLY_ITEMS or FOLLOW_UP_TASKS) and USE_AUDIBLE_API and 'audible' not in SOURCE_DOWN:
