@@ -620,7 +620,8 @@ def test_subtitle_that_is_only_the_series_name_goes():
     import abs_series as S
     assert S.clean_series_label_subtitle('Arc of a Scythe', [{'name': 'Arc of a Scythe', 'sequence': '2'}]) == ''
     assert S.clean_series_label_subtitle('The Divine Cities', [{'name': 'Divine Cities', 'sequence': '2'}]) == ''
-    assert S.clean_series_label_subtitle('A Divine Cities Novel', [{'name': 'The Divine Cities', 'sequence': '2'}]) == 'A Divine Cities Novel'
+    # F558 (user 2026-12-06): the own series as a tagline goes too (was kept)
+    assert S.clean_series_label_subtitle('A Divine Cities Novel', [{'name': 'The Divine Cities', 'sequence': '2'}]) == ''
     assert S.clean_series_label_subtitle('Arc of a Scythe', [{'name': 'Other', 'sequence': '2'}]) == 'Arc of a Scythe'
 
 

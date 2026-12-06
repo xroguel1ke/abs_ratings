@@ -475,6 +475,16 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'Star Wars: Dark Force Rising', 'Star Wars: The Thrawn Trilogy, Book 3: The Last Command' -> 'Star Wars: The Last Command'; not 'Vol. N', not before a format label /
   tagline) and a SHORT series-name part + own number in front when the rest is Audible's title ('Prydain 03 - The Castle of Llyr'; the full series name in front stays:
   F460/F466). Library-wide last title step (also no_ratings_yet books); library impact 6 titles. tests/test_behaviour_r93.py.
+  F558-F562 (field loop titles round 1, user decisions 2026-12-06; library-wide last title / subtitle step, locks + undo rule as before):
+  F558 a subtitle that only names an OWN series without a number goes ('A Discworld Novel', 'Ein Scheibenwelt-Roman', 'Drenai Series', 'Green Bone';
+  series_tagline558) - genre taglines ('A LitRPG Adventure') and collections ('The Cosmere Collection', '... Novellas') stay. F559 a title that is only
+  the own label ('Chrysalis 6', '12 Miles Below II') -> Audible's volume name of the same recording ('Antvance into the Unknown'; label_title_volume),
+  not when the series' other library volumes mostly keep the bare label (Sword Art Online; label_title_siblings). F560 zero-padded own volume number
+  after Vol./Volume/Book ('Ishura, Vol. 05' -> 'Vol. 5'; unpad_title_number). F561 own label under another spelling of the series ('Dragonriders of Pern,
+  Book 18' on Pern #18, 'Book Six in the Dune Chronicles', 'The First Book of X', '(Book of the Dead 5)' / '(The System Apocalypse)' in brackets;
+  own_alias_label561) - sub-series / other numbers stay (Drizzt, Light of Terra, Moreta). F562 a subtitle the title already ends with goes (Faraway
+  Paladin). F557 guard: the bare '<series> N' tail needs a 2+ word head or Audible's title ('Mission: Apollo 13' stays). Library impact: 13 titles,
+  93 subtitles. tests/test_behaviour_r94.py.
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
   F60: an EMPTY narrator field takes the file's comment tag 'Read by A & B' (whole tag, person names only - Dune, George Guidall).

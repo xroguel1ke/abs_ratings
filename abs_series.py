@@ -1950,6 +1950,55 @@ def joined_label_parts(t):
     return parts if len(parts) >= 2 else None
 
 
+_SER_TAG558 = re.compile(r"(?i)^\s*(?:an?|ein|eine|the)\s+(.+?)(?:\s+|-)(?:novels?|novellas?|books?|stor(?:y|ies)|tales?|memoirs?|mystery|"
+                         r"thriller|roman|novelle|geschichte|abenteuer)\s*$")
+
+
+def series_tagline558(sub, series):
+    """F558 (user 2026-12-06, field loop titles): the subtitle only names one of the book's OWN series, without a number ('A Discworld
+    Novel', 'A Mistborn Novel' on The Mistborn Saga, 'Ein Scheibenwelt-Roman', 'Drenai Series', 'Green Bone' on The Green Bone Saga,
+    'A Memoir by Lady Trent' on Memoirs by Lady Trent). Genre taglines ('An Apocalypse LitRPG', 'A LitRPG Adventure') name no series: stay."""
+    s = (sub or '').strip()
+    # a collection names what the book is ('The Cosmere Collection', 'The Throne of Glass Novellas') - stays
+    if not s or re.search(r'\d', s) or re.search(r'(?i)\b(?:collection|anthology|omnibus|novellas|stories)\b', s): return False
+    cands = [s, re.sub(r'(?i)^(?:an?|ein|eine)\s+', '', s)] + ([m.group(1)] if (m := _SER_TAG558.match(s)) else [])
+    # "Ranger's Apprentice (chronological order)": the reading-order note is no part of the name
+    names = [re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(x.get('name') or '')).strip() for x in series or [] if isinstance(x, dict) and x.get('name')]
+    return any(len(series_key(c)) >= 3 and _same_series_name(c, nm) for c in cands for nm in names)
+
+
+_ORD561 = {w: i for i, w in enumerate('first second third fourth fifth sixth seventh eighth ninth tenth'.split(), 1)}
+_ALIAS_TAIL561 = frozenset({'chronicles', 'chronicle', 'series', 'saga', 'sequence', 'cycle', 'novels', 'books', 'trilogy'})
+
+
+def _alias_name561(lbl, name):
+    """F561: the label's series name is the book's series under another spelling - 'the Dune Chronicles' (the name + generic words),
+    'Dragonriders of Pern' / 'A Novel of the Dresden Files' (one or two words + 'of' before the name). A sub-series is none: a name with
+    ':' / ' - ' / brackets ('Legend of Drizzt: Homecoming') or other words in front ('Last Chronicles of Thomas Covenant')."""
+    if not lbl or not name or re.search(r':|\s[-–]\s|[()\[\]]', lbl): return False
+    if _same_series_name(lbl, name): return True
+    lw, nw = _lbl_words(lbl).split(), _lbl_words(name).split()
+    while lw and lw[-1] in _ALIAS_TAIL561: lw.pop()
+    while nw and nw[-1] in _ALIAS_TAIL561: nw.pop()
+    if not lw or not nw or not any(len(x) >= 3 for x in nw): return False
+    if lw == nw: return True
+    pre = lw[:-len(nw)] if len(lw) > len(nw) and lw[-len(nw):] == nw else []
+    if pre and pre[-1] == 'the': pre = pre[:-1]
+    return 2 <= len(pre) <= 3 and pre[-1] == 'of'
+
+
+def own_alias_label561(t, series):
+    """F561 (user 2026-12-06, field loop titles): the subtitle is the book's OWN series label (its own number) under another spelling of the
+    series name: 'Dragonriders of Pern, Book 18' on Pern #18, 'Book Six in the Dune Chronicles' on Dune #6, 'The First Book of
+    Nampeshiweisit' on Nampeshiweisit #1. Labels of another volume / sub-series stay (F373 / F450: Drizzt, Light of Terra)."""
+    t = _label_text(t)
+    t = re.sub(r'(?i)^(?:the\s+)?(' + '|'.join(_ORD561) + r')\s+(?:book|volume|part)\s+(of|in)\s+', lambda m: f"Book {_ORD561[m.group(1).lower()]} {m.group(2)} ", t)
+    if m := re.match(rf'^(.+?)[,:]?\s+{_LBL_WORD}\s+(\d+(?:\.\d+)?)$', t, re.I): name, n = m.group(1), m.group(2)
+    elif m := re.match(rf'^{_LBL_WORD}\s+(\d+(?:\.\d+)?)\s+(?:of|in)\s+(.+)$', t, re.I): name, n = m.group(2), m.group(1)
+    else: return False
+    return any(_alias_name561(name, x.get('name')) for x in series or [] if isinstance(x, dict) and _own_number(n, [x]))
+
+
 def clean_series_label_subtitle(sub, series, lang=None):
     """A subtitle that only names the book's own series and number goes ('Defiance of the Fall, Book 6' -> ''), a trailing one in
     brackets too ('A LitRPG Adventure (Defiance of the Fall, Book 5)' -> 'A LitRPG Adventure'). user 2026-11-15: the series field holds
@@ -1976,6 +2025,14 @@ def clean_series_label_subtitle(sub, series, lang=None):
     # loop 2026-11-29 ('Thunderhead' / 'Arc of a Scythe', 'City of Blades' / 'The Divine Cities', 23 books): the subtitle is exactly the
     # book's own series name - the series field holds it (the rule of 2026-11-15 without a number)
     if any(_lbl_words(sub) and _lbl_words(sub) == _lbl_words(x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')): return ''
+    # F558 (user 2026-12-06): the own series as a tagline without a number ('A Discworld Novel', 'Drenai Series'); genre taglines stay
+    if series_tagline558(sub, series): return ''
+    # F561 (user 2026-12-06): the own label under another spelling of the series ('Dragonriders of Pern, Book 18' on Pern #18), also after
+    # an own-series tagline ('A Cosmere Novel Secret Projects, Book 5')
+    if own_alias_label561(sub, series): return ''
+    w561 = sub.split()
+    if any((_subtitle_label(' '.join(w561[i:]), series) or own_alias_label561(' '.join(w561[i:]), series)) and _SER_TAG558.match(' '.join(w561[:i]))
+           and series_tagline558(' '.join(w561[:i]), series) for i in range(1, len(w561))): return ''
     if _MARKETING.search(sub) or _EDITION.search(sub): return ''
     if re.fullmatch(r'(?i)\W*(?:light novel|novel|unabridged|ungek(?:ü|ue)rzt|audiobook|hörbuch)\W*', sub): return ''
     if str(lang or '').lower() in ('english', 'eng', 'en'):
@@ -1983,7 +2040,10 @@ def clean_series_label_subtitle(sub, series, lang=None):
         f, e = sum(x in FOREIGN_WORDS for x in w), sum(x in ENDE_WORDS for x in w)
         if e == 0 and (f >= 2 or (f >= 1 and re.search(r'[à-ÿ]', sub.lower()))) or foreign_series_name(sub): return ''
     m = re.match(r'^(.*\S)\s*\(([^()]+)\)\s*$', sub)
-    if m and _subtitle_label(m.group(2), series):
+    # F561: also an own label without a word ('A LitRPG Adventure (Book of the Dead 5)'), under another spelling, or the own series name
+    # alone ('System Apocalypse Book 10 (The System Apocalypse)') in the brackets
+    if m and (_subtitle_label(m.group(2), series) or series_label(_label_text(m.group(2)), series) or own_alias_label561(m.group(2), series)
+              or any(len(series_key(m.group(2))) >= 3 and series_key(m.group(2)) == series_key(x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name'))):
         rest = m.group(1).strip(' ,:-')
         if re.fullmatch(r'(?i)light novel|novel|unabridged|ungek(?:ü|ue)rzt', rest): return ''  # 'Light Novel (Mushoku Tensei, Book 28)'
         # loop 2026-11-30 (F85): the rest can be a label of the book's own series too ('Multiverse Space, Book 1 (Dimension Space, Book 4)'

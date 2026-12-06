@@ -2556,6 +2556,51 @@ def _sl557(t, series):
     from abs_series import series_label as _sl
     return bool(_sl(t, series))
 
+def unpad_title_number(title, series):
+    """F560 (user 2026-12-06, field loop titles): a zero-padded file-name number after a volume word ('Ishura, Vol. 05', 'The Rising of the
+    Shield Hero Volume 08') -> 'Vol. 5' / 'Volume 8' - only when it is the book's own series number (years, '007' without a volume word stay)."""
+    own = {float(q) for x in series or [] if re.fullmatch(r'\d+(?:\.\d+)?', q := str(x.get('sequence') or '').strip())}
+    return re.sub(r'(?i)(\b(?:vol\.|volume|book|band|teil|part)\s+|#\s*)0+(\d{1,3}(?:\.\d+)?)\b(?![.,]\d)',
+                  lambda m: m.group(1) + m.group(2) if float(m.group(2)) in own else m.group(0), title or '')
+
+def label_title_volume(title, series, aud_title, subtitle=None):
+    """F559 (user 2026-12-06, field loop titles): the title is only an own series label ('Chrysalis 6', '12 Miles Below II', 'X, Vol. 3') and
+    Audible's title of the recording is that label + ': ' + the volume's own name ('Chrysalis 6: Antvance into the Unknown') -> the name.
+    Not a genre tagline / format label / series label / marketing line, not the subtitle the book has already. None = no such case."""
+    from abs_series import series_label as _sl, _label_text as _lt, _roman as _rn, _subtitle_label as _sbl, marketing_subtitle as _mks
+    n = lambda x: normalize_title_text(x or '')
+
+    def num(t):
+        t = (t or '').strip()
+        if rm_ := re.match(r'^(.*\S)\s+([IVXL]{1,6})$', t): t = f"{rm_.group(1)} {_rn(rm_.group(2))}"
+        lb_ = _sl(_lt(t), series or [])
+        return float(lb_[1]) if lb_ else None
+    if not (title and aud_title) or num(title) is None or not (m := re.match(r'^(.+?)\s*:\s+(.+)$', aud_title.strip())): return None
+    v = m.group(2).strip()
+    if n(m.group(1)) != n(title) or ':' in v or len(n(v)) < 3 or _sbl(v, series or []) or _mks(v) or RE_GENERIC_SUBTITLE.fullmatch(v) \
+            or n(v) == n(subtitle) or re.search(r'\d', v) \
+            or re.search(r'(?i)\b(?:light novel|unabridged|ungek(?:ü|ue)rzt|audiobook|h(?:ö|oe)rbuch|edition|novel(?:la)?|litrpg|gamelit)\b', v) \
+            or re.match(r'(?i)^an?\s.*\b(?:fantasy|sci-?fi|adventure|saga|thriller|epic|progression|cultivation|isekai|xianxia|wuxia|romance|series)\b', v):
+        return None
+    return v
+
+def label_title_siblings(lib_id, key, series):
+    """F559: the series' OTHER library volumes are mostly (>= half, at least one) titled with the bare label too ('Sword Art Online 6' ...
+    with the arc as subtitle) - the library's form for that series: kept."""
+    from abs_series import _label_text as _lt, _roman as _rn, _same_series_name as _ssn
+    books = {}
+    for x in series or []:
+        nm = str((x or {}).get('name') or '').strip()
+        for b in SERIES_BOOKS.get((lib_id, nm.lower())) or [] if nm else []:
+            if b.get('key') != key and (t := str(b.get('title') or '').strip()): books[b.get('key')] = t
+
+    def bare(t):
+        if rm_ := re.match(r'^(.*\S)\s+([IVXL]{1,6})$', t): t = f"{rm_.group(1)} {_rn(rm_.group(2))}"
+        m = re.match(r'(?i)^\s*(.+?)(?:[,:]?\s+(?:books?|volume|vol\.|band|teil|part)\s+|\s*#\s*|\s+)\d+(?:\.\d+)?\s*$', _lt(t))
+        return bool(m) and any(_ssn(m.group(1), x.get('name')) for x in series or [] if x.get('name'))
+    lb = [t for t in books.values() if bare(t)]
+    return bool(lb) and len(lb) * 2 >= len(books)
+
 def title_series_tail(title, series, aud_title=None):
     """'Shaman's Crossing, Book One of the Soldier Son Trilogy' / 'X: Soldier Son Trilogy, Book 1' / 'X (Soldier Son Trilogy #1)' / 'X - Book 1 of the
     Soldier Son Trilogy': the title ends with one of the book's OWN series names + its own number -> the title without it, else None.
@@ -2590,7 +2635,10 @@ def title_series_tail(title, series, aud_title=None):
         # F557 (import 2026-12-06): ': <series name> <own number>' without a label word ('A Time of Blood: Of Blood and Bone 2') and a
         # label naming a PART of the series name ('Star Wars: Dark Force Rising: The Thrawn Trilogy, Book 2' in 'Star Wars - The Thrawn
         # Trilogy - Legends' #2) are the same series label
-        if tail and ((m.group(0).strip() in (':', '-', '–') and named(tail) and _sl557(tail, series)) or _part_label557(tail_f, series)) \
+        # F557 guard (field loop 2026-12-06): the bare form needs a head that is a title of its own - two words or more, or Audible's
+        # title ('Mission: Apollo 13' in 'Apollo' #13 never becomes 'Mission')
+        own_h557 = len(re.findall(r'[^\W_]+', t[:m.start()])) >= 2 or bool(aud_title and n(t[:m.start()]) == n(aud_title))
+        if tail and ((m.group(0).strip() in (':', '-', '–') and named(tail) and _sl557(tail, series) and own_h557) or _part_label557(tail_f, series)) \
                 and (h := ok_head(t[:m.start()])): return h
     # F557: the label in the MIDDLE, after a part of the same series name ('Star Wars: The Thrawn Trilogy, Book 3: The Last Command' ->
     # 'Star Wars: The Last Command'). 'Vol. N' (light-novel style) stays, and the rest must be a title - no format label / genre tagline
@@ -8050,13 +8098,26 @@ def process_queue(work_queue, history, failed, recheck):
                                 break
                         # 2026-11-28 (Audible's own title 'Shaman's Crossing, Book One of the Soldier Son Trilogy'): the book's OWN series label
                         # at the end of the title goes, the series field holds it - only for recently added books (the library stays as it is)
+                        # F560 (user 2026-12-06): a zero-padded own volume number ('Ishura, Vol. 05', 'Shield Hero Volume 08') -> 'Vol. 5'
+                        pad_t = unpad_title_number(new_t, ser_now) if lib_ok_ and new_t else new_t
+                        pad_t, new_t = (pad_t != new_t), pad_t
                         lbl_t = title_series_tail(new_t, ser_now, aud_title) if lib_ok_ and new_t else None
                         if lbl_t: new_t = lbl_t
+                        # F559 (user 2026-12-06): the title is only the own series label ('Chrysalis 6') and Audible's title of the same recording
+                        # names the volume ('Chrysalis 6: Antvance into the Unknown') -> only the volume's name; the series field holds the
+                        # label. Not when the series' other library volumes keep the bare label too (Sword Art Online 6-22 + arc subtitle)
+                        vol_t = None
+                        if lib_ok_ and not lbl_t and not tag_s and not aud_data.get('related_edition') \
+                                and (vol_t := label_title_volume(new_t, ser_now, aud_title, abs_updates.get('subtitle', meta.get('subtitle')))) \
+                                and (verified_recording(abs_dur, meta.get('narrators'), authors, aud_data) or same_recording_loose(abs_dur, meta.get('narrators'), aud_data)) \
+                                and not label_title_siblings(lib_id, key, ser_now):
+                            new_t = vol_t
+                        else: vol_t = None
                         if new_t and new_t == title and cur_t != title:  # an earlier rule set Audible's glued title, this step cuts it back: no change
                             abs_updates.pop('title', None); log_updates[:] = [x for x in log_updates if not x.startswith('Title:')]
                         elif new_t and new_t != cur_t:
                             abs_updates['title'] = new_t
-                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'format label'})")
+                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'format label'})")
                             old_s_ = abs_updates.get('subtitle', meta.get('subtitle')) or ''
                             if tag_s and 'lock_subtitle' not in tags and old_s_ != tag_s:
                                 abs_updates['subtitle'] = tag_s
@@ -8089,6 +8150,11 @@ def process_queue(work_queue, history, failed, recheck):
                     if new_s and len(normalize_title_text(new_s).split()) >= 1 and (not aud_title or normalize_title_text(t_fin).startswith(normalize_title_text(aud_title))) \
                             and (normalize_title_text(new_s) == normalize_title_text(t_fin) or f" {normalize_title_text(new_s)} " in f" {normalize_title_text(t_fin)} "):
                         new_s = ''  # subtitle loop 2026-11-15: the subtitle repeats the title ('Clariel: The Lost Abhorsen' + 'The Lost Abhorsen')
+                    if new_s and any(normalize_title_text(t_fin[m562.end():]) == normalize_title_text(new_s) for m562 in re.finditer(r'\s*:\s+|\s+[-–]\s+', t_fin)
+                                     if normalize_title_text(t_fin[:m562.start()])):
+                        # F562 (user 2026-12-06): the title already ends with the subtitle - also when Audible's title differs ('The Faraway
+                        # Paladin: The Boy in the City of the Dead' + that subtitle; Audible 'The Faraway Paladin: Volume 1')
+                        new_s, sub_why_ = '', 'repeats the title'
                     if lib_ok_ and new_s and (m_ov := re.match(r'^(.*?\D)\s*(\d+(?:\.\d+)?)\s*$', new_s)) and normalize_title_text(m_ov.group(1)) \
                             and (t_ov := re.search(re.escape(normalize_title_text(m_ov.group(1))) + r'\s*(\d+(?:\.\d+)?)', normalize_title_text(t_fin))) \
                             and float(t_ov.group(1)) != float(m_ov.group(2)):

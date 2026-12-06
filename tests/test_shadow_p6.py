@@ -109,7 +109,8 @@ def test_f463_series_label_subtitles():
     assert A.new_book_subtitle('Shadow of Terra, Book 2', [S('The Duchy of Terra', '8')], [P('The Duchy of Terra', '8')], 'English') == 'Shadow of Terra, Book 2'
     c = B.clean_series_label_subtitle
     assert c('Chainfire Trilogy, Part 3, Sword of Truth, Book 11', [S('Sword of Truth', '11')], 'English') == 'Chainfire Trilogy, Part 3, Sword of Truth, Book 11'
-    assert c('A Discworld Novel', [S('Discworld', '4')], 'English') == 'A Discworld Novel'
+    assert c('A Discworld Novel', [S('Discworld', '4')], 'English') == ''  # F558 (user 2026-12-06): the own series tagline goes (was kept)
+    assert c('A Discworld Novel', [S('Ankh-Morpork City Watch', '4')], 'English') == 'A Discworld Novel'  # another series' tagline stays
     assert c('Book 3, 4', [S('Discworld', '3')], 'English') == 'Book 3, 4'
     assert c('The Wandering Inn Series, Book 2: Parts 1 and 2', [S('The Wandering Inn', '3')], 'English') != ''  # another number
     assert B.joined_label_parts('Legend of the Arch Magus, Book 5, 6') is None
