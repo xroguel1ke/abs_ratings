@@ -227,6 +227,10 @@ def verify(req):
         # is common - accepted up to 3 % ONLY when the file's narrator tag names Audible's narrator (positive evidence);
         # the same safety checks as without chapter proof follow (same-length sibling, same-length library book)
         narr_ok = bool(tag_narr) and bool(nk(tag_narr) & nk(p.get("narrators_raw")))
+        if proof and not (0 < diff <= 0.03 * rt):
+            # F521 (round 61): chapter marks at Audible's starts prove the VOLUME, not a complete file - anchor_align also matches marks
+            # past the file's end (a cut-off download) and a second book appended after them (bundle): only extra material up to 3 %
+            why.append(f"runtime {diff:+.0f} s from Audible although the chapter marks match ({proof}): incomplete file or bundle"); return out
         if not proof and not (narr_ok and abs(diff) <= 0.03 * rt):
             why.append(f"runtime {diff:+.0f} s from Audible"); return out
         if not proof:
