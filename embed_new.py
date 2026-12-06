@@ -8,10 +8,12 @@ ABS does the writing itself (POST /api/tools/item/<id>/embed-metadata?forceEmbed
 goes to ABS's metadata folder), then the book is rescanned. Dependency-free (no abs_ratings import): abs_ratings.py runs it at the end
 of a quick-mode run, the web UI (webui/core.py quick_poll) uses the same checks to start a retry run for a book that had to wait.
 """
-import json, os, time
+import json, os, sys, time
 from datetime import datetime, timezone
 
-BLOCK_KINDS = ('title', 'subtitle', 'series', 'authors', 'narrators', 'asin', 'identity')  # open review entry of these -> wait
+# review 2026-12-06: EVERY open review entry blocks (chapters / replaced_file, incomplete, too_long, tmpfile, duplicate_file, nested, moved,
+# description ...: forceEmbedChapters=1 would write wrong chapters / data into the file) - except Hardcover (another source disagrees)
+NON_BLOCK_KINDS = ('hardcover',)
 MAX_AGE_SEC = 24 * 3600   # added to ABS within this time = files still on the cache (the mover runs at night)
 MAX_TRIES = 3             # failed embeds per book, then it is given up (logged)
 TASK_WAIT_SEC = 30 * 60   # wait at most this long for ABS's embed task
@@ -49,9 +51,9 @@ def item_asin(item):
 
 
 def open_blocks(queue, key):
-    """Kinds of OPEN review entries of this book that block the embed (metadata may still change)."""
-    return sorted({x.get('kind') for x in (queue if isinstance(queue, list) else []) if isinstance(x, dict) and x.get('key') == key
-                   and x.get('kind') in BLOCK_KINDS and x.get('status', 'open') == 'open'})
+    """Kinds of OPEN review entries of this book that block the embed (metadata / chapters / file may still change)."""
+    return sorted({str(x.get('kind')) for x in (queue if isinstance(queue, list) else []) if isinstance(x, dict) and x.get('key') == key
+                   and x.get('kind') not in NON_BLOCK_KINDS and x.get('status', 'open') == 'open'})
 
 
 def lock_state(path=None, now=None):
@@ -108,11 +110,13 @@ def get_tasks(session, abs_url, timeout=15):
 
 def embed_book(session, abs_url, iid, sleep=None, monotonic=None, wait_sec=None):
     """ABS writes the book's metadata (and chapters) into its audio files, keeping a backup; waits for ABS's task; rescans the book.
-    Returns None on success, else the error text (nothing is rescanned after a failed / unfinished embed)."""
+    Returns (embedded, message): (False, error) = not embedded (a failure, tried again); (True, None) = done; (True, warning) = ABS took
+    the embed but the wait timed out or the rescan failed - counts as embedded (review 2026-12-06: a second embed would replace ABS's
+    backup=1 copy of the ORIGINAL file with the already embedded one). Nothing is rescanned after a failed / unfinished embed."""
     sleep, monotonic = sleep or (lambda s_: time.sleep(s_)), monotonic or time.monotonic
     wait_sec = TASK_WAIT_SEC if wait_sec is None else wait_sec
     r = session.post(f"{abs_url}/api/tools/item/{iid}/embed-metadata", params={'forceEmbedChapters': '1', 'backup': '1'}, timeout=60)
-    if r.status_code != 200: return f"embed request refused (HTTP {r.status_code}: {str(getattr(r, 'text', ''))[:120]})"
+    if r.status_code != 200: return False, f"embed request refused (HTTP {r.status_code}: {str(getattr(r, 'text', ''))[:120]})"
     t0, mine = monotonic(), None
     while True:
         sleep(TASK_POLL_SEC)
@@ -124,9 +128,62 @@ def embed_book(session, abs_url, iid, sleep=None, monotonic=None, wait_sec=None)
             # done: nothing unfinished / queued - and our task was seen (a task not listed yet within the first minute is still starting)
             if not busy_tasks(tasks) and (mine is not None or monotonic() - t0 >= 60): break
         if monotonic() - t0 > wait_sec:
-            return f"ABS task not finished after {wait_sec // 60} min" if tasks is not None else f"ABS tasks not readable ({err})"
+            return True, (f"ABS task not finished after {wait_sec // 60} min" if tasks is not None else f"ABS tasks not readable ({err})") \
+                + " - counted as embedded (no second embed), not rescanned"
     if mine and (mine.get('isFailed') or mine.get('error')):
-        return f"ABS embed task failed: {str(mine.get('error') or mine.get('description') or '')[:200]}"
-    r = session.post(f"{abs_url}/api/items/{iid}/scan", timeout=300)
-    if r.status_code != 200: return f"embedded, but the rescan was refused (HTTP {r.status_code})"
-    return None
+        return False, f"ABS embed task failed: {str(mine.get('error') or mine.get('description') or '')[:200]}"
+    try: r = session.post(f"{abs_url}/api/items/{iid}/scan", timeout=300)
+    except Exception as e: return True, f"embedded, but the rescan failed ({type(e).__name__}: {e})"[:300]
+    if r.status_code != 200: return True, f"embedded, but the rescan was refused (HTTP {r.status_code})"
+    return True, None
+
+
+def file_print(item):
+    """= chapter_audio.file_print / webui.core.file_print (tests keep them equal): size|length of the book's audio, None before a scan."""
+    m = (item or {}).get('media') or {}
+    try: size, dur = int(m.get('size') or 0), float(m.get('duration') or 0)
+    except (TypeError, ValueError): return None
+    return f"{size}|{round(dur)}" if size and dur else None
+
+
+def chapter_files_path(data_dir): return os.path.join(data_dir, 'cache', 'chapter_files.json')  # = chapter_check.FILES_FILE
+
+
+def refresh_chapter_fingerprints(session, abs_url, data_dir, keys, dry=False, log=print):
+    """Fingerprints in cache/chapter_files.json for the given books (lib_item keys) from ABS's current item - as the quick-mode embed
+    does after its rescan, so the next chapter check / quick mode does not take embedded files for files the chain replaced. For an embed
+    done outside quick mode (one-off). Every given key is set (whatever print it had): only pass books whose files were embedded and NOT
+    swapped since. Run it while no script runs (chapter_check writes the same file). Returns {'changed', 'same', 'failed'}."""
+    path = chapter_files_path(data_dir)
+    prints = load(path)
+    out = {'changed': 0, 'same': 0, 'failed': 0}
+    for key in dict.fromkeys(k.strip() for k in keys if k and k.strip()):
+        iid = key.partition('_')[2]
+        try: fp = file_print(session.get(f"{abs_url}/api/items/{iid}", params={'expanded': 1}, timeout=30).json())
+        except Exception as e: fp = None; log(f"  {key}: not readable ({type(e).__name__})")
+        if not fp: out['failed'] += 1; continue
+        if prints.get(key) == fp: out['same'] += 1; continue
+        log(f"  {key}: {prints.get(key)} -> {fp}"); prints[key] = fp; out['changed'] += 1
+    if out['changed'] and not dry: save(path, prints)
+    log(f"chapter_files.json: {out['changed']} changed, {out['same']} already current, {out['failed']} not readable{' (DRY: nothing saved)' if dry else ''}")
+    return out
+
+
+if __name__ == '__main__':
+    # docker exec absRatings python /app/embed_new.py --refresh-prints [--dry] (--keys-file /config/keys.txt | KEY ...)
+    import argparse, requests
+    ap = argparse.ArgumentParser(description='Refresh chapter_files.json fingerprints of embedded books')
+    ap.add_argument('--refresh-prints', action='store_true', required=True)
+    ap.add_argument('--dry', action='store_true', help='only show the changes')
+    ap.add_argument('--keys-file', help='one lib_item key per line')
+    ap.add_argument('keys', nargs='*')
+    a = ap.parse_args()
+    cfg_ = os.getenv('CONFIG_DIR') or os.getenv('DATA_DIR') or '/config'
+    st_ = load(os.path.join(cfg_, 'settings.json'))
+    url_, tok_ = (os.getenv('ABS_URL') or st_.get('ABS_URL') or '').rstrip('/'), os.getenv('API_TOKEN') or st_.get('API_TOKEN') or ''
+    if not url_ or not tok_: sys.exit('ABS_URL / API_TOKEN missing (settings.json in CONFIG_DIR or environment)')
+    keys_ = list(a.keys) + (open(a.keys_file, encoding='utf-8').read().split() if a.keys_file else [])
+    if not keys_: sys.exit('no keys given')
+    ses_ = requests.Session(); ses_.headers.update({'Authorization': f'Bearer {tok_}'})
+    r_ = refresh_chapter_fingerprints(ses_, url_, cfg_, keys_, dry=a.dry)
+    sys.exit(1 if r_['failed'] else 0)

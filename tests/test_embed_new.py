@@ -27,13 +27,14 @@ class R:
 
 class FakeABS:
     """ABS with an item, a task list and the embed / scan endpoints."""
-    def __init__(self, it, tasks=None, embed_code=200, task_failed=False):
+    def __init__(self, it, tasks=None, embed_code=200, task_failed=False, scan_code=200, scan_raise=False, task_hangs=False):
         self.it, self.posts, self.tasks, self.embed_code, self.task_failed = it, [], tasks, embed_code, task_failed
+        self.scan_code, self.scan_raise, self.task_hangs = scan_code, scan_raise, task_hangs
         self.embedded = False
     def get(self, url, **k):
         if url.endswith('/api/tasks'):
             if self.tasks is not None: return R(js=self.tasks)
-            t = [{'action': 'embed-metadata', 'data': {'libraryItemId': IID}, 'isFinished': True, 'isFailed': self.task_failed,
+            t = [{'action': 'embed-metadata', 'data': {'libraryItemId': IID}, 'isFinished': not self.task_hangs, 'isFailed': self.task_failed,
                   'error': 'ffmpeg failed' if self.task_failed else None}] if self.embedded else []
             return R(js={'tasks': t, 'queuedTaskData': {}})
         if f'/api/items/{IID}' in url:
@@ -43,7 +44,8 @@ class FakeABS:
     def post(self, url, **k):
         self.posts.append((url, k.get('params')))
         if 'embed-metadata' in url: self.embedded = self.embed_code == 200; return R(self.embed_code)
-        return R(200, {'result': 'UPDATED'})
+        if self.scan_raise: raise ConnectionError('scan timed out')
+        return R(self.scan_code, {'result': 'UPDATED'})
 
 
 def setup(monkeypatch, it=None, on=True, dry=False, quick=True, queue=None, **kw):
@@ -107,8 +109,14 @@ def test_open_review_entry_waits(monkeypatch):
     A.embed_new_books()
     assert not abs_.posts and not journal
     assert EN.why_not(KEY, item(), {}, {}, q)[1] is False
-    # closed / other kinds do not block
-    assert EN.why_not(KEY, item(), {}, {}, [{'key': KEY, 'kind': 'series', 'status': 'accepted'}, {'key': KEY, 'kind': 'chapters', 'status': 'open'}]) is None
+    # closed entries and open Hardcover entries do not block; every other open kind does (review 2026-12-06: forceEmbedChapters=1)
+    assert EN.why_not(KEY, item(), {}, {}, [{'key': KEY, 'kind': 'series', 'status': 'accepted'}, {'key': KEY, 'kind': 'hardcover', 'status': 'open'},
+                                            {'key': 'other', 'kind': 'chapters', 'status': 'open'}]) is None
+    for kind in ('chapters', 'incomplete', 'too_long', 'tmpfile', 'duplicate_file', 'nested', 'moved', 'description', 'something_new'):
+        assert EN.why_not(KEY, item(), {}, {}, [{'key': KEY, 'kind': kind, 'status': 'open'}]) == (f'open review entry ({kind})', False), kind
+    abs_, journal, _ = setup(monkeypatch, queue=[{'key': KEY, 'kind': 'chapters', 'candidate': 'replaced_file', 'status': 'open'}])
+    A.embed_new_books()
+    assert not abs_.posts
 
 
 def test_already_embedded_skips(monkeypatch):
@@ -263,3 +271,62 @@ def test_quick_mode_already_embedded_and_retry_limit(monkeypatch):
 def test_undo_skips_embed_entries():
     src = open(os.path.join(ROOT, 'abs_undo.py'), encoding='utf-8').read()
     assert "if e['field'] == 'file_tags':" in src
+
+
+# ------------------------------------------------------------------ review 2026-12-06 (p46)
+def test_kept_subtitle_is_never_embedded_in_this_run(monkeypatch):
+    abs_, journal, _ = setup(monkeypatch, it=item(subtitle='Wrong Sub'))
+    A.EMBED_JOBS[KEY] = {'kept_subtitle': True}  # the guard kept the file-tag subtitle (book was not eligible at that moment)
+    A.embed_new_books()
+    assert not abs_.posts and not journal and not os.path.exists(os.path.join(cfg, 'embedded.json'))
+    src = open(os.path.join(ROOT, 'abs_ratings.py'), encoding='utf-8').read()
+    g = src[src.index("logging.info(\"        ℹ️ Subtitle not cleared: the audio file has it as tag, ABS's scan would restore it\")"):][:600]
+    assert "EMBED_JOBS.setdefault(key, {})['kept_subtitle'] = True" in g
+
+
+def _not_failed():
+    return not os.path.exists(os.path.join(cfg, 'cache', 'embed_tries.json')) or KEY not in json.load(open(os.path.join(cfg, 'cache', 'embed_tries.json')))
+
+
+def test_failed_rescan_counts_as_embedded(monkeypatch):
+    for kw in ({'scan_code': 500}, {'scan_raise': True}):
+        abs_, journal, _ = setup(monkeypatch, **kw)
+        A.embed_new_books(); A.embed_new_books()
+        assert len(embeds(abs_)) == 1, kw  # never a second embed (it would replace ABS's backup of the original file)
+        assert KEY in json.load(open(os.path.join(cfg, 'embedded.json'))) and _not_failed() and journal[-1][3] == 'file_tags'
+
+
+def test_task_timeout_counts_as_embedded_without_rescan(monkeypatch):
+    abs_, journal, _ = setup(monkeypatch, task_hangs=True)
+    t = iter(range(0, 10 ** 6, 600))
+    assert EN.embed_book(A.abs_session, A.ABS_URL, IID, sleep=lambda s_: None, monotonic=lambda: next(t))[0] is True
+    assert not scans(abs_)
+    abs_, journal, _ = setup(monkeypatch, task_hangs=True)
+    monkeypatch.setattr(EN, 'TASK_WAIT_SEC', 0)
+    A.embed_new_books()
+    assert len(embeds(abs_)) == 1 and not scans(abs_) and KEY in json.load(open(os.path.join(cfg, 'embedded.json'))) and _not_failed()
+
+
+def test_embed_book_results():
+    abs_ = FakeABS(item()); assert EN.embed_book(abs_, 'http://x', IID, sleep=lambda s_: None) == (True, None)
+    abs_ = FakeABS(item(), embed_code=403); assert EN.embed_book(abs_, 'http://x', IID, sleep=lambda s_: None)[0] is False
+    abs_ = FakeABS(item(), task_failed=True); r_ = EN.embed_book(abs_, 'http://x', IID, sleep=lambda s_: None)
+    assert r_[0] is False and 'ffmpeg failed' in r_[1] and not scans(abs_)
+
+
+def test_refresh_chapter_fingerprints_helper(tmp_path):
+    import chapter_audio as CA
+    for it in (item(), {'media': {'size': 5, 'duration': None}}, {}, None):
+        assert EN.file_print(it) == CA.file_print(it) == core.file_print(it)
+    d = str(tmp_path); os.makedirs(os.path.join(d, 'cache'))
+    json.dump({KEY: '1000|3600', 'lib_other': '7|7'}, open(EN.chapter_files_path(d), 'w'))
+
+    class S:
+        def get(self, url, **k):
+            if url.endswith('/api/items/bad'): raise ConnectionError('x')
+            return R(js=item(size=1100))
+    out = EN.refresh_chapter_fingerprints(S(), 'http://x', d, [KEY, KEY, 'lib_bad'], dry=True, log=lambda m: None)
+    assert out == {'changed': 1, 'same': 0, 'failed': 1} and json.load(open(EN.chapter_files_path(d)))[KEY] == '1000|3600'  # dry: unchanged
+    out = EN.refresh_chapter_fingerprints(S(), 'http://x', d, [KEY], log=lambda m: None)
+    assert out['changed'] == 1 and json.load(open(EN.chapter_files_path(d))) == {KEY: '1100|3600', 'lib_other': '7|7'}
+    assert EN.refresh_chapter_fingerprints(S(), 'http://x', d, [KEY], log=lambda m: None) == {'changed': 0, 'same': 1, 'failed': 0}

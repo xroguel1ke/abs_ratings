@@ -1682,7 +1682,7 @@ OUR_WRITTEN = set()  # keys this run wrote to
 SECOND_PASS = []  # books whose ASIN came from Hardcover in this run: processed once more after the book step
 LISTING_FAILED = set()  # F151: libraries whose listing could not be loaded in this run (library-wide reports are not written)
 
-EMBED_JOBS = {}  # key -> {'clear_subtitle': True}: books whose file-tag subtitle this run cleared for the embed (IO_LOCK)
+EMBED_JOBS = {}  # key -> {'clear_subtitle': True} (file-tag subtitle cleared for the embed) / {'kept_subtitle': True} (kept: no embed this run) (IO_LOCK)
 
 def embed_on():
     """Embedding is possible in THIS run: switch on, a quick-mode run (new books), a real run, no record / replay test."""
@@ -1721,6 +1721,7 @@ def embed_new_books():
         md_ = (item.get('media') or {}).get('metadata') or {}
         title = md_.get('title') or key
         why_ = embed_why_not(key, item)
+        if why_ is None and (EMBED_JOBS.get(key) or {}).get('kept_subtitle'): why_ = ('the subtitle abs_ratings found wrong was kept (audio tag)', False)
         if why_ is not None:
             if why_[0] != 'already embedded': logging.info(f"   🏷️ '{title}': metadata not embedded - {why_[0]}{'' if why_[1] else ' (tried again later)'}")
             continue
@@ -1728,16 +1729,18 @@ def embed_new_books():
         except Exception: tasks_ = None
         if tasks_ is None or EN.busy_tasks(tasks_):
             logging.info(f"   🏷️ '{title}': metadata not embedded - {'ABS is busy with a task' if tasks_ else 'ABS tasks not readable'} (tried again at the next poll)"); continue
-        clear_ = bool((EMBED_JOBS.get(key) or {}).get('clear_subtitle'))
+        from abs_series import expand_locks as _xl
+        clear_ = bool((EMBED_JOBS.get(key) or {}).get('clear_subtitle')) and not ({'lock_subtitle', 'lock_title'} & set(_xl(item_tags(item))))  # F492
         if clear_ and str(md_.get('subtitle') or '').strip():
             # an ABS scan since the book step put the file's subtitle tag back - cleared again, else the embed would write it into the file
             if not abs_update(iid, key, title, {'subtitle': ''}, {'subtitle': md_.get('subtitle')}, 'embed_subtitle'): continue
             logging.info(f"   🏷️ '{title}': subtitle '{md_.get('subtitle')}' cleared again (an ABS scan had restored it from the file)")
         fp_old = _CA.file_print(item)
         wait_for_abs_scan('embedding the metadata')
-        try: err = EN.embed_book(abs_session, ABS_URL, iid)
-        except Exception as e: err = f"{type(e).__name__}: {e}"
-        if err:
+        try: done_, err = EN.embed_book(abs_session, ABS_URL, iid)
+        except Exception as e: done_, err = False, f"{type(e).__name__}: {e}"
+        if done_ and err: logging.warning(f"   ⚠️ '{title}': {err}")
+        if not done_:
             n_ = EN.note_failure(SCRIPT_DIR, key, err)
             logging.warning(f"   ⚠️ '{title}': metadata not embedded ({err}) - try {n_}/{EN.MAX_TRIES}{', given up' if n_ >= EN.MAX_TRIES else ', tried again at the next poll'}")
             continue
@@ -8770,6 +8773,9 @@ def process_queue(work_queue, history, failed, recheck):
                         if s_new != s_cur:
                             abs_updates['subtitle'] = s_new
                             log_updates.append(f"Subtitle: '{s_cur}' -> '{s_new}' (only the series name and number)")
+                    if ({'lock_subtitle', 'lock_title'} & set(tags)) and 'subtitle' in abs_updates:
+                        # F492 (round 46): the lock wins BEFORE the embed decision - else the end-of-run embed cleared a locked subtitle
+                        abs_updates.pop('subtitle'); log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
                     if 'subtitle' in abs_updates and not abs_updates['subtitle'] and meta.get('subtitle') and file_tag_subtitle(item_data) \
                             and embed_clears_subtitle(key, item_data, abs_updates.get('asin') or asin):
                         # user decision 2026-12-06 (EMBED_NEW_BOOKS): a new book on the cache gets its metadata embedded at the end of this
@@ -8780,6 +8786,9 @@ def process_queue(work_queue, history, failed, recheck):
                         # the same 41 subtitles were cleared in every run and back 15 min later - an empty subtitle cannot stick, keep it
                         abs_updates.pop('subtitle'); log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
                         logging.info("        ℹ️ Subtitle not cleared: the audio file has it as tag, ABS's scan would restore it")
+                        # review 2026-12-06: the kept subtitle is a value abs_ratings found wrong - never embedded in this run (a review entry
+                        # swept later in the run would otherwise let it into the file); a later quick run decides again
+                        with IO_LOCK: EMBED_JOBS.setdefault(key, {})['kept_subtitle'] = True
                     if 'lock_subtitle' in tags and 'subtitle' in abs_updates:
                         # F204 (parallel review round 2, 2026-12-02): four subtitle rules checked only lock_title
                         abs_updates.pop('subtitle'); log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
