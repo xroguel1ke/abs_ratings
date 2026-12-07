@@ -61,7 +61,8 @@ JUDGEMENT = {
     'sub_own_label_plus_title': ('error', "F571: bare own label + the title ('Book 11 - The Titan of Baleros')"),
     'sub_own_number_tail': ('error', "F572/F573: own number glued to a real subtitle / tagline (' - Book 1', 'Series (A LitRPG Adventure, Book 3)')"),
     # field loop titles round 5 (confirmation round 2)
-    'sub_own_label_range': ('error', "F577: own-series label with the series' number range ('Legend of the Arch Magus, Book 11-12' on #11-12)"),
+    'sub_own_label_range': ('error', "F577: own-series label with the series' number range ('Legend of the Arch Magus, Book 11-12' on #11-12); "
+                                     "F608: a range label naming the own series when its entry has no number ('Die Chroniken von Waldsee Trilogie 1-3')"),
     'sub_universe_own_label': ('error', "F578 / F598: '<universe>: <own series>, Book N' ('Warformed: Stormweaver, Book 2' on Stormweaver Series #2, 'Forgotten Realms: War of the Spider Queen, Book 2')"),
     'title_genre_tagline': ('error', "F579: genre tagline in the title ('Stars Awoken (A LitRPG Apocalypse)', 'The House Witch: A Humorous Romantic Fantasy') -> subtitle"),
     'title_edition_marker': ('error', "F580: narrator / edition marker at the end of the title ('(Narrated by Stephen Fry)', '(Full-Cast Edition)', '(Dramatized Adaptation)', "
@@ -89,6 +90,7 @@ JUDGEMENT = {
     'quotes_broken': ('error', "F604: doubled / mismatched quote marks from Audible (`Includes 'Duel\"\" and \"\"Throttle\"\"`) - fix_quotes604"),
     'title_split_like_series': ('error', "F605: '<name>: <subtitle>' with an empty subtitle where the series' other volumes split it (Nevermoor 3 'Hollowpox') - split_title605"),
     'title_series_spelling': ('error', "F606: a label title spells the series name in another letter case ('A Practical Guide To Evil II') - title_case606"),
+    'sub_tagline_case': ('error', "F609: a genre tagline spells LitRPG / GameLit otherwise ('A litRPG Saga', 'A LitRPG/Gamelit Adventure') - tagline_case609"),
     'sub_differs_audible': ('check', "real: Golden Goblin, Spice and Wolf 9 'Strife I' vs Audible 'II'"),
     'sub_missing_audible_has': ('check', "real: 86 Vol. 10 'Fragmental Neoteny', Overlord 'The Undead King'"),
     'sub_is_series_name': ('check', "series taglines 'A Discworld Novel' / 'A Mistborn Novel' (no number) - user decision needed"),
@@ -395,12 +397,14 @@ def audit(books):
                 if (efs_ := B.edition_free_series599(ser)) is not ser and B.series_label(B._label_text(sub), efs_) and not B.series_label(B._label_text(sub), ser):
                     flag(bk, 'sub_own_label_edition_series', 'clean_series_label_subtitle', f"'{sub}'")  # F599
                 if B.fix_quotes604(sub) != sub: flag(bk, 'quotes_broken', 'fix_quotes604', f"'{sub}' -> '{B.fix_quotes604(sub)}'")  # F604
+                if B.tagline_case609(sub) != sub: flag(bk, 'sub_tagline_case', 'tagline_case609', f"'{sub}' -> '{B.tagline_case609(sub)}'")  # F609
                 # F558 / F570-F573 / F575: the last subtitle step's own-series rules (ABS series for F570, like the step)
                 if safe(B.series_tagline558, sub, ser_all) is True or safe(B.series_place575, sub, ser_all) is True:
                     flag(bk, 'sub_own_series_tagline', sfix, f"'{sub}'")
                 elif safe(B.other_number_label570, sub, ser) is True: flag(bk, 'sub_own_label_other_number', 'other_number_label570', f"'{sub}'")
                 elif safe(A.label_title_sub571, sub, t, ser_all) is True: flag(bk, 'sub_own_label_plus_title', 'label_title_sub571', f"'{sub}'")
                 elif safe(B.range_label577, sub, ser_all) is True: flag(bk, 'sub_own_label_range', 'range_label577', f"'{sub}'")  # F577
+                elif safe(B.own_range_label608, sub, ser_all) is True: flag(bk, 'sub_own_label_range', 'own_range_label608', f"'{sub}'")  # F608
                 elif safe(B.universe_own_label598, sub, ser) is True:  # ABS series like the step: Drizzt's 'Forgotten Realms: The Sundering, Book 1' stays
                     flag(bk, 'sub_universe_own_label', 'clean_series_label_subtitle', f"'{sub}'")  # F578 / F598: any 1-4 word universe head
                 elif isinstance(csl, str) and csl and not csl.startswith('ERR:') and nz(csl) != ns \

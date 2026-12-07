@@ -2161,6 +2161,33 @@ def range_label577(sub, series):
     return False
 
 
+def own_range_label608(sub, series):
+    """F608 (field loop titles round 12): a pack whose own series entry has NO number - the subtitle is a range label naming that series
+    ('Die Chroniken von Waldsee Trilogie 1-3' / '..., Band 1-3' / '... Saga, Books 1 to 3' / '... 1-3' on 'Die Chroniken von Waldsee'
+    without a number). The name is required (a bare 'Books 1-3' stays) and must be the own series' name - a range naming another series
+    stays; a series entry WITH a number is F577's case (its range must be the one the field holds)."""
+    t = _label_text(sub)
+    m = re.match(r'^(.+?)[,:]?\s+(?:(Trilog(?:ie|y)|Saga|Reihe|Serie[sn]?|Zyklus|Cycle)\s*[,:]?\s+)?'
+                 r'(?:(?:Books?|Volumes?|Vol\.|B(?:ä|ae)nde|Band|Teile?|Parts?|Folgen?)\s+)?(\d+)\s*(?:-|–|\bto\b|\bbis\b|\band\b|\bund\b|&)\s*(\d+)$', t, re.I)
+    if not m or int(m.group(3)) >= int(m.group(4)): return False
+    names = [m.group(1).strip(' ,:-')] + ([f"{m.group(1).strip(' ,:-')} {m.group(2)}"] if m.group(2) else [])
+    for x in series or []:
+        if not isinstance(x, dict) or not x.get('name') or str(x.get('sequence') or '').strip(): continue
+        if any(len(series_key(n)) >= 3 and (_same_series_name(n, x['name']) or _alias_name561(n, x['name'])) for n in names): return True
+    return False
+
+
+_LITCASE609 = ((re.compile(r'(?i)\blitrpg(?=s?\b)'), 'LitRPG'), (re.compile(r'(?i)\bgamelit(?=s?\b)'), 'GameLit'))
+
+
+def tagline_case609(sub):
+    """F609 (field loop titles round 12): the genre words' own spelling inside a genre tagline ('A litRPG Saga' -> 'A LitRPG Saga',
+    'A LitRPG/Gamelit Adventure' -> 'A LitRPG/GameLit Adventure'). Only taglines (_GENRE567); other text is left as written."""
+    if not sub or not _GENRE567.match(sub.strip()): return sub
+    for rx, w in _LITCASE609: sub = rx.sub(w, sub)
+    return sub
+
+
 _FUNC598 = frozenset({'of', 'the', 'a', 'an', 'and', 'in', 'on', 'to', 'for', 'with', 'from', 'by', 'at', 'or'})
 
 
@@ -2204,6 +2231,7 @@ def clean_series_label_subtitle(sub, series, lang=None):
     series = edition_free_series599(series)  # F599: 'Harry Potter 1' on 'Harry Potter - Gesprochen von Rufus Beck' #1
     if _subtitle_label(sub, series): return ''
     if range_label577(sub, series): return ''  # F577: 'Legend of the Arch Magus, Book 11-12' on #11-12
+    if own_range_label608(sub, series): return ''  # F608: 'Die Chroniken von Waldsee Trilogie 1-3' on the series without a number
     # F463 (shadow test 2026-12-03 P6): a dangling separator ('Das Geheimnis der großen Schwerter 2 -', Audible.de) is no part of the label
     if (st_ := re.sub(r'[\s\-–:,;/]+$', '', sub)) != sub and st_ and clean_series_label_subtitle(st_, series, lang) == '': return ''
     # F463: own labels joined by ', ' ('Chainfire Trilogy, Part 3, Sword of Truth, Book 11' when BOTH series are the book's), and an own

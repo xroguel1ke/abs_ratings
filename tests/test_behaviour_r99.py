@@ -27,7 +27,9 @@ def test_f577_guards():
     assert not B.range_label577('Legend of the Arch Magus, Book 11-12', S((AM, '13-14')))  # another range
     assert not B.range_label577('Other Series, Book 11-12', S((AM, '11-12')))  # another series
     assert not B.range_label577('A LitRPG Adventure Bundle', S(('Blessed Time', '1-4')))
-    assert csl('Die Chroniken von Waldsee Trilogie 1-3', S(('Die Chroniken von Waldsee', None))) == 'Die Chroniken von Waldsee Trilogie 1-3'
+    # F577 itself needs the range in the series field; F608 (field loop titles round 12, tests/test_behaviour_r106.py) clears this pack label
+    assert not B.range_label577('Die Chroniken von Waldsee Trilogie 1-3', S(('Die Chroniken von Waldsee', None)))
+    assert csl('Die Chroniken von Waldsee Trilogie 1-3', S(('Die Chroniken von Waldsee', None))) == ''
     # the pack's title keeps its prefix (F574 never cuts packs)
     assert A.own_prefix_title574("Legend of the Arch Magus: Publisher's Pack 6", S((AM, '11-12'))) is None
 

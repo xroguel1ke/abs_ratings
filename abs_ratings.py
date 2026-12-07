@@ -2863,7 +2863,8 @@ def genre_tagline586(lib_id, key, series, title, aud_title, aud_sub, lang=None):
     from abs_series import _GENRE567 as _g595
     if lib_v: v_ = max(dict.fromkeys(lib_v), key=lambda v: (lib_v.count(v), caps(v)))
     else: v_ = max(dict.fromkeys([a] + aud_v), key=lambda v: (bool(_g595.match(v)), caps(v), v == a))
-    return v_ if _g595.match(v_) else None  # F595: never the article-less spelling ('Slow Living LitRPG')
+    from abs_series import tagline_case609 as _tc609  # F609: 'litRPG' / 'Gamelit' in the genre words' own spelling
+    return _tc609(v_) if _g595.match(v_) else None  # F595: never the article-less spelling ('Slow Living LitRPG')
 
 
 _SUBLBL594 = re.compile(r'(?i)^(.+?):\s+(.+?),\s+(Books?|Volume|Vol\.|Part)\s+(\d+|[IVX]{1,5})$')
@@ -8739,6 +8740,9 @@ def process_queue(work_queue, history, failed, recheck):
                     from abs_series import fix_quotes604 as _fq604s
                     if lib_ok_ and new_s and (fq604_ := _fq604s(new_s)) != new_s:
                         new_s, sub_why_ = fq604_, 'broken quotes'  # F604 (field loop titles round 11): `Includes 'Duel"" and ""Throttle""`
+                    from abs_series import tagline_case609 as _tc609
+                    if lib_ok_ and new_s and (tc609_ := _tc609(new_s)) != new_s:
+                        new_s, sub_why_ = tc609_, 'genre word spelling'  # F609 (field loop titles round 12): 'A litRPG Saga' -> 'A LitRPG Saga'
                     if lib_ok_ and new_s and (m_ov := re.match(r'^(.*?\D)\s*(\d+(?:\.\d+)?)\s*$', new_s)) and normalize_title_text(m_ov.group(1)) \
                             and (t_ov := re.search(re.escape(normalize_title_text(m_ov.group(1))) + r'\s*(\d+(?:\.\d+)?)', normalize_title_text(t_fin))) \
                             and float(t_ov.group(1)) != float(m_ov.group(2)):
