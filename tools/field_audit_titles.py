@@ -64,7 +64,16 @@ JUDGEMENT = {
     'sub_own_label_range': ('error', "F577: own-series label with the series' number range ('Legend of the Arch Magus, Book 11-12' on #11-12)"),
     'sub_universe_own_label': ('error', "F578: '<universe>: <own series>, Book N' ('Warformed: Stormweaver, Book 2' on Stormweaver Series #2)"),
     'title_genre_tagline': ('error', "F579: genre tagline in the title ('Stars Awoken (A LitRPG Apocalypse)', 'The House Witch: A Humorous Romantic Fantasy') -> subtitle"),
-    'title_edition_marker': ('error', "F580: narrator / edition marker at the end of the title ('(Narrated by Stephen Fry)', '(Full-Cast Edition)', '(Dramatized Adaptation)')"),
+    'title_edition_marker': ('error', "F580: narrator / edition marker at the end of the title ('(Narrated by Stephen Fry)', '(Full-Cast Edition)', '(Dramatized Adaptation)', "
+                                      "F580b 'Movie Tie-In Edition' without brackets)"),
+    # field loop titles round 6 (series-by-series review 2026-12-07)
+    'series_form_inconsistent': ('error', "F581: label-only titles of one series in another form than most of its volumes (', Book Five' among ': Book One', 'Vol. 3' "
+                                          "without comma, 'Primal Hunter 4' among 'The Primal Hunter N') - harmonize_series_titles (series task)"),
+    'title_own_part_prefix': ('error', "F582: a ':'-part of the own series name ('Fate of the Jedi: Omen', 'Ciaphas Cain: Duty Calls') or the full name without ':' "
+                                       "('Lockwood & Co. The Creeping Shadow') in front, the other volumes are bare"),
+    'sub_own_label_in_chain': ('error', "F584/F585: own label joined to a sub-series label ('Chainfire Trilogy, Part 1, Sword of Truth, Book 9'), own tagline / name in "
+                                        "front of the real subtitle ('A Chronicle of the Black Company: ...', 'Adenashire, A Cozy Fantasy Book Series')"),
+    'sub_missing_genre_tagline': ('error', "F586: empty subtitle, Audible has the genre tagline the series' other volumes carry (Primal Hunter 7 / 15 'A LitRPG Adventure')"),
     'sub_differs_audible': ('check', "real: Golden Goblin, Spice and Wolf 9 'Strife I' vs Audible 'II'"),
     'sub_missing_audible_has': ('check', "real: 86 Vol. 10 'Fragmental Neoteny', Overlord 'The Undead King'"),
     'sub_is_series_name': ('check', "series taglines 'A Discworld Novel' / 'A Mistborn Novel' (no number) - user decision needed"),
@@ -367,6 +376,9 @@ def audit(books):
                 elif isinstance(csl, str) and csl and not csl.startswith('ERR:') and nz(csl) != ns \
                         and re.search(r'(?i)\s[-–]\s*(?:books?|volume|vol\.)\s+\d+(?:\.\d+)?\s*$|,\s*(?:book|volume|vol\.)\s+\d+(?:\.\d+)?\s*\)\s*$', sub):
                     flag(bk, 'sub_own_number_tail', sfix, f"'{sub}' -> '{csl}'")
+                elif isinstance(c58_ := safe(B.clean_series_label_subtitle, sub, ser, bk['language']), str) and c58_ and not c58_.startswith('ERR:') and nz(c58_) != ns \
+                        and (B.joined_label_parts(sub) or re.match(r'(?i)^an?\s.+?\s*:\s+\S', sub) or re.match(r'(?i)^.+?\s*[,:]\s+an?\s', sub)):
+                    flag(bk, 'sub_own_label_in_chain', 'clean_series_label_subtitle', f"'{sub}' -> '{c58_}'")  # F584 / F585 (ABS series, like the step)
                 real_mk = bool(B._MARKETING.search(sub) or B.RE_DE_MARKETING.search(sub))
                 if RE_GENRE_TAGLINE.match(sub) and not real_mk:
                     flag(bk, 'sub_genre_tagline', None, 'marketing_subtitle() would drop it (user: tagline as subtitle is OK)' if h['marketing_subtitle'] is True else '')
@@ -400,7 +412,38 @@ def audit(books):
                 tfix = next((k for k in ('title_series_tail', 'audible_title_label_cut', 'series_prefix_title') if bk['helpers'].get(k)), None)
                 flag(bk, f"sibling_{kind}_{'has_minority' if minority_has else 'lacks_minority'}", tfix,
                      f"{s['name']}: {len(has)}/{len(lst)} with {kind}")
+    audit_round6(books, flag)
     return groups
+
+
+def audit_round6(books, flag):
+    """Field loop titles round 6: F581 (one label form per series - the series task's harmonize_series_titles, dry), F582 / F586 (the last
+    title / subtitle step's sibling rules; they read A.SERIES_BOOKS / A.SOURCE_STATE - filled from `books` for the call, then restored)."""
+    by_key = {bk['key']: bk for bk in books}
+    recs = [{'id': bk['key'], 'lib': bk['key'].split('_', 1)[0], 'title': bk['title'], 'series': [dict(x) for x in bk['series']], 'tags': set(bk['tags'])} for bk in books]
+    ch = {}
+    B.harmonize_series_titles({'abs_update': lambda iid, key, t, upd, old, src, *a, **k: ch.setdefault(iid, upd['title']) or True, 'dry_run': True}, recs)
+    for k, new in ch.items(): flag(by_key[k], 'series_form_inconsistent', 'harmonize_series_titles', f"-> '{new}'")
+    sb_, ss_ = dict(A.SERIES_BOOKS), dict(A.SOURCE_STATE)
+    try:
+        A.SERIES_BOOKS.clear(); A.SOURCE_STATE.clear()
+        for bk in books:
+            lib = bk['key'].split('_', 1)[0]
+            A.SOURCE_STATE[bk['key']] = {'aud': {'title_raw': bk['aud_title'], 'subtitle_raw': bk['aud_sub']}}
+            for s in bk['series']:
+                A.SERIES_BOOKS.setdefault((lib, str(s['name']).strip().lower()), []).append({'key': bk['key'], 'title': bk['title'], 'num': s.get('sequence'), 'subtitle': bk['subtitle']})
+        for bk in books:
+            lib, t, sub = bk['key'].split('_', 1)[0], bk['title'], bk['subtitle']
+            if t and not bk['tags'] & TITLE_LOCKS and not safe(A.own_prefix_title574, t, bk['series']) \
+                    and isinstance(p := safe(A.own_part_prefix582, t, bk['series'], lib, bk['key']), str) and p and not p.startswith('ERR:'):
+                flag(bk, 'title_own_part_prefix', 'own_part_prefix582', f"-> '{p}'")
+            if not sub and not bk['tags'] & (SUB_LOCKS | TITLE_LOCKS):
+                tg = safe(A.title_tagline579, bk['aud_title'] or '')
+                cand = tg[1] if isinstance(tg, tuple) and nz(tg[0]) == nz(t) else (bk['aud_sub'] or '').strip()
+                if cand and B._GENRE567.match(cand) and not re.search(r'\d|[()\[\]]', cand) and safe(A.tagline_siblings586, lib, bk['key'], bk['series'], cand) is True:
+                    flag(bk, 'sub_missing_genre_tagline', None, f"aud='{cand}'")
+    finally:
+        A.SERIES_BOOKS.clear(); A.SERIES_BOOKS.update(sb_); A.SOURCE_STATE.clear(); A.SOURCE_STATE.update(ss_)
 
 
 def bare_label_siblings(bk, books):

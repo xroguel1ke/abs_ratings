@@ -57,7 +57,6 @@ def test_f561_other_volume_and_sub_series_labels_stay():
             ('The Last Chronicles of Thomas Covenant, Book 3', S(('The Chronicles of Thomas Covenant', '9'))),
             ('Light of Terra, Book 4 (The Duchy of Terra, Book 1)', S(('The Duchy of Terra', '4'))),
             ('Shadow of Terra, Book 2', S(('Duchy of Terra', '8'))),
-            ('Chainfire Trilogy, Part 2, Sword of Truth, Book 10', S(('Sword of Truth', '10'))),
             ('Iron Covenant, Book 1', S(('Kate Daniels', '11'))),
             ('Die Elfen-Saga 4', S(('Die Elfen', '5'))),  # another number
             ('Book Six', S(("Ranger's Apprentice (chronological order)", '7'))),
@@ -66,6 +65,8 @@ def test_f561_other_volume_and_sub_series_labels_stay():
             ('Apollo 13', S(('Apollo', '12')))]
     for s, ser in keep:
         assert csl(s, ser) == s, s
+    # F584 (field loop titles round 6, user 2026-12-07): the sub-series label stays, the own label joined to it goes
+    assert csl('Chainfire Trilogy, Part 2, Sword of Truth, Book 10', S(('Sword of Truth', '10'))) == 'Chainfire Trilogy, Part 2'
     # protected cases of the earlier subtitle rules
     assert csl('Defiance of the Fall, Book 6', S(('Defiance of the Fall', '6'))) == ''
     assert csl('The Murderbot Diaries, Book 8', S(('The Murderbot Diaries', '7'))) == 'The Murderbot Diaries, Book 8'

@@ -97,9 +97,10 @@ def test_f462_audible_typo_takes_the_folder_word():
 
 # ------------------------------------------------------------------------------------------------------------------- F463
 def test_f463_series_label_subtitles():
-    # Confessor: two own labels joined (Audible's series of the recording: Chainfire Trilogy #3)
+    # Confessor: two own labels joined (Audible's series of the recording: Chainfire Trilogy #3). F584 (field loop titles round 6, user
+    # 2026-12-07): the sub-series the series field does not hold stays, only the own label goes (like Chainfire 9 / 10 in the library)
     assert A.new_book_subtitle('Chainfire Trilogy, Part 3, Sword of Truth, Book 11', [S('Sword of Truth', '11')],
-                               [P('Sword of Truth', '11'), P('Chainfire Trilogy', '3')], 'English') == ''
+                               [P('Sword of Truth', '11'), P('Chainfire Trilogy', '3')], 'English') == 'Chainfire Trilogy, Part 3'
     assert A.new_book_subtitle('The Wandering Inn Series, Book 2: Parts 1 and 2', [S('The Wandering Inn', '2')], [P('The Wandering Inn', '2')], 'English') == ''
     assert A.new_book_subtitle('Das Geheimnis der großen Schwerter 2 -', [S('Das Geheimnis der Großen Schwerter', '2')],
                                [P('Das Geheimnis der Großen Schwerter', '2')], 'German') == ''
@@ -108,7 +109,7 @@ def test_f463_series_label_subtitles():
                                [P('Sword of Truth', '11'), P('Chainfire Trilogy', '3')], 'English') == 'Chainfire Trilogy, Part 2, Sword of Truth, Book 10'
     assert A.new_book_subtitle('Shadow of Terra, Book 2', [S('The Duchy of Terra', '8')], [P('The Duchy of Terra', '8')], 'English') == 'Shadow of Terra, Book 2'
     c = B.clean_series_label_subtitle
-    assert c('Chainfire Trilogy, Part 3, Sword of Truth, Book 11', [S('Sword of Truth', '11')], 'English') == 'Chainfire Trilogy, Part 3, Sword of Truth, Book 11'
+    assert c('Chainfire Trilogy, Part 3, Sword of Truth, Book 11', [S('Sword of Truth', '11')], 'English') == 'Chainfire Trilogy, Part 3'  # F584
     assert c('A Discworld Novel', [S('Discworld', '4')], 'English') == ''  # F558 (user 2026-12-06): the own series tagline goes (was kept)
     assert c('A Discworld Novel', [S('Ankh-Morpork City Watch', '4')], 'English') == 'A Discworld Novel'  # another series' tagline stays
     assert c('Book 3, 4', [S('Discworld', '3')], 'English') == 'Book 3, 4'
@@ -122,7 +123,7 @@ def test_f463_confessor_new_book():
         c = _book('B0P6ST0001', 'Confessor', 'Terry Goodkind', 'Sam Tsoutsouvas', 1395, 'Sword of Truth', '11', 'Confessor',
                   sub='Chainfire Trilogy, Part 3, Sword of Truth, Book 11', aud_series=[('Sword of Truth', '11', 'S0ST'), ('Chainfire Trilogy', '3', 'S0CT')])
     finally: A.SERIES_FACTS.clear()
-    assert last(c, 'subtitle') in (None, ''), c
+    assert last(c, 'subtitle') == 'Chainfire Trilogy, Part 3', c  # F584 (round 6): the sub-series label stays
 
 
 # ------------------------------------------------------------------------------------------------------------------- F464

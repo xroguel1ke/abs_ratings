@@ -68,7 +68,7 @@ def test_f565_audible_volume_subtitle_like_the_siblings():
     _library([('a1', 'X', '1', 'One', 'Sub One', 'One', 'Sub One'), ('a2', 'X', '2', 'Two', '', 'Two', 'Sub Two')])
     assert not A.subtitle_siblings565(LIB, 'a2', S(('X', '2')))
     i = SRC.index('# F565 (field loop titles round 2)')
-    blk = SRC[i:i + 1600]
+    blk = SRC[i:i + 3200]  # F586 (round 6) put the genre tagline branch in front
     for g in ("not re.match(r'(?i)^an?\\s', a565)", "not re.search(r'\\d|[()\\[\\]]', a565)", "{'lock_subtitle', 'lock_title'}", 'same_recording(abs_dur'):
         assert g in blk, g
     A.SERIES_BOOKS.clear(); A.SOURCE_STATE.clear()

@@ -1917,6 +1917,7 @@ def _label_text(t):
     t = re.sub(r'(?i)\s*\(light novel\)', '', t)  # 'Jobless Reincarnation (Light Novel) Vol. 25'
     t = re.sub(r"['‘’\"“”]", '', t)
     t = re.sub(r'(?i)\b(?:novel|bk\.?|number|no\.)(?=\s+\w)', 'Book', t)
+    t = re.sub(r'(?i)\bnovella(?=\s+\d)', 'Book', t)  # F583: 'Skyward Flight: Novella 1' on Skyward Flight #1 is the own label
     t = re.sub(rf'(?i)\b({_LBL_WORD}|Book)\s+({"|".join(_WORD_NUM)})\b', lambda m: f"{m.group(1)} {_WORD_NUM[m.group(2).lower()]}", t)
     t = re.sub(rf'(?i)\b({_LBL_WORD}|Book)\s+([ivxlc]{{1,6}})\b', lambda m: f"{m.group(1)} {_roman(m.group(2))}", t)
     return t
@@ -1951,7 +1952,7 @@ def joined_label_parts(t):
 
 
 _SER_TAG558 = re.compile(r"(?i)^\s*(?:an?|ein|eine|the)\s+(.+?)(?:\s+|-)(?:novels?|novellas?|books?|stor(?:y|ies)|tales?|memoirs?|mystery|"
-                         r"thriller|roman|novelle|geschichte|abenteuer|adventures?)\s*$")  # F567: 'An Amina al-Sirafi Adventure'
+                         r"thriller|roman|novelle|geschichte|abenteuer|adventures?|fables?)\s*$")  # F567: 'An Amina al-Sirafi Adventure'; F583: 'A Discworld Fable'
 
 
 def series_tagline558(sub, series):
@@ -1966,7 +1967,20 @@ def series_tagline558(sub, series):
     s_nd = re.sub('|'.join(re.escape(x) for x in names if re.search(r'\d', x)) or r'(?!x)x', '', s, flags=re.I)
     if not s or re.search(r'\d', s_nd) or re.search(r'(?i)\b(?:collection|anthology|omnibus|novellas|stories)\b', s): return False
     cands = [s, re.sub(r'(?i)^(?:an?|ein|eine)\s+', '', s)] + ([m.group(1)] if (m := _SER_TAG558.match(s)) else [])
-    return any(len(series_key(c)) >= 3 and _same_series_name(c, nm) for c in cands for nm in names)
+    if any(len(series_key(c)) >= 3 and _same_series_name(c, nm) for c in cands for nm in names): return True
+    # F583 (field loop titles round 6, user 2026-12-07): more spellings of the own series as a tagline - 'A Novel of the Dresden Files' /
+    # 'A Tale from Redwall' / 'A Chronicle of the Black Company' (a noun + of / from + the series), 'An Accidental Alchemist Mystery' on
+    # Accidental Alchemist Mysteries (the noun in the plural), "Anne McCaffrey's Dragonriders of Pern" on Pern (an author's possessive in
+    # front; F561 spellings count), 'A Drizzt Novel' on Legend of Drizzt (the name after 'of' - Drizzt's sub-series stay, they have a number)
+    if m and any(len(series_key(c)) >= 3 and _same_series_name(re.sub(r'(?i)y$', 'ies', c), nm) for c in cands[1:2] for nm in names): return True
+    al = []  # F561 spellings only here: 'Dragonlady of Pern' (a real subtitle) is no 'Dragonriders of Pern'
+    # ('The Story of a Season' on Seasons is a real subtitle: only 'A / An <noun> of', never 'of a / an')
+    if (mo := re.match(r'(?i)^\s*an?\s+(?:novel|tale|story|book|chronicle|adventure|mystery|fable)\s+(?:of|from)\s+(.+?)\s*$', s)) and not re.match(r'(?i)an?\s', mo.group(1)):
+        al.append(mo.group(1))
+    if mp := re.match(r"^\s*(?:[A-Z][\w.]*\s+){0,3}[A-Z][\w.-]*['’]s\s+(.+?)\s*$", s): al.append(mp.group(1))
+    if any(len(series_key(c)) >= 3 and (_same_series_name(c, nm) or _alias_name561(c, nm)) for c in al for nm in names): return True
+    return bool(m) and len(series_key(m.group(1))) >= 4 and any(
+        (mt := re.match(r'(?i)^(.+?)\s+of\s+(?:the\s+)?(.+)$', nm)) and series_key(mt.group(2)) == series_key(m.group(1)) for nm in names)
 
 
 _GENRE567 = re.compile(r"(?i)^an?\s+(?:[\w'’-]+\s+){0,5}?(?:litrpg|gamelit|progression|cultivation|xianxia|wuxia|isekai|dungeon|apocalyptic|"
@@ -2061,8 +2075,10 @@ def series_place575(sub, series):
     'The <ordinal> Book of <series>'). An ordinal must be the own number ('final' / 'last' need none); sub-series ('A Chronicle of the
     Black Company: The First Book of A Pitiless Rain') and other series stay."""
     # user 2026-12-07: '<own series> Prequel / Sequel' is the same kind of hint ('Maze Runner Prequel' on The Maze Runner #4)
-    if (pq := re.match(r'(?i)^\s*(?:an?\s+|the\s+)?(.+?)\s+(?:prequel|sequel)\s*$', sub or '')) and not re.search(r':|\s[-–]\s|[()\[\]\d]', pq.group(1)) \
-            and any(len(series_key(pq.group(1))) >= 3 and _same_series_name(pq.group(1), str(x.get('name') or '')) for x in series or [] if isinstance(x, dict)):
+    # F583: also after a comma, and on a name with a reading-order note ('The Shannara Series, Prequel' on 'Shannara (Chronological Order)')
+    if (pq := re.match(r'(?i)^\s*(?:an?\s+|the\s+)?(.+?),?\s+(?:prequel|sequel)\s*$', sub or '')) and not re.search(r':|\s[-–]\s|[()\[\]\d]', pq.group(1)) \
+            and any(len(series_key(pq.group(1))) >= 3 and _same_series_name(pq.group(1), re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(x.get('name') or '')).strip())
+                    for x in series or [] if isinstance(x, dict)):
         return True
     m = re.match(r'(?i)^\s*(?:the\s+)?(' + '|'.join(_ORD561) + r'|final|last|concluding)\s+(.+?)\s*$', sub or '')
     if not m or re.search(r':|\s[-–]\s|[()\[\]]', m.group(2)): return False
@@ -2106,6 +2122,17 @@ def clean_series_label_subtitle(sub, series, lang=None):
     # F463: own labels joined by ', ' ('Chainfire Trilogy, Part 3, Sword of Truth, Book 11' when BOTH series are the book's), and an own
     # label + the parts it holds ('The Wandering Inn Series, Book 2: Parts 1 and 2')
     if (jp_ := joined_label_parts(sub)) and all(_subtitle_label(p, series) for p in jp_): return ''
+    # F584 (field loop titles round 6): a joined chain with an own label AND another series' label ('Chainfire Trilogy, Part 1, Sword of
+    # Truth, Book 9' on Sword of Truth #9 - the sub-series is not in the series field) -> only the other labels, as written
+    if jp_ and (ow_ := [_subtitle_label(p, series) for p in jp_]) and any(ow_) and \
+            len(op_ := [p.strip() for p in re.split(r'(?<=\w)\s*,\s+(?=[^\d\s])', sub) if p.strip()]) >= len(jp_):
+        # the original parts: a label ends with its number - glue them back like joined_label_parts does
+        orig_, cur_ = [], ''
+        for p in op_:
+            cur_ = f"{cur_}, {p}" if cur_ else p
+            if re.search(r'(?:\d+(?:\.\d+)?|\b[IVXLC]+|\b(?:' + '|'.join(_WORD_NUM) + r'))$', cur_, re.I): orig_.append(cur_); cur_ = ''
+        if not cur_ and len(orig_) == len(jp_) and all(ok_ or re.match(rf'^.+?[,:]?\s+{_LBL_WORD}\s+\d+(?:\.\d+)?$', p, re.I) for ok_, p in zip(ow_, jp_)):
+            return ', '.join(o for ok_, o in zip(ow_, orig_) if not ok_)
     if (mp_ := re.match(r'(?i)^(.+?)\s*:\s*parts?\s+\d+(?:\s*(?:,|and|&|-|–)\s*\d+)*\s*$', sub.strip())) and _subtitle_label(mp_.group(1), series): return ''
     # loop 2026-11-30 (F73): 'Licht-Saga 6' / 'Eragon 2' / 'Wayfarers 4' (Audible.de's subtitles, 46 books) - the book's own series name and
     # its own number without a word between; the name must be the book's series and the number its number, so 'Apollo 13' stays
@@ -2141,6 +2168,15 @@ def clean_series_label_subtitle(sub, series, lang=None):
     # F568 (field loop titles round 2): the own label after ': ' - 'Dragonlady of Pern: Dragonriders of Pern, Book 7' on Pern #7 -> the
     # real subtitle; after another own series name ('Legend of Drizzt: Companions Codex, Book 2' on Companions Codex #2 + Legend of
     # Drizzt) -> nothing. Sub-series labels ('Legend of Drizzt: Dark Elf Trilogy, Book 3') are no own label and stay
+    # F585 (field loop titles round 6): the own series' tagline in front of the real subtitle ('A Chronicle of the Black Company: The First
+    # Book of A Pitiless Rain' on Chronicles of the Black Company #10) -> the rest; the own series' name in front of a genre tagline
+    # ('Adenashire, A Cozy Fantasy Book Series' on Adenashire #1) -> the tagline, like the series' other volumes
+    if (m585 := re.match(r'^(an?\s.+?)\s*:\s+(.+)$', sub.strip(), re.I)) and series_tagline558(m585.group(1), series) and len(series_key(m585.group(2))) >= 3:
+        # an edition note after it ('A Hercule Poirot Mystery: The Official Authorized Edition') is no subtitle either
+        return '' if re.search(r'(?i)\beditions?\s*$', m585.group(2)) else clean_series_label_subtitle(m585.group(2).strip(), series, lang)
+    if (m585 := re.match(r'^(.+?)\s*[,:]\s+(an?\s.+)$', sub.strip(), re.I)) and _GENRE567.match(m585.group(2).strip()) \
+            and any(_same_series_name(m585.group(1), x.get('name')) or _alias_name561(m585.group(1), x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')):
+        return m585.group(2).strip()
     if (m568 := re.match(r'^(.+?)\s*:\s+([^:]+)$', sub.strip())) and (_subtitle_label(m568.group(2), series) or own_alias_label561(m568.group(2), series)):
         h568 = m568.group(1).strip()
         if any(_same_series_name(h568, x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')): return ''
@@ -2200,30 +2236,75 @@ def number_shared_titles(ctx, records):
     return changed
 
 
+_NUM_WORD581 = {v: k for k, v in _WORD_NUM.items()}
+_ROMAN581 = [(10, 'X'), (9, 'IX'), (5, 'V'), (4, 'IV'), (1, 'I')]
+
+
+def _label_form581(title, x):
+    """F581: the title is only the series label of series x -> (name as written, number, form, number style) - the style is 'digit',
+    'word' ('Book Five', also 'book five' as written) or 'roman' ('Book IV'); words / roman numbers only after a label word. None: no label."""
+    if lb := series_label(title, [x]): return lb[0], lb[1], lb[2], 'digit'
+    m = re.match(rf'^\s*(.+?)([,:]?\s+{_LBL_WORD}\s+)([A-Za-z]+)\s*$', title or '', re.I)
+    if not m: return None
+    w = m.group(3)
+    if w.lower() in _WORD_NUM: n, st = _WORD_NUM[w.lower()], 'word:' + ('upper' if w.isupper() else 'title' if w[0].isupper() else 'lower')
+    elif re.fullmatch(r'[IVX]{1,5}', w) and 1 <= _roman(w) <= 20: n, st = _roman(w), 'roman'
+    else: return None
+    lb = series_label(f"{m.group(1)}{m.group(2)}{n}", [x])
+    return (lb[0], lb[1], lb[2], st) if lb else None
+
+
+def _number_text581(n, style):
+    q = float(n)
+    if style == 'digit' or q != int(q) or not 1 <= q <= 20: return str(n) if style == 'digit' else None
+    if style == 'roman':
+        out, v = '', int(q)
+        for a, r in _ROMAN581:
+            while v >= a: out, v = out + r, v - a
+        return out
+    w = _NUM_WORD581[int(q)]
+    return w.upper() if style.endswith('upper') else w.capitalize() if style.endswith('title') else w
+
+
 def harmonize_series_titles(ctx, records):
     """Volumes titled only 'series name + number' get the form most of their series uses (user 2026-11-15: 'Defiance of the Fall, Book 10'
-    among 'Defiance of the Fall 9', '... 11' -> 'Defiance of the Fall 10'). Needs at least 4 such titles in the series and 3 of 4 in one
-    form. lock_title respected."""
+    among 'Defiance of the Fall 9', '... 11' -> 'Defiance of the Fall 10'). lock_title respected.
+    F581 (field loop titles round 6, user 2026-12-07: ONE label form per series): the form = separator + label word + number style (digit /
+    number word / roman: 'Azarinth Healer, Book Five' / 'Azarinth Healer Book Seven' among 'Azarinth Healer: Book One' ... -> ': Book Five');
+    the form at least 2 volumes share and more than any other form wins (was: 4+ labels, 3 of 4). A label word after a bare space ('Cinnamon
+    Bun Volume 6', "The World's Fastest Level Up Vol. 3") is a sloppy form that never wins while a form with ',' / ':' qualifies
+    ('Neon Genesis Evangelion: ANIMA Vol. 1/3/5' -> ', Vol.' like 2/4). The series part takes the spelling most labels use ('Primal Hunter 4'
+    -> 'The Primal Hunter 4', 'Anima' -> 'ANIMA', '86--EIGHTY-SIX' -> '86—EIGHTY-SIX') - also on volumes that have the form already. A tie
+    (2:2) changes nothing."""
     abs_update, dry = ctx['abs_update'], ctx['dry_run']
     groups = defaultdict(list)
     for r in records:
         for x in r['series']:
-            lb = series_label(r['title'], [x])
+            lb = _label_form581(r['title'], x)
             if lb: groups[(r['lib'], _lbl_words(x['name']))].append((r, lb))
     changed = 0
+    weak = lambda f: bool(re.fullmatch(rf'\s+{_LBL_WORD}\s+', f[0], re.I))
     for lst in groups.values():
-        forms = defaultdict(list)
+        forms, names = defaultdict(int), defaultdict(int)
         # F417 (shadow test 2026-12-03): the folder form 'X - Volume 5' (name 'X -', a folder-only import) is never the series' form -
         # its volumes take the form of the others (F410 gives them Audible's spelling, no ping-pong)
         for r, lb in lst:
-            if not lb[0].rstrip().endswith(('-', '–')): forms[lb[2]].append(lb[0])
-        if not forms: continue
-        top = max(forms, key=lambda f: len(forms[f]))
-        if len(lst) < 4 or len(forms[top]) < 3 or len(forms[top]) * 4 < len(lst) * 3: continue
-        name = max(set(forms[top]), key=forms[top].count)  # the spelling the series uses
+            if not lb[0].rstrip().endswith(('-', '–')): forms[(lb[2], lb[3])] += 1; names[lb[0]] += 1
+        cand = {f: c for f, c in forms.items() if not weak(f)} or forms
+        if not cand: continue
+        top = max(cand, key=lambda f: cand[f])
+        if cand[top] < 2 or sum(1 for c in cand.values() if c == cand[top]) > 1: top = None
+        top_n = max(names, key=lambda n: names[n]) if names else None
+        if top_n and sum(1 for c in names.values() if c == names[top_n]) > 1: top_n = None  # no spelling most labels use
+        if not top and not top_n: continue
         for r, lb in lst:
-            if lb[2] == top or r['tags'] & {'lock_title', 'lock_all', 'lock_metadata'}: continue
-            new = f"{name}{top}{lb[1]}"
+            if r['tags'] & {'lock_title', 'lock_all', 'lock_metadata'}: continue
+            f = top or (lb[2], lb[3])
+            num = _number_text581(lb[1], f[1])
+            if num is None: continue
+            # curly vs straight apostrophes alone are no other spelling (user: left as they are)
+            nm = top_n if top_n and re.sub(r"['‘’]", "'", top_n) != re.sub(r"['‘’]", "'", lb[0]) else lb[0]
+            new = f"{nm}{f[0]}{num}"
             if new != r['title'] and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'title': new}, {'title': r['title']}, 'series_title_form'):
                 changed += 1
                 logging.info(f"   📚 TITLE{' (DRY_RUN)' if dry else ''}: '{r['title']}' -> '{new}' (form of the other volumes)")

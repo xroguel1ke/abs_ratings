@@ -540,6 +540,24 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   '(HBO Tie-in Edition)'; series field untouched; '(Abridged)', '(Rewrite)', alternate titles stay) - reverses round 34's F408 revert.
   Audit error groups sub_own_label_range, sub_universe_own_label, title_genre_tagline, title_edition_marker. 5 golden expect_title
   entries follow (batches 74/90/93/104/108). Library impact 23 titles, 14 subtitles. tests/test_behaviour_r99.py.
+  F581-F587 (field loop titles round 6, series-by-series review 2026-12-07; locks as before):
+  F581 ONE label form per series (series task, harmonize_series_titles): form = separator + label word + number style (digit / number
+  word / roman); the form 2+ volumes share and more than any other wins (was 4+ labels, 3 of 4; a tie changes nothing); a label word after
+  a bare space ('Cinnamon Bun Volume 6', 'ANIMA Vol. 3') never wins while a ',' / ':' form qualifies; the series part takes the spelling
+  most labels use ('Primal Hunter 4', 'Anima', '86--EIGHTY-SIX'; curly vs straight apostrophes are no other spelling). F582 (last title
+  step) a ':'-part of the own series name in front ('Fate of the Jedi: Omen', 'Ciaphas Cain: Duty Calls') when most other volumes are
+  bare; the full name WITHOUT ':' ('Lockwood & Co. The Creeping Shadow') only when another volume is Audible's '<name> <its title>' and
+  titled bare ('Dune Messiah' stays). F580b tie-in marker without brackets ('Artemis Fowl Movie Tie-In Edition'). F583 own-series taglines:
+  'A Novel of / Tale from <series>', 'A Discworld Fable', plural ('An Accidental Alchemist Mystery'), "Anne McCaffrey's Dragonriders of
+  Pern", 'A Drizzt Novel' (name after 'of'), '<series>, Prequel', 'Novella N' = own label (Skyward Flight); 'Dragonlady of Pern' / 'The
+  Story of a Season' stay. F584 a joined chain keeps the other series' label ('Chainfire Trilogy, Part 1, Sword of Truth, Book 9' -> 'Chainfire
+  Trilogy, Part 1'; also new books, F463). F585 '<own tagline>: <real subtitle>' -> the subtitle (Black Company 10), '<own series>, <genre
+  tagline>' -> the tagline (Adenashire 1). F586 an empty subtitle takes Audible's genre tagline (subtitle or the title's tail) when the
+  series' other volumes (2+, >= half) carry that tagline (Primal Hunter 7 / 15). F587 the 'number of another volume' subtitle rule reads
+  word / roman numbers ('Transitions, Book I' on Drizzt #20) and skips a subtitle that IS Audible's after the subtitle step (no ping-pong).
+  Audit error groups series_form_inconsistent, title_own_part_prefix, sub_own_label_in_chain, sub_missing_genre_tagline. Library impact
+  88 books (23 F581 titles, 5 F580b/F582 titles, 32 F586 + 19 F583-F585 subtitles) + 11 one-offs (Ten Realms 6-8, Villains' Vignettes 1,
+  Bookworm 1.1, Faraway Paladin 3.1/3.2, Orc King, Runes of the Earth, Light Fantastic, Confessor). tests/test_behaviour_r100.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
