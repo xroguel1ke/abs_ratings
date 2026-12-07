@@ -62,7 +62,7 @@ JUDGEMENT = {
     'sub_own_number_tail': ('error', "F572/F573: own number glued to a real subtitle / tagline (' - Book 1', 'Series (A LitRPG Adventure, Book 3)')"),
     # field loop titles round 5 (confirmation round 2)
     'sub_own_label_range': ('error', "F577: own-series label with the series' number range ('Legend of the Arch Magus, Book 11-12' on #11-12)"),
-    'sub_universe_own_label': ('error', "F578: '<universe>: <own series>, Book N' ('Warformed: Stormweaver, Book 2' on Stormweaver Series #2)"),
+    'sub_universe_own_label': ('error', "F578 / F598: '<universe>: <own series>, Book N' ('Warformed: Stormweaver, Book 2' on Stormweaver Series #2, 'Forgotten Realms: War of the Spider Queen, Book 2')"),
     'title_genre_tagline': ('error', "F579: genre tagline in the title ('Stars Awoken (A LitRPG Apocalypse)', 'The House Witch: A Humorous Romantic Fantasy') -> subtitle"),
     'title_edition_marker': ('error', "F580: narrator / edition marker at the end of the title ('(Narrated by Stephen Fry)', '(Full-Cast Edition)', '(Dramatized Adaptation)', "
                                       "F580b 'Movie Tie-In Edition' / F591 'Omnibus Edition' without brackets)"),
@@ -386,9 +386,8 @@ def audit(books):
                 elif safe(B.other_number_label570, sub, ser) is True: flag(bk, 'sub_own_label_other_number', 'other_number_label570', f"'{sub}'")
                 elif safe(A.label_title_sub571, sub, t, ser_all) is True: flag(bk, 'sub_own_label_plus_title', 'label_title_sub571', f"'{sub}'")
                 elif safe(B.range_label577, sub, ser_all) is True: flag(bk, 'sub_own_label_range', 'range_label577', f"'{sub}'")  # F577
-                elif csl == '' and (m578 := re.match(r'^(\S+)\s*:\s+([^:]+)$', sub)) and not re.search(r'\d', m578.group(1)) \
-                        and (B._subtitle_label(m578.group(2), ser_all) or B.own_alias_label561(m578.group(2), ser_all)):
-                    flag(bk, 'sub_universe_own_label', sfix, f"'{sub}'")  # F578
+                elif safe(B.universe_own_label598, sub, ser) is True:  # ABS series like the step: Drizzt's 'Forgotten Realms: The Sundering, Book 1' stays
+                    flag(bk, 'sub_universe_own_label', 'clean_series_label_subtitle', f"'{sub}'")  # F578 / F598: any 1-4 word universe head
                 elif isinstance(csl, str) and csl and not csl.startswith('ERR:') and nz(csl) != ns \
                         and re.search(r'(?i)\s[-–]\s*(?:books?|volume|vol\.)\s+\d+(?:\.\d+)?\s*$|,\s*(?:book|volume|vol\.)\s+\d+(?:\.\d+)?\s*\)\s*$', sub):
                     flag(bk, 'sub_own_number_tail', sfix, f"'{sub}' -> '{csl}'")

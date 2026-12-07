@@ -2114,6 +2114,37 @@ def range_label577(sub, series):
     return False
 
 
+_FUNC598 = frozenset({'of', 'the', 'a', 'an', 'and', 'in', 'on', 'to', 'for', 'with', 'from', 'by', 'at', 'or'})
+
+
+def universe_own_label598(sub, series):
+    """F578 / F598 (field loop titles rounds 5 / 10): '<universe>: <own series>, Book N' - a universe / franchise in front of Audible's label
+    of the book's OWN series with its own number ('Warformed: Stormweaver, Book 2' on Stormweaver Series #2, 'Forgotten Realms: War of the
+    Spider Queen, Book 2' on "R.A. Salvatore's War of the Spider Queen" #2 - the series name without an author's possessive counts too).
+    One head word: any (F578, no digit); 2-4 words (F598): a name - every word capitalized ('&' / a number like '40,000' inside), no
+    function word ('Dragonlady of Pern: Dragonriders of Pern, Book 7' / 'The Epic Novel of ...' are real subtitles and stay), no label
+    of its own ('Warrior Cats, Staffel 9: Wolken im Wandel, Band 2' stays: the season number is in no series field). Only Audible's
+    ', Book N' form. Sub-series labels whose series is not the book's ABS series stay ('Forgotten Realms: Transitions, Book 1' on Legend of
+    Drizzt #20, 'Legend of Drizzt: Paths of Darkness, Book 2')."""
+    m = re.match(r'^([^:]+?)\s*:\s+([^:]+)$', (sub or '').strip())
+    if not m: return False
+    head, w = m.group(1).strip(), m.group(1).split()
+    if not w or len(w) > 4 or re.search(r'[()\[\]]|\s[-–]\s|,\s', head) or re.search(rf'(?i)\b{_LBL_WORD}(?=\s|$)', head): return False
+    if len(w) == 1:
+        if re.search(r'\d', head): return False
+    elif re.match(r'\d', head) or any(x.lower() in _FUNC598 and not (i == 0 and x == 'The') for i, x in enumerate(w)) \
+            or not all(x[0].isupper() or x == '&' or re.fullmatch(r'\d[\d,.]*', x) for x in w):
+        return False
+    t = _label_text(m.group(2))
+    if (sl := series_label(t, series, strict=True)) and sl[2].startswith(','): return True
+    if not (m2 := re.match(rf'^(.+?),\s+{_LBL_WORD}\s+(\d+(?:\.\d+)?)$', t, re.I)): return False
+    for x in series or []:
+        # "R.A. Salvatore's War of the Spider Queen": 2-3 name words + 's in front, 2+ words after it
+        if isinstance(x, dict) and _own_number(m2.group(2), [x]) and (pm := re.match(r"^((?:[A-Z][\w.]*\s+){1,2}[A-Z][\w.-]*)['’]s\s+(\S+\s+\S.*)$", str(x.get('name') or ''))) \
+                and _same_series_name(m2.group(1), pm.group(2)): return True
+    return False
+
+
 def clean_series_label_subtitle(sub, series, lang=None):
     """A subtitle that only names the book's own series and number goes ('Defiance of the Fall, Book 6' -> ''), a trailing one in
     brackets too ('A LitRPG Adventure (Defiance of the Fall, Book 5)' -> 'A LitRPG Adventure'). user 2026-11-15: the series field holds
@@ -2185,17 +2216,14 @@ def clean_series_label_subtitle(sub, series, lang=None):
     if (m585 := re.match(r'^(.+?)\s*[,:]\s+(an?\s.+)$', sub.strip(), re.I)) and _GENRE567.match(m585.group(2).strip()) \
             and any(_same_series_name(m585.group(1), x.get('name')) or _alias_name561(m585.group(1), x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')):
         return m585.group(2).strip()
+    # F578 / F598: a universe / franchise in front of the own label ('Forgotten Realms: War of the Spider Queen, Book 2') -> nothing
+    if universe_own_label598(sub, series): return ''
     if (m568 := re.match(r'^(.+?)\s*:\s+([^:]+)$', sub.strip())) and (_subtitle_label(m568.group(2), series) or own_alias_label561(m568.group(2), series)):
         h568 = m568.group(1).strip()
         if any(_same_series_name(h568, x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')): return ''
         if len(h568.split()) >= 2 and not re.search(r'\d', h568) and not any(_lbl_words(h568) and f" {_lbl_words(h568)} " in f" {_lbl_words(x.get('name'))} "
                                                                            for x in series or [] if isinstance(x, dict) and x.get('name')):
             return clean_series_label_subtitle(h568, series, lang)
-        # F578 (field loop titles round 5, confirmation round 2): a one-word head is the universe in front of the own series' name
-        # ('Warformed: Stormweaver, Book 2' on 'Stormweaver Series' #2 - a longer / prefixed name of the book's own series) -> nothing.
-        # Only Audible's label form '<own series name>, Book N' ('Dragonlady: Of Pern - Book 7' stays: a volume name before a loose label)
-        if len(h568.split()) == 1 and not re.search(r'\d', h568) and (sl578 := series_label(_label_text(m568.group(2)), series, strict=True)) \
-                and sl578[2].startswith(','): return ''
     if _MARKETING.search(sub) or _EDITION.search(sub): return ''
     if re.fullmatch(r'(?i)\W*(?:light novel|novel|unabridged|ungek(?:ü|ue)rzt|audiobook|hörbuch)\W*', sub): return ''
     if str(lang or '').lower() in ('english', 'eng', 'en'):

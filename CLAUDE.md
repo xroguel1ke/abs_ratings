@@ -595,6 +595,16 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   2026-11-26 (manual fix + Audible ratings removed, F480 ignores the stale product) - nothing of it is left; tools/field_audit_titles.py
   read the stale source_state product: now ignored like F480. Audit groups sub_missing_subseries_label, title_bare_series_name (+ F592 in
   title_own_series_prefix). Library impact (real book step, 2 passes = stable) 3 titles + 6 subtitles. tests/test_behaviour_r103.py.
+  F598 (field loop titles round 10, 2026-12-07; locks as before): F578 for ANY universe head - '<universe>: <own series>, Book N' -> ''
+  when the head is a name of 1-4 words (2+ words: each capitalized, '&' / '40,000' allowed, no function word, no ', ' label inside) and
+  the rest is Audible's ', Book N' label of the book's OWN ABS series with its own number; the series name without an author's possessive
+  counts ('Forgotten Realms: War of the Spider Queen, Book 2' on "R.A. Salvatore's War of the Spider Queen" #2; also 'Star Wars: Thrawn,
+  Book 2', 'Warhammer 40,000: Gaunt's Ghosts, Book 5'). Was: 2+ word heads gave the head alone ('Forgotten Realms'). Stay: sub-series of
+  another series (Drizzt 'Forgotten Realms: Transitions, Book 1' / 'The Sundering, Book 1', 'Legend of Drizzt: Paths of Darkness, Book 2'),
+  real subtitles ('Dragonlady of Pern', 'The Epic Novel of Modern Hong Kong'), 'Warrior Cats, Staffel 9: Wolken im Wandel, Band 2'.
+  universe_own_label598 (abs_series) is used by the step and the audit group sub_universe_own_label (now on the ABS series, like the step).
+  Synthetic goldens: no expect_subtitle; 3 fixture subtitles 'Forgotten Realms: The Avatar / The Cities, Book N' now '' (was 'Forgotten
+  Realms'). Library impact (real book step, 2 passes = stable) 5 subtitles (War of the Spider Queen 2-6). tests/test_behaviour_r104.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
