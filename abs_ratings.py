@@ -1203,6 +1203,18 @@ def folder_book_title(item_data):
     if not t or re.fullmatch(r'(?i)(?:vol(?:ume)?\.?|book|part|teil|band)\s*\d+', t): return None
     return t
 
+# F612 (field loop titles round 14): what the book-folder naming replaces - the download folders' '[' / ']' for '(' / ')' and the rename's
+# safe() (backup_before_rename_20261117 / abs_verify abs_import_plan.safe: ': ' -> ' - ', a glued ':' -> '-', '\\ / * ? " < > |' -> '_')
+_BRACKETS612 = str.maketrans({'[': '(', ']': ')'})
+
+def folder_safe612(t):
+    """F612: a title in the book-folder naming's form ('Re:ZERO' -> 'Re-ZERO', 'AC/DC' -> 'AC_DC', 'Enemy A[n]t' = 'Enemy A(n)t') - two titles
+    with the same folder form differ only by characters the folder name cannot keep."""
+    t = unicodedata.normalize('NFC', str(t or '')).translate(_BRACKETS612)
+    t = re.sub(r'\s*:\s+', ' - ', t).replace(':', '-')
+    t = re.sub(r'[\\/*?"<>|]', '_', t).strip(' .-')
+    return re.sub(r'\s+', ' ', t)
+
 def folder_title_spelling(title, aud_title, aud_sub=None, item_data=None, series=None):
     """F410 (shadow test 2026-12-03): without file tags ABS takes the title from the book folder ('A Thousand Li - The Fourth Wall',
     'How Do You Live', 'Quitters, Inc') - a folder name holds no ':' / '?' / '/' / a trailing '.' and separates with ' - '. The ABS
@@ -1210,23 +1222,31 @@ def folder_title_spelling(title, aud_title, aud_sub=None, item_data=None, series
     title + ': ' + subtitle when the folder held both (a format-label subtitle 'Light Novel' is left out). Case, brackets, apostrophes
     and words count ('Feet of Clay' vs 'Feet Of Clay', 'Vol.' vs 'Volume', '(Binaural)', 'Armour' vs 'Armor' stay - library check: 18
     case / bracket-only changes otherwise). A pure series label ('X, Volume 5') is the series' own form (harmonize_series_titles) - only
-    its folder form 'X - Volume 5' changes. Returns the new title or None."""
-    ft = folder_book_title(item_data) if item_data else None
-    if not (title and aud_title and ft) or title.strip() != ft.strip(): return None
+    its folder form 'X - Volume 5' changes. Returns the new title or None.
+    F612 (field loop titles round 14): the folder sanitising's other characters count as well - '[' / ']' for '(' / ')' (the download folder
+    'Enemy A[n]t the Gates' gave the title; Audible B0D4W3331P 'Enemy A(n)t the Gates') and the folder naming's own replacements
+    (folder_safe612: ': ' -> ' - ', a glued ':' -> '-', '\\ / * ? " < > |' -> '_'). A title that differs from Audible's ONLY by '[]' for '()'
+    is that folder form even when the book folder was renamed since (no folder evidence needed)."""
     # format labels go like in the last title step ('Mushoku Tensei: Jobless Reincarnation (Light Novel), Vol. 26')
     fmt = lambda x: re.sub(r'\s+,', ',', re.sub(r'(?i)\s*\((?:unabridged|ungek(?:ü|ue)rzt|light novel|novel)\)(?=\s*(?:[,:]|$|\s))', '', x or '')).strip()
-    wk = lambda x: re.sub(r'\s+', ' ', re.sub(r'[?*"<>|_]|(?:\.|…)+\s*$', '', re.sub(r'[:/\\]|\s[-–]\s', ' ', unicodedata.normalize('NFC', x or '')))).strip()
+    ft = folder_book_title(item_data) if item_data else None
+    br_ = lambda x: unicodedata.normalize('NFC', x or '').strip().translate(_BRACKETS612)
+    if title and aud_title and ('[' in title or ']' in title) and fmt(aud_title) and br_(title) == br_(fmt(aud_title)) != unicodedata.normalize('NFC', title).strip():
+        ft = title  # F612: only '[]' for '()' - the folder form of Audible's title, the series-label guard below as for the folder title
+    if not (title and aud_title and ft) or title.strip() != ft.strip(): return None
+    wk = lambda x: re.sub(r'\s+', ' ', re.sub(r'[?*"<>|_]|(?:\.|…)+\s*$', '', re.sub(r'[:/\\]|\s[-–]\s', ' ', unicodedata.normalize('NFC', x or '').translate(_BRACKETS612)))).strip()
+    same = lambda x, y: wk(x) == wk(y) or folder_safe612(x) == folder_safe612(y)  # F612: 'AC/DC' -> folder 'AC_DC', 'Re:ZERO' -> 'Re-ZERO'
     a, s = fmt(aud_title), (aud_sub or '').strip()
     if not a: return None
-    if wk(a) == wk(title): new = a
-    elif s and wk(f"{a} {s}") == wk(title):
+    if same(a, title): new = a
+    elif s and (wk(f"{a} {s}") == wk(title) or folder_safe612(f"{a}: {s}") == folder_safe612(title)):
         new = a if re.fullmatch(r'(?i)\(?(?:light novel|novel|unabridged|ungek(?:ü|ue)rzt)\)?', s) else f"{a}: {s}"
     else:
         # Audible's title = the folder title + ': ' + a genre tagline ('The Land: Predators: A LitRPG Saga', 'A Thousand Li: The Third Cut: A
         # Xianxia Cultivation Novel') - the head in Audible's spelling (a new book never takes the tagline, new_book_title_ok)
         from abs_series import marketing_subtitle as _mks0
         tl_ = lambda x: _mks0(x) or (re.match(r'(?i)^an?\s', x) and re.search(r'(?i)(?:litrpg|gamelit|progression|cultivation|xianxia|wuxia|isekai|dungeon[- ]core)', x))
-        new = next((a[:m.start()].strip() for m in re.finditer(r'\s*:\s+', a) if wk(a[:m.start()]) == wk(title) and tl_(a[m.end():].strip())), None)
+        new = next((a[:m.start()].strip() for m in re.finditer(r'\s*:\s+', a) if same(a[:m.start()], title) and tl_(a[m.end():].strip())), None)
         if not new: return None
     if series:
         # a label whose FORM would change ('X Volume 5' -> 'X: Volume 5') is the series task's business (no ping-pong); the name's

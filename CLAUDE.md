@@ -650,6 +650,17 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   Audit groups sub_generic, sub_bracket_own_label. Synthetic goldens: no expect_subtitle conflict; 4 fixture subtitles (Adrian's March,
   Multiverse Space, Harrier 1/3) would lose their bracket. Library impact (real book step, 2 passes = stable) 3 subtitles (Duchy of
   Terra 4-6). tests/test_behaviour_r107.py.
+  F612 (field loop titles round 14, 2026-12-07; locks as before): Chrysalis 5 'Enemy A[n]t the Gates' vs Audible B0D4W3331P / Hardcover
+  'Enemy A(n)t the Gates'. Cause (not abs_ratings): the download folder '5 - Enemy A[n]t the Gates - Annie Ellicott + Jeff Hays' (file
+  'Enemy A[n]t the Gates.m4b'; the downloader swaps () for []) - ABS's first scan (2026-08-08, folderStructure first in the precedence, the
+  folder metadata.json kept it) took that as the title; the file tag says '(n)'; abs_ratings never wrote the title (journal since 2026-11-05)
+  and the 2026-11-17 rename only carried the ABS title into '05 - Enemy A[n]t the Gates {...}'. F410's folder_title_spelling did not
+  count '[]' as '()'. Now: the comparison maps '[' / ']' to '(' / ')' and also accepts the rename's own safe() form (folder_safe612: ': '
+  -> ' - ', a glued ':' -> '-', '\ / * ? " < > |' -> '_'; 'Re-Born' -> 'Re:Born', 'AC_DC - The Story' -> 'AC/DC: The Story'); a title that
+  differs from Audible's ONLY by '[]' for '()' needs no folder evidence (renamed folder). Same recording only (the F410 branch's
+  verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
+  Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
+  book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.

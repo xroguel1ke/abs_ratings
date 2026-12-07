@@ -94,6 +94,9 @@ JUDGEMENT = {
     # field loop titles round 13
     'sub_generic': ('error', "F610: a subtitle that only says what kind of book it is ('A Novel', 'A Thriller', 'Roman') - RE_GENERIC_SUBTITLE"),
     'sub_bracket_own_label': ('error', "F611: the own series' label in brackets behind another series' label ('Light of Terra, Book 4 (The Duchy of Terra, Book 1)' on Duchy of Terra #4) - bracket_own_label611"),
+    # field loop titles round 14
+    'title_folder_sanitised': ('error', "F612: the title differs from Audible's (same recording) only by characters the folder naming replaces ('Enemy A[n]t the Gates' vs "
+                                        "'Enemy A(n)t the Gates', 'Re-ZERO' vs 'Re:ZERO', ' - ' for ': ') - folder_title_spelling"),
     'sub_differs_audible': ('check', "real: Golden Goblin, Spice and Wolf 9 'Strife I' vs Audible 'II'"),
     'sub_missing_audible_has': ('check', "real: 86 Vol. 10 'Fragmental Neoteny', Overlord 'The Undead King'"),
     'sub_is_series_name': ('check', "series taglines 'A Discworld Novel' / 'A Mistborn Novel' (no number) - user decision needed"),
@@ -115,7 +118,7 @@ JUDGEMENT = {
     'title_is_series_name:later_volume': ('fine', "real titles ('Inheritance', 'The Dark Tower' #7)"),
     'sub_genre_tagline': ('fine', "user decision: 'A LitRPG Adventure' as SUBTITLE is OK"),
     'title_edition_label': ('fine', "edition words inside the title (Hörspiel); a marker in brackets at the END is F580's error group title_edition_marker"),
-    'title_file_junk': ('fine', "brackets belong to the real title ('Enemy A[n]t the Gates')"),
+    'title_file_junk': ('fine', "brackets belong to the real title ('[Traveling] Merchant Crab'); '[]' for Audible's '()' is F612's title_folder_sanitised"),
     'title_whitespace_case': ('fine', "'your name.' is the real title"),
     'folder_longer_than_title': ('fine', 'folder still carries the old label, the title is clean (folder not re-synced)'),
     'title_longer_than_folder:extra_is_series': ('fine', "long LN names, 'Series N: Title' (a number-less own prefix is F574's error group)"),
@@ -327,6 +330,9 @@ def audit(books):
             if B.fix_quotes604(t) != t: flag(bk, 'quotes_broken', 'fix_quotes604', f"'{t}' -> '{B.fix_quotes604(t)}'")  # F604
             if isinstance(e580 := safe(A.title_edition580, t), str) and e580 and not e580.startswith('ERR:'):
                 flag(bk, 'title_edition_marker', 'title_edition580', f"-> '{e580}'")  # F580
+            if at and isinstance(f612 := safe(A.folder_title_spelling, t, at, asub, {'relPath': bk.get('rel') or ''}, ser), str) and f612 and not f612.startswith('ERR:') \
+                    and A.verified_recording(bk.get('duration'), bk.get('narrators'), None, {'runtime_sec': bk.get('aud_rt'), 'narrators_raw': bk.get('aud_narr')}):
+                flag(bk, 'title_folder_sanitised', 'folder_title_spelling', f"'{t}' -> '{f612}'")  # F410 / F612 (the step's same-recording check)
             if isinstance(g579 := safe(A.title_tagline579, t, ser_all), tuple) and not lock_s \
                     and (not sub or B._subtitle_label(sub, ser_all) or safe(B.clean_series_label_subtitle, sub, ser_all, bk['language']) == '' or nz(sub) == nz(g579[1])):
                 flag(bk, 'title_genre_tagline', 'title_tagline579', f"-> '{g579[0]}' + '{g579[1]}'")  # F579
