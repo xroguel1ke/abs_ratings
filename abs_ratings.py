@@ -2254,6 +2254,20 @@ def redownload_flag(key, item_data, kind, reason, **extra):
 
 REVIEW_EXPORT_FILE = os.path.join(SCRIPT_DIR, 'review.json')  # the whole review list, machine-readable, for the audiobook chain (2026-11-26)
 REDOWNLOAD_STATUS_FILE = os.path.join(SCRIPT_DIR, 'redownload_status.json')  # written by the chain: {key: {status, note, ts}}
+# F613 (2026-12-08): written by the user script abs_scan_error_notify - audio files ABS cannot read (epoch<TAB>lib_item key<TAB>host path).
+# The script drops a line when the file is gone or newer than the request (the chain swapped it), so the order ends by itself
+BROKEN_AUDIO_FILE = os.path.join(SCRIPT_DIR, 'broken_audio.tsv')
+
+def broken_audio():
+    """F613: [(key, file name)] of the unreadable audio files the ABS scan reported (lines without a library key are skipped)."""
+    out = []
+    try:
+        with open(BROKEN_AUDIO_FILE, encoding='utf-8') as f_:
+            for ln in f_:
+                p_ = ln.rstrip('\n').split('\t')
+                if len(p_) == 3 and '_' in p_[1] and p_[2].strip(): out.append((p_[1], os.path.basename(p_[2])))
+    except OSError: pass
+    return out
 FIX_BY_DOWNLOAD = frozenset({'chapters', 'incomplete'})  # review kinds a new audio file can solve (constant)
 
 def export_review():
@@ -2291,6 +2305,19 @@ def export_review():
             dl_ = next((e for e in v['review'] if e.get('kind') in FIX_BY_DOWNLOAD and e.get('candidate') != 'replaced_file'), None)
             v['fix'] = 'download' if r.get('asin') and dl_ else 'user'
             if dl_: v['kind'], v['reason'] = dl_.get('kind'), dl_.get('reason')  # F337: the chain repairs by 'kind' ('authors' = unknown repair kind)
+        # F613 (2026-12-08, the chain's wish: one path): an audio file ABS cannot read is a download order like a short file - the chain
+        # loads the SAME edition and swaps it in place only when the new copy is complete (no ASIN: its status no_asin, nothing loaded)
+        for k, fn_ in broken_audio():
+            why_ = f'unreadable audio: {fn_}'
+            if k not in out:
+                r = res.get(k) or {}
+                out[k] = {'item_id': k.split('_', 1)[-1], 'title': r.get('title'), 'authors': [r['author']] if r.get('author') else [],
+                          'narrators': [], 'asin': r.get('asin'), 'path': None, 'kind': 'incomplete', 'reason': why_,
+                          'fix': 'download', 'since': '', 'updated': '', 'review': []}
+            elif out[k].get('fix') != 'download':
+                out[k].update(kind='incomplete', reason=why_, fix='download')
+            if not any(e.get('reason') == why_ for e in out[k]['review']):
+                out[k]['review'].append({'kind': 'incomplete', 'reason': why_, 'candidate': 'broken_audio'})
         rw_json(REVIEW_EXPORT_FILE, out)
 
 def redownload_clear(key, kinds=None):
