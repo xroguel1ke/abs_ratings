@@ -90,7 +90,8 @@ def test_f410_folder_title_takes_audible_punctuation_new_book():
     c = run_book('Tao Wong/A Thousand Li/12 - A Thousand Li - The Fourth Wall {Travis Baldree}',
                  {'title': 'A Thousand Li - The Fourth Wall', 'authors': [{'name': 'Tao Wong'}], 'narrators': ['Travis Baldree'], 'asin': p['asin'],
                   'series': [{'id': 's1', 'name': 'A Thousand Li', 'sequence': '12'}]}, p)
-    assert last(c, 'title') == 'A Thousand Li: The Fourth Wall', c
+    # F574 (user 2026-12-07): the punctuation step still runs, the last title step then drops the own series name in front
+    assert last(c, 'title') == 'The Fourth Wall', c
 
 
 def test_f410_library_path_and_guards():

@@ -54,6 +54,12 @@ JUDGEMENT = {
     'sub_unmatched_label:own_series_other_number': ('check', "mostly Drizzt sub-series (fine); real: Golden Goblin #17.5 'Book One Of The Spellmonger Series', Bookshops & Bonedust #0 'Book 2'"),
     'sub_unmatched_label:other_series_label': ('check', 'labels of a series the book is not in / umbrella labels'),
     'sub_unmatched_label:tagline_with_number': ('error', "'A Xianxia Cultivation Series, Book 1' - tagline + own label (round 2: 3/3 real)"),
+    # field loop titles rounds 3/4: what the last title / subtitle step removes - still there = a real error (new rule gap or a skipped book)
+    'title_own_series_prefix': ('error', "F574 (user 2026-12-07): '<own series>: <volume name>' without a number ('Lockwood & Co.: The Hollow Boy') -> only the name"),
+    'sub_own_series_tagline': ('error', "F558/F575: the own series without a number ('A Discworld Novel', 'The Final Book of The 5th Wave', 'The Fifth Chronicle of the Black Company')"),
+    'sub_own_label_other_number': ('error', "F570: own-series label with another number than the series field ('Awaken Online, Book 12' on #8)"),
+    'sub_own_label_plus_title': ('error', "F571: bare own label + the title ('Book 11 - The Titan of Baleros')"),
+    'sub_own_number_tail': ('error', "F572/F573: own number glued to a real subtitle / tagline (' - Book 1', 'Series (A LitRPG Adventure, Book 3)')"),
     'sub_differs_audible': ('check', "real: Golden Goblin, Spice and Wolf 9 'Strife I' vs Audible 'II'"),
     'sub_missing_audible_has': ('check', "real: 86 Vol. 10 'Fragmental Neoteny', Overlord 'The Undead King'"),
     'sub_is_series_name': ('check', "series taglines 'A Discworld Novel' / 'A Mistborn Novel' (no number) - user decision needed"),
@@ -78,7 +84,7 @@ JUDGEMENT = {
     'title_file_junk': ('fine', "brackets belong to the real title ('Enemy A[n]t the Gates')"),
     'title_whitespace_case': ('fine', "'your name.' is the real title"),
     'folder_longer_than_title': ('fine', 'folder still carries the old label, the title is clean (folder not re-synced)'),
-    'title_longer_than_folder:extra_is_series': ('fine', "'Series: Title' kept like the siblings (F466: Syl, Space Team), long LN names"),
+    'title_longer_than_folder:extra_is_series': ('fine', "long LN names, 'Series N: Title' (a number-less own prefix is F574's error group)"),
     'audible_differs:audible_has_label': ('fine', "Audible's title carries a label, ABS is cleaner"),
     'audible_differs:audible_is_series_name': ('fine', "Audible's title is only the series name (Dragon Heart)"),
     'audible_differs:audible_longer_tagline': ('fine', "Audible glues the genre tagline"),
@@ -271,6 +277,8 @@ def audit(books):
                 flag(bk, f'title_series_label:{kind}', tfix, f"'{span}'" + (' (=Audible)' if same_aud else '') + (f" aud='{at}'" if kind == 'only:audible_has_volume_name' else ''))
             elif own_number_label(t, ser):
                 flag(bk, 'title_own_number_no_name', tfix)
+            if isinstance(p574 := safe(A.own_prefix_title574, t, ser_all), str) and p574 and not p574.startswith('ERR:'):
+                flag(bk, 'title_own_series_prefix', 'own_prefix_title574', f"-> '{p574}'")  # F574
             if re.search(r'(?i)(?:vol\.?|volume|book|band|teil|part|#)\s*0\d\b|\s0\d(?:\s*[:\-–]|$)', t): flag(bk, 'title_zero_padded_number', tfix)
             # 2. edition / format junk
             if RE_FORMAT_JUNK.search(t): flag(bk, 'title_format_junk', tfix, RE_FORMAT_JUNK.search(t).group(0))
@@ -337,6 +345,14 @@ def audit(books):
                         else 'own_series_other_number' if own_nm else 'other_series_label'
                     flag(bk, f'sub_unmatched_label:{kind}', sfix, f"'{sub}'")
                 if ns and (ns == nz(t) or (len(ns) >= 6 and f' {ns} ' in f' {nz(t)} ')): flag(bk, 'sub_repeats_title', sfix)
+                # F558 / F570-F573 / F575: the last subtitle step's own-series rules (ABS series for F570, like the step)
+                if safe(B.series_tagline558, sub, ser_all) is True or safe(B.series_place575, sub, ser_all) is True:
+                    flag(bk, 'sub_own_series_tagline', sfix, f"'{sub}'")
+                elif safe(B.other_number_label570, sub, ser) is True: flag(bk, 'sub_own_label_other_number', 'other_number_label570', f"'{sub}'")
+                elif safe(A.label_title_sub571, sub, t, ser_all) is True: flag(bk, 'sub_own_label_plus_title', 'label_title_sub571', f"'{sub}'")
+                elif isinstance(csl, str) and csl and not csl.startswith('ERR:') and nz(csl) != ns \
+                        and re.search(r'(?i)\s[-–]\s*(?:books?|volume|vol\.)\s+\d+(?:\.\d+)?\s*$|,\s*(?:book|volume|vol\.)\s+\d+(?:\.\d+)?\s*\)\s*$', sub):
+                    flag(bk, 'sub_own_number_tail', sfix, f"'{sub}' -> '{csl}'")
                 real_mk = bool(B._MARKETING.search(sub) or B.RE_DE_MARKETING.search(sub))
                 if RE_GENRE_TAGLINE.match(sub) and not real_mk:
                     flag(bk, 'sub_genre_tagline', None, 'marketing_subtitle() would drop it (user: tagline as subtitle is OK)' if h['marketing_subtitle'] is True else '')

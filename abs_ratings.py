@@ -2633,6 +2633,36 @@ def label_title_sub571(sub, title, series):
     m = re.match(r'(?i)^(?:books?|volume|vol\.|part)\s+(\d+(?:\.\d+)?)\s*(?::|[-–])\s+(.+)$', (sub or '').strip())
     return bool(m and normalize_title_text(title) and normalize_title_text(m.group(2)) == normalize_title_text(title) and _on571(m.group(1), series or []))
 
+_GENERIC574 = re.compile(r"(?i)^(?:mission|final|finale|prequel|sequel|origins?|beginnings?|prologue|epilogue|novel|novella|book|volume|part|"
+                         r"extras?|bonus|special|companion|compendium|omnibus|collection|anthology|stories|tales|the end)$")
+
+
+def own_prefix_title574(title, series):
+    """F574 (user 2026-12-07, field loop titles round 4; reverses F466's sibling keep): the title is one of the book's OWN series names
+    (the FULL name, normalized - also an Audible series name of the same product; a reading-order note in brackets is no part of it)
+    + ': ' + the volume's own name ('A Thousand Li: The Third Cut', 'Lockwood & Co.: The Hollow Boy', 'Syl: Nucleus') -> only the name,
+    for every volume of such a series. None: a franchise prefix that is not the full own name ('Star Wars: Dark Force Rising' in 'Star
+    Wars - The Thrawn Trilogy - Legends'), volumes without an own name ('Black Summoner: Volume 1', 'Azarinth Healer: Book One', ', Vol.
+    N'), packs / collections ("Publisher's Pack", 'The Complete Series'), a tagline, a digit, or an empty / one-word generic rest
+    ('Mission' of 'Mission: Apollo 13', 'Dragon Heart: Final')."""
+    from abs_series import series_key as _sk, _subtitle_label as _sbl, series_tagline558 as _st558, marketing_subtitle as _mks, _GENRE567
+    k = lambda x: re.sub(r's\b', '', _sk(fold_accents(x or '').replace('’', "'").replace("'", '')))
+    names = {k(re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(x.get('name') or ''))) for x in series or [] if isinstance(x, dict) and x.get('name')}
+    names.discard('')
+    t = (title or '').strip()
+    for m in re.finditer(r'\s*:\s+', t):
+        h, rest = t[:m.start()].strip(), t[m.end():].strip()
+        if not h or k(h) not in names: continue
+        if len(normalize_title_text(rest)) < 3 or re.search(r'\d', rest) or _GENERIC574.fullmatch(rest.strip(' .!?')) \
+                or re.search(r"(?i)\b(?:vol\.?|volumes?|books?|parts?|band|teil|publisher'?s pack|pack|bundle|box(?:ed)?\s*set|omnibus|collection|"
+                             r"complete|anthology|series|edition|light novel)\b", rest) \
+                or RE_GENERIC_SUBTITLE.fullmatch(rest) or _GENRE567.match(rest) or _mks(rest) or _sbl(rest, series or []) or _st558(rest, series or []) \
+                or k(rest) in names:
+            return None
+        return rest
+    return None
+
+
 def subtitle_siblings565(lib_id, key, series):
     """F565 (field loop titles round 2): the series' OTHER library volumes (2+) mostly (>= half) carry Audible's subtitle of their recording
     as subtitle (Overlord 2-16 'The Dark Warrior' ..., 86--EIGHTY-SIX 2-13) - the library's form for that series."""
@@ -2701,7 +2731,7 @@ def title_series_tail(title, series, aud_title=None):
             return f"{hd_}: {rest_}"
     # F557 (import 2026-12-06, 'Prydain 03 - The Castle of Llyr' in 'The Prydain Chronicles' #3, Audible 'The Prydain Chronicles Book Three:
     # The Castle of Llyr'): a SHORT part of the series name + the own number in FRONT, the rest exactly Audible's title (without its own
-    # label). The full series name in front stays ('Mark of the Crijik 4: The Burning Lake': F460 / F466 decide such prefixes)
+    # label). The full series name in front stays ('Mark of the Crijik 4: The Burning Lake': F460 / F466 / F574 decide such prefixes)
     if aud_title and (m := re.match(r'^(?P<s>[^\d:]+?)\s+(?P<n>\d{1,3}(?:\.\d+)?)\s*(?::|\.|\s[-–])\s+(?P<t>.+)$', t)) \
             and any(strip_lead0(str(x.get('sequence') or '')) == strip_lead0(m.group('n')) and _name_part557(m.group('s'), x.get('name'))
                     and not _ssn(m.group('s'), x.get('name') or '') for x in series) \
@@ -6549,6 +6579,7 @@ def series_prefix_siblings(lib_id, key, new, cur, series):
     if not sp_: return False
     head = sp_[0]
     hn = re.sub(r'\s+(?:\d+(?:\.\d+)?|[IVXL]{1,6})$', '', head)
+    if hn == head and own_prefix_title574(new, series): return False  # F574 (user 2026-12-07): the full own name without a number goes always
     own = {normalize_title_text(cur), normalize_title_text(new)}
     books = {}
     for x in series or []:
@@ -8177,11 +8208,16 @@ def process_queue(work_queue, history, failed, recheck):
                             if lp_[1] != old563:
                                 abs_updates['subtitle'] = lp_[1]
                                 log_updates.append(f"Subtitle: '{old563}' -> '{lp_[1]}' (the volume name went to the title)")
+                        # F574 (user 2026-12-07, field loop titles round 4): the own series' FULL name in front of the volume's own name
+                        # ('Lockwood & Co.: The Hollow Boy', 'Syl: Nucleus') -> only the name, for every volume (reverses F466's sibling keep)
+                        pre574 = None
+                        if lib_ok_ and new_t and (pre574 := own_prefix_title574(new_t, list(ser_now) + [{'name': x_.get('name')} for x_ in md_raw.get('series') or [] if isinstance(x_, dict)])):
+                            new_t = pre574
                         if new_t and new_t == title and cur_t != title:  # an earlier rule set Audible's glued title, this step cuts it back: no change
                             abs_updates.pop('title', None); log_updates[:] = [x for x in log_updates if not x.startswith('Title:')]
                         elif new_t and new_t != cur_t:
                             abs_updates['title'] = new_t
-                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'format label'})")
+                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'the own series name in front' if pre574 else 'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'format label'})")
                             old_s_ = abs_updates.get('subtitle', meta.get('subtitle')) or ''
                             if tag_s and 'lock_subtitle' not in tags and old_s_ != tag_s:
                                 abs_updates['subtitle'] = tag_s

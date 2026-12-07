@@ -512,6 +512,19 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   Library impact 10 subtitles (rules); one-offs (Dark Tower 1-3 names, Faraway Paladin / Black Summoner / Haunted Bookstore /
   Overlord 1 / Ishura 5 / Artemis Fowl 8 / Jake's 3 / Heretical Fishing 5 majority form, Thrawn / Word and Void / Life Reset Neo /
   Villains' Code labels, Crucible (file tag), Elfenkönigin Die Elfen #4) are a write list. tests/test_behaviour_r96.py.
+  F574-F576 (field loop titles round 4, user decision 2026-12-07 + confirmation round 1; same last title / subtitle step, locks as before):
+  F574 a title '<own series name>: <volume name>' WITHOUT number -> only the volume name, for ALL volumes, library-wide and for new books
+  ('A Thousand Li: The Third Cut', 'Lockwood & Co.: The Hollow Boy', 'Syl: Nucleus'; own_prefix_title574) - reverses F466's sibling keep for
+  number-less prefixes (series_prefix_siblings: numbered 'Book of the Dead 2: ...' as before). Only the FULL own series name (normalized,
+  reading-order note dropped; also an Audible series name of the product); franchise prefixes stay ('Star Wars: Dark Force Rising',
+  'BuyMort: ...'), only ': ' (Audible.de 'Eragon - Das Erbe der Macht' stays); never an empty / one-word generic rest ('Mission', 'Final'),
+  a digit, a tagline, packs / collections or 'Volume N' names (Black Summoner, Faraway Paladin, Mynoghra, Bookworm keep their form).
+  F575 subtitles naming the own series only by its place: 'The Final Book of The 5th Wave', 'The Fifth Chronicle of the Black Company'
+  (series_place575; an ordinal must be the own number, 'final' / 'last' need none; sub-series stay). 'A Raven's Shadow Novella' / 'A Sorcerer
+  Royal Novel' (series 'Sorcerer Royal') were F558 already. tools/field_audit_titles.py: error groups title_own_series_prefix, sub_own_series_tagline,
+  sub_own_label_other_number, sub_own_label_plus_title, sub_own_number_tail (F558/F570-F575). F576: Starsight's 'Here There Be Dragonflies'
+  has no source (Audible, folder, file tags, Hardcover/Goodreads, journal) - set outside the tool before 2026-11-10: one-off ''.
+  Library impact 70 titles, 3 subtitles. tests/test_behaviour_r97.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.

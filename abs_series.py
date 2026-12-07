@@ -2055,6 +2055,22 @@ def other_number_label570(t, series):
     return any(_same_series_name(name, x.get('name')) or _alias_name561(name, x.get('name')) for x in own)
 
 
+def series_place575(sub, series):
+    """F575 (field loop titles round 4, confirmation round 1): the subtitle names only the book's OWN series by its place in it - 'The Final
+    Book of The 5th Wave' on The 5th Wave #3, 'The Fifth Chronicle of the Black Company' on Chronicles of the Black Company #5 (generally
+    'The <ordinal> Book of <series>'). An ordinal must be the own number ('final' / 'last' need none); sub-series ('A Chronicle of the
+    Black Company: The First Book of A Pitiless Rain') and other series stay."""
+    m = re.match(r'(?i)^\s*(?:the\s+)?(' + '|'.join(_ORD561) + r'|final|last|concluding)\s+(.+?)\s*$', sub or '')
+    if not m or re.search(r':|\s[-–]\s|[()\[\]]', m.group(2)): return False
+    rest, n = m.group(2), _ORD561.get(m.group(1).lower())
+    cands = [rest] + ([mm.group(1)] if (mm := re.match(r'(?i)^(?:book|novel|volume|part|instal?lment)\s+(?:of|in)\s+(.+)$', rest)) else [])
+    for x in series or []:
+        if not isinstance(x, dict) or not x.get('name') or (n is not None and not _own_number(n, [x])): continue
+        nm = re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(x['name'])).strip()
+        if any(len(series_key(c)) >= 3 and (_same_series_name(c, nm) or _alias_name561(c, nm)) for c in cands): return True
+    return False
+
+
 def clean_series_label_subtitle(sub, series, lang=None):
     """A subtitle that only names the book's own series and number goes ('Defiance of the Fall, Book 6' -> ''), a trailing one in
     brackets too ('A LitRPG Adventure (Defiance of the Fall, Book 5)' -> 'A LitRPG Adventure'). user 2026-11-15: the series field holds
@@ -2083,6 +2099,7 @@ def clean_series_label_subtitle(sub, series, lang=None):
     if any(_lbl_words(sub) and _lbl_words(sub) == _lbl_words(x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')): return ''
     # F558 (user 2026-12-06): the own series as a tagline without a number ('A Discworld Novel', 'Drenai Series'); genre taglines stay
     if series_tagline558(sub, series): return ''
+    if series_place575(sub, series): return ''  # F575: 'The Final Book of The 5th Wave', 'The Fifth Chronicle of the Black Company'
     # F561 (user 2026-12-06): the own label under another spelling of the series ('Dragonriders of Pern, Book 18' on Pern #18), also after
     # an own-series tagline ('A Cosmere Novel Secret Projects, Book 5')
     if own_alias_label561(sub, series): return ''

@@ -50,7 +50,7 @@ def test_f460_audible_series_prefix_is_no_new_title():
     assert not A.series_prefix_title('Otherland 2: Mountain of Black Glass', 'Mountain of Black Glass', [S('Otherland', '3')])
     assert not A.series_prefix_title('Star Wars: Thrawn', 'Thrawn', [S('Thrawn', '1')])
     c = _book('B0P6PF0007', 'Nevermoor: The Trials of Morrigan Crow', 'Jessica Townsend', 'Gemma Whelan', 600, 'Nevermoor', '1', 'Nevermoor')
-    assert last(c, 'title') == 'Nevermoor: The Trials of Morrigan Crow', c
+    assert last(c, 'title') == 'The Trials of Morrigan Crow', c  # F574 (user 2026-12-07): Audible's title without the own series name in front
 
 
 def test_f460_bare_series_label_title_keeps_the_folder_title():
@@ -178,10 +178,14 @@ def _siblings(series, titles):
 
 def test_f466_series_prefix_kept_when_the_siblings_carry_it():
     try:
-        # Space Team-like: the other library volumes are 'Space Team: ...' -> Audible's prefix form like theirs
+        # F574 (user 2026-12-07, reverses this F466 case): the siblings' 'Space Team: ...' no longer count - the full own series name without
+        # a number goes, only the volume name stays
         _siblings('Space Team', ['Space Team', 'Space Team: The Time Titan of Tomorrow', 'Space Team: Song of the Space Siren', 'Planet of the Japes'])
         c = _book('B0P6SB0001', 'Space Team: Planet of the Japes', 'Barry J. Hutchison', 'Phil Thron', 600, 'Space Team', '5', 'Planet of the Japes')
-        assert last(c, 'title') == 'Space Team: Planet of the Japes', c
+        assert last(c, 'title') in (None, 'Planet of the Japes'), c
+        # F466 still holds for a prefix WITH the own number ('Book of the Dead 2: ...' siblings)
+        _siblings('Book of the Dead', ['Book of the Dead 1: Awakening', 'Book of the Dead 3: Masquerade'])
+        assert A.series_prefix_siblings('L', 'L_x', 'Book of the Dead 2: Sacrifice', 'Sacrifice', [S('Book of the Dead', '2')])
         # Baron-like: the siblings carry no prefix -> stripped as F460
         _siblings("Ajax's Ascension", ['The Divine Witness', 'The Delves', "Ajax's Ascension: The Capital"])
         c = _book('B0P6SB0002', "Ajax's Ascension: The Baron", 'Keleros', 'Boise Blue', 942, "Ajax's Ascension", '3', 'The Baron')
