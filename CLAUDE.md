@@ -565,6 +565,18 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   genre_tagline586 used by the book step AND tools/field_audit_titles.py (+ same_recording there: Beware of Chicken 3, 13 min off, stays).
   LESSON: library impact = the real book step (process_queue DRY_RUN, listing through note_listing_item, Audible product from
   source_state) old vs new, never a re-implemented rule. Library impact 18 subtitles. tests/test_behaviour_r101.py.
+  F589-F591 (field loop titles round 8, confirmation round 6, 2026-12-07; locks as before): F589 F586 also fills an empty subtitle when
+  AUDIBLE carries a genre tagline on most (>= half) of the series' other library volumes (2+; series_aud_taglines589) - no library volume
+  had to carry it (Dungeon Tour Guide, Dungeon Crafting 'A Dungeon Core Novel', Wraithwood Botanist, The Ten Realms). Each volume takes
+  its OWN Audible tagline (aud_genre_tagline589: subtitle, or title tail when the rest is the book's title; an own-series label in brackets
+  cut - '(The Ten Realms, Book 6)', '(Book of the Dead 5)', '(The Fantasy World of Nordan)'), one spelling per series (the library
+  volumes', else the most capitalized: 'A litRPG Adventure' -> 'A LitRPG Adventure'). A genre phrase with 'Series' ('A LitRPG Fantasy
+  Series', 'A Divine Dungeon Series') is a tagline; one naming the own series is none (F558). F170 keeps it (keep586_ also = this
+  volume's genre_tagline586 result; Ten Realms 1-3 'A Military Portal Fantasy LitRPG Series' reverses F170's Second Realm case).
+  F590 title_tagline579 reads the tagline before a bracketed own label ('System Origin: A LitRPG Adventure (System Universe Book 9)').
+  F591 'Omnibus / Special / (10th) Anniversary Edition' at the title end without brackets ('Shift Omnibus Edition' -> 'Shift'; 'World
+  Tour Edition', '2nd Edition' stay). Dungeon Tour Guide 1 stays empty (file 24 min off Audible: not the same recording). Library impact
+  (real book step, 2 passes = stable) 49 subtitles + 1 title + Nordan 4 keeps its tagline. tests/test_behaviour_r102.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.

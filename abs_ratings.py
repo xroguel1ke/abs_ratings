@@ -2670,8 +2670,11 @@ _EDITION580 = re.compile(r"(?i)\s*[(\[](?:(?:narrated|read|performed) by\s[^()\[
                          r"(?:[\w.&'’-]+\s+){0,2}tie-?in(?:\s+edition)?)[)\]]\s*$")
 
 
-# F580b (field loop titles round 6): the tie-in marker WITHOUT brackets at the end ('Artemis Fowl Movie Tie-In Edition')
-_EDITION580B = re.compile(r"(?i)(?:\s*[-–:,]\s*|\s+)(?:(?:movie|film|tv|netflix|hbo|series)\s+tie-?in(?:\s+edition)?|tie-?in\s+edition)\s*$")
+# F580b (field loop titles round 6): the tie-in marker WITHOUT brackets at the end ('Artemis Fowl Movie Tie-In Edition'); F591 (confirmation
+# round 6): also 'Omnibus / Special / (10th) Anniversary Edition' ('Shift Omnibus Edition' -> 'Shift') - only these edition words, so a title
+# like 'Vainqueur the Dragon III: World Tour Edition' or 'Human Evolution, 2nd Edition' stays
+_EDITION580B = re.compile(r"(?i)(?:\s*[-–:,]\s*|\s+)(?:(?:movie|film|tv|netflix|hbo|series)\s+tie-?in(?:\s+edition)?|tie-?in\s+edition|"
+                          r"(?:omnibus|special|(?:(?:\d+(?:st|nd|rd|th)|tenth|twentieth|twenty-fifth|fiftieth)\s+)?anniversary)\s+edition)\s*$")
 
 
 def title_edition580(title):
@@ -2691,6 +2694,9 @@ def title_tagline579(title, series=None):
     genre tagline is ('A Theonite War Story' is none). None = no tagline."""
     from abs_series import _GENRE567
     t = (title or '').strip()
+    # F590 (confirmation round 6): an own-series label in brackets after the tagline ('System Origin: A LitRPG Adventure (System Universe
+    # Book 9)') is no part of it - read without it
+    t = own_label_bracket589(t, series) or t
     cands = [(m.group(1), m.group(2))] if (m := re.match(r'^(.*\S)\s*\(([^()]+)\)\s*$', t)) else []
     cands += [(t[:m.start()], t[m.end():]) for m in re.finditer(r'\s*:\s+|\s+[-–]\s+', t)]
     for head, tag in cands:
@@ -2741,19 +2747,77 @@ def tagline_siblings586(lib_id, key, series, tag):
     return len(books) >= 2 and bool(n(tag)) and sum(1 for b in books.values() if n(b.get('subtitle')) == n(tag)) * 2 >= len(books)
 
 
-def genre_tagline586(lib_id, key, series, title, aud_title, aud_sub, lang=None):
-    """F586 decision, shared by the book step and the offline audit / impact tools (F588: the same inputs as a live run): Audible's genre
-    tagline - its subtitle, or the tail of its title when the rest is the book's title ('The Primal Hunter 7 - A LitRPG Adventure' + 'Book
-    Seven') - when the series' other volumes carry it. No digit / bracket, <= 60 chars, nothing the subtitle cleaner, the marketing check or
-    the generic-subtitle drop would clear. The caller checks: empty subtitle, locks, same recording, lib_ok_. None = nothing to take."""
+def own_label_bracket589(text, series):
+    """F589 / F590 (confirmation round 6): the text without an own-series label in brackets at its end - 'A LitRPG Fantasy Series (The
+    Ten Realms, Book 6)' -> 'A LitRPG Fantasy Series', 'System Origin: A LitRPG Adventure (System Universe Book 9)' -> '... Adventure';
+    also the bare name or name + number ('(The Fantasy World of Nordan)', '(Book of the Dead 5)'). Any number (the label names the series,
+    not this volume's place). None = no such bracket."""
+    from abs_series import _same_series_name as _ssn
+    t = (text or '').strip()
+    m = re.match(r'^(.*\S)\s*\(([^()]+)\)\s*$', t)
+    if not m or not series: return None
+    lm = re.match(r'(?i)^(.+?)(?:(?:[,:]?\s+(?:books?|volume|vol\.?|part|bk\.?|band|teil)\s*|\s*#\s*)(?:\d+(?:\.\d+)?|[ivxlc]+|one|two|three|four|five|six|'
+                  r'seven|eight|nine|ten|eleven|twelve)|,?\s+\d+(?:\.\d+)?)?\s*$', m.group(2).strip())
+    if not lm or not any(_ssn(lm.group(1).strip(' ,'), str((x or {}).get('name') or '')) for x in series if (x or {}).get('name')): return None
+    return m.group(1).strip()
+
+
+def aud_genre_tagline589(title, aud_title, aud_sub, series, lang=None):
+    """One volume's genre tagline on Audible (F586 / F589): its subtitle - an own-series label in brackets after it cut ('A Dungeon Core
+    Novel (Dungeon Crafting, Book 5)') - or the tail of its title when the rest is the book's title ('The Primal Hunter 7 - A LitRPG
+    Adventure', 'Dungeon Tour Guide 2: A LitRPG Adventure' + 'Dungeon Tour Guide, Book 2', F590 'System Origin: A LitRPG Adventure (System
+    Universe Book 9)'). A genre phrase with 'Series' ('A LitRPG Fantasy Series') is a tagline; one that names the own series is none (the
+    subtitle cleaner's F558 check). No digit / bracket, <= 60 chars, nothing the subtitle cleaner, the marketing check or the generic-
+    subtitle drop would clear. None = none."""
     from abs_series import _GENRE567 as g, _MARKETING as mk, clean_series_label_subtitle as csl
     n = lambda x: normalize_title_text(x or '')
-    t_ = title_tagline579(aud_title or '') if not g.match((aud_sub or '').strip()) else None
-    a = t_[1] if t_ and n(t_[0]) == n(title) else (aud_sub or '').strip()
+    sub = (aud_sub or '').strip()
+    sub = own_label_bracket589(sub, series) or sub
+    t_ = title_tagline579(aud_title or '', series) if not g.match(sub) else None
+    a = t_[1] if t_ and n(t_[0]) == n(title) else sub
     if not a or not g.match(a) or re.search(r'\d|[()\[\]]', a) or len(a) > 60 or csl(a, series or [], lang) != a or mk.search(a) \
             or RE_GENERIC_SUBTITLE.fullmatch(a):
         return None
-    return a if tagline_siblings586(lib_id, key, series, a) else None
+    return a
+
+
+def series_aud_taglines589(lib_id, key, series, lang=None):
+    """F589 (confirmation round 6): Audible carries a genre tagline (aud_genre_tagline589, its own per volume) on most (>= half) of the
+    series' OTHER library volumes (2+) - Dungeon Tour Guide, Dungeon Crafting, Wraithwood Botanist, The Ten Realms: the series' form,
+    although no library volume carries it yet (F586 needs the siblings' subtitles)."""
+    books = {}
+    for x in series or []:
+        nm = str((x or {}).get('name') or '').strip()
+        for b in SERIES_BOOKS.get((lib_id, nm.lower())) or [] if nm else []:
+            if b.get('key') != key: books[b.get('key')] = b
+    aud = lambda b: ((SOURCE_STATE.get(b.get('key')) or {}).get('aud')) or {}
+    have = [b for b in books.values() if aud(b).get('title_raw')
+            and aud_genre_tagline589(b.get('title'), aud(b).get('title_raw'), aud(b).get('subtitle_raw'), series, lang)]
+    return len(books) >= 2 and len(have) * 2 >= len(books)
+
+
+def genre_tagline586(lib_id, key, series, title, aud_title, aud_sub, lang=None):
+    """F586 decision, shared by the book step and the offline audit / impact tools (F588: the same inputs as a live run): Audible's genre
+    tagline of this volume (aud_genre_tagline589) when the series' other volumes carry it (F586) or Audible has one on most of the series'
+    other volumes (F589 - each volume takes its OWN Audible tagline: The Ten Realms 1-3 'A Military Portal Fantasy LitRPG Series', 5-10 'A
+    LitRPG Fantasy Series'). The caller checks: empty subtitle, locks, same recording, lib_ok_. None = nothing to take."""
+    a = aud_genre_tagline589(title, aud_title, aud_sub, series, lang)
+    if not a or not (tagline_siblings586(lib_id, key, series, a) or series_aud_taglines589(lib_id, key, series, lang)): return None
+    # one spelling per series ('A litRPG Adventure' on Audible's Rogue Dungeon 1 / 2 / 5, 'A LitRPG Adventure' on 4; 'A LitRPG Fantasy
+    # series' on Ten Realms 9 / 10): the series' library volumes' spelling (most of them), else the one with the most capitalized words
+    n = lambda x: normalize_title_text(x or '')
+    books = {}
+    for x in series or []:
+        nm = str((x or {}).get('name') or '').strip()
+        for b in SERIES_BOOKS.get((lib_id, nm.lower())) or [] if nm else []:
+            if b.get('key') != key: books[b.get('key')] = b
+    lib_v = [str(b.get('subtitle')).strip() for b in books.values() if n(b.get('subtitle')) == n(a)]
+    aud = lambda b: ((SOURCE_STATE.get(b.get('key')) or {}).get('aud')) or {}
+    aud_v = [v for b in books.values() if aud(b).get('title_raw') and n(v := aud_genre_tagline589(
+        b.get('title'), aud(b).get('title_raw'), aud(b).get('subtitle_raw'), series, lang) or '') == n(a)]
+    caps = lambda v: sum(1 for w in re.findall(r"[\w'’-]+", v) if w[:1].isupper())
+    if lib_v: return max(dict.fromkeys(lib_v), key=lambda v: (lib_v.count(v), caps(v)))
+    return max(dict.fromkeys([a] + aud_v), key=lambda v: (caps(v), v == a))
 
 
 def subtitle_siblings565(lib_id, key, series):
@@ -8421,7 +8485,16 @@ def process_queue(work_queue, history, failed, recheck):
                     keep472_ = label_subtitle_keep(gen_s)  # F472: a real subtitle in label form (edition note, descriptive phrase)
                     # F588 (run fl1-r6-20261207: Primal Hunter 7, Mage Tank 3 ... 19 books 'No metadata updates necessary'): the genre tagline the
                     # series' other volumes carry (F586) is the series' form, no marketing tail - F170 took back what F586 had just set
-                    keep586_ = lib_ok_ and bool(gen_s.strip()) and bool(_g586.match(gen_s.strip())) and tagline_siblings586(lib_id, key, ser_now, gen_s.strip())
+                    # F589: also the volume's own Audible tagline that genre_tagline586 takes (no library volume carries it yet: The Ten Realms)
+                    g589_ = (genre_tagline586(lib_id, key, ser_now, abs_updates.get('title', title) or '', aud_title, aud_sub, meta.get('language') or lang) or '') \
+                        if lib_ok_ and _g586.match(gen_s.strip()) else ''
+                    keep586_ = lib_ok_ and bool(gen_s.strip()) and bool(_g586.match(gen_s.strip())) and (tagline_siblings586(lib_id, key, ser_now, gen_s.strip())
+                                                                                                         or normalize_title_text(gen_s) == normalize_title_text(g589_))
+                    if keep586_ and g589_ and g589_ != gen_s.strip() and normalize_title_text(g589_) == normalize_title_text(gen_s) and not meta.get('subtitle') \
+                            and not ({'lock_subtitle', 'lock_title'} & set(tags)):
+                        # F589: a tagline this run adds takes the series' spelling ('A litRPG Adventure' -> 'A LitRPG Adventure', Rogue Dungeon 2 / 5)
+                        abs_updates['subtitle'] = gen_s = g589_
+                        log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')] + [f"Subtitle: '' -> '{g589_}' (Audible's genre tagline in the series' spelling)"]
                     if gen_s and not ({'lock_subtitle', 'lock_title'} & set(tags)) and (
                             (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or ((recent_ or not meta.get('subtitle')) and ((_mks(gen_s) and not keep586_) or (RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())
                              # F373 (parallel review round 23): only a label of the book's OWN series ('Shadow of Terra, Book 2' on Duchy of Terra #8 is the

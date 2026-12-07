@@ -65,7 +65,7 @@ JUDGEMENT = {
     'sub_universe_own_label': ('error', "F578: '<universe>: <own series>, Book N' ('Warformed: Stormweaver, Book 2' on Stormweaver Series #2)"),
     'title_genre_tagline': ('error', "F579: genre tagline in the title ('Stars Awoken (A LitRPG Apocalypse)', 'The House Witch: A Humorous Romantic Fantasy') -> subtitle"),
     'title_edition_marker': ('error', "F580: narrator / edition marker at the end of the title ('(Narrated by Stephen Fry)', '(Full-Cast Edition)', '(Dramatized Adaptation)', "
-                                      "F580b 'Movie Tie-In Edition' without brackets)"),
+                                      "F580b 'Movie Tie-In Edition' / F591 'Omnibus Edition' without brackets)"),
     # field loop titles round 6 (series-by-series review 2026-12-07)
     'series_form_inconsistent': ('error', "F581: label-only titles of one series in another form than most of its volumes (', Book Five' among ': Book One', 'Vol. 3' "
                                           "without comma, 'Primal Hunter 4' among 'The Primal Hunter N') - harmonize_series_titles (series task)"),
@@ -73,7 +73,8 @@ JUDGEMENT = {
                                        "('Lockwood & Co. The Creeping Shadow') in front, the other volumes are bare"),
     'sub_own_label_in_chain': ('error', "F584/F585: own label joined to a sub-series label ('Chainfire Trilogy, Part 1, Sword of Truth, Book 9'), own tagline / name in "
                                         "front of the real subtitle ('A Chronicle of the Black Company: ...', 'Adenashire, A Cozy Fantasy Book Series')"),
-    'sub_missing_genre_tagline': ('error', "F586: empty subtitle, Audible has the genre tagline the series' other volumes carry (Primal Hunter 7 / 15 'A LitRPG Adventure')"),
+    'sub_missing_genre_tagline': ('error', "F586 / F589: empty subtitle, Audible has a genre tagline the series' other volumes carry (Primal Hunter 7 / 15 'A LitRPG "
+                                           "Adventure') or Audible has on most of them (Dungeon Tour Guide, The Ten Realms) - the book step's genre_tagline586"),
     'sub_differs_audible': ('check', "real: Golden Goblin, Spice and Wolf 9 'Strife I' vs Audible 'II'"),
     'sub_missing_audible_has': ('check', "real: 86 Vol. 10 'Fragmental Neoteny', Overlord 'The Undead King'"),
     'sub_is_series_name': ('check', "series taglines 'A Discworld Novel' / 'A Mistborn Novel' (no number) - user decision needed"),
