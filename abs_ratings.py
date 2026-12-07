@@ -8263,8 +8263,12 @@ def process_queue(work_queue, history, failed, recheck):
                         and not ({'lock_subtitle', 'lock_title'} & set(tags)) and not file_tag_subtitle(item_data):
                     from abs_series import clean_series_label_subtitle as _csl0
                     s0_ = _csl0(meta.get('subtitle'), meta.get('series') or [], meta.get('language') or lang)
+                    if RE_GENERIC_SUBTITLE.fullmatch((s0_ or '').strip()):
+                        # F610 (field loop titles round 13): the kind-of-book drop ('A Novel', 'Roman', user 2026-11-28) also without a usable
+                        # Audible product - only the Audible branch had it, so 'A Novel' stayed on a book whose product was skipped this run
+                        s0_ = ''
                     if s0_ != meta.get('subtitle') and abs_update(iid, key, title, {'subtitle': s0_}, {'subtitle': meta.get('subtitle')}, 'subtitle_cleanup'):
-                        logging.info(f"        🧹 Subtitle: '{meta.get('subtitle')}' -> '{s0_}' (series label / other language / marketing; no Audible data needed)")
+                        logging.info(f"        🧹 Subtitle: '{meta.get('subtitle')}' -> '{s0_}' (series label / other language / marketing / kind of book; no Audible data needed)")
                         meta['subtitle'] = s0_
 
                 ch_done_ = False  # chapters written in this run (the review entry 'no chapters' is then obsolete)
@@ -8732,6 +8736,11 @@ def process_queue(work_queue, history, failed, recheck):
                     if new_s and _onl570(new_s, abs_updates.get('series') or meta.get('series') or []):
                         # F570 (user 2026-12-06): an own-series label with ANOTHER number than the series field ('Awaken Online, Book 12' on #8)
                         new_s, sub_why_ = '', 'own series label with another number'
+                    from abs_series import bracket_own_label611 as _bol611
+                    if lib_ok_ and new_s and (b611_ := _bol611(new_s, abs_updates.get('series') or meta.get('series') or [])):
+                        # F611 (field loop titles round 13): the own series' label in brackets behind a sub-series / parent label ('Light of
+                        # Terra, Book 4 (The Duchy of Terra, Book 1)' on The Duchy of Terra #4) -> the label in front ('Shadow of Terra, Book 1' form)
+                        new_s, sub_why_ = b611_, 'own series label in brackets'
                     if lib_ok_ and new_s and (m602 := re.match(r'^(.+?)\s*:\s+(.+)$', new_s.strip())) and normalize_title_text(m602.group(1)) == normalize_title_text(t_fin) \
                             and len(normalize_title_text(m602.group(2))) >= 3:
                         # F602 (field loop titles round 11): the subtitle repeats the title before ': ' ('I Had That Same Dream Again: The Complete
@@ -8779,6 +8788,9 @@ def process_queue(work_queue, history, failed, recheck):
                              # F373 (parallel review round 23): only a label of the book's OWN series ('Shadow of Terra, Book 2' on Duchy of Terra #8 is the
                              # sub-series - its only mention; clean_series_label_subtitle keeps it too)
                              and not label_names_other_volume(gen_s, ser_now) and keep472_ is None
+                             # F611: the label in front of the own series' bracketed label names ANOTHER series ('Light of Terra, Book 4' of
+                             # Audible's 'Light of Terra, Book 4 (The Duchy of Terra, Book 1)' on Duchy of Terra #4) - no own label, it stays
+                             and not (lib_ok_ and any(_bol611(x_ or '', ser_now) == gen_s.strip() for x_ in (aud_sub, meta.get('subtitle'))))
                              # F594 (confirmation round 8): a sub-series label in the series' form stays ('Legend of Drizzt: Dark Elf Trilogy, Book 1')
                              and not (lib_ok_ and subseries_form594(lib_id, key, ser_now, gen_s)))))):  # F307: also a subtitle this run adds; F374; F382 ser_now
                         # F170: also a series' marketing tail ('A Military Portal Fantasy LitRPG Series' - Audible's own subtitle of The Second Realm)

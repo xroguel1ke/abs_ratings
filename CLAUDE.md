@@ -638,6 +638,18 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   still gives '' (baseline proposal since round 9, unchanged); Dungeon Crawler Carl 1 'A LitRPG/GameLit Adventure'. Audit groups
   sub_own_label_range (+F608), sub_tagline_case. Synthetic goldens: no expect_subtitle conflict; 2 fixture subtitles 'A Gamelit ...' now
   'A GameLit ...'. Library impact (real book step, 2 passes = stable) 2 subtitles. tests/test_behaviour_r106.py.
+  F610-F611 (field loop titles round 13, 2026-12-07; locks as before): F610 the kind-of-book drop (RE_GENERIC_SUBTITLE: 'A Novel',
+  'A Thriller', 'Roman', 'Ein Roman', user 2026-11-28) also in the F84 branch (no usable Audible product this run: runtime off, other
+  book / language) - that branch only ran clean_series_label_subtitle, so 'A Novel' could stay on Never Flinch while the Audible branch
+  dropped it on The Outsider (both '' in the library now; file-tag guard unchanged). Not processed: E-Books library ('A Novel' / 'Roman'
+  on 2 e-books stay; LIBRARY_IDS). F611 '<other series' label> (<own series' label>)' -> the label in front when the bracket names an own
+  ABS series (name / F561 spelling, label word + number), the front names ANOTHER series and one of the two numbers is the own one
+  (Audible's swapped 'Light of Terra, Book 4 (The Duchy of Terra, Book 1)' on Duchy of Terra #4 -> 'Light of Terra, Book 4', like the
+  Shadow of Terra volumes; abs_series.bracket_own_label611 in the last subtitle step) - the recent-book label drop (F170 / F374) keeps
+  that front label while Audible's or the old subtitle has the bracket form (no ping-pong); reverses F570's 'bracket parts stay'.
+  Audit groups sub_generic, sub_bracket_own_label. Synthetic goldens: no expect_subtitle conflict; 4 fixture subtitles (Adrian's March,
+  Multiverse Space, Harrier 1/3) would lose their bracket. Library impact (real book step, 2 passes = stable) 3 subtitles (Duchy of
+  Terra 4-6). tests/test_behaviour_r107.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.

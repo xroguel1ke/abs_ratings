@@ -2117,6 +2117,26 @@ def other_number_label570(t, series):
     return any(_same_series_name(name, x.get('name')) or _alias_name561(name, x.get('name')) for x in own)
 
 
+
+def bracket_own_label611(sub, series):
+    """F611 (field loop titles round 13): '<other series' label> (<own series' label>)' -> the label in front. The bracket names one of the
+    book's OWN series (its name or another spelling, F561) with a label word and a number, the part in front is the label of ANOTHER
+    series (a sub-series / parent: '<name>, Book N'), and one of the two numbers is the own series' number - Audible's 'Light of Terra,
+    Book 4 (The Duchy of Terra, Book 1)' on The Duchy of Terra #4 (numbers swapped) -> 'Light of Terra, Book 4', like 'Shadow of Terra,
+    Book 1' on #7 without a bracket. None = no such subtitle (own label in front: F570 / the label cleaner; a tagline in front: F589)."""
+    m = re.match(r'^(.*\S)\s*\(([^()]+)\)\s*$', (sub or '').strip())
+    if not m: return None
+    lab = lambda t: re.match(rf'^(.+?)[,:]?\s+{_LBL_WORD}\s+(\d+(?:\.\d+)?)$', _label_text(t), re.I)
+    out, inn = lab(m.group(1)), lab(m.group(2))
+    if not out or not inn or re.search(r'[()\[\]]', out.group(1)): return None
+    own = [x for x in series or [] if isinstance(x, dict) and x.get('name') and re.fullmatch(r'\d+(?:\.\d+)?', str(x.get('sequence') or '').strip())]
+    is_own = lambda name, x: _same_series_name(name, x['name']) or _alias_name561(name, x['name'])
+    if any(is_own(out.group(1), x) for x in own) or len(series_key(out.group(1))) < 3: return None
+    for x in own:
+        if is_own(inn.group(1), x) and float(x['sequence']) in (float(inn.group(2)), float(out.group(2))): return m.group(1).strip(' ,:-')
+    return None
+
+
 def series_place575(sub, series):
     """F575 (field loop titles round 4, confirmation round 1): the subtitle names only the book's OWN series by its place in it - 'The Final
     Book of The 5th Wave' on The 5th Wave #3, 'The Fifth Chronicle of the Black Company' on Chronicles of the Black Company #5 (generally

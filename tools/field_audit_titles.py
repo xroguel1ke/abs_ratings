@@ -91,6 +91,9 @@ JUDGEMENT = {
     'title_split_like_series': ('error', "F605: '<name>: <subtitle>' with an empty subtitle where the series' other volumes split it (Nevermoor 3 'Hollowpox') - split_title605"),
     'title_series_spelling': ('error', "F606: a label title spells the series name in another letter case ('A Practical Guide To Evil II') - title_case606"),
     'sub_tagline_case': ('error', "F609: a genre tagline spells LitRPG / GameLit otherwise ('A litRPG Saga', 'A LitRPG/Gamelit Adventure') - tagline_case609"),
+    # field loop titles round 13
+    'sub_generic': ('error', "F610: a subtitle that only says what kind of book it is ('A Novel', 'A Thriller', 'Roman') - RE_GENERIC_SUBTITLE"),
+    'sub_bracket_own_label': ('error', "F611: the own series' label in brackets behind another series' label ('Light of Terra, Book 4 (The Duchy of Terra, Book 1)' on Duchy of Terra #4) - bracket_own_label611"),
     'sub_differs_audible': ('check', "real: Golden Goblin, Spice and Wolf 9 'Strife I' vs Audible 'II'"),
     'sub_missing_audible_has': ('check', "real: 86 Vol. 10 'Fragmental Neoteny', Overlord 'The Undead King'"),
     'sub_is_series_name': ('check', "series taglines 'A Discworld Novel' / 'A Mistborn Novel' (no number) - user decision needed"),
@@ -398,6 +401,8 @@ def audit(books):
                     flag(bk, 'sub_own_label_edition_series', 'clean_series_label_subtitle', f"'{sub}'")  # F599
                 if B.fix_quotes604(sub) != sub: flag(bk, 'quotes_broken', 'fix_quotes604', f"'{sub}' -> '{B.fix_quotes604(sub)}'")  # F604
                 if B.tagline_case609(sub) != sub: flag(bk, 'sub_tagline_case', 'tagline_case609', f"'{sub}' -> '{B.tagline_case609(sub)}'")  # F609
+                if A.RE_GENERIC_SUBTITLE.fullmatch(sub.strip()): flag(bk, 'sub_generic', None, f"'{sub}' -> ''")  # F610
+                if (b611_ := safe(B.bracket_own_label611, sub, ser)) and not b611_.startswith('ERR:'): flag(bk, 'sub_bracket_own_label', 'bracket_own_label611', f"'{sub}' -> '{b611_}'")  # F611 (ABS series, like the step)
                 # F558 / F570-F573 / F575: the last subtitle step's own-series rules (ABS series for F570, like the step)
                 if safe(B.series_tagline558, sub, ser_all) is True or safe(B.series_place575, sub, ser_all) is True:
                     flag(bk, 'sub_own_series_tagline', sfix, f"'{sub}'")
