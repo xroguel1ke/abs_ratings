@@ -1951,6 +1951,45 @@ def joined_label_parts(t):
     return parts if len(parts) >= 2 else None
 
 
+# F599 (field loop titles round 11): a narrator / edition tail of a SERIES name ('Harry Potter - Gesprochen von Rufus Beck', 'Harry Potter
+# (Narrated by Stephen Fry)') is no part of the name a label / tagline uses ('Harry Potter 1' on that series #1)
+_NARR_TAIL599 = re.compile(r"(?i)\s*(?:\s[-–]\s+|[(\[]\s*)(?:gesprochen|gelesen|erz(?:ä|ae)hlt|narrated|read|performed)\s+(?:von|by)\s+[^()\[\]:]{2,60}?[)\]]?\s*$")
+
+
+def edition_free_series599(series):
+    """F599: the book's series + each name without its narrator tail (same number) - for the label / tagline checks only."""
+    add = []
+    for x in series or []:
+        if isinstance(x, dict) and x.get('name') and (b := _NARR_TAIL599.sub('', str(x['name'])).strip()) != str(x['name']).strip() \
+                and len(series_key(b)) >= 3 and not any(isinstance(y, dict) and str(y.get('name') or '').strip() == b for y in series):
+            add.append(dict(x, name=b))
+    return list(series) + add if add else series
+
+
+def series_base600(name):
+    """F600 (field loop titles round 11): the own series' name without a 'World' / 'Universe' suffix ('First Law World' -> 'First Law';
+    'Saga' is a generic word already) - a tagline naming the base names the own series ('A First Law Novel'). None: no such suffix."""
+    b = re.sub(r'(?i)\s+(?:world|universe)$', '', str(name or '').strip())
+    return b if b != str(name or '').strip() and len(series_key(b)) >= 3 else None
+
+
+def fix_quotes604(t):
+    """F604 (field loop titles round 11): broken quoting from Audible (CSV-doubled marks) - `Includes 'Duel"" and ""Throttle""` -> "Includes
+    'Duel' and 'Throttle'": doubled marks collapse, a pair opened with one mark and closed with the other takes the opening mark, and the
+    repaired text uses the marks of its first pair. Text without doubled / mismatched marks comes back unchanged (apostrophes stay)."""
+    s0 = t or ''
+    mix_ = re.compile(r"""(?<!\w)'([^'"]+)"(?!\w)|(?<!\w)"([^'"]+)'(?!\w)""")
+    if '""' not in s0 and not mix_.search(s0): return t
+    s_ = re.sub(r'"{2,}', '"', s0)
+    s_ = re.sub(r"""(?<!\w)'([^'"]+)"(?!\w)""", r"'\1'", s_)
+    s_ = re.sub(r"""(?<!\w)"([^'"]+)'(?!\w)""", r'"\1"', s_)
+    if fp_ := re.search(r"""(?<!\w)(['"])[^'"]+\1(?!\w)""", s_):
+        q_ = fp_.group(1); o_ = '"' if q_ == "'" else "'"
+        s_ = re.sub(rf"""(?<!\w){o_}([^'"]+){o_}(?!\w)""", lambda m: f"{q_}{m.group(1)}{q_}", s_)
+    s_ = re.sub(r'\s{2,}', ' ', s_).strip()
+    return s_ if s_ != s0 else t
+
+
 _SER_TAG558 = re.compile(r"(?i)^\s*(?:an?|ein|eine|the)\s+(.+?)(?:\s+|-)(?:novels?|novellas?|books?|stor(?:y|ies)|tales?|memoirs?|mystery|"
                          r"thriller|roman|novelle|geschichte|abenteuer|adventures?|fables?)\s*$")  # F567: 'An Amina al-Sirafi Adventure'; F583: 'A Discworld Fable'
 
@@ -1962,6 +2001,7 @@ def series_tagline558(sub, series):
     s = (sub or '').strip()
     # "Ranger's Apprentice (chronological order)": the reading-order note is no part of the name
     names = [re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(x.get('name') or '')).strip() for x in series or [] if isinstance(x, dict) and x.get('name')]
+    names += [b for nm in names if (b := series_base600(nm))]  # F600: 'A First Law Novel' on First Law World
     # a collection names what the book is ('The Cosmere Collection', 'The Throne of Glass Novellas') - stays. F569: a digit of the series
     # name itself is no number ('A Mickey7 Novel' on Mickey7)
     s_nd = re.sub('|'.join(re.escape(x) for x in names if re.search(r'\d', x)) or r'(?!x)x', '', s, flags=re.I)
@@ -2084,6 +2124,13 @@ def series_place575(sub, series):
     Black Company: The First Book of A Pitiless Rain') and other series stay."""
     # user 2026-12-07: '<own series> Prequel / Sequel' is the same kind of hint ('Maze Runner Prequel' on The Maze Runner #4)
     # F583: also after a comma, and on a name with a reading-order note ('The Shannara Series, Prequel' on 'Shannara (Chronological Order)')
+    # F600 (field loop titles round 11): "The sequel to 'The Book of the New Sun'" on The Book of the New Sun #5 - the own series (or its
+    # base without 'World' / 'Universe') after 'the / a sequel / prequel to'. 'A Companion to Seraphina' stays (user: decided)
+    if (sq := re.match(r"""(?i)^\s*(?:the|an?)\s+(?:sequel|prequel)\s+to\s+['"‘’“”]?(.+?)['"‘’“”]?\s*$""", sub or '')) and not re.search(r':|\s[-–]\s|[()\[\]\d]', sq.group(1)):
+        for x in series or []:
+            if not isinstance(x, dict) or not x.get('name'): continue
+            nm = re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(x['name'])).strip()
+            if len(series_key(sq.group(1))) >= 3 and any(_same_series_name(sq.group(1), c) for c in [nm, series_base600(nm)] if c): return True
     if (pq := re.match(r'(?i)^\s*(?:an?\s+|the\s+)?(.+?),?\s+(?:prequel|sequel)\s*$', sub or '')) and not re.search(r':|\s[-–]\s|[()\[\]\d]', pq.group(1)) \
             and any(len(series_key(pq.group(1))) >= 3 and _same_series_name(pq.group(1), re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(x.get('name') or '')).strip())
                     for x in series or [] if isinstance(x, dict)):
@@ -2154,6 +2201,7 @@ def clean_series_label_subtitle(sub, series, lang=None):
     edition labels ("Collector's Edition", '5x8 Edition', 'Graphic Novel', '[Paperback]'), a format label alone ('Light Novel'), and on
     an English book a subtitle in another language ('La révolte' on Mockingjay)."""
     if not sub: return sub
+    series = edition_free_series599(series)  # F599: 'Harry Potter 1' on 'Harry Potter - Gesprochen von Rufus Beck' #1
     if _subtitle_label(sub, series): return ''
     if range_label577(sub, series): return ''  # F577: 'Legend of the Arch Magus, Book 11-12' on #11-12
     # F463 (shadow test 2026-12-03 P6): a dangling separator ('Das Geheimnis der großen Schwerter 2 -', Audible.de) is no part of the label

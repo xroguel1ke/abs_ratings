@@ -605,6 +605,29 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   universe_own_label598 (abs_series) is used by the step and the audit group sub_universe_own_label (now on the ABS series, like the step).
   Synthetic goldens: no expect_subtitle; 3 fixture subtitles 'Forgotten Realms: The Avatar / The Cities, Book N' now '' (was 'Forgotten
   Realms'). Library impact (real book step, 2 passes = stable) 5 subtitles (War of the Spider Queen 2-6). tests/test_behaviour_r104.py.
+  F599-F607 (field loop titles round 11, confirmation round 10, 2026-12-07; locks as before, all in the library-wide last title / subtitle
+  step): F599 a narrator tail WITHOUT brackets at the title end goes (' - Gesprochen von Rufus Beck', ' - Gelesen von X', ' - Narrated by X';
+  title_edition580 / abs_series._NARR_TAIL599), and the label checks read a series name without such a tail too (edition_free_series599 in
+  clean_series_label_subtitle: 'Harry Potter 1' on 'Harry Potter - Gesprochen von Rufus Beck' #1 -> ''). F600 own-series taglines: "The
+  sequel / prequel to '<own series>'" (series_place575) and a tagline naming the series without a 'World' / 'Universe' suffix ('A First Law
+  Novel' on First Law World; series_base600); 'A Companion to Seraphina' and 'Stories from the World of The First Law' (a collection) stay.
+  F601 the title is only the own series' name, the volume's name is the subtitle and the series' other library volumes are all bare
+  names (Infinity Blade 2 'Infinity Blade' + 'Redemption' -> 'Redemption', no subtitle; series_name_title601) - no tagline / description
+  ('From the World of ...', 'The Official Movie Novelization'), series titled '<series>: Volume N' stay. F602 a subtitle repeating the title
+  before ': ' -> the rest ('I Had That Same Dream Again: The Complete Manga Collection'). F604 broken quoting (abs_series.fix_quotes604:
+  doubled marks collapse, mismatched pairs take the opening mark, one style per text: "Includes 'Duel' and 'Throttle'"). F605 '<name>:
+  <subtitle>' with an empty subtitle is split when a split sibling's subtitle ends with the same 2 words and no sibling keeps a ':' title
+  (Nevermoor 3 'Hollowpox' + 'The Hunt for Morrigan Crow' like 'The Calling of Morrigan Crow'; split_title605) - Clariel: The Lost Abhorsen
+  stays (subtitle loop 2026-11-15). F606 a label title '<series> N / roman' in another letter case -> the series field's spelling when at
+  least as many other volumes use it ('A Practical Guide To Evil II' -> 'to'; title_case606). F607 F594 for the bare '<sub-series>, Book N':
+  an empty subtitle takes Audible's when another library volume carries that sub-series' label, Audible files the product under the
+  sub-series with N and under the own series with the book's number (Thomas Covenant 8; #7 'The Last Chronicles of Thomas Convenant' has no
+  number, #10 none: stay; subseries_label607). F603 Ender Saga 19 'Other Tales from the Ender Universe': no source anywhere (not Audible, not
+  the file tags, never written by this script - came with the import 2026-11-24) -> one-off ''. Audit groups sub_own_label_edition_series,
+  title_series_name_volume_sub, sub_repeats_title_prefix, quotes_broken, title_split_like_series, title_series_spelling (+ F599 in
+  title_edition_marker, F600 in sub_own_series_tagline, F607 in sub_missing_subseries_label). Synthetic goldens: no expect_title conflict;
+  one fixture subtitle 'The Prequel to Practical Magic' on Practical Magic Series #0.1 now '' (own-series prequel, like F575). Library
+  impact (real book step, 2 passes = stable) 15 books + 1 one-off. tests/test_behaviour_r105.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.

@@ -2708,8 +2708,10 @@ def title_edition580(title):
     the END of the title - '(Narrated by Stephen Fry)', '(Full-Cast Edition)', '(Dramatized Adaptation)', '(Unabridged)', '(Binaural)',
     '(HBO Tie-in Edition)' -> the title without it (the series field keeps its edition name). Other brackets stay ('(Rewrite)', 'We Are
     Legion (We Are Bob)'), '(Abridged)' too. None = nothing to cut."""
+    from abs_series import _NARR_TAIL599
     t = s_ = (title or '').strip()
-    while (m := _EDITION580.search(s_) or _EDITION580B.search(s_)) and s_[:m.start()].strip(): s_ = s_[:m.start()].strip()
+    # F599 (field loop titles round 11): also ' - Gesprochen von Rufus Beck' / ' - Gelesen von X' / ' - Narrated by X' without brackets
+    while (m := _EDITION580.search(s_) or _EDITION580B.search(s_) or _NARR_TAIL599.search(s_)) and s_[:m.start()].strip(): s_ = s_[:m.start()].strip()
     return s_ if s_ != t and len(normalize_title_text(s_)) >= 2 else None
 
 
@@ -2914,6 +2916,106 @@ def subseries_label594(lib_id, key, series, title, aud_title, aud_sub, aud_serie
             c = f"{same[0].group(1)}: {same[0].group(2)}, {same[0].group(3)} {num}"
         if csl(c, series or []) != c or onl(c, series or []): continue
         return c
+    return None
+
+
+def _lib_siblings(lib_id, key, series):
+    """The other library volumes of the book's series (SERIES_BOOKS rows, one per book) -> [(series dict, row)]."""
+    out, seen = [], set()
+    for x in series or []:
+        nm = str((x or {}).get('name') or '').strip()
+        for b in SERIES_BOOKS.get((lib_id, nm.lower())) or [] if nm else []:
+            if b.get('key') != key and b.get('key') not in seen: seen.add(b.get('key')); out.append((x, b))
+    return out
+
+
+def _real_subtitle(v, series):
+    """F601 / F605: a volume's own name as a subtitle - no label, number, tagline, marketing / edition line or generic word."""
+    from abs_series import clean_series_label_subtitle as csl, _GENRE567, marketing_subtitle as mks, _subtitle_label as sbl
+    v = (v or '').strip()
+    return bool(v) and len(normalize_title_text(v)) >= 3 and not re.search(r'\d|:|[()\[\]]|\s[-–]\s', v) and not re.match(r'(?i)^an?\s', v) \
+        and not _GENRE567.match(v) and not mks(v) and not RE_GENERIC_SUBTITLE.fullmatch(v) and not sbl(v, series or []) and csl(v, series or []) == v \
+        and not re.search(r"(?i)\b(?:edition|novel(?:la)?|noveli[sz]ation|official|movie|film|tie-?in|adaptation|drama|original|guide|companion|"
+                          r"litrpg|gamelit|book|volume|vol\.?|part|series|saga|trilogy|collection|omnibus)\b"
+                          r"|\b(?:world|universe)\s+of\b|^(?:from|in|set in)\s", v)  # 'From the World of the Iron Druid Chronicles' is a tagline
+
+
+def series_name_title601(lib_id, key, series, title, sub):
+    """F601 (field loop titles round 11): the title is only the own series' NAME and the volume's name stands in the subtitle (Infinity
+    Blade 2 'Infinity Blade' + 'Redemption') while the series' other library volumes (1+) are all titled with their bare volume name
+    ('Awakening') -> the subtitle becomes the title (the caller empties the subtitle). Series titled '<series>: Volume N' / '<series> N'
+    (a sibling starting with the series name) stay. None = nothing to change."""
+    t, v = (title or '').strip(), (sub or '').strip()
+    if not t or not _real_subtitle(v, series): return None
+    for x in series or []:
+        nm = str((x or {}).get('name') or '').strip()
+        if not nm or not re.fullmatch(r'\d+(?:\.\d+)?', str(x.get('sequence') or '').strip()) or normalize_title_text(nm) != normalize_title_text(t): continue
+        sib = [b for b in SERIES_BOOKS.get((lib_id, nm.lower())) or [] if b.get('key') != key and normalize_title_text(b.get('title'))]
+        from abs_series import _lbl_words as lw
+        # a file-name number in front ('07 Alien: River of Pain') is no part of the title
+        if sib and all(not lw(re.sub(r'^\s*\d{1,3}\s*[-.]?\s+', '', str(b.get('title') or ''))).startswith(lw(nm)) for b in sib): return v
+    return None
+
+
+def split_title605(lib_id, key, series, title, sub):
+    """F605 (field loop titles round 11): 'Hollowpox: The Hunt for Morrigan Crow' (empty subtitle) where the series' other library volumes
+    split such names ('Wundersmith' + 'The Calling of Morrigan Crow': a subtitle ending with the same 2 words) and none keeps '<name>:
+    <subtitle>' in its title -> (name, subtitle).
+    The head is no own series name (F574), no label; the rest is a real subtitle (no tagline / label / number). None = nothing to split."""
+    from abs_series import _same_series_name as ssn, _subtitle_label as sbl
+    t = (title or '').strip()
+    if (sub or '').strip() or len(sp := list(re.finditer(r'\s*:\s+', t))) != 1: return None
+    head, rest = t[:sp[0].start()].strip(), t[sp[0].end():].strip()
+    if len(normalize_title_text(head)) < 3 or re.search(r'\d|[()\[\]]|\s[-–]\s', head) or sbl(head, series or []) or not _real_subtitle(rest, series) \
+            or any(ssn(head, x.get('name')) or ssn(rest, x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')):
+        return None
+    sib = [b for _, b in _lib_siblings(lib_id, key, [x for x in series or [] if re.fullmatch(r'\d+(?:\.\d+)?', str((x or {}).get('sequence') or '').strip())])]
+    joined = [b for b in sib if re.search(r'\s*:\s+', str(b.get('title') or ''))]
+    # the series' subtitle pattern: a split sibling's subtitle ends with the same 2 words ('The Calling of Morrigan Crow' / 'The Hunt for
+    # Morrigan Crow') - 'Clariel: The Lost Abhorsen' beside 'Lirael' + 'Daughter of the Clayr' stays (subtitle loop 2026-11-15 kept it so)
+    tail = normalize_title_text(rest).split()[-2:]
+    split = [b for b in sib if _real_subtitle(b.get('subtitle'), series) and not joined.count(b)
+             and len(tail) == 2 and len(' '.join(tail)) >= 6 and normalize_title_text(b.get('subtitle')).split()[-2:] == tail]
+    return (head, rest) if split and not joined else None
+
+
+def title_case606(lib_id, key, series, title):
+    """F606 (field loop titles round 11): a label title '<own series name> <own number>' (digit or bare roman: 'A Practical Guide To Evil
+    II') whose name differs from the series field only in letter case -> the series field's spelling, when at least as many of the series'
+    other library volumes use that spelling as this one ('A Practical Guide to Evil I'). None = nothing to change."""
+    from abs_series import _roman
+    t = (title or '').strip()
+    if not (m := re.match(r'^(.+?)\s+(\d+(?:\.\d+)?|[IVXL]{1,6})$', t)): return None
+    num = float(m.group(2)) if m.group(2)[0].isdigit() else _roman(m.group(2))
+    for x in series or []:
+        nm, q = str((x or {}).get('name') or '').strip(), str((x or {}).get('sequence') or '').strip()
+        if not nm or m.group(1) == nm or m.group(1).lower() != nm.lower() or not re.fullmatch(r'\d+(?:\.\d+)?', q) or float(q) != num: continue
+        sib = [str(b.get('title') or '') for b in SERIES_BOOKS.get((lib_id, nm.lower())) or [] if b.get('key') != key]
+        own_, var_ = sum(1 for b in sib if b.startswith(nm + ' ')), sum(1 for b in sib if b.startswith(m.group(1) + ' '))
+        if own_ >= 1 and own_ >= var_: return f"{nm} {m.group(2)}"
+    return None
+
+
+_SUBLBL607 = re.compile(r'(?i)^([^:]+?),\s+(Books?|Volume|Vol\.|Part)\s+(\d+)$')
+
+
+def subseries_label607(lib_id, key, series, aud_sub, aud_series):
+    """F607 (field loop titles round 11): F594 for the bare sub-series label - an EMPTY subtitle takes Audible's '<sub-series>, Book N'
+    (Thomas Covenant 8 'The Last Chronicles of Thomas Covenant, Book 2') when another library volume of the own series carries that
+    sub-series' label (#9 'The Last Chronicles of Thomas Covenant, Book 3'). Identity like F594: Audible files the product under the
+    sub-series with N and under the own ABS series with the book's number. The sub-series is none of the book's ABS series."""
+    from abs_series import _same_series_name as ssn, clean_series_label_subtitle as csl
+    n = lambda x: normalize_title_text(x or '')
+    c = (aud_sub or '').strip()
+    if not (m := _SUBLBL607.match(c)) or any(ssn(m.group(1), x.get('name')) for x in series or [] if isinstance(x, dict)): return None
+    if _aud_ser_part(aud_series, m.group(1)) != m.group(3): return None
+    for x in series or []:
+        q, ap = str((x or {}).get('sequence') or '').strip(), _aud_ser_part(aud_series, str((x or {}).get('name') or ''))
+        if not re.fullmatch(r'\d+(?:\.\d+)?', q) or not re.fullmatch(r'\d+(?:\.\d+)?', ap) or float(q) != float(ap): continue
+        sib = [b for b in SERIES_BOOKS.get((lib_id, str(x['name']).strip().lower())) or [] if b.get('key') != key]
+        if any((mb := _SUBLBL607.match(str(b.get('subtitle') or '').strip())) and n(mb.group(1)) == n(m.group(1)) and mb.group(3) != m.group(3) for b in sib) \
+                and csl(c, series or []) == c:
+            return c
     return None
 
 
@@ -8523,11 +8625,35 @@ def process_queue(work_queue, history, failed, recheck):
                         if lib_ok_ and new_t and not pre574 and not lbl_t and not vol_t \
                                 and (lt597 := label_title597(lib_id, key, ser_now, new_t, aud_title, md_raw.get('series'))):
                             new_t = lt597
+                        # F601 (field loop titles round 11): the title is only the own series' name, the volume's name in the subtitle, the
+                        # other volumes bare names (Infinity Blade 2 'Infinity Blade' + 'Redemption') -> the name is the title
+                        t601 = sp605 = None
+                        if lib_ok_ and new_t and not pre574 and not lt597 and 'lock_subtitle' not in tags \
+                                and (t601 := series_name_title601(lib_id, key, ser_now, new_t, abs_updates.get('subtitle', meta.get('subtitle')))):
+                            new_t, old601 = t601, abs_updates.get('subtitle', meta.get('subtitle')) or ''
+                            if (meta.get('subtitle') or '').strip():
+                                abs_updates['subtitle'] = ''
+                                log_updates.append(f"Subtitle: '{old601}' -> '' (the volume name went to the title)")
+                            else:  # an earlier rule of this run set it (Audible's subtitle of a new book): nothing to write
+                                abs_updates.pop('subtitle', None); log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
+                        # F605: '<name>: <subtitle>' with an empty subtitle where the series' other volumes split it (Nevermoor 3 'Hollowpox')
+                        elif lib_ok_ and new_t and not pre574 and not lt597 and not tag_s and 'lock_subtitle' not in tags \
+                                and (sp605 := split_title605(lib_id, key, ser_now, new_t, abs_updates.get('subtitle', meta.get('subtitle')))):
+                            new_t = sp605[0]
+                            abs_updates['subtitle'] = sp605[1]
+                            log_updates.append(f"Subtitle: '' -> '{sp605[1]}' (the series' other volumes split title and subtitle)")
+                        # F606: the series field's spelling of the name in a label title ('A Practical Guide To Evil II' -> 'to')
+                        c606 = title_case606(lib_id, key, ser_now, new_t) if lib_ok_ and new_t else None
+                        if c606: new_t = c606
+                        # F604: broken quoting from Audible (`'Duel"" and ""Throttle""`)
+                        from abs_series import fix_quotes604 as _fq604
+                        q604 = lib_ok_ and new_t and _fq604(new_t) != new_t
+                        if q604: new_t = _fq604(new_t)
                         if new_t and new_t == title and cur_t != title:  # an earlier rule set Audible's glued title, this step cuts it back: no change
                             abs_updates.pop('title', None); log_updates[:] = [x for x in log_updates if not x.startswith('Title:')]
                         elif new_t and new_t != cur_t:
                             abs_updates['title'] = new_t
-                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'the own series name in front' if pre574 else 'the label form of the series' if lt597 else 'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'edition marker' if ed580 else 'format label'})")
+                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'the volume name was the subtitle' if t601 else 'split like the series' if sp605 else 'the series spelling' if c606 else 'broken quotes' if q604 else 'the own series name in front' if pre574 else 'the label form of the series' if lt597 else 'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'edition marker' if ed580 else 'format label'})")
                             old_s_ = abs_updates.get('subtitle', meta.get('subtitle')) or ''
                             if tag_s and 'lock_subtitle' not in tags and old_s_ != tag_s:
                                 abs_updates['subtitle'] = tag_s
@@ -8580,6 +8706,12 @@ def process_queue(work_queue, history, failed, recheck):
                         abs_updates['subtitle'] = a565
                         log_updates.append(f"Subtitle: '' -> '{a565}' (Audible's sub-series label, like the series' other volumes)")
                         cur_s = a565
+                    elif lib_ok_ and not cur_s and not ({'lock_subtitle', 'lock_title'} & set(tags)) \
+                            and (a565 := subseries_label607(lib_id, key, ser_now, aud_sub, md_raw.get('series'))):
+                        # F607 (field loop titles round 11): Audible's bare sub-series label, like another volume of it (Thomas Covenant 8)
+                        abs_updates['subtitle'] = a565
+                        log_updates.append(f"Subtitle: '' -> '{a565}' (Audible's sub-series label, like another volume of it)")
+                        cur_s = a565
                     new_s = _csl(cur_s, abs_updates.get('series') or meta.get('series') or [], meta.get('language') or lang)
                     sub_why_ = 'only the series name and number' if not new_s or new_s != cur_s.strip() else ''
                     from abs_series import _MARKETING as _mk_
@@ -8599,6 +8731,14 @@ def process_queue(work_queue, history, failed, recheck):
                     if new_s and _onl570(new_s, abs_updates.get('series') or meta.get('series') or []):
                         # F570 (user 2026-12-06): an own-series label with ANOTHER number than the series field ('Awaken Online, Book 12' on #8)
                         new_s, sub_why_ = '', 'own series label with another number'
+                    if lib_ok_ and new_s and (m602 := re.match(r'^(.+?)\s*:\s+(.+)$', new_s.strip())) and normalize_title_text(m602.group(1)) == normalize_title_text(t_fin) \
+                            and len(normalize_title_text(m602.group(2))) >= 3:
+                        # F602 (field loop titles round 11): the subtitle repeats the title before ': ' ('I Had That Same Dream Again: The Complete
+                        # Manga Collection' on that title) -> the rest
+                        new_s, sub_why_ = _csl(m602.group(2).strip(), abs_updates.get('series') or meta.get('series') or [], meta.get('language') or lang), 'repeats the title'
+                    from abs_series import fix_quotes604 as _fq604s
+                    if lib_ok_ and new_s and (fq604_ := _fq604s(new_s)) != new_s:
+                        new_s, sub_why_ = fq604_, 'broken quotes'  # F604 (field loop titles round 11): `Includes 'Duel"" and ""Throttle""`
                     if lib_ok_ and new_s and (m_ov := re.match(r'^(.*?\D)\s*(\d+(?:\.\d+)?)\s*$', new_s)) and normalize_title_text(m_ov.group(1)) \
                             and (t_ov := re.search(re.escape(normalize_title_text(m_ov.group(1))) + r'\s*(\d+(?:\.\d+)?)', normalize_title_text(t_fin))) \
                             and float(t_ov.group(1)) != float(m_ov.group(2)):

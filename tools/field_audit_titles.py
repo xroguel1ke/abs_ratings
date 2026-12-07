@@ -65,7 +65,7 @@ JUDGEMENT = {
     'sub_universe_own_label': ('error', "F578 / F598: '<universe>: <own series>, Book N' ('Warformed: Stormweaver, Book 2' on Stormweaver Series #2, 'Forgotten Realms: War of the Spider Queen, Book 2')"),
     'title_genre_tagline': ('error', "F579: genre tagline in the title ('Stars Awoken (A LitRPG Apocalypse)', 'The House Witch: A Humorous Romantic Fantasy') -> subtitle"),
     'title_edition_marker': ('error', "F580: narrator / edition marker at the end of the title ('(Narrated by Stephen Fry)', '(Full-Cast Edition)', '(Dramatized Adaptation)', "
-                                      "F580b 'Movie Tie-In Edition' / F591 'Omnibus Edition' without brackets)"),
+                                      "F580b 'Movie Tie-In Edition' / F591 'Omnibus Edition' without brackets, F599 ' - Gesprochen von Rufus Beck')"),
     # field loop titles round 6 (series-by-series review 2026-12-07)
     'series_form_inconsistent': ('error', "F581: label-only titles of one series in another form than most of its volumes (', Book Five' among ': Book One', 'Vol. 3' "
                                           "without comma, 'Primal Hunter 4' among 'The Primal Hunter N') - harmonize_series_titles (series task)"),
@@ -77,9 +77,18 @@ JUDGEMENT = {
                                            "Adventure') or Audible has on most of them (Dungeon Tour Guide, The Ten Realms) - the book step's genre_tagline586"),
     # field loop titles round 9 (confirmation round 8)
     'sub_missing_subseries_label': ('error', "F594: empty subtitle, Audible gives the sub-series label in the form most of the series' volumes carry "
-                                             "('Legend of Drizzt: Paths of Darkness, Book 2' on The Spine of the World) - the book step's subseries_label594"),
+                                             "('Legend of Drizzt: Paths of Darkness, Book 2' on The Spine of the World) - the book step's subseries_label594; "
+                                             "F607 the bare '<sub-series>, Book N' another volume carries (Thomas Covenant 8) - subseries_label607"),
     'title_bare_series_name': ('error', "F597: the title is only the series name ('Vigor Mortis' #1), Audible and most other volumes carry the label form "
                                         "('Vigor Mortis: Volume 1') - the book step's label_title597"),
+    # field loop titles round 11 (confirmation round 10)
+    'sub_own_label_edition_series': ('error', "F599: own label of a series named with its narrator ('Harry Potter 1' on 'Harry Potter - Gesprochen von Rufus Beck' #1)"),
+    'title_series_name_volume_sub': ('error', "F601: the title is only the series name, the volume name is the subtitle, the other volumes are bare names "
+                                              "(Infinity Blade 2 'Infinity Blade' + 'Redemption') - the book step's series_name_title601"),
+    'sub_repeats_title_prefix': ('error', "F602: the subtitle repeats the title before ': ' ('I Had That Same Dream Again: The Complete Manga Collection')"),
+    'quotes_broken': ('error', "F604: doubled / mismatched quote marks from Audible (`Includes 'Duel\"\" and \"\"Throttle\"\"`) - fix_quotes604"),
+    'title_split_like_series': ('error', "F605: '<name>: <subtitle>' with an empty subtitle where the series' other volumes split it (Nevermoor 3 'Hollowpox') - split_title605"),
+    'title_series_spelling': ('error', "F606: a label title spells the series name in another letter case ('A Practical Guide To Evil II') - title_case606"),
     'sub_differs_audible': ('check', "real: Golden Goblin, Spice and Wolf 9 'Strife I' vs Audible 'II'"),
     'sub_missing_audible_has': ('check', "real: 86 Vol. 10 'Fragmental Neoteny', Overlord 'The Undead King'"),
     'sub_is_series_name': ('check', "series taglines 'A Discworld Novel' / 'A Mistborn Novel' (no number) - user decision needed"),
@@ -310,6 +319,7 @@ def audit(books):
             if isinstance(p574 := safe(A.own_prefix_title574, t, ser_all), str) and p574 and not p574.startswith('ERR:'):
                 flag(bk, 'title_own_series_prefix', 'own_prefix_title574', f"-> '{p574}'")  # F574
             if re.search(r'(?i)(?:vol\.?|volume|book|band|teil|part|#)\s*0\d\b|\s0\d(?:\s*[:\-–]|$)', t): flag(bk, 'title_zero_padded_number', tfix)
+            if B.fix_quotes604(t) != t: flag(bk, 'quotes_broken', 'fix_quotes604', f"'{t}' -> '{B.fix_quotes604(t)}'")  # F604
             if isinstance(e580 := safe(A.title_edition580, t), str) and e580 and not e580.startswith('ERR:'):
                 flag(bk, 'title_edition_marker', 'title_edition580', f"-> '{e580}'")  # F580
             if isinstance(g579 := safe(A.title_tagline579, t, ser_all), tuple) and not lock_s \
@@ -380,6 +390,11 @@ def audit(books):
                         else 'own_series_other_number' if own_nm else 'other_series_label'
                     flag(bk, f'sub_unmatched_label:{kind}', sfix, f"'{sub}'")
                 if ns and (ns == nz(t) or (len(ns) >= 6 and f' {ns} ' in f' {nz(t)} ')): flag(bk, 'sub_repeats_title', sfix)
+                elif (m602 := re.match(r'^(.+?)\s*:\s+(.+)$', sub.strip())) and nz(t) and nz(m602.group(1)) == nz(t) and len(nz(m602.group(2))) >= 3:
+                    flag(bk, 'sub_repeats_title_prefix', None, f"-> '{m602.group(2)}'")  # F602
+                if (efs_ := B.edition_free_series599(ser)) is not ser and B.series_label(B._label_text(sub), efs_) and not B.series_label(B._label_text(sub), ser):
+                    flag(bk, 'sub_own_label_edition_series', 'clean_series_label_subtitle', f"'{sub}'")  # F599
+                if B.fix_quotes604(sub) != sub: flag(bk, 'quotes_broken', 'fix_quotes604', f"'{sub}' -> '{B.fix_quotes604(sub)}'")  # F604
                 # F558 / F570-F573 / F575: the last subtitle step's own-series rules (ABS series for F570, like the step)
                 if safe(B.series_tagline558, sub, ser_all) is True or safe(B.series_place575, sub, ser_all) is True:
                     flag(bk, 'sub_own_series_tagline', sfix, f"'{sub}'")
@@ -463,6 +478,18 @@ def audit_round6(books, flag):
                     and isinstance(c594 := safe(A.subseries_label594, lib, bk['key'], bk['series'], t, bk['aud_title'], bk['aud_sub'], aser_), str) \
                     and c594 and not c594.startswith('ERR:'):
                 flag(bk, 'sub_missing_subseries_label', 'subseries_label594', f"-> '{c594}'")  # F594
+            elif not sub and not bk['tags'] & (SUB_LOCKS | TITLE_LOCKS) \
+                    and isinstance(c607 := safe(A.subseries_label607, lib, bk['key'], bk['series'], bk['aud_sub'], aser_), str) and c607 and not c607.startswith('ERR:'):
+                flag(bk, 'sub_missing_subseries_label', 'subseries_label607', f"-> '{c607}' (F607)")  # F607
+            # F601 / F605 / F606: the book step's sibling title rules (the same functions, the same inputs)
+            if t and not bk['tags'] & (TITLE_LOCKS | SUB_LOCKS) and isinstance(t601 := safe(A.series_name_title601, lib, bk['key'], bk['series'], t, sub), str) \
+                    and t601 and not t601.startswith('ERR:'):
+                flag(bk, 'title_series_name_volume_sub', 'series_name_title601', f"-> '{t601}'")
+            elif t and not bk['tags'] & (TITLE_LOCKS | SUB_LOCKS) and not safe(A.own_prefix_title574, t, bk['series']) \
+                    and isinstance(sp605 := safe(A.split_title605, lib, bk['key'], bk['series'], t, sub), tuple):
+                flag(bk, 'title_split_like_series', 'split_title605', f"-> '{sp605[0]}' + '{sp605[1]}'")
+            if t and not bk['tags'] & TITLE_LOCKS and isinstance(c606 := safe(A.title_case606, lib, bk['key'], bk['series'], t), str) and c606 and not c606.startswith('ERR:'):
+                flag(bk, 'title_series_spelling', 'title_case606', f"-> '{c606}'")
             if t and not bk['tags'] & TITLE_LOCKS and bk['aud_title'] \
                     and isinstance(t597 := safe(A.label_title597, lib, bk['key'], bk['series'], t, bk['aud_title'], aser_), str) and t597 and not t597.startswith('ERR:'):
                 flag(bk, 'title_bare_series_name', 'label_title597', f"-> '{t597}'")  # F597
