@@ -2741,6 +2741,21 @@ def tagline_siblings586(lib_id, key, series, tag):
     return len(books) >= 2 and bool(n(tag)) and sum(1 for b in books.values() if n(b.get('subtitle')) == n(tag)) * 2 >= len(books)
 
 
+def genre_tagline586(lib_id, key, series, title, aud_title, aud_sub, lang=None):
+    """F586 decision, shared by the book step and the offline audit / impact tools (F588: the same inputs as a live run): Audible's genre
+    tagline - its subtitle, or the tail of its title when the rest is the book's title ('The Primal Hunter 7 - A LitRPG Adventure' + 'Book
+    Seven') - when the series' other volumes carry it. No digit / bracket, <= 60 chars, nothing the subtitle cleaner, the marketing check or
+    the generic-subtitle drop would clear. The caller checks: empty subtitle, locks, same recording, lib_ok_. None = nothing to take."""
+    from abs_series import _GENRE567 as g, _MARKETING as mk, clean_series_label_subtitle as csl
+    n = lambda x: normalize_title_text(x or '')
+    t_ = title_tagline579(aud_title or '') if not g.match((aud_sub or '').strip()) else None
+    a = t_[1] if t_ and n(t_[0]) == n(title) else (aud_sub or '').strip()
+    if not a or not g.match(a) or re.search(r'\d|[()\[\]]', a) or len(a) > 60 or csl(a, series or [], lang) != a or mk.search(a) \
+            or RE_GENERIC_SUBTITLE.fullmatch(a):
+        return None
+    return a if tagline_siblings586(lib_id, key, series, a) else None
+
+
 def subtitle_siblings565(lib_id, key, series):
     """F565 (field loop titles round 2): the series' OTHER library volumes (2+) mostly (>= half) carry Audible's subtitle of their recording
     as subtitle (Overlord 2-16 'The Dark Warrior' ..., 86--EIGHTY-SIX 2-13) - the library's form for that series."""
@@ -8350,12 +8365,9 @@ def process_queue(work_queue, history, failed, recheck):
                     from abs_series import _MARKETING as _mk565
                     from abs_series import _GENRE567 as _g586
                     # F586: also the tagline at the end of Audible's title when the rest is the book's title ('The Primal Hunter 7 - A LitRPG Adventure')
-                    t586 = title_tagline579(aud_title or '') if not _g586.match((aud_sub or '').strip()) else None
-                    a586 = t586[1] if t586 and normalize_title_text(t586[0]) == normalize_title_text(abs_updates.get('title', title) or '') else (aud_sub or '').strip()
-                    if lib_ok_ and not cur_s and (a565 := a586) and not ({'lock_subtitle', 'lock_title'} & set(tags)) \
-                            and _g586.match(a565) and not re.search(r'\d|[()\[\]]', a565) and len(a565) <= 60 \
-                            and _csl(a565, ser_now, meta.get('language') or lang) == a565 and not _mk565.search(a565) \
-                            and same_recording(abs_dur, meta.get('narrators'), aud_data) and tagline_siblings586(lib_id, key, ser_now, a565):
+                    if lib_ok_ and not cur_s and not ({'lock_subtitle', 'lock_title'} & set(tags)) \
+                            and (a565 := genre_tagline586(lib_id, key, ser_now, abs_updates.get('title', title) or '', aud_title, aud_sub, meta.get('language') or lang)) \
+                            and same_recording(abs_dur, meta.get('narrators'), aud_data):
                         # F586 (field loop titles round 6): Audible's genre tagline, when the series' other volumes carry it ('A LitRPG Adventure')
                         abs_updates['subtitle'] = a565
                         log_updates.append(f"Subtitle: '' -> '{a565}' (Audible's genre tagline, like the series' other volumes)")
@@ -8407,8 +8419,11 @@ def process_queue(work_queue, history, failed, recheck):
                     # F286 (parallel review round 5): F170 / F270 are for NEWLY ADDED books only - lib_ok_ includes NEW_RULES_LIBRARY (on), the next
                     # full scan would have cleared ~305 library subtitles ('A LitRPG Adventure', 'Dragonlady of Pern: ...'). Generic ones as before
                     keep472_ = label_subtitle_keep(gen_s)  # F472: a real subtitle in label form (edition note, descriptive phrase)
+                    # F588 (run fl1-r6-20261207: Primal Hunter 7, Mage Tank 3 ... 19 books 'No metadata updates necessary'): the genre tagline the
+                    # series' other volumes carry (F586) is the series' form, no marketing tail - F170 took back what F586 had just set
+                    keep586_ = lib_ok_ and bool(gen_s.strip()) and bool(_g586.match(gen_s.strip())) and tagline_siblings586(lib_id, key, ser_now, gen_s.strip())
                     if gen_s and not ({'lock_subtitle', 'lock_title'} & set(tags)) and (
-                            (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or ((recent_ or not meta.get('subtitle')) and (_mks(gen_s) or (RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())
+                            (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or ((recent_ or not meta.get('subtitle')) and ((_mks(gen_s) and not keep586_) or (RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())
                              # F373 (parallel review round 23): only a label of the book's OWN series ('Shadow of Terra, Book 2' on Duchy of Terra #8 is the
                              # sub-series - its only mention; clean_series_label_subtitle keeps it too)
                              and not label_names_other_volume(gen_s, ser_now) and keep472_ is None)))):  # F307: also a subtitle this run adds; F374; F382 ser_now

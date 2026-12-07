@@ -202,11 +202,16 @@ def load_json(path, default):
     except Exception: return default
 
 
+def load_json_str(s):
+    try: return json.loads(s) if s else []
+    except Exception: return []
+
+
 def load_books(con, lib, data_dir):
     """All books of library `lib` from an open sqlite connection (a DB COPY) + the abs_scripts JSON files in `data_dir` (missing files
     = empty; without source_state.json there are no Audible titles, so the Audible-based flags stay quiet). -> (books, skipped)."""
     con.row_factory = sqlite3.Row
-    rows = con.execute("""SELECT li.id AS item_id, li.relPath, li.isMissing, b.id AS book_id, b.title, b.subtitle, b.language, b.tags, b.asin
+    rows = con.execute("""SELECT li.id AS item_id, li.relPath, li.isMissing, b.id AS book_id, b.title, b.subtitle, b.language, b.tags, b.asin, b.duration, b.narrators
                           FROM libraryItems li JOIN books b ON b.id = li.mediaId
                           WHERE li.libraryId = ? AND li.mediaType = 'book'""", (lib,)).fetchall()
     ser_rows = con.execute("""SELECT bs.bookId, bs.sequence, s.id AS sid, s.name FROM bookSeries bs JOIN series s ON s.id = bs.seriesId""").fetchall()
@@ -231,7 +236,9 @@ def load_books(con, lib, data_dir):
                           aud_title=aud.get('title_raw') or '', aud_sub=aud.get('subtitle_raw') or '', aud_series=aser,
                           aud_domain=aud.get('domain') or '', asin=r['asin'] or '', tags=tags,
                           hc_slug=(hc.get(key) or {}).get('slug') or '', override=sorted((ov.get(key) or {}).keys()),
-                          run_status=(res.get(key) or {}).get('status') or ''))
+                          run_status=(res.get(key) or {}).get('status') or '',
+                          # F588: the book step's 'same recording' inputs (runtime + narrators of both sides)
+                          duration=r['duration'], narrators=load_json_str(r['narrators']), aud_rt=aud.get('runtime_sec'), aud_narr=aud.get('narrators_raw') or []))
     return books, skipped
 
 
@@ -438,9 +445,10 @@ def audit_round6(books, flag):
                     and isinstance(p := safe(A.own_part_prefix582, t, bk['series'], lib, bk['key']), str) and p and not p.startswith('ERR:'):
                 flag(bk, 'title_own_part_prefix', 'own_part_prefix582', f"-> '{p}'")
             if not sub and not bk['tags'] & (SUB_LOCKS | TITLE_LOCKS):
-                tg = safe(A.title_tagline579, bk['aud_title'] or '')
-                cand = tg[1] if isinstance(tg, tuple) and nz(tg[0]) == nz(t) else (bk['aud_sub'] or '').strip()
-                if cand and B._GENRE567.match(cand) and not re.search(r'\d|[()\[\]]', cand) and safe(A.tagline_siblings586, lib, bk['key'], bk['series'], cand) is True:
+                # F588: the book step's own F586 decision (the same function, the same inputs)
+                cand = safe(A.genre_tagline586, lib, bk['key'], bk['series'], t, bk['aud_title'], bk['aud_sub'], bk.get('language'))
+                if isinstance(cand, str) and cand and not cand.startswith('ERR:') \
+                        and A.same_recording(bk.get('duration'), bk.get('narrators'), {'runtime_sec': bk.get('aud_rt'), 'narrators_raw': bk.get('aud_narr')}):
                     flag(bk, 'sub_missing_genre_tagline', None, f"aud='{cand}'")
     finally:
         A.SERIES_BOOKS.clear(); A.SERIES_BOOKS.update(sb_); A.SOURCE_STATE.clear(); A.SOURCE_STATE.update(ss_)

@@ -169,7 +169,7 @@ def test_f586_genre_tagline_like_the_siblings():
     assert not A.tagline_siblings586(LIB, 'x4', S(('X', '4')), 'A LitRPG Adventure')  # 1 of 3 siblings
     i = SRC.index('# F586: also the tagline at the end of Audible')
     blk = SRC[i:i + 1600]
-    for g in ("{'lock_subtitle', 'lock_title'}", '_g586.match(a565)', 'same_recording(abs_dur', 'tagline_siblings586(lib_id, key, ser_now, a565)', 'lib_ok_'):
+    for g in ("{'lock_subtitle', 'lock_title'}", 'genre_tagline586(lib_id, key, ser_now', 'same_recording(abs_dur', 'lib_ok_'):
         assert g in blk, g
     A.SERIES_BOOKS.clear(); A.SOURCE_STATE.clear()
 
@@ -222,6 +222,7 @@ def test_audit_groups():
           for i, t in ((1, 'For the Emperor'), (2, 'Caves of Ice'), (3, "The Traitor's Hand"), (4, 'Ciaphas Cain: Death or Glory'))]
     ph = [{**base, 'key': f'L_p{i}', 'title': f'The Primal Hunter {i}', 'subtitle': 'A LitRPG Adventure', 'series': [{'id': 'ph', 'name': 'The Primal Hunter', 'sequence': str(i)}]} for i in (2, 3)]
     ph.append({**base, 'key': 'L_p7', 'title': 'The Primal Hunter 7', 'aud_title': 'The Primal Hunter 7 - A LitRPG Adventure', 'aud_sub': 'Book Seven',
+               'duration': 64140, 'narrators': ['Travis Baldree'], 'aud_rt': 64140, 'aud_narr': ['Travis Baldree'],  # F588: same recording
                'series': [{'id': 'ph', 'name': 'The Primal Hunter', 'sequence': '7'}]})
     ch = {**base, 'key': 'L_s9', 'title': 'Chainfire', 'subtitle': 'Chainfire Trilogy, Part 1, Sword of Truth, Book 9', 'series': [{'id': 'st', 'name': 'Sword of Truth', 'sequence': '9'}]}
     books = hm + cc + ph + [ch]
