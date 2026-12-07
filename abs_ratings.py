@@ -2655,7 +2655,9 @@ def own_prefix_title574(title, series):
         if not h or k(h) not in names: continue
         # regress 2026-12-07 ('Die Queen: Elizabeth II. - Als Monarchin ... - Romanbiografie'): a rest that is itself split by ':' / ' - '
         # is no plain volume name (every volume starts 'Elizabeth II. - ') - the title stays
-        if len(normalize_title_text(rest)) < 3 or re.search(r'\d|:|\s[-–]\s', rest) or _GENERIC574.fullmatch(rest.strip(' .!?')) \
+        # F592 (confirmation round 8): a name + its bracketed expansion ('EvP: (Environment vs. Player)') is one volume name
+        rest_ = re.sub(r'^([^:()]+):\s+\(([^()]+)\)$', r'\1 (\2)', rest)
+        if len(normalize_title_text(rest)) < 3 or re.search(r'\d|:|\s[-–]\s', rest_) or _GENERIC574.fullmatch(rest.strip(' .!?')) \
                 or re.search(r"(?i)\b(?:vol\.?|volumes?|books?|parts?|band|teil|publisher'?s pack|pack|bundle|box(?:ed)?\s*set|omnibus|collection|"
                              r"complete|anthology|series|edition|light novel)\b", rest) \
                 or RE_GENERIC_SUBTITLE.fullmatch(rest) or _GENRE567.match(rest) or _mks(rest) or _sbl(rest, series or []) or _st558(rest, series or []) \
@@ -2663,6 +2665,30 @@ def own_prefix_title574(title, series):
             return None
         return rest
     return None
+
+
+def aud_series_aliases592(lib_id, key, series, aud_sub):
+    """F592 (confirmation round 8): Audible's own names for the book's series, read from Audible's subtitle labels with the volume's OWN
+    number - this volume's and its library siblings' ('New Era Online: Life Reset, Book 2' on New Era Online #2 -> 'Life Reset'; 'Life Reset -
+    Neo, Book 5' on #5 -> 'Life Reset - Neo'). '<own series>: <name>, Book N' gives <name>, a bare '<name>, Book N' its name; a label with
+    another number (Drizzt's sub-series 'Paths of Darkness, Book 2' on #12) or a ':' head that is not the own series ('Forgotten Realms:
+    The Sellswords, Book 1') gives none. -> [{'name': ...}] for own_prefix_title574 (a title prefix naming one of them is the own series)."""
+    from abs_series import _same_series_name as _ssn, _own_number as _on
+    def one(sub, ser):
+        m = re.match(r'(?i)^(.+?),?\s+(?:books?|volume|vol\.?|part)\s+(\d+(?:\.\d+)?)\s*$', (sub or '').strip())
+        if not m or not (own := _on(m.group(2), ser)): return None
+        parts = re.split(r'\s*:\s+', m.group(1).strip())
+        if len(parts) == 2 and _ssn(parts[0], own.get('name')): a = parts[1]
+        elif len(parts) == 1: a = parts[0]
+        else: return None
+        return a if len(normalize_title_text(a)) >= 3 and not _ssn(a, own.get('name')) and not re.search(r'[()\[\]]', a) else None
+    out = [one(aud_sub, series)]
+    for x in series or []:
+        nm = str((x or {}).get('name') or '').strip()
+        for b in SERIES_BOOKS.get((lib_id, nm.lower())) or [] if nm else []:
+            if b.get('key') != key and b.get('num'):
+                out.append(one((((SOURCE_STATE.get(b.get('key')) or {}).get('aud')) or {}).get('subtitle_raw'), [{'name': nm, 'sequence': b.get('num')}]))
+    return [{'name': a} for a in dict.fromkeys(a for a in out if a)]
 
 
 _EDITION580 = re.compile(r"(?i)\s*[(\[](?:(?:narrated|read|performed) by\s[^()\[\]]+|full[- ]?cast(?:\s+(?:editions?|recording|production|dramati[sz]ation))?|"
@@ -2735,10 +2761,15 @@ def own_part_prefix582(title, series, lib_id, key):
     return None
 
 
+def _tag_norm595(x):
+    """F595: a genre tagline compared without its leading article ('Slow Living LitRPG' = 'A Slow Living LitRPG')."""
+    return re.sub(r'^(?:an?|the)\s+', '', normalize_title_text(x or ''))
+
+
 def tagline_siblings586(lib_id, key, series, tag):
     """F586 (field loop titles round 6): the series' OTHER library volumes (2+) mostly (>= half) carry this genre tagline as subtitle (The
     Primal Hunter 1-4, 8-14 'A LitRPG Adventure') - an empty subtitle takes Audible's same tagline (Primal Hunter 7 / 15)."""
-    n = lambda x: normalize_title_text(x or '')
+    n = lambda x: _tag_norm595(x)  # F595: 'Slow Living LitRPG' = 'A Slow Living LitRPG'
     books = {}
     for x in series or []:
         nm = str((x or {}).get('name') or '').strip()
@@ -2758,7 +2789,15 @@ def own_label_bracket589(text, series):
     if not m or not series: return None
     lm = re.match(r'(?i)^(.+?)(?:(?:[,:]?\s+(?:books?|volume|vol\.?|part|bk\.?|band|teil)\s*|\s*#\s*)(?:\d+(?:\.\d+)?|[ivxlc]+|one|two|three|four|five|six|'
                   r'seven|eight|nine|ten|eleven|twelve)|,?\s+\d+(?:\.\d+)?)?\s*$', m.group(2).strip())
-    if not lm or not any(_ssn(lm.group(1).strip(' ,'), str((x or {}).get('name') or '')) for x in series if (x or {}).get('name')): return None
+    if not lm or not any(_ssn(lm.group(1).strip(' ,'), str((x or {}).get('name') or '')) for x in series if (x or {}).get('name')):
+        # F593 (confirmation round 8): a label word + the book's OWN number under another spelling of the name - its words (2+) all in the
+        # series name, any order ('(Farmer Mage, Book 2)' on Battle Mage Farmer #2, Audible's own misspelling) - is the own label too;
+        # another series' label ('(Another Saga Book 9)') stays
+        from abs_series import _own_number as _on593
+        w593 = lambda x: set(re.findall(r'[a-z0-9]+', fold_accents(x or '').lower())) - {'the', 'a', 'an', 'of', 'series', 'saga'}
+        if not ((lo := re.match(r'(?i)^(.+?),?\s+(?:books?|volume|vol\.?|part|bk\.?|band|teil)\s+(\d+(?:\.\d+)?)$', m.group(2).strip()))
+                and (own593 := _on593(lo.group(2), series)) and len(w593(lo.group(1))) >= 2 and w593(lo.group(1)) <= w593(own593.get('name'))):
+            return None
     return m.group(1).strip()
 
 
@@ -2775,7 +2814,10 @@ def aud_genre_tagline589(title, aud_title, aud_sub, series, lang=None):
     sub = own_label_bracket589(sub, series) or sub
     t_ = title_tagline579(aud_title or '', series) if not g.match(sub) else None
     a = t_[1] if t_ and n(t_[0]) == n(title) else sub
-    if not a or not g.match(a) or re.search(r'\d|[()\[\]]', a) or len(a) > 60 or csl(a, series or [], lang) != a or mk.search(a) \
+    # F595 (confirmation round 8): Audible's tagline without its article ('Slow Living LitRPG' on Sowing Season 1) is the series'
+    # 'A Slow Living LitRPG' - genre_tagline586 writes it only in a spelling WITH the article (the form of the series' other volumes)
+    ga = lambda x: g.match(x) or (re.match(r'[A-Z]', x) and not re.match(r'(?i)(?:an?|the)\s', x) and g.match(f"A {x}"))
+    if not a or not ga(a) or re.search(r'\d|[()\[\]]', a) or len(a) > 60 or csl(a, series or [], lang) != a or mk.search(a) \
             or RE_GENERIC_SUBTITLE.fullmatch(a):
         return None
     return a
@@ -2805,7 +2847,7 @@ def genre_tagline586(lib_id, key, series, title, aud_title, aud_sub, lang=None):
     if not a or not (tagline_siblings586(lib_id, key, series, a) or series_aud_taglines589(lib_id, key, series, lang)): return None
     # one spelling per series ('A litRPG Adventure' on Audible's Rogue Dungeon 1 / 2 / 5, 'A LitRPG Adventure' on 4; 'A LitRPG Fantasy
     # series' on Ten Realms 9 / 10): the series' library volumes' spelling (most of them), else the one with the most capitalized words
-    n = lambda x: normalize_title_text(x or '')
+    n = _tag_norm595  # F595: one tagline with or without its article
     books = {}
     for x in series or []:
         nm = str((x or {}).get('name') or '').strip()
@@ -2816,8 +2858,83 @@ def genre_tagline586(lib_id, key, series, title, aud_title, aud_sub, lang=None):
     aud_v = [v for b in books.values() if aud(b).get('title_raw') and n(v := aud_genre_tagline589(
         b.get('title'), aud(b).get('title_raw'), aud(b).get('subtitle_raw'), series, lang) or '') == n(a)]
     caps = lambda v: sum(1 for w in re.findall(r"[\w'’-]+", v) if w[:1].isupper())
-    if lib_v: return max(dict.fromkeys(lib_v), key=lambda v: (lib_v.count(v), caps(v)))
-    return max(dict.fromkeys([a] + aud_v), key=lambda v: (caps(v), v == a))
+    from abs_series import _GENRE567 as _g595
+    if lib_v: v_ = max(dict.fromkeys(lib_v), key=lambda v: (lib_v.count(v), caps(v)))
+    else: v_ = max(dict.fromkeys([a] + aud_v), key=lambda v: (bool(_g595.match(v)), caps(v), v == a))
+    return v_ if _g595.match(v_) else None  # F595: never the article-less spelling ('Slow Living LitRPG')
+
+
+_SUBLBL594 = re.compile(r'(?i)^(.+?):\s+(.+?),\s+(Books?|Volume|Vol\.|Part)\s+(\d+|[IVX]{1,5})$')
+
+
+def _aud_ser_part(aud_series, name):
+    from abs_series import _same_series_name as _ssn
+    return next((str(x.get('part') or '').strip() for x in aud_series or [] if isinstance(x, dict) and _ssn(str(x.get('name') or ''), name)), '')
+
+
+def subseries_form594(lib_id, key, series, sub):
+    """F594: the subtitle is a sub-series label in the form most (>= half, 2+) of the series' other library volumes carry ('Legend of
+    Drizzt: Dark Elf Trilogy, Book 1' among Drizzt's '<Legend of Drizzt>: <sub-series>, Book N') -> the own series dict, else None. The
+    F170 label drop keeps such a subtitle (it is the series' form, not a bare own label)."""
+    from abs_series import _same_series_name as _ssn
+    n = lambda x: normalize_title_text(x or '')
+    m = _SUBLBL594.match((sub or '').strip())
+    if not m: return None
+    own = next((x for x in series or [] if _ssn(m.group(1), str(x.get('name') or '')) and str(x.get('sequence') or '').strip()), None)
+    if not own or any(_ssn(m.group(2), str(x.get('name') or '')) for x in series or []): return None
+    sib = [b for b in SERIES_BOOKS.get((lib_id, str(own['name']).strip().lower())) or [] if b.get('key') != key]
+    form = [b for b in sib if (mb := _SUBLBL594.match(str(b.get('subtitle') or '').strip())) and n(mb.group(1)) == n(m.group(1))]
+    return own if len(sib) >= 2 and len(form) * 2 >= len(sib) else None
+
+
+def subseries_label594(lib_id, key, series, title, aud_title, aud_sub, aud_series):
+    """F594 (confirmation round 8): an EMPTY subtitle takes the sub-series label Audible gives this volume - its subtitle, or the tail of its
+    title the title step cut ('The Spine of the World: Legend of Drizzt: Paths of Darkness, Book 2' -> 'Legend of Drizzt: Paths of Darkness,
+    Book 2'; Homeland 'Legend of Drizzt: Dark Elf Trilogy, Book 1') - when most (>= half, 2+) of the series' other library volumes carry a
+    '<that own series>: <sub-series>, Book N' subtitle (Drizzt's form). The number style follows a library volume of the same sub-series
+    ('Homecoming, Book I'). Identity: Audible files the product under the own series with the SAME number (no runtime check: the label
+    names the work, Drizzt 2 / 3 keep theirs 30 min off). None = nothing to take."""
+    from abs_series import _roman, clean_series_label_subtitle as csl, other_number_label570 as onl
+    n = lambda x: normalize_title_text(x or '')
+    cands = [(aud_sub or '').strip()]
+    t = (aud_title or '').strip()
+    cands += [t[m.end():].strip() for m in re.finditer(r'\s*:\s+', t) if n(t[:m.start()]) and n(t[:m.start()]) == n(title)]
+    for c in cands:
+        m = _SUBLBL594.match(c)
+        if not m or not (own := subseries_form594(lib_id, key, series, c)): continue
+        q, ap = str(own['sequence']).strip(), _aud_ser_part(aud_series, own['name'])
+        if not re.fullmatch(r'\d+(?:\.\d+)?', q) or not re.fullmatch(r'\d+(?:\.\d+)?', ap) or float(q) != float(ap): continue
+        sib = [b for b in SERIES_BOOKS.get((lib_id, str(own['name']).strip().lower())) or [] if b.get('key') != key]
+        num = m.group(4)
+        same = [mb for b in sib if (mb := _SUBLBL594.match(str(b.get('subtitle') or '').strip())) and n(mb.group(1)) == n(m.group(1)) and n(mb.group(2)) == n(m.group(2))]
+        if same:  # the spelling + number style of the same sub-series in the library ('Homecoming, Book I')
+            from abs_series import _number_text581 as _nt
+            v = int(num) if num.isdigit() else _roman(num.upper())
+            num = ((_nt(v, 'roman') or str(v)) if re.fullmatch(r'[IVX]{1,5}', same[0].group(4)) else str(v)) if v else num
+            c = f"{same[0].group(1)}: {same[0].group(2)}, {same[0].group(3)} {num}"
+        if csl(c, series or []) != c or onl(c, series or []): continue
+        return c
+    return None
+
+
+def label_title597(lib_id, key, series, title, aud_title, aud_series):
+    """F597 (confirmation round 8): the title is only the own series' NAME ('Vigor Mortis' #1) while Audible titles this volume with the
+    series' label ('Vigor Mortis: Volume 1') and most (>= half, 2+) of the series' other library volumes carry that same label form
+    ('Vigor Mortis: Volume 2' ...) -> Audible's label title (F581's one form per series). Identity: Audible files the product under the
+    own series with the same number. None = nothing to change."""
+    from abs_series import _same_series_name as _ssn, _label_form581 as lf
+    n = lambda x: normalize_title_text(x or '')
+    for x in series or []:
+        q = str((x or {}).get('sequence') or '').strip()
+        if not re.fullmatch(r'\d+(?:\.\d+)?', q) or not _ssn(title, str(x.get('name') or '')): continue
+        lb = lf(aud_title or '', x)
+        ap = _aud_ser_part(aud_series, x['name'])
+        if not lb or not (aud_title or '').strip().startswith(lb[0]) or float(lb[1]) != float(q) or n(lb[0]) != n(title) or not re.fullmatch(r'\d+(?:\.\d+)?', ap) or float(ap) != float(q): continue
+        sib = [b for b in SERIES_BOOKS.get((lib_id, str(x['name']).strip().lower())) or [] if b.get('key') != key]
+        same = [b for b in sib if (lb_ := lf(str(b.get('title') or ''), {'name': x['name'], 'sequence': b.get('num')})) and (lb_[2], lb_[3]) == (lb[2], lb[3])]
+        # the title's own spelling of the name + Audible's label as written ('Vigor Mortis' + ': Volume 1')
+        if len(sib) >= 2 and len(same) * 2 >= len(sib): return title.strip() + (aud_title or '').strip()[len(lb[0]):]
+    return None
 
 
 def subtitle_siblings565(lib_id, key, series):
@@ -8289,7 +8406,11 @@ def process_queue(work_queue, history, failed, recheck):
                     from abs_series import clean_series_label_subtitle as _csl587
                     if cur_s and own_nums and (bad_n := vol_nums(cur_s)) and not (set(bad_n) & own_nums) and not ({'lock_subtitle', 'lock_title'} & set(tags)) \
                             and normalize_title_text(cur_s) != normalize_title_text(aud_sub or '') and same_recording(abs_dur, meta.get('narrators'), aud_data) \
-                            and normalize_title_text(cur_s) != normalize_title_text(_csl587(aud_sub or '', abs_updates.get('series') or meta.get('series') or [], meta.get('language') or lang)):
+                            and normalize_title_text(cur_s) != normalize_title_text(_csl587(aud_sub or '', abs_updates.get('series') or meta.get('series') or [], meta.get('language') or lang)) \
+                            and not (lib_ok_ and normalize_title_text(cur_s) == normalize_title_text(subseries_label594(
+                                lib_id, key, ser_now, abs_updates.get('title', title) or '', aud_title, aud_sub, md_raw.get('series')) or '')):
+                        # F594 (confirmation round 8): nor when it is the sub-series label Audible gives this volume in its TITLE ('Sea of Swords:
+                        # Legend of Drizzt: Paths of Darkness, Book 3' - no Audible subtitle) - the fill below set it, this cleared it on every scan
                         # F587: not when the subtitle IS Audible's after the subtitle step below ('Chainfire Trilogy, Part 1' of 'Chainfire Trilogy,
                         # Part 1, Sword of Truth, Book 9', F584) - it wrote Audible's and the step cut it back on every scan
                         # check 2026-11-15: the subtitle of ANOTHER volume ('Mushoku Tensei' 5 with 'Vol. 20', 'System Collapse' #7 with 'Book 8',
@@ -8388,17 +8509,25 @@ def process_queue(work_queue, history, failed, recheck):
                         # F574 (user 2026-12-07, field loop titles round 4): the own series' FULL name in front of the volume's own name
                         # ('Lockwood & Co.: The Hollow Boy', 'Syl: Nucleus') -> only the name, for every volume (reverses F466's sibling keep)
                         pre574 = None
-                        if lib_ok_ and new_t and (pre574 := own_prefix_title574(new_t, list(ser_now) + [{'name': x_.get('name')} for x_ in md_raw.get('series') or [] if isinstance(x_, dict)])):
+                        # F592 (confirmation round 8): also Audible's own name for the series ('Life Reset: Hobnobbing' on New Era Online #3)
+                        if lib_ok_ and new_t and (pre574 := own_prefix_title574(new_t, list(ser_now) + [{'name': x_.get('name')} for x_ in md_raw.get('series') or [] if isinstance(x_, dict)]
+                                                                                + aud_series_aliases592(lib_id, key, ser_now, aud_sub))):
                             new_t = pre574
                         # F582 (field loop titles round 6): a ':'-part of the own name ('Fate of the Jedi: Omen') or the full name without ':'
                         # ('Lockwood & Co. The Creeping Shadow') in front, where the series' other volumes are bare
                         elif lib_ok_ and new_t and (pre574 := own_part_prefix582(new_t, ser_now, lib_id, key)):
                             new_t = pre574
+                        # F597 (confirmation round 8): only the own series' name ('Vigor Mortis' #1) while Audible and most other volumes carry
+                        # the series' label ('Vigor Mortis: Volume 1') -> Audible's label title (one form per series)
+                        lt597 = None
+                        if lib_ok_ and new_t and not pre574 and not lbl_t and not vol_t \
+                                and (lt597 := label_title597(lib_id, key, ser_now, new_t, aud_title, md_raw.get('series'))):
+                            new_t = lt597
                         if new_t and new_t == title and cur_t != title:  # an earlier rule set Audible's glued title, this step cuts it back: no change
                             abs_updates.pop('title', None); log_updates[:] = [x for x in log_updates if not x.startswith('Title:')]
                         elif new_t and new_t != cur_t:
                             abs_updates['title'] = new_t
-                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'the own series name in front' if pre574 else 'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'edition marker' if ed580 else 'format label'})")
+                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'the own series name in front' if pre574 else 'the label form of the series' if lt597 else 'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'edition marker' if ed580 else 'format label'})")
                             old_s_ = abs_updates.get('subtitle', meta.get('subtitle')) or ''
                             if tag_s and 'lock_subtitle' not in tags and old_s_ != tag_s:
                                 abs_updates['subtitle'] = tag_s
@@ -8444,6 +8573,12 @@ def process_queue(work_queue, history, failed, recheck):
                             and same_recording(abs_dur, meta.get('narrators'), aud_data) and subtitle_siblings565(lib_id, key, ser_now):
                         abs_updates['subtitle'] = a565
                         log_updates.append(f"Subtitle: '' -> '{a565}' (Audible's volume subtitle, like the series' other volumes)")
+                        cur_s = a565
+                    elif lib_ok_ and not cur_s and not ({'lock_subtitle', 'lock_title'} & set(tags)) \
+                            and (a565 := subseries_label594(lib_id, key, ser_now, abs_updates.get('title', title) or '', aud_title, aud_sub, md_raw.get('series'))):
+                        # F594 (confirmation round 8): the sub-series label Audible gives this volume, in the series' form (Drizzt 1 / 12 / 13)
+                        abs_updates['subtitle'] = a565
+                        log_updates.append(f"Subtitle: '' -> '{a565}' (Audible's sub-series label, like the series' other volumes)")
                         cur_s = a565
                     new_s = _csl(cur_s, abs_updates.get('series') or meta.get('series') or [], meta.get('language') or lang)
                     sub_why_ = 'only the series name and number' if not new_s or new_s != cur_s.strip() else ''
@@ -8499,7 +8634,9 @@ def process_queue(work_queue, history, failed, recheck):
                             (lib_ok_ and RE_GENERIC_SUBTITLE.fullmatch(gen_s.strip())) or ((recent_ or not meta.get('subtitle')) and ((_mks(gen_s) and not keep586_) or (RE_SERIES_LABEL_SUB.fullmatch(gen_s.strip())
                              # F373 (parallel review round 23): only a label of the book's OWN series ('Shadow of Terra, Book 2' on Duchy of Terra #8 is the
                              # sub-series - its only mention; clean_series_label_subtitle keeps it too)
-                             and not label_names_other_volume(gen_s, ser_now) and keep472_ is None)))):  # F307: also a subtitle this run adds; F374; F382 ser_now
+                             and not label_names_other_volume(gen_s, ser_now) and keep472_ is None
+                             # F594 (confirmation round 8): a sub-series label in the series' form stays ('Legend of Drizzt: Dark Elf Trilogy, Book 1')
+                             and not (lib_ok_ and subseries_form594(lib_id, key, ser_now, gen_s)))))):  # F307: also a subtitle this run adds; F374; F382 ser_now
                         # F170: also a series' marketing tail ('A Military Portal Fantasy LitRPG Series' - Audible's own subtitle of The Second Realm)
                         abs_updates['subtitle'] = ''
                         log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]

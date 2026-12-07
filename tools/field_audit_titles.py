@@ -75,6 +75,11 @@ JUDGEMENT = {
                                         "front of the real subtitle ('A Chronicle of the Black Company: ...', 'Adenashire, A Cozy Fantasy Book Series')"),
     'sub_missing_genre_tagline': ('error', "F586 / F589: empty subtitle, Audible has a genre tagline the series' other volumes carry (Primal Hunter 7 / 15 'A LitRPG "
                                            "Adventure') or Audible has on most of them (Dungeon Tour Guide, The Ten Realms) - the book step's genre_tagline586"),
+    # field loop titles round 9 (confirmation round 8)
+    'sub_missing_subseries_label': ('error', "F594: empty subtitle, Audible gives the sub-series label in the form most of the series' volumes carry "
+                                             "('Legend of Drizzt: Paths of Darkness, Book 2' on The Spine of the World) - the book step's subseries_label594"),
+    'title_bare_series_name': ('error', "F597: the title is only the series name ('Vigor Mortis' #1), Audible and most other volumes carry the label form "
+                                        "('Vigor Mortis: Volume 1') - the book step's label_title597"),
     'sub_differs_audible': ('check', "real: Golden Goblin, Spice and Wolf 9 'Strife I' vs Audible 'II'"),
     'sub_missing_audible_has': ('check', "real: 86 Vol. 10 'Fragmental Neoteny', Overlord 'The Undead King'"),
     'sub_is_series_name': ('check', "series taglines 'A Discworld Novel' / 'A Mistborn Novel' (no number) - user decision needed"),
@@ -231,6 +236,9 @@ def load_books(con, lib, data_dir):
         try: tags = set(json.loads(r['tags'] or '[]'))
         except Exception: tags = set()
         aud = (ss.get(key) or {}).get('aud') or {}
+        # F592 round (Imaginary Friends: its wrong ASIN went 2026-11-26, source_state still holds 'Confessions of an Imaginary Friend'): the
+        # stored product only while it is the book's ASIN (or the related edition of an 'other_edition' book) - the book step's F480 rule
+        if aud and str(aud.get('asin') or '') != str(r['asin'] or '') and (res.get(key) or {}).get('status') != 'other_edition': aud = {}
         aser = [{'name': x.get('name'), 'sequence': x.get('part')} for x in ((aud.get('meta_raw') or {}).get('series') or []) if x.get('name')]
         books.append(dict(key=key, item_id=r['item_id'], title=(r['title'] or ''), subtitle=(r['subtitle'] or ''), language=r['language'] or '',
                           rel=r['relPath'], folder=folder_title(r['relPath']), series=series_of.get(r['book_id'], []),
@@ -451,6 +459,19 @@ def audit_round6(books, flag):
                 if isinstance(cand, str) and cand and not cand.startswith('ERR:') \
                         and A.same_recording(bk.get('duration'), bk.get('narrators'), {'runtime_sec': bk.get('aud_rt'), 'narrators_raw': bk.get('aud_narr')}):
                     flag(bk, 'sub_missing_genre_tagline', None, f"aud='{cand}'")
+            aser_ = [{'name': x['name'], 'part': x.get('sequence')} for x in bk.get('aud_series') or []]
+            if not sub and not bk['tags'] & (SUB_LOCKS | TITLE_LOCKS) and bk['aud_title'] \
+                    and isinstance(c594 := safe(A.subseries_label594, lib, bk['key'], bk['series'], t, bk['aud_title'], bk['aud_sub'], aser_), str) \
+                    and c594 and not c594.startswith('ERR:'):
+                flag(bk, 'sub_missing_subseries_label', 'subseries_label594', f"-> '{c594}'")  # F594
+            if t and not bk['tags'] & TITLE_LOCKS and bk['aud_title'] \
+                    and isinstance(t597 := safe(A.label_title597, lib, bk['key'], bk['series'], t, bk['aud_title'], aser_), str) and t597 and not t597.startswith('ERR:'):
+                flag(bk, 'title_bare_series_name', 'label_title597', f"-> '{t597}'")  # F597
+            # F592: a prefix naming Audible's own name for the series ('Life Reset: Hobnobbing' on New Era Online #3) - F574's group
+            if t and not bk['tags'] & TITLE_LOCKS and not any(f['flag'] == 'title_own_series_prefix' for f in bk.get('flags') or []) \
+                    and (al_ := safe(A.aud_series_aliases592, lib, bk['key'], bk['series'], bk['aud_sub'])) and isinstance(al_, list) \
+                    and isinstance(p592 := safe(A.own_prefix_title574, t, list(bk['series']) + al_), str) and p592 and not p592.startswith('ERR:'):
+                flag(bk, 'title_own_series_prefix', 'own_prefix_title574', f"-> '{p592}' (F592: Audible's name of the series)")
     finally:
         A.SERIES_BOOKS.clear(); A.SERIES_BOOKS.update(sb_); A.SOURCE_STATE.clear(); A.SOURCE_STATE.update(ss_)
 

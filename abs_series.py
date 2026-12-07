@@ -1977,6 +1977,14 @@ def series_tagline558(sub, series):
     # ('The Story of a Season' on Seasons is a real subtitle: only 'A / An <noun> of', never 'of a / an')
     if (mo := re.match(r'(?i)^\s*an?\s+(?:novel|tale|story|book|chronicle|adventure|mystery|fable)\s+(?:of|from)\s+(.+?)\s*$', s)) and not re.match(r'(?i)an?\s', mo.group(1)):
         al.append(mo.group(1))
+    # F596 (confirmation round 8): 'A Short Story from the World of His Dark Materials and The Book of Dust' - 'short', 'the world of' and
+    # one own series of an 'X and Y' pair (each part must be the FULL own name: 'Of Blood and Bone' is never split into a match)
+    if mw := re.match(r'(?i)^\s*an?\s+(?:short\s+)?(?:novel|novella|tale|story|book|chronicle|adventure|mystery|fable)\s+(?:of|from|set\s+in)\s+'
+                      r'(?:the\s+)?(?:world|universe)\s+of\s+(.+?)\s*$', s):
+        al.append(mw.group(1))
+        al.extend(p_ for p_ in re.split(r'\s+(?:and|&)\s+', mw.group(1)) if p_ != mw.group(1))
+    elif mw := re.match(r'(?i)^\s*an?\s+short\s+(?:story|novel|tale)\s+(?:of|from)\s+(.+?)\s*$', s):
+        al.append(mw.group(1))
     if mp := re.match(r"^\s*(?:[A-Z][\w.]*\s+){0,3}[A-Z][\w.-]*['’]s\s+(.+?)\s*$", s): al.append(mp.group(1))
     if any(len(series_key(c)) >= 3 and (_same_series_name(c, nm) or _alias_name561(c, nm)) for c in al for nm in names): return True
     return bool(m) and len(series_key(m.group(1))) >= 4 and any(

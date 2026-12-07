@@ -577,6 +577,24 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   F591 'Omnibus / Special / (10th) Anniversary Edition' at the title end without brackets ('Shift Omnibus Edition' -> 'Shift'; 'World
   Tour Edition', '2nd Edition' stay). Dungeon Tour Guide 1 stays empty (file 24 min off Audible: not the same recording). Library impact
   (real book step, 2 passes = stable) 49 subtitles + 1 title + Nordan 4 keeps its tagline. tests/test_behaviour_r102.py.
+  F592-F597 (field loop titles round 9, confirmation round 8, 2026-12-07; locks as before): F592 a title prefix naming AUDIBLE's own name
+  of the series counts as the own series (F574): read from Audible's subtitle labels with the volume's own number, this volume's and its
+  library siblings' ('New Era Online: Life Reset, Book 2' -> 'Life Reset'; aud_series_aliases592) - 'Life Reset: Hobnobbing' ->
+  'Hobnobbing'; a name + its bracketed expansion is one volume name ('EvP: (Environment vs. Player)'); sub-series numbers / a ':' head
+  that is not the own series ('Forgotten Realms: The Sellswords') give no alias. F593 own_label_bracket589 also cuts a bracket label with
+  a label word + the OWN number under another name ('(Farmer Mage, Book 2)' on Battle Mage Farmer #2). F594 an empty subtitle takes the
+  sub-series label Audible gives the volume (subtitle, or the title tail the title step cut: 'The Spine of the World: Legend of Drizzt:
+  Paths of Darkness, Book 2') when most (>= half, 2+) of the series' other library volumes carry '<that series>: <sub-series>, Book N'
+  (subseries_label594 / subseries_form594; Audible files the product under the own series with the SAME number; no runtime check -
+  Homeland 31 min off like #2/#3); the F170 label drop and the 'number of another volume' rule keep it (no ping-pong). F595 a genre
+  tagline without its article ('Slow Living LitRPG') = the series' 'A Slow Living LitRPG' (compared without article, never written
+  without one). F596 'A Short Story from the World of <own series> [and Y]' = own-series tagline (F583). F597 a title that is only the
+  series name ('Vigor Mortis' #1) -> Audible's label title of the same product ('Vigor Mortis: Volume 1') when most other library
+  volumes carry that label form (label_title597). Not changed: Sowing Season 1 (file 3 min off Audible: not the same recording, like
+  Beware of Chicken 3 / Dungeon Tour Guide 1), Sowing Season 4 (no tagline on Audible). Imaginary Friends: the wrong ASIN went
+  2026-11-26 (manual fix + Audible ratings removed, F480 ignores the stale product) - nothing of it is left; tools/field_audit_titles.py
+  read the stale source_state product: now ignored like F480. Audit groups sub_missing_subseries_label, title_bare_series_name (+ F592 in
+  title_own_series_prefix). Library impact (real book step, 2 passes = stable) 3 titles + 6 subtitles. tests/test_behaviour_r103.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
