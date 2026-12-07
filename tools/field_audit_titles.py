@@ -60,6 +60,11 @@ JUDGEMENT = {
     'sub_own_label_other_number': ('error', "F570: own-series label with another number than the series field ('Awaken Online, Book 12' on #8)"),
     'sub_own_label_plus_title': ('error', "F571: bare own label + the title ('Book 11 - The Titan of Baleros')"),
     'sub_own_number_tail': ('error', "F572/F573: own number glued to a real subtitle / tagline (' - Book 1', 'Series (A LitRPG Adventure, Book 3)')"),
+    # field loop titles round 5 (confirmation round 2)
+    'sub_own_label_range': ('error', "F577: own-series label with the series' number range ('Legend of the Arch Magus, Book 11-12' on #11-12)"),
+    'sub_universe_own_label': ('error', "F578: '<universe>: <own series>, Book N' ('Warformed: Stormweaver, Book 2' on Stormweaver Series #2)"),
+    'title_genre_tagline': ('error', "F579: genre tagline in the title ('Stars Awoken (A LitRPG Apocalypse)', 'The House Witch: A Humorous Romantic Fantasy') -> subtitle"),
+    'title_edition_marker': ('error', "F580: narrator / edition marker at the end of the title ('(Narrated by Stephen Fry)', '(Full-Cast Edition)', '(Dramatized Adaptation)')"),
     'sub_differs_audible': ('check', "real: Golden Goblin, Spice and Wolf 9 'Strife I' vs Audible 'II'"),
     'sub_missing_audible_has': ('check', "real: 86 Vol. 10 'Fragmental Neoteny', Overlord 'The Undead King'"),
     'sub_is_series_name': ('check', "series taglines 'A Discworld Novel' / 'A Mistborn Novel' (no number) - user decision needed"),
@@ -80,7 +85,7 @@ JUDGEMENT = {
     'title_is_series_name:vol1_or_unnumbered': ('fine', 'book 1 named like its series'),
     'title_is_series_name:later_volume': ('fine', "real titles ('Inheritance', 'The Dark Tower' #7)"),
     'sub_genre_tagline': ('fine', "user decision: 'A LitRPG Adventure' as SUBTITLE is OK"),
-    'title_edition_label': ('fine', 'edition labels are wanted (Full-Cast Edition, Hörspiel)'),
+    'title_edition_label': ('fine', "edition words inside the title (Hörspiel); a marker in brackets at the END is F580's error group title_edition_marker"),
     'title_file_junk': ('fine', "brackets belong to the real title ('Enemy A[n]t the Gates')"),
     'title_whitespace_case': ('fine', "'your name.' is the real title"),
     'folder_longer_than_title': ('fine', 'folder still carries the old label, the title is clean (folder not re-synced)'),
@@ -280,6 +285,11 @@ def audit(books):
             if isinstance(p574 := safe(A.own_prefix_title574, t, ser_all), str) and p574 and not p574.startswith('ERR:'):
                 flag(bk, 'title_own_series_prefix', 'own_prefix_title574', f"-> '{p574}'")  # F574
             if re.search(r'(?i)(?:vol\.?|volume|book|band|teil|part|#)\s*0\d\b|\s0\d(?:\s*[:\-–]|$)', t): flag(bk, 'title_zero_padded_number', tfix)
+            if isinstance(e580 := safe(A.title_edition580, t), str) and e580 and not e580.startswith('ERR:'):
+                flag(bk, 'title_edition_marker', 'title_edition580', f"-> '{e580}'")  # F580
+            if isinstance(g579 := safe(A.title_tagline579, t, ser_all), tuple) and not lock_s \
+                    and (not sub or B._subtitle_label(sub, ser_all) or safe(B.clean_series_label_subtitle, sub, ser_all, bk['language']) == '' or nz(sub) == nz(g579[1])):
+                flag(bk, 'title_genre_tagline', 'title_tagline579', f"-> '{g579[0]}' + '{g579[1]}'")  # F579
             # 2. edition / format junk
             if RE_FORMAT_JUNK.search(t): flag(bk, 'title_format_junk', tfix, RE_FORMAT_JUNK.search(t).group(0))
             if RE_EDITION_LABEL.search(t): flag(bk, 'title_edition_label', tfix, RE_EDITION_LABEL.search(t).group(0))
@@ -350,6 +360,10 @@ def audit(books):
                     flag(bk, 'sub_own_series_tagline', sfix, f"'{sub}'")
                 elif safe(B.other_number_label570, sub, ser) is True: flag(bk, 'sub_own_label_other_number', 'other_number_label570', f"'{sub}'")
                 elif safe(A.label_title_sub571, sub, t, ser_all) is True: flag(bk, 'sub_own_label_plus_title', 'label_title_sub571', f"'{sub}'")
+                elif safe(B.range_label577, sub, ser_all) is True: flag(bk, 'sub_own_label_range', 'range_label577', f"'{sub}'")  # F577
+                elif csl == '' and (m578 := re.match(r'^(\S+)\s*:\s+([^:]+)$', sub)) and not re.search(r'\d', m578.group(1)) \
+                        and (B._subtitle_label(m578.group(2), ser_all) or B.own_alias_label561(m578.group(2), ser_all)):
+                    flag(bk, 'sub_universe_own_label', sfix, f"'{sub}'")  # F578
                 elif isinstance(csl, str) and csl and not csl.startswith('ERR:') and nz(csl) != ns \
                         and re.search(r'(?i)\s[-–]\s*(?:books?|volume|vol\.)\s+\d+(?:\.\d+)?\s*$|,\s*(?:book|volume|vol\.)\s+\d+(?:\.\d+)?\s*\)\s*$', sub):
                     flag(bk, 'sub_own_number_tail', sfix, f"'{sub}' -> '{csl}'")

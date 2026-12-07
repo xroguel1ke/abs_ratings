@@ -2665,6 +2665,37 @@ def own_prefix_title574(title, series):
     return None
 
 
+_EDITION580 = re.compile(r"(?i)\s*[(\[](?:(?:narrated|read|performed) by\s[^()\[\]]+|full[- ]?cast(?:\s+(?:editions?|recording|production|dramati[sz]ation))?|"
+                         r"dramati[sz]ed(?:\s+(?:adaptation|edition|version|recording|production))?|unabridged|ungek(?:ü|ue)rzt|binaural|"
+                         r"(?:[\w.&'’-]+\s+){0,2}tie-?in(?:\s+edition)?)[)\]]\s*$")
+
+
+def title_edition580(title):
+    """F580 (field loop titles round 5, confirmation round 2; reverses round 34's F408 revert): a narrator / edition marker in brackets at
+    the END of the title - '(Narrated by Stephen Fry)', '(Full-Cast Edition)', '(Dramatized Adaptation)', '(Unabridged)', '(Binaural)',
+    '(HBO Tie-in Edition)' -> the title without it (the series field keeps its edition name). Other brackets stay ('(Rewrite)', 'We Are
+    Legion (We Are Bob)'), '(Abridged)' too. None = nothing to cut."""
+    t = s_ = (title or '').strip()
+    while (m := _EDITION580.search(s_)) and s_[:m.start()].strip(): s_ = s_[:m.start()].strip()
+    return s_ if s_ != t and len(normalize_title_text(s_)) >= 2 else None
+
+
+def title_tagline579(title, series=None):
+    """F579 (field loop titles round 5, confirmation round 2): a genre tagline in the TITLE - after ': ' / ' - ' or in brackets at the end
+    ('Stars Awoken (A LitRPG Apocalypse)', 'The House Witch: A Humorous Romantic Fantasy', 'Axiom: A Divine Dungeon Series') -> (title,
+    tagline); the tagline goes to the subtitle (the last title step; the caller checks the subtitle). abs_series._GENRE567 decides what a
+    genre tagline is ('A Theonite War Story' is none). None = no tagline."""
+    from abs_series import _GENRE567
+    t = (title or '').strip()
+    cands = [(m.group(1), m.group(2))] if (m := re.match(r'^(.*\S)\s*\(([^()]+)\)\s*$', t)) else []
+    cands += [(t[:m.start()], t[m.end():]) for m in re.finditer(r'\s*:\s+|\s+[-–]\s+', t)]
+    for head, tag in cands:
+        head, tag = head.strip(' ,:-–'), tag.strip()
+        if len(normalize_title_text(head)) < 2 or len(tag) > 60 or re.search(r'[:()\[\]]|\s[-–]\s', tag) or not _GENRE567.match(tag): continue
+        return head, tag
+    return None
+
+
 def subtitle_siblings565(lib_id, key, series):
     """F565 (field loop titles round 2): the series' OTHER library volumes (2+) mostly (>= half) carry Audible's subtitle of their recording
     as subtitle (Overlord 2-16 'The Dark Warrior' ..., 86--EIGHTY-SIX 2-13) - the library's form for that series."""
@@ -8162,6 +8193,10 @@ def process_queue(work_queue, history, failed, recheck):
                         cur_t = abs_updates.get('title', title) or ''
                         new_t = re.sub(r'(?i)\s*\((?:unabridged|ungek(?:ü|ue)rzt|light novel)\)(?=\s*(?:[,:]|$|\s))', '', cur_t)
                         new_t = re.sub(r'\s+,', ',', re.sub(r'\s{2,}', ' ', new_t)).strip()
+                        # F580 (user 2026-12-07, confirmation round 2): a narrator / edition marker at the end ('(Narrated by Stephen Fry)', '(Full-Cast
+                        # Edition)', '(Dramatized Adaptation)') goes - the series field keeps the edition
+                        ed580 = title_edition580(new_t) if lib_ok_ else None
+                        if ed580: new_t = ed580
                         tag_s = None
                         # F411 (shadow test 2026-12-03): a folder title separates the tagline with ' - ' ('Coast on Fire - An Apocalyptic LitRPG');
                         # the head keeps its own text (a ' - ' inside it stays)
@@ -8177,6 +8212,15 @@ def process_queue(work_queue, history, failed, recheck):
                                 if not cur_s_ or _sbl(cur_s_, ser_now) or normalize_title_text(cur_s_) == normalize_title_text(p_) or 'lock_subtitle' in tags:
                                     new_t, tag_s = new_t[:seps_[i_ - 1].start()].strip(), p_
                                 break
+                        # F579 (user 2026-12-07, confirmation round 2): every genre tagline in the title goes to the subtitle, library-wide - also in
+                        # brackets and beyond the LitRPG words above ('Stars Awoken (A LitRPG Apocalypse)', 'The House Witch: A Humorous Romantic
+                        # Fantasy'); only when the subtitle is empty, an own-series label (or what the subtitle step clears) or that tagline
+                        if lib_ok_ and not tag_s and 'lock_subtitle' not in tags and (tg579 := title_tagline579(new_t, ser_now)):
+                            from abs_series import clean_series_label_subtitle as _csl579
+                            cur_s_ = (abs_updates.get('subtitle', meta.get('subtitle')) or '').strip()
+                            if not cur_s_ or _sbl(cur_s_, ser_now) or not _csl579(cur_s_, ser_now, meta.get('language') or lang) \
+                                    or normalize_title_text(cur_s_) == normalize_title_text(tg579[1]):
+                                new_t, tag_s = tg579
                         # 2026-11-28 (Audible's own title 'Shaman's Crossing, Book One of the Soldier Son Trilogy'): the book's OWN series label
                         # at the end of the title goes, the series field holds it - only for recently added books (the library stays as it is)
                         # F560 (user 2026-12-06): a zero-padded own volume number ('Ishura, Vol. 05', 'Shield Hero Volume 08') -> 'Vol. 5'
@@ -8219,7 +8263,7 @@ def process_queue(work_queue, history, failed, recheck):
                             abs_updates.pop('title', None); log_updates[:] = [x for x in log_updates if not x.startswith('Title:')]
                         elif new_t and new_t != cur_t:
                             abs_updates['title'] = new_t
-                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'the own series name in front' if pre574 else 'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'format label'})")
+                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'the own series name in front' if pre574 else 'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'edition marker' if ed580 else 'format label'})")
                             old_s_ = abs_updates.get('subtitle', meta.get('subtitle')) or ''
                             if tag_s and 'lock_subtitle' not in tags and old_s_ != tag_s:
                                 abs_updates['subtitle'] = tag_s

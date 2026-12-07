@@ -2075,16 +2075,32 @@ def series_place575(sub, series):
     return False
 
 
+def range_label577(sub, series):
+    """F577 (field loop titles round 5, confirmation round 2): the subtitle is an own-series label with the number RANGE the series field
+    holds - 'Legend of the Arch Magus, Book 11-12' / 'Books 13 and 14' / 'Book 1, 2' / bare 'Books 7-8' on Legend of the Arch Magus #11-12
+    (packs / omnibus volumes). Another range, a single series number ('Book 3, 4' on Discworld #3) or another series' name: no."""
+    t = _label_text(sub)
+    m = re.match(rf'^(?:(.+?)[,:]?\s+)?{_LBL_WORD}\s+(\d+(?:\.\d+)?)\s*(?:-|–|,|&|\band\b|\bto\b)\s*(\d+(?:\.\d+)?)$', t, re.I)
+    if not m: return False
+    name, a, b = m.group(1), float(m.group(2)), float(m.group(3))
+    for x in series or []:
+        q = re.fullmatch(r'\s*(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)\s*', str(x.get('sequence') or '')) if isinstance(x, dict) else None
+        if q and (float(q.group(1)), float(q.group(2))) == (a, b) \
+                and (name is None or _same_series_name(name, x.get('name')) or _alias_name561(name, x.get('name'))): return True
+    return False
+
+
 def clean_series_label_subtitle(sub, series, lang=None):
     """A subtitle that only names the book's own series and number goes ('Defiance of the Fall, Book 6' -> ''), a trailing one in
     brackets too ('A LitRPG Adventure (Defiance of the Fall, Book 5)' -> 'A LitRPG Adventure'). user 2026-11-15: the series field holds
     it already. Kept: another number ('The Murderbot Diaries, Book 8' on #7; the library-wide last step drops it: F570), a sub-series the book's series do not name ('Legend of
-    Drizzt: Dark Elf Trilogy, Book 3' on 'Legend of Drizzt' #3), ranges ('Book 3, 4').
+    Drizzt: Dark Elf Trilogy, Book 3' on 'Legend of Drizzt' #3), ranges ('Book 3, 4') unless the series field holds that range (F577).
     Subtitle loop 2026-11-15, also gone: marketing lines ('An instant Sunday Times bestseller ...', 'WINNER OF THE AUDIES ...'),
     edition labels ("Collector's Edition", '5x8 Edition', 'Graphic Novel', '[Paperback]'), a format label alone ('Light Novel'), and on
     an English book a subtitle in another language ('La révolte' on Mockingjay)."""
     if not sub: return sub
     if _subtitle_label(sub, series): return ''
+    if range_label577(sub, series): return ''  # F577: 'Legend of the Arch Magus, Book 11-12' on #11-12
     # F463 (shadow test 2026-12-03 P6): a dangling separator ('Das Geheimnis der großen Schwerter 2 -', Audible.de) is no part of the label
     if (st_ := re.sub(r'[\s\-–:,;/]+$', '', sub)) != sub and st_ and clean_series_label_subtitle(st_, series, lang) == '': return ''
     # F463: own labels joined by ', ' ('Chainfire Trilogy, Part 3, Sword of Truth, Book 11' when BOTH series are the book's), and an own
@@ -2124,14 +2140,18 @@ def clean_series_label_subtitle(sub, series, lang=None):
         return clean_series_label_subtitle(m572.group(1).strip(), series, lang)
     # F568 (field loop titles round 2): the own label after ': ' - 'Dragonlady of Pern: Dragonriders of Pern, Book 7' on Pern #7 -> the
     # real subtitle; after another own series name ('Legend of Drizzt: Companions Codex, Book 2' on Companions Codex #2 + Legend of
-    # Drizzt) -> nothing. A one-word head stays whole ('Warformed: Stormweaver, Book 2' = the series' full name); sub-series labels
-    # ('Legend of Drizzt: Dark Elf Trilogy, Book 3') are no own label and stay
+    # Drizzt) -> nothing. Sub-series labels ('Legend of Drizzt: Dark Elf Trilogy, Book 3') are no own label and stay
     if (m568 := re.match(r'^(.+?)\s*:\s+([^:]+)$', sub.strip())) and (_subtitle_label(m568.group(2), series) or own_alias_label561(m568.group(2), series)):
         h568 = m568.group(1).strip()
         if any(_same_series_name(h568, x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')): return ''
         if len(h568.split()) >= 2 and not re.search(r'\d', h568) and not any(_lbl_words(h568) and f" {_lbl_words(h568)} " in f" {_lbl_words(x.get('name'))} "
                                                                            for x in series or [] if isinstance(x, dict) and x.get('name')):
             return clean_series_label_subtitle(h568, series, lang)
+        # F578 (field loop titles round 5, confirmation round 2): a one-word head is the universe in front of the own series' name
+        # ('Warformed: Stormweaver, Book 2' on 'Stormweaver Series' #2 - a longer / prefixed name of the book's own series) -> nothing.
+        # Only Audible's label form '<own series name>, Book N' ('Dragonlady: Of Pern - Book 7' stays: a volume name before a loose label)
+        if len(h568.split()) == 1 and not re.search(r'\d', h568) and (sl578 := series_label(_label_text(m568.group(2)), series, strict=True)) \
+                and sl578[2].startswith(','): return ''
     if _MARKETING.search(sub) or _EDITION.search(sub): return ''
     if re.fullmatch(r'(?i)\W*(?:light novel|novel|unabridged|ungek(?:ü|ue)rzt|audiobook|hörbuch)\W*', sub): return ''
     if str(lang or '').lower() in ('english', 'eng', 'en'):

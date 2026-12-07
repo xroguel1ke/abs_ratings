@@ -58,7 +58,7 @@ def _f450_books():
     assert A.new_book_subtitle('Harry Potter 4', [S('Harry Potter (Rufus Beck)', '4')], [P('Harry Potter', '4')], 'German') == ''
     assert A.new_book_subtitle('The Titan Series, Book 1, 2', [S('The Titan', '1')], [P('Titan', '1-2')], 'English', 'Nova Terra: Titan and Greymane') == ''  # omnibus range of the own entry
     assert A.new_book_subtitle('Legend of the Arch Magus, Book 5, 6', [S('Legend of the Arch Magus', '')], [P('Legend of the Arch Magus', '5-6')], 'English',
-                               "Legend of the Arch Magus: Publisher's Pack 3") == 'Legend of the Arch Magus, Book 5, 6'  # a pack keeps it (library, F80)
+                               "Legend of the Arch Magus: Publisher's Pack 3") == ''  # F577 (user 2026-12-07): the pack's own range label goes too
     # F373 / F374 unchanged: a sub-series label neither list holds stays; another number stays; a real subtitle stays
     assert A.new_book_subtitle('Shadow of Terra, Book 2', [S('The Duchy of Terra', '8')], [P('The Duchy of Terra', '8')], 'English') == 'Shadow of Terra, Book 2'
     assert A.new_book_subtitle('Discworld, Book 5', [S('Death', '1')], [P('Discworld', '4'), P('Discworld: Death', '1')], 'English') == 'Discworld, Book 5'

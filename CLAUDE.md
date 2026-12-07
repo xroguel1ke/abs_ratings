@@ -528,6 +528,18 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   Regress fix (2026-12-07): F574 keeps a title whose rest is itself split by ':' / ' - ' ('Die Queen: Elizabeth II. - Als Monarchin ... -
   Romanbiografie'); 9 golden expect_title entries (synthetic batches 75-108: Final Days, The Colony, The Tyr, Empire, Fit Me Up, Ostseeinsel,
   Solomon Kane) follow the new rule. User 2026-12-07: '<own series> Prequel / Sequel' subtitles go (F575: Maze Runner, New Spring). tests/test_behaviour_r98.py.
+  F577-F580 (field loop titles round 5, confirmation round 2, 2026-12-07; same last title / subtitle step, locks as before):
+  F577 an own-series label with the RANGE the series field holds goes ('Legend of the Arch Magus, Book 11-12' / 'Books 13 and 14' /
+  'Book 1, 2' / bare 'Books 7-8' on #11-12 ...; range_label577 in clean_series_label_subtitle) - packs keep their title prefix; a range on a
+  single number ('Book 3, 4' on Discworld #3) stays. F578 '<one-word universe>: <own series>, Book N' ('Warformed: Stormweaver, Book 2' on
+  Stormweaver Series #2) -> '' (only Audible's ', Book N' form; 'Dragonlady: Of Pern - Book 7' stays; 2+ word heads = F568). F579 a genre
+  tagline in the TITLE (abs_series._GENRE567, after ': ' / ' - ' or in brackets at the end) -> the subtitle when that is empty / an own
+  label / the tagline, library-wide (title_tagline579: 'Stars Awoken (A LitRPG Apocalypse)', 'The House Witch: A Humorous Romantic
+  Fantasy', 'Axiom: A Divine Dungeon Series'); lock_subtitle keeps both. F580 a narrator / edition marker in brackets at the END of the
+  title goes (title_edition580: '(Narrated by X)', '(Full-Cast Edition)', '(Dramatized Adaptation)' / '[...]', '(Unabridged)', '(Binaural)',
+  '(HBO Tie-in Edition)'; series field untouched; '(Abridged)', '(Rewrite)', alternate titles stay) - reverses round 34's F408 revert.
+  Audit error groups sub_own_label_range, sub_universe_own_label, title_genre_tagline, title_edition_marker. 5 golden expect_title
+  entries follow (batches 74/90/93/104/108). Library impact 23 titles, 14 subtitles. tests/test_behaviour_r99.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.

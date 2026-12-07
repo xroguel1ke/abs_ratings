@@ -187,7 +187,8 @@ def test_series_label_subtitle_variants():
     # kept (checked against the whole library 2026-11-15)
     assert c('Legend of Drizzt: Dark Elf Trilogy, Book 3', one('Legend of Drizzt', '3')) != ''  # names a sub-series
     assert c('The Murderbot Diaries, Book 8', one('Murderbot Diaries', '7')) != ''  # another number
-    assert c('The Beginning After the End, Book 3, 4', one('The Beginning After the End', '3-4')) != ''  # a range
+    assert c('The Beginning After the End, Book 3, 4', one('The Beginning After the End', '3-4')) == ''  # F577 (user 2026-12-07): the series' own range goes
+    assert c('The Beginning After the End, Book 3, 4', one('The Beginning After the End', '3')) != ''  # a range on a single number stays
     assert c('Book 9: Land of Pain', one('Dragon Heart', '9')) != ''  # the volume's own title
     assert c('Sons of Ares #1', one('Red Rising Saga', '1')) != ''
 

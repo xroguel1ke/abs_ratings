@@ -107,10 +107,11 @@ def test_f568_own_label_after_colon():
     cc = S(('Companions Codex', '2'), ('Legend of Drizzt', '29'))
     assert csl('Legend of Drizzt: Companions Codex, Book 2', cc) == ''
     assert csl('Legend of Drizzt: Companions Codex, Book I', S(('Companions Codex', '1'), ('Legend of Drizzt', '28'))) == ''
-    # sub-series labels (not an ABS series of the book), a one-word head (the series' full name), another number: unchanged
+    # sub-series labels (not an ABS series of the book), another number: unchanged. F578 (user 2026-12-07, confirmation round 2): a
+    # one-word head is the universe in front of the own series label ('Warformed: Stormweaver, Book 2') -> '' (tests/test_behaviour_r99.py)
+    assert csl('Warformed: Stormweaver, Book 2', S(('Stormweaver Series', '2'))) == ''
     for s, ser in [('Legend of Drizzt: Dark Elf Trilogy, Book 3', S(('Legend of Drizzt', '3'))),
                    ('Legend of Drizzt: Homecoming, Book I', S(('Legend of Drizzt', '31'))),
-                   ('Warformed: Stormweaver, Book 2', S(('Stormweaver Series', '2'))),
                    ('New Era Online: Life Reset, Book 3', S(('New Era Online', '3'))),
                    ('Dragonlady of Pern: Dragonriders of Pern, Book 7', S(('Pern', '6'))),
                    ('Tales from Alagaësia, Volume 1: Eragon', S(('Tales from Alagaesia', '1')))]:

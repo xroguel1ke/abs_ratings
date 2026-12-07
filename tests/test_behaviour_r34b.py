@@ -29,5 +29,7 @@ def test_description_lead_cleanup():
 
 
 def test_sources():
-    assert "(?:narrated|read) by" not in SRC and "'audiobb')" in open(S.__file__, encoding='utf-8').read()  # F408 reverted
+    # F408 was reverted in round 34 (edition labels wanted); F580 (user 2026-12-07, field loop titles round 5) cuts a narrator / edition
+    # marker at the END of the title in the last title step (title_edition580, tests/test_behaviour_r99.py)
+    assert "(?:narrated|read|performed) by" in SRC and "'audiobb')" in open(S.__file__, encoding='utf-8').read()
     assert "a_why_ == 'the audio file cannot be read here' and __import__('chapter_audio').cache_only()" in SRC
