@@ -2060,6 +2060,10 @@ def series_place575(sub, series):
     Book of The 5th Wave' on The 5th Wave #3, 'The Fifth Chronicle of the Black Company' on Chronicles of the Black Company #5 (generally
     'The <ordinal> Book of <series>'). An ordinal must be the own number ('final' / 'last' need none); sub-series ('A Chronicle of the
     Black Company: The First Book of A Pitiless Rain') and other series stay."""
+    # user 2026-12-07: '<own series> Prequel / Sequel' is the same kind of hint ('Maze Runner Prequel' on The Maze Runner #4)
+    if (pq := re.match(r'(?i)^\s*(?:an?\s+|the\s+)?(.+?)\s+(?:prequel|sequel)\s*$', sub or '')) and not re.search(r':|\s[-–]\s|[()\[\]\d]', pq.group(1)) \
+            and any(len(series_key(pq.group(1))) >= 3 and _same_series_name(pq.group(1), str(x.get('name') or '')) for x in series or [] if isinstance(x, dict)):
+        return True
     m = re.match(r'(?i)^\s*(?:the\s+)?(' + '|'.join(_ORD561) + r'|final|last|concluding)\s+(.+?)\s*$', sub or '')
     if not m or re.search(r':|\s[-–]\s|[()\[\]]', m.group(2)): return False
     rest, n = m.group(2), _ORD561.get(m.group(1).lower())

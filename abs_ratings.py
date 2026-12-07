@@ -2653,7 +2653,9 @@ def own_prefix_title574(title, series):
     for m in re.finditer(r'\s*:\s+', t):
         h, rest = t[:m.start()].strip(), t[m.end():].strip()
         if not h or k(h) not in names: continue
-        if len(normalize_title_text(rest)) < 3 or re.search(r'\d', rest) or _GENERIC574.fullmatch(rest.strip(' .!?')) \
+        # regress 2026-12-07 ('Die Queen: Elizabeth II. - Als Monarchin ... - Romanbiografie'): a rest that is itself split by ':' / ' - '
+        # is no plain volume name (every volume starts 'Elizabeth II. - ') - the title stays
+        if len(normalize_title_text(rest)) < 3 or re.search(r'\d|:|\s[-–]\s', rest) or _GENERIC574.fullmatch(rest.strip(' .!?')) \
                 or re.search(r"(?i)\b(?:vol\.?|volumes?|books?|parts?|band|teil|publisher'?s pack|pack|bundle|box(?:ed)?\s*set|omnibus|collection|"
                              r"complete|anthology|series|edition|light novel)\b", rest) \
                 or RE_GENERIC_SUBTITLE.fullmatch(rest) or _GENRE567.match(rest) or _mks(rest) or _sbl(rest, series or []) or _st558(rest, series or []) \

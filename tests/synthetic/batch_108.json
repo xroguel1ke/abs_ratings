@@ -14627,7 +14627,7 @@
    "title": "Solomon Kane: Suffer the Witch",
    "note": "synthetic case messy_series_prefix; true product B0FLYKRSLQ",
    "case": "messy_series_prefix",
-   "expect_title": "Solomon Kane: Suffer the Witch"
+   "expect_title": "Suffer the Witch"
   },
   "114068f9-142d-4524-b0ef-a349354b5f88_syn-108-en86": {
    "asin": "1980051070",
@@ -14697,7 +14697,7 @@
    "title": "Empire: Commander",
    "note": "synthetic case duplicate_title; true product B0831FHKYB",
    "case": "duplicate_title",
-   "expect_title": "Empire: Commander"
+   "expect_title": "Commander"
   },
   "114068f9-142d-4524-b0ef-a349354b5f88_syn-108-en95": {
    "asin": "B0FV4W7ZCH",

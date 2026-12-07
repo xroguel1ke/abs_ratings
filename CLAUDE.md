@@ -525,6 +525,9 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   sub_own_label_other_number, sub_own_label_plus_title, sub_own_number_tail (F558/F570-F575). F576: Starsight's 'Here There Be Dragonflies'
   has no source (Audible, folder, file tags, Hardcover/Goodreads, journal) - set outside the tool before 2026-11-10: one-off ''.
   Library impact 70 titles, 3 subtitles. tests/test_behaviour_r97.py.
+  Regress fix (2026-12-07): F574 keeps a title whose rest is itself split by ':' / ' - ' ('Die Queen: Elizabeth II. - Als Monarchin ... -
+  Romanbiografie'); 9 golden expect_title entries (synthetic batches 75-108: Final Days, The Colony, The Tyr, Empire, Fit Me Up, Ostseeinsel,
+  Solomon Kane) follow the new rule. User 2026-12-07: '<own series> Prequel / Sequel' subtitles go (F575: Maze Runner, New Spring). tests/test_behaviour_r98.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
