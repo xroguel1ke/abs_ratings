@@ -12,6 +12,8 @@ Inputs (args or env):
   --lib     library id (default: main library)
 Run (repo root = /src, CONFIG_DIR=/tmp/cfg so the import touches no live config):
   python tools/field_audit_titles.py --db /w/slim.sqlite --data /d --out tests/private/field_audit
+As a module (hourly import check, tests/private/import_check/imp3.py): audit_keys(db_copy, data_dir, keys) -> {key: (book, flags)}
+with only the 'Likely real errors' flags (JUDGEMENT 'error'; F559's bare-label sibling rule respected).
 """
 import argparse, json, os, re, sqlite3, sys, unicodedata
 from collections import defaultdict, Counter
@@ -51,7 +53,7 @@ JUDGEMENT = {
     'sub_series_label': ('check', "own series label under an alias name (Pern = 'Dragonriders of Pern', 'Book One in the Dune Chronicles') = gap; Drizzt sub-series labels are kept on purpose (F373/F450)"),
     'sub_unmatched_label:own_series_other_number': ('check', "mostly Drizzt sub-series (fine); real: Golden Goblin #17.5 'Book One Of The Spellmonger Series', Bookshops & Bonedust #0 'Book 2'"),
     'sub_unmatched_label:other_series_label': ('check', 'labels of a series the book is not in / umbrella labels'),
-    'sub_unmatched_label:tagline_with_number': ('check', "'A Xianxia Cultivation Series, Book 1' - tagline + label"),
+    'sub_unmatched_label:tagline_with_number': ('error', "'A Xianxia Cultivation Series, Book 1' - tagline + own label (round 2: 3/3 real)"),
     'sub_differs_audible': ('check', "real: Golden Goblin, Spice and Wolf 9 'Strife I' vs Audible 'II'"),
     'sub_missing_audible_has': ('check', "real: 86 Vol. 10 'Fragmental Neoteny', Overlord 'The Undead King'"),
     'sub_is_series_name': ('check', "series taglines 'A Discworld Novel' / 'A Mistborn Novel' (no number) - user decision needed"),
@@ -180,34 +182,26 @@ def load_json(path, default):
     except Exception: return default
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--db', default=os.getenv('FA_DB'))
-    ap.add_argument('--data', default=os.getenv('FA_DATA', '/mnt/user/appdata/audiobookshelf/abs_scripts'))
-    ap.add_argument('--out', default=os.getenv('FA_OUT', 'tests/private/field_audit'))
-    ap.add_argument('--lib', default=os.getenv('FA_LIB', MAIN_LIB))
-    a = ap.parse_args()
-    if not a.db: sys.exit('--db (a COPY of absdatabase.sqlite) is required')
-    if os.path.basename(a.db) == 'absdatabase.sqlite' and '/audiobookshelf/' in a.db: sys.exit('refusing to open the live DB - make a copy')
-    con = sqlite3.connect(f'file:{a.db}?mode=ro', uri=True)
+def load_books(con, lib, data_dir):
+    """All books of library `lib` from an open sqlite connection (a DB COPY) + the abs_scripts JSON files in `data_dir` (missing files
+    = empty; without source_state.json there are no Audible titles, so the Audible-based flags stay quiet). -> (books, skipped)."""
     con.row_factory = sqlite3.Row
     rows = con.execute("""SELECT li.id AS item_id, li.relPath, li.isMissing, b.id AS book_id, b.title, b.subtitle, b.language, b.tags, b.asin
                           FROM libraryItems li JOIN books b ON b.id = li.mediaId
-                          WHERE li.libraryId = ? AND li.mediaType = 'book'""", (a.lib,)).fetchall()
+                          WHERE li.libraryId = ? AND li.mediaType = 'book'""", (lib,)).fetchall()
     ser_rows = con.execute("""SELECT bs.bookId, bs.sequence, s.id AS sid, s.name FROM bookSeries bs JOIN series s ON s.id = bs.seriesId""").fetchall()
-    con.close()
     series_of = defaultdict(list)
     for r in ser_rows: series_of[r['bookId']].append({'name': r['name'], 'sequence': r['sequence'], 'id': r['sid']})
 
-    ss = load_json(os.path.join(a.data, 'source_state.json'), {})
-    res = load_json(os.path.join(a.data, 'results.json'), {})
-    hc = load_json(os.path.join(a.data, 'hardcover_cache.json'), {})
-    ov = load_json(os.path.join(a.data, 'overrides.json'), {})
+    ss = load_json(os.path.join(data_dir, 'source_state.json'), {})
+    res = load_json(os.path.join(data_dir, 'results.json'), {})
+    hc = load_json(os.path.join(data_dir, 'hardcover_cache.json'), {})
+    ov = load_json(os.path.join(data_dir, 'overrides.json'), {})
 
     books, skipped = [], Counter()
     for r in rows:
         if r['isMissing']: skipped['missing'] += 1; continue
-        key = f"{a.lib}_{r['item_id']}"
+        key = f"{lib}_{r['item_id']}"
         try: tags = set(json.loads(r['tags'] or '[]'))
         except Exception: tags = set()
         aud = (ss.get(key) or {}).get('aud') or {}
@@ -218,13 +212,17 @@ def main():
                           aud_domain=aud.get('domain') or '', asin=r['asin'] or '', tags=tags,
                           hc_slug=(hc.get(key) or {}).get('slug') or '', override=sorted((ov.get(key) or {}).keys()),
                           run_status=(res.get(key) or {}).get('status') or ''))
+    return books, skipped
 
+
+def audit(books):
+    """Flags every book of `books` in place (bk['flags'], bk['helpers'], bk['locks']) -> {group: [(book, flag)]}."""
     # ---- sibling forms per ABS series (prefix 'Series: X' / own label in title)
     by_series = defaultdict(list)
     for bk in books:
         for s in bk['series']: by_series[s['id']].append((bk, s))
 
-    out_books, groups = [], defaultdict(list)
+    groups = defaultdict(list)
 
     def flag(bk, name, helper=None, note=''):
         f = {'flag': name, 'helper': helper, 'note': note,
@@ -372,8 +370,65 @@ def main():
                 tfix = next((k for k in ('title_series_tail', 'audible_title_label_cut', 'series_prefix_title') if bk['helpers'].get(k)), None)
                 flag(bk, f"sibling_{kind}_{'has_minority' if minority_has else 'lacks_minority'}", tfix,
                      f"{s['name']}: {len(has)}/{len(lst)} with {kind}")
+    return groups
+
+
+def bare_label_siblings(bk, books):
+    """F559's sibling rule: the other library volumes of one of the book's series are mostly (>= half, at least one) titled with the
+    bare label too (Sword Art Online 6.. with the arc as subtitle) - then a bare label title is the library's form, no error."""
+    for s in bk['series']:
+        oth = [b for b in books if b is not bk and any(x['id'] == s['id'] for x in b['series'])]
+        lab = [b for b in oth if (fl := find_label(b['title'], [x for x in b['series'] if x['id'] == s['id']])) and fl[0] == 'only']
+        if lab and len(lab) * 2 >= len(oth): return True
+    return False
+
+
+def error_flags(bk, books):
+    """The book's flags of the 'Likely real errors' groups (JUDGEMENT 'error') - what the hourly import check reports for a new book."""
+    out = []
+    for f in bk.get('flags') or []:
+        if JUDGEMENT.get(f['flag'], ('check', ''))[0] != 'error': continue
+        if f['flag'] == 'title_series_label:only:audible_has_volume_name' and bare_label_siblings(bk, books): continue
+        out.append(f)
+    return out
+
+
+def audit_keys(db_path, data_dir, keys):
+    """Hourly import check: audit the libraries of `keys` ('<libraryId>_<itemId>') in the DB COPY at `db_path` (siblings need the whole
+    library) -> {key: (book, [real-error flags])} for the keys with at least one real-error flag."""
+    if os.path.basename(db_path) == 'absdatabase.sqlite' and '/audiobookshelf/' in db_path: raise SystemExit('refusing to open the live DB - make a copy')
+    by_lib = defaultdict(set)
+    for k in keys:
+        if '_' in k: by_lib[k.split('_', 1)[0]].add(k)
+    con = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
+    out = {}
+    try:
+        for lib, ks in by_lib.items():
+            books, _ = load_books(con, lib, data_dir)
+            audit(books)
+            for bk in books:
+                if bk['key'] in ks and (fl := error_flags(bk, books)): out[bk['key']] = (bk, fl)
+    finally:
+        con.close()
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--db', default=os.getenv('FA_DB'))
+    ap.add_argument('--data', default=os.getenv('FA_DATA', '/mnt/user/appdata/audiobookshelf/abs_scripts'))
+    ap.add_argument('--out', default=os.getenv('FA_OUT', 'tests/private/field_audit'))
+    ap.add_argument('--lib', default=os.getenv('FA_LIB', MAIN_LIB))
+    a = ap.parse_args()
+    if not a.db: sys.exit('--db (a COPY of absdatabase.sqlite) is required')
+    if os.path.basename(a.db) == 'absdatabase.sqlite' and '/audiobookshelf/' in a.db: sys.exit('refusing to open the live DB - make a copy')
+    con = sqlite3.connect(f'file:{a.db}?mode=ro', uri=True)
+    try: books, skipped = load_books(con, a.lib, a.data)
+    finally: con.close()
+    groups = audit(books)
 
     # ---- output
+    out_books = []
     os.makedirs(a.out, exist_ok=True)
     for bk in books:
         out_books.append({k: (sorted(v) if isinstance(v, set) else v) for k, v in bk.items() if k not in ('tags',)})

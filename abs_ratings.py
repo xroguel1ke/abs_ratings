@@ -2626,6 +2626,13 @@ def label_prefix_volume563(title, subtitle, series, aud_title, aud_sub):
         if (v := label_title_volume(t, series, f"{t}: {nm_}")) and (not tag_ or re.match(r'(?i)^an?\s', tag_)): return v, tag_.strip()
     return None
 
+def label_title_sub571(sub, title, series):
+    """F571 (field loop titles round 3): the subtitle is only a bare label with the book's own number + the title itself ('Book 11 - The
+    Titan of Baleros' on The Wandering Inn #11 'The Titan of Baleros') - it says nothing the title and the series field do not say."""
+    from abs_series import _own_number as _on571
+    m = re.match(r'(?i)^(?:books?|volume|vol\.|part)\s+(\d+(?:\.\d+)?)\s*(?::|[-–])\s+(.+)$', (sub or '').strip())
+    return bool(m and normalize_title_text(title) and normalize_title_text(m.group(2)) == normalize_title_text(title) and _on571(m.group(1), series or []))
+
 def subtitle_siblings565(lib_id, key, series):
     """F565 (field loop titles round 2): the series' OTHER library volumes (2+) mostly (>= half) carry Audible's subtitle of their recording
     as subtitle (Overlord 2-16 'The Dark Warrior' ..., 86--EIGHTY-SIX 2-13) - the library's form for that series."""
@@ -8225,6 +8232,12 @@ def process_queue(work_queue, history, failed, recheck):
                         # F562 (user 2026-12-06): the title already ends with the subtitle - also when Audible's title differs ('The Faraway
                         # Paladin: The Boy in the City of the Dead' + that subtitle; Audible 'The Faraway Paladin: Volume 1')
                         new_s, sub_why_ = '', 'repeats the title'
+                    if new_s and label_title_sub571(new_s, t_fin, ser_now):
+                        new_s, sub_why_ = '', 'own label + the title'  # F571: 'Book 11 - The Titan of Baleros' on that title
+                    from abs_series import other_number_label570 as _onl570
+                    if new_s and _onl570(new_s, abs_updates.get('series') or meta.get('series') or []):
+                        # F570 (user 2026-12-06): an own-series label with ANOTHER number than the series field ('Awaken Online, Book 12' on #8)
+                        new_s, sub_why_ = '', 'own series label with another number'
                     if lib_ok_ and new_s and (m_ov := re.match(r'^(.*?\D)\s*(\d+(?:\.\d+)?)\s*$', new_s)) and normalize_title_text(m_ov.group(1)) \
                             and (t_ov := re.search(re.escape(normalize_title_text(m_ov.group(1))) + r'\s*(\d+(?:\.\d+)?)', normalize_title_text(t_fin))) \
                             and float(t_ov.group(1)) != float(m_ov.group(2)):

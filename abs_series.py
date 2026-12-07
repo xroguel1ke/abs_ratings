@@ -2035,10 +2035,30 @@ def own_alias_label561(t, series):
     return any(_alias_name561(name, x.get('name')) for x in series or [] if isinstance(x, dict) and _own_number(n, [x]))
 
 
+def other_number_label570(t, series):
+    """F570 (user 2026-12-06, field loop titles round 3): the text is a label of one of the book's OWN series (its name or another spelling
+    of it, F561) with ANOTHER number than the series field - 'Awaken Online, Book 12' on Awaken Online #8 (the label counts the whole
+    universe), 'Dragonriders of Pern, Book 3' on Pern #5, 'Book One Of The Spellmonger Series' on #17.5. The series field holds the
+    number (user: such subtitles go; the number itself is checked in the series loop). Also behind a bare 'A Novel' ('A Novel (Kingsbridge,
+    Book 5)' on #4). Only with a label word: 'Eragon 3' / 'Dark Tower V' stay; sub-series ('Legend of Drizzt: Dark Elf Trilogy, Book 3',
+    'Shadow of Terra, Book 3') and other series' labels stay too. Only the library-wide last subtitle step uses it - clean_series_label_subtitle
+    (imports, identity switch, Hardcover tails) keeps another number as before."""
+    if (m := re.match(r'^(.*\S)\s*\(([^()]+)\)\s*$', (t or '').strip())) and re.fullmatch(r'(?i)(?:an?\s+)?novel', m.group(1).strip(' ,:-')):
+        t = m.group(2)
+    t = _label_text(t)
+    t = re.sub(r'(?i)^(?:the\s+)?(' + '|'.join(_ORD561) + r')\s+(?:book|volume|part)\s+(of|in)\s+', lambda m: f"Book {_ORD561[m.group(1).lower()]} {m.group(2)} ", t)
+    if m := re.match(rf'^(.+?)[,:]?\s+{_LBL_WORD}\s+(\d+(?:\.\d+)?)$', t, re.I): name, n = m.group(1), m.group(2)
+    elif m := re.match(rf'^{_LBL_WORD}\s+(\d+(?:\.\d+)?)\s+(?:of|in)\s+(?:the\s+)?(.+?)(?:\s+series)?$', t, re.I): name, n = m.group(2), m.group(1)
+    else: return False
+    if _own_number(n, series): return False
+    own = [x for x in series or [] if isinstance(x, dict) and re.fullmatch(r'\d+(?:\.\d+)?', str(x.get('sequence') or '').strip())]
+    return any(_same_series_name(name, x.get('name')) or _alias_name561(name, x.get('name')) for x in own)
+
+
 def clean_series_label_subtitle(sub, series, lang=None):
     """A subtitle that only names the book's own series and number goes ('Defiance of the Fall, Book 6' -> ''), a trailing one in
     brackets too ('A LitRPG Adventure (Defiance of the Fall, Book 5)' -> 'A LitRPG Adventure'). user 2026-11-15: the series field holds
-    it already. Kept: another number ('The Murderbot Diaries, Book 8' on #7), a sub-series the book's series do not name ('Legend of
+    it already. Kept: another number ('The Murderbot Diaries, Book 8' on #7; the library-wide last step drops it: F570), a sub-series the book's series do not name ('Legend of
     Drizzt: Dark Elf Trilogy, Book 3' on 'Legend of Drizzt' #3), ranges ('Book 3, 4').
     Subtitle loop 2026-11-15, also gone: marketing lines ('An instant Sunday Times bestseller ...', 'WINNER OF THE AUDIES ...'),
     edition labels ("Collector's Edition", '5x8 Edition', 'Graphic Novel', '[Paperback]'), a format label alone ('Light Novel'), and on
@@ -2070,6 +2090,17 @@ def clean_series_label_subtitle(sub, series, lang=None):
     if any((_subtitle_label(' '.join(w561[i:]), series) or own_alias_label561(' '.join(w561[i:]), series)) and _SER_TAG558.match(' '.join(w561[:i]))
            and series_tagline558(' '.join(w561[:i]), series) for i in range(1, len(w561))): return ''
     if (t567 := tagline_label567(sub, series)) is not None: return t567
+    # F573 (field loop titles round 3): the own series name + (genre tagline, own number) - 'This Trilogy Is Broken (A Comedy LitRPG
+    # Adventure, Book 3)' on This Trilogy is Broken #3 -> the tagline, like the series' other volumes
+    if (m573 := re.match(r'^(.*\S)\s*\(([^()]+)\)\s*$', sub.strip())) and (t573 := tagline_label567(m573.group(2), series)) \
+            and any(_same_series_name(m573.group(1), x.get('name')) or _alias_name561(m573.group(1), x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')):
+        return t573
+    # F572 (field loop titles round 3): a real subtitle + ' - Book N' with the book's own number and no series name ('A Cozy Guide to
+    # Annoying the Cults, Outsmarting the Fish, and Alienating Oneself - Book 1' on Heretical Fishing #1) -> the subtitle without it
+    if (m572 := re.match(r'(?i)^(.+\S)\s+[-–]\s+(?:books?|volume|vol\.)\s+(\d+(?:\.\d+)?)\s*$', sub.strip())) and _own_number(m572.group(2), series) \
+            and len(m572.group(1).split()) >= 3 and not re.search(r'[:()\[\]]|\s[-–]\s', m572.group(1)) \
+            and not any(_same_series_name(m572.group(1), x.get('name')) or _alias_name561(m572.group(1), x.get('name')) for x in series or [] if isinstance(x, dict) and x.get('name')):
+        return clean_series_label_subtitle(m572.group(1).strip(), series, lang)
     # F568 (field loop titles round 2): the own label after ': ' - 'Dragonlady of Pern: Dragonriders of Pern, Book 7' on Pern #7 -> the
     # real subtitle; after another own series name ('Legend of Drizzt: Companions Codex, Book 2' on Companions Codex #2 + Legend of
     # Drizzt) -> nothing. A one-word head stays whole ('Warformed: Stormweaver, Book 2' = the series' full name); sub-series labels

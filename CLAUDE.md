@@ -501,6 +501,17 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   alias ('Dragonsong: Harper Hall Trilogy, Volume 1'), own series tagline after ':' ('Antimatter Blues: A Mickey7 Novel'; a digit of the
   series name is no number in series_tagline558). Library impact 7 titles, 26 subtitles; one-offs (Shield Hero form, Lux, Macindaw,
   Elfenkönigin, Shannara, Outcast, Magos, Life Reset 2/3, Merchant Crab, House Witch 3, Camp Half-Blood) are no rules: a write list for the user. tests/test_behaviour_r95.py.
+  F570-F573 (field loop titles round 3, user decisions 2026-12-06; same last title / subtitle step, locks + file-tag guard as before):
+  F570 a subtitle that is an OWN-series label (name or F561 spelling, with a label word) with ANOTHER number than the series field goes,
+  also behind a bare 'A Novel' ('Awaken Online, Book 12' on #8 - the label counts the universe incl. Tarot; 'Dragonriders of Pern, Book 3'
+  on Pern #5; 'A Novel (Kingsbridge, Book 5)'; other_number_label570); sub-series / other series' labels, 'Eragon 3' without a label word
+  and bracket parts ('Light of Terra, Book 4 (The Duchy of Terra, Book 1)') stay; only in the last step (clean_series_label_subtitle - imports,
+  identity, Hardcover tails - keeps another number as before). F571 subtitle = bare own label + the title ('Book 11 -
+  The Titan of Baleros'; label_title_sub571). F572 a real subtitle + ' - Book N' with the own number -> without it (Heretical Fishing 1).
+  F573 own series name + (genre tagline, own number) -> the tagline ('This Trilogy Is Broken (A Comedy LitRPG Adventure, Book 3)').
+  Library impact 10 subtitles (rules); one-offs (Dark Tower 1-3 names, Faraway Paladin / Black Summoner / Haunted Bookstore /
+  Overlord 1 / Ishura 5 / Artemis Fowl 8 / Jake's 3 / Heretical Fishing 5 majority form, Thrawn / Word and Void / Life Reset Neo /
+  Villains' Code labels, Crucible (file tag), Elfenkönigin Die Elfen #4) are a write list. tests/test_behaviour_r96.py.
   Web UI (user 2026-12-06): theme switch with 3 modes light -> dark -> follow the system (icon 'theme-auto': half-filled circle with a small A; auto = no data-theme, CSS media query follows the system live).
   F380 (tag test): the Classics check of the book step uses the year this run writes (a book without file tags had no year yet).  Pre-deploy review of F378/F379: mark 0 takes the FIRST chapter of >= 60 s (not the longest); the user-drop filter also on the F74 Hardcover path and the direct co-author path.
   User decisions 2026-11-30 applied by hand (journal source manual:user-20261130, old values in appdata/.backup/abs_ratings_manual_20261130): Forgotten Realms Chronological removed (29), Dragonsblood author Todd McCaffrey + text, 9 years + lock_year, Drenai (alias added), Heroic Hearts subtitle, German LOTR -> 'Herr der Ringe' (Audible.de numbers), Endymion / Bookworm P1V2 Hardcover texts.
