@@ -5496,6 +5496,55 @@ def hc_year_skip_reason(hy, hy_ok, aud_year, edition_years, cur_year, light_nove
     return None
 
 
+def series_neighbour_years(lib_id, key, series):
+    """F623 (year loop round 1, 2026-12-08): the years of the nearest numbered volumes before / after this book in its series, from the
+    library listing (SERIES_BOOKS, whole numbers only - a prequel #0.5 or novella #2.5 is often written later). Several series: the
+    strictest bounds. (prev_year, next_year), None where the series has no such volume with a clean year."""
+    lo = hi = None
+    for s_ in series or []:
+        nm_ = str((s_ or {}).get('name') or '').strip() if isinstance(s_, dict) else ''
+        q_ = str((s_ or {}).get('sequence') or '').strip() if isinstance(s_, dict) else ''
+        if not nm_ or not re.fullmatch(r'\d+(?:\.\d+)?', q_): continue
+        q_ = float(q_); prev_, next_ = None, None
+        for b_ in SERIES_BOOKS.get((lib_id, nm_.lower())) or []:
+            n_, y_ = str(b_.get('num') or '').strip(), str(b_.get('year') or '').strip()
+            if b_.get('key') == key or not re.fullmatch(r'\d+', n_) or not re.fullmatch(r'\d{4}', y_): continue
+            n_, y_ = float(n_), int(y_)
+            if n_ < q_ and (prev_ is None or n_ > prev_[0] or (n_ == prev_[0] and y_ > prev_[1])): prev_ = (n_, y_)
+            if n_ > q_ and (next_ is None or n_ < next_[0] or (n_ == next_[0] and y_ < next_[1])): next_ = (n_, y_)
+        if prev_: lo = max(lo, prev_[1]) if lo is not None else prev_[1]
+        if next_: hi = min(hi, next_[1]) if hi is not None else next_[1]
+    return lo, hi
+
+
+def hc_year_relaxed(hy, cur_year, aud_year, hy_ok, plausible, cc_why, edition_years, neighbours, hc_title='', title=''):
+    """F623 (year loop round 1, 2026-12-08, audit: 28 books kept Audible's year of the recording because ONE Hardcover check failed -
+    Die Furcht des Weisen 1 2012 / The Wise Man's Fear 2011, Brennende Spiegel 2020 / The Burning White 2019, Artemis Fowl 2004 / 2001, How
+    to Break a Dragon's Heart 2013 / 2009, Secrets of the Deep 2024 / 2016). The cross-checked Hardcover year is still taken when ALL hold:
+    the year in ABS is exactly Audible's release of this recording and Hardcover's is EARLIER (never after that release - the rule of
+    2026-11-15); the author agrees; exactly one of the two year checks failed:
+      - the title check (translation / Hardcover's long title): the cross-check tied the work by series AND number, the cached id of a
+        translation or Audible's title as Hardcover's alternative title; not a collection; the series neighbours (if any) agree;
+      - the edition check (one early edition, the rest = the recording's year): an edition of that year exists, the cross-check confirmed
+        series AND number, and BOTH neighbouring volumes are in the library and frame it (Mission of Honor 2001 between 2005 and 2012,
+        BuyMort 2016, Make Me King 2000, The Last Shadow 2008 with no next volume stay rejected).
+    Neighbours = series_neighbour_years (prev, next): the year must lie within prev - 1 .. next + 1. Returns a short why or None."""
+    try: hy_, cy_, ay_ = int(str(hy).strip()), int(str(cur_year).strip()), int(str(aud_year).strip())
+    except (TypeError, ValueError): return None
+    if not (1400 < hy_ < cy_ == ay_) or 'author ✓' not in str(cc_why or '') or bool(hy_ok) == bool(plausible): return None
+    lo, hi = neighbours if neighbours else (None, None)
+    if (lo is not None and hy_ < lo - 1) or (hi is not None and hy_ > hi + 1): return None
+    cw_ = str(cc_why or '')
+    same_ = ', same series and number' in cw_
+    if not hy_ok:
+        if not (same_ or ', tied by ' in cw_ or 'Audible title is an alternative title on Hardcover' in cw_): return None
+        if RE_HC_COLLECTION_TITLE.search(str(hc_title or '')) and not RE_HC_COLLECTION_TITLE.search(str(title or '')): return None
+        return 'title check waived: ' + ('same series and number' if same_ else 'translation tied to the work' if ', tied by ' in cw_ else "Audible's title is Hardcover's alternative title") \
+            + (f", series neighbours {lo or '-'} / {hi or '-'}" if (lo or hi) else '')
+    if not same_ or lo is None or hi is None or not any(abs(int(y) - hy_) <= 1 for y in edition_years or [] if str(y).isdigit()): return None
+    return f"edition check waived: an edition of {hy_}, same series and number, between the volumes before / after ({lo} / {hi})"
+
+
 # F448: Hardcover main titles of a collection / set - their year is not the year of one book in them ('Graveyard Shift, and Other Stories ...')
 RE_HC_COLLECTION_TITLE = re.compile(r'(?i)\b(stories|collection|omnibus|anthology|box(?:ed)? set|boxset|trilogy|duology|books?\s*\d+\s*[-–&]\s*\d+)\b')
 
@@ -6723,7 +6772,8 @@ def note_listing_item(lib_id, it):
         if sn_:
             SERIES_BOOKS.setdefault((lib_id, sn_.lower()), []).append({'num': q_, 'title': md_.get('title'), 'asin': md_.get('asin'), 'key': key, 'subtitle': md_.get('subtitle'),
                                                                      'lang': map_language(md_.get('language')), 'author': _first_author(md_.get('authorName')), 'name': sn_,
-                                                                     'author_name': str(md_.get('authorName') or '').split(',')[0].strip()})
+                                                                     'author_name': str(md_.get('authorName') or '').split(',')[0].strip(),
+                                                                     'year': md_.get('publishedYear')})  # F623: series_neighbour_years
             f_ = SERIES_FACTS.setdefault((lib_id, sn_.lower()), {'n': 0, 'authors': set(), 'folders': set(), 'name': sn_, 'langs': {}})
             f_['n'] += 1; f_['authors'] |= {_first_author(md_.get('authorName'))}
             SERIES_AUTHORS.setdefault((lib_id, sn_.lower()), set()).update(name_key(a_) for a_ in str(md_.get('authorName') or '').split(',') if a_.strip())
@@ -10149,6 +10199,10 @@ def process_queue(work_queue, history, failed, recheck):
                         # alternative ('Dragonsblood' -> Dragon's Kin 2003, 'Bog Standard Isekai: Scarred' -> 'Scarred' 2007): the year is only
                         # taken from an ASIN / ISBN match or a close title (translations keep their year)
                         hy_ok = hc_year_title_ok(hc_data, title, (aud_data or {}).get('title_raw'), cc_why)  # F448: + edition title / alternative title with author
+                        # F623 (year loop round 1, 2026-12-08: Artemis Fowl, How to Break a Dragon's Heart, Monolith): the title this run just
+                        # cleaned ('Heaven's Laws: Monolith' -> 'Monolith') counts too - 'title' is still the one the run started with
+                        if not hy_ok and str(meta.get('title') or '').strip() and meta.get('title') != title:
+                            hy_ok = hc_year_title_ok(hc_data, meta.get('title'), (aud_data or {}).get('title_raw'), cc_why)
                         # F457: a light novel by its genres OR its evidence (title, publisher, Hardcover's votes - F426): the original year counts
                         ln457_ = is_light_novel(meta.get('genres'), hc_data, titles=(title, (aud_data or {}).get('title_raw')), publisher=meta.get('publisher'))
                         # F131: a light novel's year never moves LATER - Hardcover often lists only the English translation ('Reign of the Seven
@@ -10175,6 +10229,16 @@ def process_queue(work_queue, history, failed, recheck):
                             # loop 2026-11-30 (F77): the year in ABS is only Audible's release of this recording (Lockwood 1: 2026, The Robots of
                             # Dawn: 2024) because Hardcover's own year was implausible (8, 1958) - its editions' clear majority is the book's year
                             logging.info(f"        📅 Year: '{meta.get('publishedYear')}' -> '{fy_}' (the audiobook's release; Hardcover's {hy_} fits none of its editions, {fy_} does){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
+                        elif lib_ok_ and hy_ and str(hy_).isdigit() and 'lock_year' not in tags and not skip_meta \
+                                and (why623_ := hc_year_relaxed(hy_, meta.get('publishedYear'), ay_, hy_ok, hc_year_plausible(hy_, hc_data.get('edition_years'), ln457_),
+                                                                cc_why, hc_data.get('edition_years'), series_neighbour_years(lib_id, key, meta.get('series')),
+                                                                hc_data.get('title'), title)) \
+                                and hc_year_language_ok(hc_data, hy_, map_language(meta.get('language') or lang), is_light_novel(meta.get('genres'))) \
+                                and (old623_ := str(meta.get('publishedYear') or '').strip()) \
+                                and abs_update(iid, key, title, {'publishedYear': str(hy_)}, meta, 'book_year'):
+                            # F623 (year loop round 1, 2026-12-08): the year was this recording's Audible release and Hardcover's earlier one failed
+                            # only ONE check (Die Furcht des Weisen 1 2012 -> 2011, Artemis Fowl 2004 -> 2001, Secrets of the Deep 2024 -> 2016)
+                            logging.info(f"        📅 Year: '{old623_}' -> '{hy_}' (first release of the book, Hardcover; {why623_}){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                         elif (why456_ := hc_year_skip_reason(hy_, hy_ok, ay_, hc_data.get('edition_years'), meta.get('publishedYear'), ln457_, is_light_novel(meta.get('genres')),
                                                              'lock_year' in tags, skip_meta)):
                             # F456 (shadow test 2026-12-03 P5: Tanya the Evil 3-6, Of Shadow and Sea, Providence kept Audible's year without a word)

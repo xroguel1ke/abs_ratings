@@ -661,6 +661,25 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F623 (year loop round 1, 2026-12-08): Hardcover's EARLIER first release was dropped when ONE of its two year checks failed, so the book
+  kept Audible's release of this recording (audit p123 'vs_hc:skipped_differs'). Causes: (1) the title check compared the title the run
+  STARTED with - a title cleaned in the same run ('How to Train Your Dragon: How to Break a Dragon's Heart', 'Artemis Fowl Movie Tie-In
+  Edition', 'Heaven's Laws: Monolith') failed it: the cleaned meta title counts too now; (2) a translation / Hardcover's long title (Die
+  Furcht des Weisen 1 = The Wise Man's Fear, Brennende Spiegel = The Burning White, Part 1, Escape = 'Escape: The Love Story from
+  Whirlwind'); (3) the edition check (one early edition, the rest = the recording's year: Secrets of the Deep 2016 vs 2023). New
+  hc_year_relaxed + series_neighbour_years (SERIES_BOOKS now keeps the listing's publishedYear): Hardcover's year is still taken when the ABS
+  year IS this recording's Audible release and Hardcover's is earlier (never after that release), author ✓, exactly one check failed, and
+  - title check: the cross-check confirmed series AND number / tied the translation / Audible's title is Hardcover's alternative, no
+  collection, neighbours (if any) within prev-1 .. next+1; - edition check: an edition of that year, series AND number confirmed, BOTH
+  neighbouring whole-number volumes in the library and framing it. The language check (hc_year_language_ok), lock_year / lock_metadata /
+  lock_all, skip_meta, lib_ok_ unchanged. Live only (needs Hardcover). Replay of the logged candidates (results.json + run logs, 30 books):
+  7 changes, all earlier and <= Audible's release - Artemis Fowl 2004->2001, Brennende Spiegel 2020->2019, Die Furcht des Weisen 1
+  2012->2011, Escape 2016->1995, How to Break a Dragon's Heart 2013->2009, Monolith 2024->2023, Secrets Of The Deep 2024->2016; rejected as
+  before: Mission of Honor, BuyMort, Make Me King, The Last Shadow, The Rook, Hunger, Silence, Daughter of Chaos, Dragonwatch, Will Save the
+  Galaxy for Food (stray early editions), The Shawshank Redemption / King Noir (no confirmation of the work), Perfect Blue / Extinction (ABS
+  year not the recording's). Offline real book step (Hardcover off): identical to before. The audio-year volumes without any Hardcover year
+  (Harry Potter und der Gefangene von Askaban, The Emperor's Finest, How a Realist Hero 1, I Want to Eat Your Pancreas, Reborn to Master the
+  Blade 2, By the Grace of the Gods 3) stay: no offline source proves the first release (no guessing). tests/test_behaviour_r124.py.
   F622 (genres loop round 1, 2026-12-08): two genre gaps no helper fixed. (a) F474 for EXISTING data: rebuild_genres (book step +
   the series task's Audible rebuild) drops an old "Children's Audiobooks" when the book's own Audible ladders name a Teen & Young Adult
   root ('Teen & Young Adult' / 'Jugendliche & Heranwachsende', GENRE_TOP) and NO Children's root; 'Young Adult' comes from Audible's audience
