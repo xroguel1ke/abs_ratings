@@ -64,8 +64,8 @@ def test_vocabulary_synonym_theme_umbrella_language():
     assert 'dup:same_genre' in flags(dup)
     assert flags(th) == {'vocab:theme'} and F.error_flags(th)
     assert flags(um) == {'vocab:no_genre'}
-    # 'Polizei' is no word of the cleanup's _FOREIGN_GENRE: a GAP; 'Abenteuer' is one (the cleanup drops it)
-    assert flags(de_en) == {'lang:foreign_on_english'} and helper(de_en, 'lang:foreign_on_english') is None
+    # 'Polizei': F622 added it to the cleanup's synonyms (was a GAP); 'Abenteuer' too
+    assert flags(de_en) == {'lang:foreign_on_english'} and helper(de_en, 'lang:foreign_on_english') == 'genre_cleanup'
     assert flags(ab) == {'lang:foreign_on_english'} and helper(ab, 'lang:foreign_on_english') == 'genre_cleanup'
     assert flags(de_de) == {'lang:german_on_german'} and not F.error_flags(de_de)  # the cleanup keeps it on a German book: GAP, user decides
     assert flags(jp) == {'lang:non_latin'}

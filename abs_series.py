@@ -895,7 +895,8 @@ _GENRE_SYN = {
     'Adventure': ['Action & Adventure', 'Action', 'Action and Adventure', 'Sea Adventures'],
     'Mystery': ['Mysteries', 'Detective and mystery stories', 'International Mystery & Crime'],
     'Paranormal': ['Paranormal & Supernatural'],
-    'Espionage': ['Spies & Politics'],
+    'Espionage': ['Spies & Politics', 'Spionage', 'Politik & Spionage'],  # F622: audible.de's names (GENRE_LANGUAGE en; Dreifach)
+    'Police Procedurals': ['Polizei'], 'Political': ['Politik'],  # F622: audible.de's 'Krimis > Polizei', 'Politik & Spionage > Politik'
     'Fairy Tales': ['Fairy Tales, Folk Tales & Myths'],
     "Children's Audiobooks": ['childrens', "Children's", 'Juvenile Fiction', 'Middle Grade', 'Juvenile Literature', 'Kinder-Hörbücher'],
     'Anime & Manga': ['anime'],
@@ -1226,10 +1227,16 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     am = {genre_key(m) for m in mains}
     lit_cur = 'litrpg' in {genre_key(x) for x in cur or [] if isinstance(x, str)}
     keep, old_mains, big_old = [], [], []
+    # F622 (genres loop round 1, 2026-12-08: Eragon 1+2 German, Die unendliche Geschichte, The Kill Order): F474 for EXISTING data too - Audible files
+    # THIS product under its Teen & Young Adult root and under no Children's root: an old 'Children's Audiobooks' goes ('Young Adult' comes from
+    # Audible's audience genre in spec, unless you removed it - F128). A Children's root anywhere keeps it; other audience cases are untouched
+    roots_ = {GENRE_TOP.get(str((l_ or [''])[0] or '').strip()) for l_ in ladders or [] if l_}
+    kid_gone_ = 'Young Adult' in roots_ and "Children's Audiobooks" not in roots_
     for g in cur or []:
         if not isinstance(g, str): continue
         k = genre_key(g)
         if k in GENERIC_GENRES or k in drop: continue  # drop: the off-genre category ('Dystopian' from 'Science Fiction > Dystopian')
+        if kid_gone_ and genre_key(canonical_genre(g) or g) == 'childrensaudiobooks': continue  # F622
         if k in MAIN_GENRES:
             # genre loop 2026-11-16: an existing main genre goes only when Audible contradicts it - Fantasy when Audible files the book
             # under Science Fiction and not Fantasy (Hunger Games), Science Fiction the other way round (Discworld). Otherwise it stays

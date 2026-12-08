@@ -351,6 +351,7 @@ GENRE_MAP_DE = {
     'humor': 'Comedy & Humor', 'comedy & humor': 'Comedy & Humor', 'liebesromane': 'Romance', 'romantik': 'Romance', 'erotik': 'Erotica',
     'kinderhörbücher': "Children's Audiobooks", 'kinder': "Children's Audiobooks", 'jugendhörbücher': 'Teen & Young Adult',
     'jugendliche & junge erwachsene': 'Teen & Young Adult',
+    'polizei': 'Police Procedurals', 'spionage': 'Espionage', 'politik': 'Political', 'politik & spionage': 'Spies & Politics',  # F622 (Dreifach)
     'biografien & erinnerungen': 'Biographies & Memoirs', 'biografien': 'Biographies & Memoirs', 'geschichte': 'History',
     'wissenschaft & technik': 'Science & Engineering', 'wissenschaft': 'Science', 'gesundheit & wellness': 'Health & Wellness',
     'religion & spiritualität': 'Religion & Spirituality', 'politik & sozialwissenschaften': 'Politics & Social Sciences',

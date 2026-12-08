@@ -661,6 +661,16 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F622 (genres loop round 1, 2026-12-08): two genre gaps no helper fixed. (a) F474 for EXISTING data: rebuild_genres (book step +
+  the series task's Audible rebuild) drops an old "Children's Audiobooks" when the book's own Audible ladders name a Teen & Young Adult
+  root ('Teen & Young Adult' / 'Jugendliche & Heranwachsende', GENRE_TOP) and NO Children's root; 'Young Adult' comes from Audible's audience
+  genre (spec) unless you removed it (F128). A Children's root anywhere keeps it; no other audience case is touched (the 356 'Young Adult
+  without Audible evidence' stay your decision). (b) audible.de 'Polizei' / 'Spionage' / 'Politik' / 'Politik & Spionage' -> 'Police
+  Procedurals' / 'Espionage' / 'Political' / 'Spies & Politics' (GENRE_MAP_DE, new data) and the same synonyms in _GENRE_SYN (existing
+  genres + stored ladders: normalize_genres / rebuild_genres). Locks lock_genres / lock_all / lock_metadata respected. Eragon - Das
+  Vermächtnis der Drachenreiter, Eragon - Der Auftrag des Ältesten, Die unendliche Geschichte, The Kill Order: -Children's Audiobooks;
+  Dreifach: Polizei/Spionage/Politik -> Police Procedurals/Espionage/Political. Dry impact (series task's genre passes over the DB copy +
+  real book step with stored ladders): exactly these 5 books. tests/test_behaviour_r122.py.
   F621 (authors loop round 1, 2026-12-08): three author gaps no helper fixed. (a)+(b) audible_author_spelling in the book step: on the
   book's OWN Audible product (aud_data asin == the book's ASIN, no related_edition), when the author folder (first path part of relPath)
   is spelled exactly like one of Audible's real authors and exactly ONE ABS author differs from that form only (a) by one letter in one
