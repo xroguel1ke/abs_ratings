@@ -661,6 +661,10 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F615 (series loop SC5, 2026-12-08): drop_duplicate_series also drops the bare series name D next to 'D (<reading order>)' with ANOTHER
+  number when Audible lists D under a different order note (Erak's Ransom: 'Ranger's Apprentice' #7 from the import = Audible's
+  '(published order)' #7, next to '(chronological order)' #5; every sibling holds only the chronological series). Each book of D must
+  hold K; K needs books of its own; locks respected. tests/test_behaviour_r112.py.
   F614 (series field loop round 1, 2026-12-08): drop_duplicate_series' name comparison counts 'vs' / 'vs.' as 'versus' - Alcatraz versus
   the Evil Librarians #1 also held 'Alcatraz vs. the Evil Librarians' #1 (the other name, 5 books, wins as before). Audit tool
   tools/field_audit_series.py (group dup_series:on_same_book). tests/test_behaviour_r111.py.

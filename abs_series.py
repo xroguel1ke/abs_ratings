@@ -2529,7 +2529,15 @@ def drop_duplicate_series(ctx, records):
             # inside the kept ('Witness' in 'Tales of Witness (Malazan Universe)'). Never a longer name inside a shorter one: 'The Last
             # King of Osten Ard' is a real sub-series of 'Osten Ard' with the same numbers (fake-write check 2026-11-15)
             if not (kk.startswith(kd + ' ') or kd.startswith(kk + ' ') or f' {kd} ' in f' {kk} '): continue
-            if not all(any(series_key(y['name']) and words(y['name']) == kk and num(y.get('sequence')) == q and q is not None for y in r['series']) for r, q in lst): continue
+            # F615 (series loop SC5): the bare name next to its reading-order series with another number is the OTHER order's stray when
+            # Audible lists the bare name under another order note ('Ranger's Apprentice' #7 = Audible '(published order)' #7, next to
+            # '(chronological order)' #5) - each of its books must hold K too (any number)
+            ord615 = re.fullmatch(r'(?:in world |in-world |reading |publication |published |chronological )*order', kk[len(kd) + 1:]) if kk.startswith(kd + ' ') else None
+            alt615 = ord615 and any(words(a) != kk and words(a).startswith(kd + ' ') and re.fullmatch(r'(?:in world |reading |publication |published |chronological )*order', words(a)[len(kd) + 1:])
+                                    for a in (ctx.get('audible_series_names') or ()))
+            if alt615:
+                if not all(any(words(y['name']) == kk and num(y.get('sequence')) is not None for y in r['series']) for r, q in lst): continue
+            elif not all(any(series_key(y['name']) and words(y['name']) == kk and num(y.get('sequence')) == q and q is not None for y in r['series']) for r, q in lst): continue
             if not any(id(r) not in {id(r_) for r_, _ in lst} for r, _ in lst2): continue  # K has books of its own
             drop[(lib, kd)] = kk
     for (lib, kd), kk in drop.items():
