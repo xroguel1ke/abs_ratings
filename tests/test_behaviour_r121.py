@@ -113,7 +113,9 @@ def test_against_audible_ladders():
     assert 'blocked by the drop lists' in next(f['note'] for f in dis['flags'] if f['flag'] == 'vs_audible:main_disjoint')
     assert 'vs_audible:litrpg_standin' in flags(lit) and 'vs_audible:main_disjoint' not in flags(lit)
     assert 'rule:children_next_to_ya_root' in flags(ya)
-    assert 'rule:audience_unsupported' in flags(ad) and not [f for f in F.error_flags(ad) if f['flag'] == 'rule:audience_unsupported']
+    # F626 (user 2026-12-08): an audience genre the ladders do not name goes - an error the series task's rebuild fixes
+    assert 'rule:audience_unsupported' in flags(ad) and [f for f in F.error_flags(ad) if f['flag'] == 'rule:audience_unsupported']
+    assert helper(ad, 'rule:audience_unsupported') == 'genre_series'
 
 
 def test_series_consistency():

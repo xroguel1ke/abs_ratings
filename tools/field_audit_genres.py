@@ -23,7 +23,7 @@ names are translated, foreign names on English books go); one name per genre (_G
 Novella) and placeholders ('Audiobook', 'General') are no genres; themes are TAGS, not genres (_THEME_TAG); 'Epic' next to 'Epic
 Fantasy' goes (same for Historical / Military next to their X); no Manga / Graphic Novel next to Light Novel; 'Classics' only for
 books first published before 2000 (F87); a genre the user removed never comes back (F128); an audience genre (Young Adult /
-Children's) only when the book's own Audible ladders name it (F366); Fantasy is never dropped when Audible names it, an off-genre
+Children's / New adult) only when the book's own Audible ladders name it (F366; F626 user 2026-12-08: elsewhere it goes); Fantasy is never dropped when Audible names it, an off-genre
 Science Fiction goes (genre rework 2026-11-16).
 
 Args (or env): --db COPY of absdatabase.sqlite (a slim copy is enough), --data abs_scripts dir, --out dir -> genres_audit.json + .md,
@@ -84,8 +84,8 @@ JUDGEMENT = {
     'rule:audible_off_genre': ('check', "a genre Audible shows as off-genre for this book (genre_drops.json)"),
     'rule:subgenre_without_main': ('check', "a fantasy / SF sub-genre without its main genre ('Space Opera' without Science Fiction)"),
     'rule:children_next_to_ya_root': ('error', "Children's Audiobooks while Audible files the book under its Teen & Young Adult root - the narrower audience is the book's (F474)"),
-    'rule:children_unsupported': ('check', "Children's Audiobooks while the book's own Audible ladders name no audience (F366: old file tags / series fill)"),
-    'rule:audience_unsupported': ('check', "Young Adult / New adult while the book's own Audible ladders name no audience (F366)"),
+    'rule:children_unsupported': ('error', "Children's Audiobooks while the book's own Audible ladders name no Children's root (F366: old file tags / series fill; F626 user 2026-12-08: it goes)"),
+    'rule:audience_unsupported': ('error', "Young Adult / New adult while the book's own Audible ladders name no such audience (F366; F626 user 2026-12-08: it goes)"),
     'vs_audible:main_disjoint': ('error', "the book's main genres share nothing with Audible's main genres for the product (stored ladders)"),
     'vs_audible:main_missing': ('check', 'no main genre on the book, Audible names one'),
     'vs_audible:off_genre_main': ('check', "a main genre Audible's ladders show as off-genre (Science Fiction next to strong Fantasy)"),

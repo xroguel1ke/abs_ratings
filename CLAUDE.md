@@ -661,6 +661,32 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F626 (genres loop round 2, user decisions 2026-12-08): (1) an audience genre ('Young Adult', 'New adult', "Children's Audiobooks")
+  stays ONLY where the book's own Audible ladders name that audience (its root, GENRE_TOP: 'Teen & Young Adult' / 'Jugendliche &
+  Heranwachsende', "Children's Audiobooks" / 'Kinder-Hörbücher'; or a ladder step of that name) - elsewhere it goes (legacy series
+  majority / old file tags, F366: the user said yes to the data reset). abs_series.audience_unnamed(ladders) + rebuild_genres (book step
+  + the series task's rebuild loop, so the whole library is cleaned in one series-task run); covers F622 (a). No stored ladders -> nothing
+  judged (11 such books keep it); lock_genres / lock_all / lock_metadata respected; F128 drops stay dropped (only removes; Audible's YA
+  root re-adds nothing you removed). hc_fill_genres(ladders=) adds no audience genre the ladders do not name. (2) 'Role Playing Games' =
+  LitRPG (_GENRE_SYN; duplicate dropped; rebuild_genres writes the canonical name, F626_CANON); Hardcover's 'Role Playing Games' vote
+  adds nothing (no LitRPG evidence, F420). (3) 'Slice of life' -> 'Slice of Life' (_GENRE_SYN key). Source-driven genres stay, even
+  when implausible (user decision 4). Dry impact (series task's genre passes over the DB copy + real book step with stored ladders /
+  drops / Hardcover votes / journal): 434 books - 354 Young Adult, 2 New adult, 4 Children's (Robots and Empire, Metro 2035, Axiom,
+  Dragonsong), 56 Role Playing Games, 39 Slice of life; 5 books at GENRE_MAX get one series-majority genre in the freed slot (existing
+  fill); second series pass and book step afterwards: 0 changes. field_audit_genres: audience groups are errors now.
+  tests/test_behaviour_r129.py (r121 / r122 expectations updated).
+  F625 (description loop round 1, 2026-12-08): three description gaps of the audit (p129). (1) 'First Meetings' and 'The Great Cleric:
+  Volume 5' kept an EMPTY text although their own ASIN has an Audible summary: the runtime differs (5 h 15 vs 6 h 20, 20 h vs 6 h),
+  so skip_meta dropped the summary and nothing filled it. Now (rt_only_skip_ = skipped ONLY for the runtime) a text that is no
+  description - empty, a series stub (description_stub) or junk - takes the summary of the book's OWN ASIN when Hardcover has no text
+  and the product has the same title (>= 0.9, no other volume), author and narrator, >= DESC_MIN_LEN in the book's language and not
+  another library book's blurb (F89). An existing real text is never touched by it. (2) description_stub(): 'X presents book seven
+  in the Y series...' under DESC_MIN_LEN - replaceable, but kept when no source has a real text (Land of Demons / The Queen of the
+  Dawn: Audible's own summary is the same stub; Hardcover's text is only known in a live run). (3) description_junk: a bare reading
+  credit ('Read by X', 'Gelesen von X') or an internal note (two of: 'Read by' lead, 'not the Audible edition', an ASIN 'B0...',
+  'wanted', 'stays searched'), under DESC_MIN_LEN, is no description -> replaced by a source, else emptied (The Naked God). Locks,
+  F89 and the rating block are unchanged; the description audit keeps such
+  texts in 'text:narrator_credit'. Test: tests/test_behaviour_r128.py.
   F624 (publisher loop round 1, 2026-12-08): four set publishers no repair caught (audit p126). (1) the foreign-edition repair (English
   book, Audible's SAME recording names another house) knew 'Panini España' / 'Hayabusa' (German manga imprint) not: word list now
   FOREIGN_EDITION_PUB_RE (+ hayabusa, panini, españa, ediciones, editora, editrice, uitgeverij, förlag; Egmont not - Egmont UK is English);

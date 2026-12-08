@@ -877,7 +877,7 @@ _GENRE_SYN = {
     'Humorous': ['Humor', 'Humour', 'comedy', 'Comedy & Humor', 'Humorous Fiction', 'Humour fiction', 'Humor & Satire'],  # 'Humor & Satire': 'Space 1969' 2026-11-27
     'Science Fiction': ['Science fiction', 'Sci-fi', 'Sci-Fi', 'SciFi', 'Science-Fiction'],
     'Military Science Fiction': ['Military Sci-Fi', 'Military SciFi', 'Military Sci Fi'],  # F301
-    'LitRPG': ['litrpg', 'LitRpg', 'Lit RPG', 'GameLit', 'gamelit', 'Fantasy LitRPG'],
+    'LitRPG': ['litrpg', 'LitRpg', 'Lit RPG', 'GameLit', 'gamelit', 'Fantasy LitRPG', 'Role Playing Games'],  # F626: 'Role Playing Games' (user 2026-12-08)
     'Young Adult': ['Young Adult Fiction', 'Teen & Young Adult', 'Young adult fantasy', 'teen', 'YA', 'Jugendliche & Heranwachsende'],
     'Dystopian': ['Dystopia', 'Dystopias'],
     'Post Apocalyptic': ['Apocalyptic & Post-Apocalyptic', 'Post-apocalyptic fiction', 'Apocalyptic'],
@@ -900,6 +900,7 @@ _GENRE_SYN = {
     'Fairy Tales': ['Fairy Tales, Folk Tales & Myths'],
     "Children's Audiobooks": ['childrens', "Children's", 'Juvenile Fiction', 'Middle Grade', 'Juvenile Literature', 'Kinder-Hörbücher'],
     'Anime & Manga': ['anime'],
+    'Slice of Life': [],  # F626 (user 2026-12-08): the canonical case ('Slice of life' on 39 books)
     'Mythology': ['Greek & Roman', 'Norse'],
     'Dramatized': ['Dramatizations', 'Audio Performances & Dramatizations'],
     '-': ['adult', 'Amazon', 'Book Club', 'smut', 'Large type books', 'Unfinished', 'Science Fiction & Fantasy', 'Sci-Fi & Fantasy', 'Literature & Fiction',
@@ -951,6 +952,19 @@ GENRE_CTX = {  # (parent, leaf) -> genre; None = no genre ('Fantasy > Action & A
 }
 GENRE_TOP = {'Teen & Young Adult': 'Young Adult', "Children's Audiobooks": "Children's Audiobooks",
              'Jugendliche & Heranwachsende': 'Young Adult', 'Kinder-Hörbücher': "Children's Audiobooks"}  # audience roots (F424: Audible.de's too)
+F626_CANON = {'roleplayinggames', 'sliceoflife'}  # F626: synonyms / spellings rebuild_genres writes in their canonical form
+
+
+def audience_unnamed(ladders):
+    """F626 (user 2026-12-08): the audience genre keys (Young Adult, Children's Audiobooks, New Adult) THIS product's Audible ladders do
+    not name - no root of that audience (GENRE_TOP: 'Teen & Young Adult' / 'Jugendliche & Heranwachsende', "Children's Audiobooks" /
+    'Kinder-Hörbücher') and no ladder step of that name. Such an audience genre (legacy series majority / old file tags) goes. No
+    ladders (unknown product) -> empty set: nothing is judged."""
+    lads_ = [l_ for l_ in ladders or [] if l_]
+    if not lads_: return set()
+    named_ = {genre_key(GENRE_TOP.get(str(l_[0] or '').strip(), '')) for l_ in lads_} \
+        | {genre_key(canonical_genre(str(x_ or '').strip()) or str(x_ or '')) for l_ in lads_ for x_ in l_ if str(x_ or '').strip()}
+    return set(AUDIENCE_GENRES) - named_
 FORMAT_GENRES = {genre_key(x) for x in ('Manga', 'Graphic Novel')}
 # Audible files these under Science Fiction, but they are as common in fantasy: no evidence that a book IS science fiction (genre loop
 # 2026-11-16: 'Blood over Bright Haven', 'Second Chance Swordsman' are fantasy) - the genre itself stays
@@ -1200,6 +1214,11 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     hint_ = [g for g in genre_hints(hc=hc, ladders=ladders, cur=cur)
              if genre_key(g) not in {genre_key(x) for x in cur or [] if isinstance(x, str)} | {str(x).lower() for x in extra_drop or ()}]
     if hint_: cur = hint_ + list(cur or [])
+    # F626 (user 2026-12-08): an audience genre stays only where THIS product's Audible ladders name that audience (its root) - the
+    # 356 'Young Adult' / 'New adult' and Robots and Empire / Metro 2035 / Axiom / Dragonsong 'Children's Audiobooks' came from the
+    # legacy series majority (F366). Covers F622 (a) (Children's next to a Teen & Young Adult root only). Without ladders nothing goes
+    aud_x_ = audience_unnamed(ladders)
+    if aud_x_: cur = [g for g in cur or [] if not (isinstance(g, str) and genre_key(canonical_genre(g) or g) in aud_x_)]
     mains, spec, drop = genres_from_audible(ladders, cur, hc)
     # F358: a topic leaf of THIS book's ladders (F316) also goes from the existing genres ('Rabbits' on Loamhedge stayed, only moved back)
     fic_ = any(str((l_ or [''])[0] or '').strip() not in NF_ROOTS for l_ in ladders or [] if l_)
@@ -1227,16 +1246,12 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     am = {genre_key(m) for m in mains}
     lit_cur = 'litrpg' in {genre_key(x) for x in cur or [] if isinstance(x, str)}
     keep, old_mains, big_old = [], [], []
-    # F622 (genres loop round 1, 2026-12-08: Eragon 1+2 German, Die unendliche Geschichte, The Kill Order): F474 for EXISTING data too - Audible files
-    # THIS product under its Teen & Young Adult root and under no Children's root: an old 'Children's Audiobooks' goes ('Young Adult' comes from
-    # Audible's audience genre in spec, unless you removed it - F128). A Children's root anywhere keeps it; other audience cases are untouched
-    roots_ = {GENRE_TOP.get(str((l_ or [''])[0] or '').strip()) for l_ in ladders or [] if l_}
-    kid_gone_ = 'Young Adult' in roots_ and "Children's Audiobooks" not in roots_
+    # F622 (genres loop round 1: Eragon 1+2 German, Die unendliche Geschichte, The Kill Order) - an old 'Children's Audiobooks' next to a
+    # Teen & Young Adult root without a Children's root: now part of F626 above ('Young Adult' comes from Audible's audience genre in spec)
     for g in cur or []:
         if not isinstance(g, str): continue
         k = genre_key(g)
         if k in GENERIC_GENRES or k in drop: continue  # drop: the off-genre category ('Dystopian' from 'Science Fiction > Dystopian')
-        if kid_gone_ and genre_key(canonical_genre(g) or g) == 'childrensaudiobooks': continue  # F622
         if k in MAIN_GENRES:
             # genre loop 2026-11-16: an existing main genre goes only when Audible contradicts it - Fantasy when Audible files the book
             # under Science Fiction and not Fantasy (Hunger Games), Science Fiction the other way round (Discworld). Otherwise it stays
@@ -1277,6 +1292,7 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     for g in out:
         k = genre_key(canonical_genre(g) or g) if isinstance(g, str) else genre_key(g)  # F360: 'Sci-Fi' next to 'Science Fiction' is one genre
         if not k or k in seen or theme_tag(g): continue
+        if isinstance(g, str) and genre_key(g) in F626_CANON: g = canonical_genre(g)  # F626: 'Role Playing Games' -> LitRPG, 'Slice of Life'
         seen.add(k); res.append(g)
     if {'epic', 'epicfantasy'} <= seen: res = [g for g in res if genre_key(g) != 'epic']
     if 'historical' in seen and {'historicalfiction', 'historicalfantasy', 'historicalromance', 'historicalmystery', 'historicalthriller'} & seen:

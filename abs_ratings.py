@@ -6116,12 +6116,13 @@ def hc_voted_genres(votes):
     out = [apply_genre_rules(t) for t, c in votes if c >= HC_GENRE_MIN and c >= 0.3 * top and re.fullmatch(r"[A-Za-z][A-Za-z '&-]{1,40}", t)]
     return [t for t in out if t]
 
-def hc_fill_genres(cur, votes, gmax, lang=None, known=None):
+def hc_fill_genres(cur, votes, gmax, lang=None, known=None, ladders=None):
     """User 2026-11-16: fewer than gmax genres after Audible -> filled up with Hardcover's voted genres, cleaned like Audible's (one name
     per genre, no umbrella categories, themes are no genres, no duplicate in another spelling, 'Epic' not next to 'Epic Fantasy')."""
-    from abs_series import canonical_genre as _cg, genre_key as _gk, MAIN_GENRES as _MAIN, _FOREIGN_GENRE, GENERIC_GENRES
+    from abs_series import canonical_genre as _cg, genre_key as _gk, MAIN_GENRES as _MAIN, _FOREIGN_GENRE, GENERIC_GENRES, audience_unnamed as _aun
     cur = [g for g in cur or [] if isinstance(g, str)]
     if len(cur) >= gmax: return []
+    aud_x_ = _aun(ladders)  # F626 (user 2026-12-08): no audience genre the book's Audible ladders do not name
     have, add = {_gk(x) for x in cur}, []
     # dry run 2026-11-16: readers' votes scatter ('Science Fiction' on Knife of Dreams, 'Fantasy' on Exit Strategy): at most ONE main genre
     # from Hardcover - its top-voted one - and only when the book has none; 'Graphic Novel' counts the comic edition, not the audiobook
@@ -6130,6 +6131,7 @@ def hc_fill_genres(cur, votes, gmax, lang=None, known=None):
         if lang == 'English' and _FOREIGN_GENRE.search(t): continue  # 'Action & Abenteuer' on an English book (like the genre cleanup)
         g = _cg(t)
         if not g or _gk(g) in have or (_gk(g) == 'epic' and 'epicfantasy' in have) or _gk(g) == 'graphicnovel': continue
+        if _gk(g) in aud_x_ or _gk(t) == 'roleplayinggames': continue  # F626: readers' 'Role Playing Games' is no LitRPG evidence (F420)
         if _gk(g) in GENERIC_GENRES or (_gk(g) == 'manga' and 'lightnovel' in have): continue  # 2026-11-16: never a generic genre
         if known is not None and _gk(g) not in known: continue  # only genre names the library / Audible know ('Imaginary wars and battles', 'General': no)
         if _gk(g) in _MAIN:
@@ -6223,7 +6225,32 @@ def description_junk(own):
     if re.search(r'https?://|www\.', t) and len(re.sub(r'https?://\S+|www\.\S+', '', t).strip()) < 40: return 'only a link'
     if rest != t and len(rest) < 120 and re.match(r'(?i)^(book|volume|part)\s+\d+\s+of\b', rest): return 'only a series link'
     if re.fullmatch(r"(?i)[\w .,'’-]{2,60}\((?:narrator|author|translator|reader)\)", t): return 'only a credit'
+    # F625 (description loop round 1, 2026-12-08): a leftover internal note / a bare reading credit is no description ('Read by Robbie
+    # McNab (1999) - not the Audible edition; wanted B01IRUA5VI John Lee stays searched' on The Naked God) - short texts only
+    if len(t) < DESC_MIN_LEN:
+        if re.fullmatch(rf"(?:(?i:read|narrated|performed)\s+by|(?i:gelesen|gesprochen)\s+von)\s+{_CREDIT_NAMES}(?:\s*\(\d{{4}}\))?\.?", t):
+            return 'only a reading credit'
+        if sum(bool(re.search(p_, t)) for p_ in _NOTE_SIGNS) >= 2: return 'only an internal note'
     return None
+
+_CREDIT_NAME = r"[A-ZÄÖÜ][\w'’.-]*(?:\s+(?:[A-ZÄÖÜ][\w'’.-]*|de|van|von|der|la|le|du)){0,4}"
+_CREDIT_NAMES = rf"{_CREDIT_NAME}(?:\s*(?:,|&|\band\b|\bund\b)\s*{_CREDIT_NAME}){{0,3}}"
+_NOTE_SIGNS = (r'(?i)^(?:read|narrated|performed)\s+by\b|^(?:gelesen|gesprochen)\s+von\b', r'(?i)\bnot\s+the\s+audible\s+(?:edition|recording|version)\b',
+               r'\bB0[0-9A-Z]{8}\b', r'(?i)\bwanted\b', r'(?i)\bstays?\s+searched\b')
+_STUB_NUM = (r'(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|'
+             r'eighteen|nineteen|twenty)')
+_STUB_ORD = r'(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\d+(?:st|nd|rd|th))'
+
+
+def description_stub(own):
+    """F625: a publisher stub that only says which volume this is ('Kirill Klevanski presents book seven in the Dragon Heart series...',
+    'S. M. Gaither presents Book 5 in the Shadows and Crowns series...', 'The fifth book in the X saga.') - under DESC_MIN_LEN characters.
+    A real summary may replace it; without one it stays (it is no junk)."""
+    t = _plain_text(own)
+    if not t or len(t) >= DESC_MIN_LEN: return False
+    return bool(re.fullmatch(rf"(?i)(?:.{{2,80}}?\s+presents\s+)?(?:the\s+)?(?:{_STUB_ORD}\s+(?:book|volume|installment|novel|instalment)|"
+                             rf"(?:book|volume|vol\.?|part|novel)\s+(?:#\s*)?{_STUB_NUM})\s+(?:in|of)\s+(?:the\s+)?.{{1,80}}?\s+"
+                             rf"(?:series|saga|trilogy|cycle|chronicles?|sequence)\s*(?:\.{{1,3}}|…|!)?", t))
 
 def description_is_reviews(own):
     """The ABS text is only reader reviews / praise, no description ('Review "The way this story evolved ..." - 5 stars. Richard White'
@@ -8125,6 +8152,7 @@ def process_queue(work_queue, history, failed, recheck):
                 num_conflict = False  # set below: ABS and Audible title = the same series title with another number
                 narr_override = None  # narrators from the book folder when ABS narrator + ASIN belong to another recording
                 skip_meta = False
+                rt_only_skip_ = False  # F625: metadata skipped ONLY because the runtime differs (same title / author / narrator)
                 abs_dur = (item_data.get('media') or {}).get('duration') or (item.get('media') or {}).get('duration')
                 from chapter_audio import duplicate_audio as _dupa
                 if (dup_ := _dupa(item_data)):
@@ -8521,6 +8549,7 @@ def process_queue(work_queue, history, failed, recheck):
                     aud_data, skip_meta = None, True; aud_rejected_ = True; aud_other_book_ = True  # F358
                 elif aud_data and runtime_mismatch(abs_dur, aud_data.get('runtime_sec')):
                     skip_meta = True
+                    rt_only_skip_ = True  # F625
                     logging.info(f"      -> ⏭️ Metadata sync skipped: runtime still differs (ABS {format_time(abs_dur)} vs Audible {format_time(aud_data['runtime_sec'])}). Only ratings are used.")
                     rt_s_ = aud_data.get('runtime_sec')
                     if rt_s_ and abs_dur and abs_dur > 1.5 * rt_s_ and abs_dur - rt_s_ > 3600 and title_similarity(title, aud_data.get('title_raw') or '') >= 0.85 \
@@ -10308,7 +10337,8 @@ def process_queue(work_queue, history, failed, recheck):
                                 GENRE_SERIES_DROPS[key] = sorted(set(GENRE_SERIES_DROPS.get(key) or ()) | gone464_)
                                 GENRE_SERIES_DROPS[_hfx + key] = sorted(set(GENRE_SERIES_DROPS.get(_hfx + key) or ()) | gone464_)
                                 if not DRY_RUN: rw_json(GENRE_SERIES_DROPS_FILE, GENRE_SERIES_DROPS)  # review: saved at once (single-book runs skip the series task's save)
-                    add_ = hc_fill_genres(g_now, hc_data.get('genre_votes'), GENRE_MAX or 6, map_language(meta.get('language') or lang), known_genre_keys()) if 'lock_genres' not in tags else []
+                    add_ = hc_fill_genres(g_now, hc_data.get('genre_votes'), GENRE_MAX or 6, map_language(meta.get('language') or lang), known_genre_keys(),
+                                          GENRE_LADDERS.get(key)) if 'lock_genres' not in tags else []  # F626: the ladders judge audience genres
                     from abs_series import genre_key as _gk2
                     add_ = [g for g in add_ if _gk2(g) not in user_dropped(key, 'genres')]  # F128
                     if add_:
@@ -10595,6 +10625,20 @@ def process_queue(work_queue, history, failed, recheck):
                         base_desc = hc_desc
                         stats['desc_filled'] += 1
                         logging.info("        📝 Description from Hardcover (Audible has no usable text for this book)")
+                    elif rt_only_skip_ and not aud_good and not kept_f89_ and not hc_desc and base_desc == cur_desc and not body_lock_ and aud_data \
+                            and not aud_data.get('related_edition') and aud_data.get('asin') == asin and not asin_from_search \
+                            and (why_p_ := ('it was empty' if not own_ else 'it was only a series stub' if description_stub(own_) else description_junk(own_))) \
+                            and len(_plain_text(rt_s_ := str(aud_data.get('summary') or ''))) >= DESC_MIN_LEN and text_language(rt_s_) in (None, b_lang) \
+                            and title_similarity(title, aud_data.get('title_raw') or '') >= 0.9 \
+                            and not volume_conflict(title, aud_data.get('title_raw'), aud_data.get('subtitle_raw')) \
+                            and match_author(authors, ', '.join(aud_data.get('authors_raw') or [])) is True \
+                            and narr_keys(meta.get('narrators')) & narr_keys(aud_data.get('narrators_raw')) and not summary_of_other_asin(asin):
+                        # F625 (description loop round 1, 2026-12-08): 'First Meetings' (5 h 15 vs 6 h 20) and 'The Great Cleric: Volume 5'
+                        # stayed EMPTY - the runtime check skipped the summary of the book's own ASIN. A text that is no description
+                        # (empty / a series stub / a note) takes it when Hardcover has none: same ASIN, title, author and narrator
+                        base_desc = rt_s_
+                        stats['desc_filled'] += 1
+                        logging.info(f"        📝 Description from Audible's summary of the same title ({why_p_}; runtime differs, same author and narrator)")
                     elif not aud_good and not aud_web_ and not kept_f89_ and not hc_desc and base_desc == cur_desc and not body_lock_ and (why_j := description_junk(own_)):
                         # user 2026-11-16: neither source has a text and the existing one is no description at all -> empty
                         base_desc = ''

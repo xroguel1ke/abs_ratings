@@ -51,9 +51,11 @@ def test_children_root_keeps_children():
     assert 'childrensaudiobooks' in keys(out)
 
 
-def test_no_audience_ladder_leaves_children_alone():
+def test_no_audience_ladder_children_goes_f626():
+    # F626 (user 2026-12-08): ladders without a Children's root -> the old Children's goes (was kept under F622)
     out = B.rebuild_genres(['Fantasy', KID, 'Epic Fantasy'], [['Science Fiction & Fantasy', 'Fantasy', 'Epic']])
-    assert 'childrensaudiobooks' in keys(out)
+    assert 'childrensaudiobooks' not in keys(out)
+    assert 'childrensaudiobooks' in keys(B.rebuild_genres(['Fantasy', KID, 'Epic Fantasy'], []))  # no ladders: nothing judged
 
 
 def test_series_pass_and_controls():

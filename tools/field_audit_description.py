@@ -402,8 +402,10 @@ def _audit(books, side=None):
             flag(bk, 'text:short', aw, f"{len(txt)} chars: {txt[:70]!r}", "Audible's summary?" if own_a else '')
         if txt:
             j = A.description_junk(body)
-            if j:
+            if j and j not in ('only a reading credit', 'only an internal note'):
                 flag(bk, 'text:junk_only', aw or 'book_step:junk_emptied', f"{j}: {txt[:70]!r}", "Audible's summary" if aw else '(empty)')
+            elif j:  # F625: a bare reading credit / internal note keeps its own group; the book step now empties / replaces it
+                flag(bk, 'text:narrator_credit', aw or 'book_step:junk_emptied', f"{j}: {txt[:90]!r}", "Audible's summary" if aw else '(empty)')
             elif RE_CREDIT.fullmatch(txt) or (len(txt) < 150 and re.search(r'(?i)\b(?:narrat(?:ed|or)|read by|gelesen von|sprecher)\b', txt)
                                               and not re.search(r'(?i)\b(?:she|he|they|his|her|when|world|sie|er|welt)\b', txt)):
                 flag(bk, 'text:narrator_credit', aw, f"{txt[:90]!r}", "Audible's summary" if own_a else '?')
