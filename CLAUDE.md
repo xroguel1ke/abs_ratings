@@ -661,6 +661,15 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F620 (narrators loop NC4, 2026-12-08): narr_list_fix (f): in a book whose Audible product is the SAME recording (same_recording) and
+  lists a full-cast placeholder ('Full Cast' / 'A Full Cast' / 'full cast' / 'the full cast', any case; NOT 'the Full Cast Family' -
+  Audible's own literal, it stays wherever it is), 'Full Cast' (the library form) joins the ABS list in Audible's position (else at the
+  end) when ABS holds no placeholder at all (no full-cast entry in any case / form, no 'Various'), every ABS name is one of Audible's
+  named narrators, and fewer than 5 are named in ABS and on Audible (FULL CAST rule, user 2026-11-17: 5+ named narrators ARE the full
+  cast and keep no 'Full Cast'). Not for another recording; locks as F618. Redwall 'Martin the Warrior' / 'The Bellmaker' / 'Outcast
+  of Redwall' ['Brian Jacques'] -> ['Brian Jacques', 'Full Cast'] (Audible 'Full Cast' / 'A Full Cast' / 'full cast', runtime within
+  1 min; 10 sibling Redwall books already carry it). Impact (whole library, real step): exactly these 3 books.
+  tests/test_behaviour_r118.py.
   F619 (narrators loop NC2, 2026-12-08): narr_list_fix (e) + _narr_short_of: in a book whose Audible product is the SAME recording
   (same_recording), an ABS narrator that is Audible's name for one of its narrators minus middle names / initials (first + last word
   match; the first word may be one letter off when both have 6+ letters, Katherine / Katharine) takes Audible's form (narrator_canonical)

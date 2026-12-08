@@ -6594,7 +6594,11 @@ def narr_list_fix(names, aud_narr=None, authors=None, same_rec=False):
         narrators fits (_narr_short_of), it is not in the list yet and the library has it at least as often as the ABS form;
     (c) 'Various' / 'Unknown' & co. next to real names go ('Dominic Hoffman, Various', The Starless Sea) - 'Full Cast' stays (F370);
     (d) a book AUTHOR in the list goes only when Audible's same recording lists real narrators WITHOUT him and another listed narrator of
-        that recording stays ('Steven Pacey, Joe Abercrombie', Sharp Ends). Author-narrated books (Audible lists the author) stay."""
+        that recording stays ('Steven Pacey, Joe Abercrombie', Sharp Ends). Author-narrated books (Audible lists the author) stay.
+    (f) F620: same recording on Audible lists a full-cast placeholder ('Full Cast' / 'A Full Cast' / 'full cast' / 'the full cast'; NOT
+        Audible's literal 'the Full Cast Family') and ABS names only people of Audible's list, no placeholder at all, fewer than 5 (5+
+        named = the full cast, user 2026-11-17; Audible's named list too): 'Full Cast' (library form) joins in Audible's position
+        (Redwall 'Martin the Warrior' / 'The Bellmaker' / 'Outcast of Redwall': ['Brian Jacques'] -> ['Brian Jacques', 'Full Cast'])."""
     out, why = list(names or []), []
     real = lambda n: bool(n) and name_key(n) not in NARR_PLACEHOLDERS
     for x in list(out):  # (b)
@@ -6625,6 +6629,16 @@ def narr_list_fix(names, aud_narr=None, authors=None, same_rec=False):
         rest_ = [n for n in out if n not in drop_]
         if drop_ and narr_keys(rest_) & ak_:
             out = rest_; why.append(f"{drop_} is the author - Audible's same recording names only {aud_narr}")
+    fc620_ = lambda n: bool(n) and bool(re.fullmatch(r'(?i)\s*(?:an?|the)?\s*full[\s-]*cast\s*', n))  # NOT 'the Full Cast Family'
+    if same_rec and (j620_ := next((i for i, b in enumerate(aud_narr) if fc620_(b)), None)) is not None:  # (f) F620
+        ppl_ = [n for n in out if real(n)]
+        aud_ppl_ = [b for b in aud_narr if real(b)]
+        if ppl_ and len(ppl_) == len(out) and len(ppl_) < 5 and len(aud_ppl_) < 5 and not any(n and 'fullcast' in name_key(n) for n in out) \
+                and all(narr_fold(n) in {narr_fold(b) for b in aud_ppl_} for n in ppl_):
+            pre_ = {narr_fold(b) for b in aud_narr[:j620_]}
+            at_ = max([i + 1 for i, n in enumerate(out) if narr_fold(n) in pre_], default=0)
+            out = out[:at_] + ['Full Cast'] + out[at_:]
+            why.append(f"'Full Cast' from Audible's same recording ({aud_narr})")
     return out, why
 
 def narrator_canonical(n):
