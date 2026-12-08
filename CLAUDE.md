@@ -661,6 +661,7 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F628 (genres loop GC7, 2026-12-08): 'Ancient World' is a synonym of 'Ancient' (Anathem had both); 'Exploration & Discoveries' (an Audible topic, F364) is dropped on every ladder (How to Train Your Dragon, How to Speak Dragonese, How to Be a Pirate). tests/test_behaviour_r131.py.
   F627 (genres loop GC3, 2026-12-08): Audible's topic leaf 'Mice, Hamsters, Guinea Pigs & Squirrels' (Outcast of Redwall) is the theme tag 'Animals', no genre. tests/test_behaviour_r130.py.
   F626 (genres loop round 2, user decisions 2026-12-08): (1) an audience genre ('Young Adult', 'New adult', "Children's Audiobooks")
   stays ONLY where the book's own Audible ladders name that audience (its root, GENRE_TOP: 'Teen & Young Adult' / 'Jugendliche &

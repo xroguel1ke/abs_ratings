@@ -903,7 +903,8 @@ _GENRE_SYN = {
     'Slice of Life': [],  # F626 (user 2026-12-08): the canonical case ('Slice of life' on 39 books)
     'Mythology': ['Greek & Roman', 'Norse'],
     'Dramatized': ['Dramatizations', 'Audio Performances & Dramatizations'],
-    '-': ['adult', 'Amazon', 'Book Club', 'smut', 'Large type books', 'Unfinished', 'Science Fiction & Fantasy', 'Sci-Fi & Fantasy', 'Literature & Fiction',
+    'Ancient': ['Ancient World'],  # F628 (genres loop GC7: Anathem had both)
+    '-': ['Exploration & Discoveries', 'adult', 'Amazon', 'Book Club', 'smut', 'Large type books', 'Unfinished', 'Science Fiction & Fantasy', 'Sci-Fi & Fantasy', 'Literature & Fiction',
           'Fiction', 'Novels', 'Literature', 'Fiction & Literature', 'Genre Fiction', 'Social & Life Skills', 'Growing Up & Facts of Life', 'Death & Dying',
           'Physical & Emotional Abuse', 'Difficult Situations', 'Family Life', 'Emotions & Feelings', 'Explore the World', 'Self Esteem & Self Image',
           'Clean & Wholesome', 'Small Town & Rural', 'Asian American & Pacific Islander', 'Words, Language & Grammar', 'Arts & Entertainment',
