@@ -661,6 +661,15 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F618 (narrators loop round 1, 2026-12-08): narr_list_fix in the book step's one-spelling pass (lib_ok_, lock_narrators / lock_metadata /
+  lock_all respected, only when no other narrator rule wrote) fixes 4 audit GAPs no helper caught: (a) a name Audible's SAME recording
+  (same_recording) spells one word off (narr_variant) takes the library's dominant form (>= 3 books, more than the ABS form) whatever the
+  list lengths - narr_respell needs equal lists (Illuminae 'Jonathan' -> 'Johnathan McClain', Audible 11 names); (b) two spellings of one
+  person in one list: the rare one (only this book) goes when the other has >= 3 books and the differing word >= 6 letters (Shadow of the
+  Fox 'Joy Osmanksi' + 'Joy Osmanski' - Audible lists both); (c) 'Various' & co. (NARR_DROP_PH, not Full Cast) next to real names go also
+  when ABS equals Audible - the F370 cleanup in abs_update only ran on a write (The Starless Sea); (d) a book AUTHOR goes when Audible's
+  same recording names other narrators without him and one of them stays (Sharp Ends 'Steven Pacey, Joe Abercrombie' -> 'Steven Pacey');
+  author-narrated books stay. Impact (whole library, real step): exactly these 4 books. tests/test_behaviour_r116.py.
   F617 (new-book path = loop rules, 2026-12-08): the first run on a fresh import proposed values the title / subtitle field loop had
   removed (impact tool, every recent book through the new-book path: 10 books). Causes: new_book_subtitle judged only the folder series +
   RELATED Audible series - (a) an F558 tagline of Audible's other series of the recording ('A Texas Reckoners Novel', Lux) and (b) labels

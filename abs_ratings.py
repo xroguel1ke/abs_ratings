@@ -6558,6 +6558,54 @@ def narr_respell(abs_n, aud_n):
         used.add(j)
     return list(aud_n) if changed else None
 
+NARR_DROP_PH = frozenset(NARR_PLACEHOLDERS - {'fullcast', 'afullcast', 'thefullcastfamily'})  # F618: 'Various' & co. - never next to real names
+
+def _narr_lib_n(n):
+    """F618: how many library books credit this narrator (all spellings with the same narr_fold, from the listing)."""
+    c = NARR_SPELL.get(narr_fold(n))
+    return sum(c.values()) if c else 0
+
+def _narr_word_diff(a, b):
+    """F618: the ONE differing word of two narrator names that narr_variant calls the same person ('' if none)."""
+    if not narr_variant(a, b): return ''
+    ta, tb = fold_accents_s(a or '').lower().split(), fold_accents_s(b or '').lower().split()
+    return next(re.sub(r'[^a-z]', '', x) for x, y in zip(ta, tb) if x != y)
+
+def narr_list_fix(names, aud_narr=None, authors=None, same_rec=False):
+    """F618 (narrators loop round 1, 2026-12-08): conservative per-name cleanup of a narrator list. Returns (list, reasons).
+    (b) two spellings of ONE person in the list ('Joy Osmanksi' + 'Joy Osmanski', Shadow of the Fox): the rare one goes - only when the
+        dominant library form has >= 3 books, the other only this one, and the differing word has >= 6 letters ('Mark' / 'Mary', 'Karen' / 'Karin' never);
+    (a) same recording on Audible (same_rec) spells a name one letter off ('Jonathan' / 'Johnathan McClain', Illuminae - narr_respell
+        needs equal lists, Audible lists 11 names): the library's dominant form (>= 3 books, more than the ABS form), whatever the lengths;
+    (c) 'Various' / 'Unknown' & co. next to real names go ('Dominic Hoffman, Various', The Starless Sea) - 'Full Cast' stays (F370);
+    (d) a book AUTHOR in the list goes only when Audible's same recording lists real narrators WITHOUT him and another listed narrator of
+        that recording stays ('Steven Pacey, Joe Abercrombie', Sharp Ends). Author-narrated books (Audible lists the author) stay."""
+    out, why = list(names or []), []
+    real = lambda n: bool(n) and name_key(n) not in NARR_PLACEHOLDERS
+    for x in list(out):  # (b)
+        for y in list(out):
+            if x in out and y in out and x != y and real(x) and real(y) and narr_fold(x) != narr_fold(y) and len(_narr_word_diff(x, y)) >= 6 \
+                    and _narr_lib_n(y) >= 3 and _narr_lib_n(x) <= 1:
+                out.remove(x); why.append(f"'{x}' is a misspelling of '{y}'")
+    aud_narr = [n for n in (aud_narr or []) if n]
+    if same_rec and aud_narr:  # (a)
+        for i, x in enumerate(list(out)):
+            if not real(x) or narr_fold(x) in {narr_fold(b) for b in aud_narr}: continue
+            have_ = {narr_fold(y) for y in out}
+            c_ = [b for b in aud_narr if real(b) and narr_fold(b) not in have_ and narr_variant(x, b)]
+            if len(c_) == 1 and _narr_lib_n(c_[0]) >= 3 and _narr_lib_n(c_[0]) > _narr_lib_n(x):
+                out[i] = narrator_canonical(c_[0]); why.append(f"'{x}' -> '{out[i]}' (spelling of Audible's same recording and the library)")
+    if any(real(n) for n in out) and any(n and name_key(n) in NARR_DROP_PH for n in out):  # (c)
+        why.append(f"{[n for n in out if n and name_key(n) in NARR_DROP_PH]} next to real names")
+        out = [n for n in out if not (n and name_key(n) in NARR_DROP_PH)]
+    a_keys = {name_key(a) for a in (authors or []) if a and name_key(a)}
+    if same_rec and a_keys and (ak_ := narr_keys(aud_narr)):  # (d)
+        drop_ = [n for n in out if real(n) and name_key(n) in a_keys and not (narr_keys([n]) & ak_)]
+        rest_ = [n for n in out if n not in drop_]
+        if drop_ and narr_keys(rest_) & ak_:
+            out = rest_; why.append(f"{drop_} is the author - Audible's same recording names only {aud_narr}")
+    return out, why
+
 def narrator_canonical(n):
     """The library's most used spelling of this narrator (ties: the one with accents / initials with periods)."""
     c = NARR_SPELL.get(narr_fold(n))
@@ -9505,9 +9553,12 @@ def process_queue(work_queue, history, failed, recheck):
                             c_ = narrator_canonical(_rb_n(n_) if lib_ok_ and _irc_n(n_) else n_)  # 'X - introduction' -> 'X' (audit 2026-11-28)
                             if name_key(c_) in ('fullcast', 'afullcast'): c_ = 'Full Cast'  # F431: 'A Full Cast' / 'full cast' (Redwall 7) = the library's spelling
                             if not any(narr_fold(c_) == narr_fold(x_) for x_ in new_n): new_n.append(c_)
+                        why_ = []
+                        if lib_ok_:  # F618 (narrators loop round 1): misspelled twins, Audible's spelling, 'Various' next to names, author as narrator
+                            new_n, why_ = narr_list_fix(new_n, aud_narr, authors, same_recording(abs_dur, meta['narrators'], aud_data))
                         if new_n != list(meta['narrators']):
                             abs_updates['narrators'] = new_n
-                            log_updates.append(f"Narrators: {meta['narrators']} -> {new_n} (one spelling per narrator)")
+                            log_updates.append(f"Narrators: {meta['narrators']} -> {new_n} ({'; '.join(why_) or 'one spelling per narrator'})")
                     if not aud_data.get('related_edition'): note_author_links(authors, aud_data)
                     aud_auth = aud_data.get('authors_raw') or []
                     from abs_series import is_role_credit, author_key as _ak
