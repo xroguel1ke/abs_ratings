@@ -661,6 +661,18 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F621 (authors loop round 1, 2026-12-08): three author gaps no helper fixed. (a)+(b) audible_author_spelling in the book step: on the
+  book's OWN Audible product (aud_data asin == the book's ASIN, no related_edition), when the author folder (first path part of relPath)
+  is spelled exactly like one of Audible's real authors and exactly ONE ABS author differs from that form only (a) by one letter in one
+  word (replaced / added / dropped, or two neighbours swapped; word >= 4 letters, same first letter, same word count) or (b) by accents
+  Audible has MORE of (accents are added, never dropped: 'Domagoj Kurmaić' stays) -> Audible's form, same position. Two people one letter
+  apart stay apart unless the folder names Audible's form. (c) main_author_first: when no ABS author has Audible's first author's key, a
+  key without single-letter MIDDLE initials (mid_initial_key: 'James A. Hunter' = 'James Hunter'; first/last name need >= 2 letters)
+  finds him - still exactly one ABS author, his library spelling stays. Locks: lock_authors (also via lock_metadata / lock_all,
+  expand_locks). Birth of the Witch 'Nora Roberst' -> 'Nora Roberts'; The Quantum Garden / The Quantum Magician 'Derek Kunsken' ->
+  'Derek Künsken'; Celestial Citadel, Civil War, Dungeon Duel, Rogue Dungeon, Rogue Evolution, Troll Nation 'Eden Hudson, James A.
+  Hunter' -> 'James A. Hunter, Eden Hudson'. Impact (whole library, real step incl. the author-order write): exactly these 9 books.
+  tools/field_audit_authors.py names the helper ('book_step:author_spelling'). tests/test_behaviour_r120.py.
   F620 (narrators loop NC4, 2026-12-08): narr_list_fix (f): in a book whose Audible product is the SAME recording (same_recording) and
   lists a full-cast placeholder ('Full Cast' / 'A Full Cast' / 'full cast' / 'the full cast', any case; NOT 'the Full Cast Family' -
   Audible's own literal, it stays wherever it is), 'Full Cast' (the library form) joins the ABS list in Audible's position (else at the

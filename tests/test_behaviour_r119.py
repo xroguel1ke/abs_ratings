@@ -90,7 +90,7 @@ def test_author_order_same_and_other_spelling_and_folder():
     stale = b(4, 'Extinction', 'R.A. Salvatore/x', ['Lisa Smedman'], ['Lisa Smedman'])
     run(shr, hun, co, stale)
     assert 'vs_audible:order' in flags(shr) and helper(shr, 'vs_audible:order') == 'book_step:author_order'
-    assert 'vs_audible:order' in flags(hun) and helper(hun, 'vs_audible:order') is None  # GAP: main_author_first wants the same spelling
+    assert 'vs_audible:order' in flags(hun) and helper(hun, 'vs_audible:order') == 'book_step:author_order'  # F621: also without the middle initial
     assert 'folder:other_author' not in flags(hun)
     assert flags(co) == {'folder:coauthor_first'} and not F.error_flags(co)
     assert flags(stale) == {'folder:stale'}

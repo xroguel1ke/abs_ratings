@@ -340,6 +340,10 @@ def _audit(books, side):
     def h_role(bk, a):
         return 'series_task:role_credits' if bk['sim_role'] is not None and a not in bk['sim_role'] else None
 
+    def h_spell(bk, a, aud_real):  # F621: the book step takes Audible's spelling (same product, author folder spelled like Audible)
+        return 'book_step:author_spelling' if not bk['aud'].get('related_edition') and A.audible_author_spelling(bk['authors'], aud_real, bk['folder']) \
+            else h_norm(bk, a)
+
     for bk in books:
         au, aud = bk['authors'], bk['aud']
         aud_raw = [x for x in (aud.get('authors_raw') or []) if isinstance(x, str) and x.strip()]
@@ -429,11 +433,11 @@ def _audit(books, side):
                     elif ak(a) == ak(x) or translit_key(a) == translit_key(x):
                         if accents(a) >= accents(x): flag(bk, 'vs_audible:accent_extra', None, f"ABS {a!r} vs Audible {x!r}", a)
                         elif bk['folder'] and style_key(bk['folder']) == style_key(x):
-                            flag(bk, 'vs_audible:accent_missing_folder_agrees', h_norm(bk, a), f"ABS {a!r} ({tot_key.get(ak(a), 0)}x) vs Audible + folder {x!r}", a)
+                            flag(bk, 'vs_audible:accent_missing_folder_agrees', h_spell(bk, a, aud_real), f"ABS {a!r} ({tot_key.get(ak(a), 0)}x) vs Audible + folder {x!r}", a)
                         else: flag(bk, 'vs_audible:accent_missing', h_norm(bk, a), f"ABS {a!r} ({tot_key.get(ak(a), 0)}x) vs Audible {x!r}", a)
                     elif typo(a, x) or (A.narr_variant(a, x) and not middle_only(a, x)):
                         if (tot_key.get(ak(x), 0) > tot_key.get(ak(a), 0) or tot_key.get(ak(a), 0) <= 1) and edits1(a, x):
-                            flag(bk, 'vs_audible:typo', h_norm(bk, a), f"ABS {a!r} ({tot_key.get(ak(a), 0)}x in library) vs Audible {x!r} ({tot_key.get(ak(x), 0)}x)", a)
+                            flag(bk, 'vs_audible:typo', h_spell(bk, a, aud_real), f"ABS {a!r} ({tot_key.get(ak(a), 0)}x in library) vs Audible {x!r} ({tot_key.get(ak(x), 0)}x)", a)
                         else: flag(bk, 'vs_audible:spelling', h_norm(bk, a), f"ABS {a!r} ({tot_key.get(ak(a), 0)}x) vs Audible {x!r} ({tot_key.get(ak(x), 0)}x)", a)
                     elif (nk(a) != nk(x) and len(tokens(a)) >= 2 and len(tokens(x)) >= 2 and tokens(a)[-1] == tokens(x)[-1]) or middle_only(a, x):
                         flag(bk, 'vs_audible:spelling', h_norm(bk, a), f"ABS {a!r} vs Audible {x!r}", a)
@@ -449,7 +453,7 @@ def _audit(books, side):
                     if len(extra) == len(au):
                         tp = next((x for x in aud_real if edits1(a, x) and (typo(a, x) or A.narr_variant(a, x))), None)
                         if tp:  # 'Nora Roberst' / Audible 'Nora Roberts': match_author misses a one-letter typo
-                            flag(bk, 'vs_audible:typo', h_norm(bk, a), f"ABS {a!r} ({tot_key.get(ak(a), 0)}x in library) vs Audible {tp!r} ({tot_key.get(ak(tp), 0)}x)"
+                            flag(bk, 'vs_audible:typo', h_spell(bk, a, aud_real), f"ABS {a!r} ({tot_key.get(ak(a), 0)}x in library) vs Audible {tp!r} ({tot_key.get(ak(tp), 0)}x)"
                                  + (f"; folder {bk['folder']!r}" if bk['folder'] else ''), a)
                         elif all(B.is_latin(a_) for a_ in au) and not any(B.is_latin(x) for x in aud_real):
                             flag(bk, 'vs_audible:romanised', 'review_list' if same_rec else None, f"ABS {au}, Audible {aud_real}", a)

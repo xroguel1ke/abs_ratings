@@ -2148,8 +2148,56 @@ def main_author_first(abs_authors, aud_authors_raw):
     if not a0 or (ROLE_CREDIT_RE.search(a0) and not EDITOR_ROLE_RE.search(a0)): return None
     k = lambda x: re.sub(r'[^a-z0-9]', '', fold_accents(role_base(x) if EDITOR_ROLE_RE.search(x or '') else (x or '')).lower())
     hit = [a for a in abs_authors if k(a) and k(a) == k(a0)]
+    if not hit:
+        # F621 (authors loop round 1, Celestial Citadel: ABS 'Eden Hudson, James A. Hunter', Audible 'James Hunter, Eden Hudson'): a
+        # middle initial alone makes no other person - also matched without it (still exactly one ABS author; his spelling stays)
+        k = lambda x: mid_initial_key(role_base(x) if EDITOR_ROLE_RE.search(x or '') else (x or ''))
+        hit = [a for a in abs_authors if k(a) and k(a) == k(a0)]
     if len(hit) != 1 or k(abs_authors[0]) == k(a0): return None
     return hit + [a for a in abs_authors if a != hit[0]]
+
+
+def mid_initial_key(name):
+    """F621: a person key without single-letter MIDDLE initials - 'James A. Hunter' = 'James Hunter'. First and last name need >= 2
+    letters ('J. A. Hunter' gives no key), else ''."""
+    t = re.findall(r'[a-z0-9]+', fold_accents(name or '').lower())
+    if len(t) < 2 or len(t[0]) < 2 or len(t[-1]) < 2: return ''
+    return ''.join([t[0]] + [w for w in t[1:-1] if len(w) >= 2] + [t[-1]])
+
+
+def _one_edit(x, y):
+    """F621: x and y one letter apart - one letter replaced, added or dropped, or two neighbours swapped ('Roberst' / 'Roberts')."""
+    if x == y: return False
+    if len(x) == len(y) and (d := [i for i in range(len(x)) if x[i] != y[i]]) and len(d) == 2 and d[1] == d[0] + 1 \
+            and x[d[0]] == y[d[1]] and x[d[1]] == y[d[0]]: return True
+    return abs(len(x) - len(y)) <= 1 and _edits(x, y) == 1
+
+
+def audible_author_spelling(abs_authors, aud_authors, folder):
+    """F621 (authors loop round 1): Audible's spelling of an author of the SAME product when the author folder (first path part) is
+    spelled exactly like Audible and ONE ABS author differs from it only (a) by one letter in one word of >= 4 letters, same first letter
+    ('Nora Roberst' / 'Nora Roberts'), or (b) by accents Audible has more of ('Derek Kunsken' / 'Derek Künsken'). Two people one letter apart stay apart
+    unless the folder names Audible's form. Returns the new list (same order) or None."""
+    nfc = lambda s: unicodedata.normalize('NFC', str(s or '')).strip()
+    fo = nfc(folder)
+    if not fo or not abs_authors: return None
+    tgt = next((nfc(b) for b in aud_authors or [] if isinstance(b, str) and nfc(b) == fo), None)
+    if not tgt or any(nfc(a) == tgt for a in abs_authors): return None
+    n_acc = lambda s: sum(c != fold_accents(c) for c in s)
+
+    def near(a):
+        a = nfc(a)
+        if a == tgt: return False
+        if fold_accents(a) == fold_accents(tgt): return n_acc(tgt) > n_acc(a)  # (b) accents only - added, never dropped ('Kurmaić')
+        wa, wb = fold_accents(a).lower().split(), fold_accents(tgt).lower().split()
+        if len(wa) != len(wb) or len(wa) < 2: return False
+        diff = [(x, y) for x, y in zip(wa, wb) if x != y]
+        if len(diff) != 1: return False
+        x, y = diff[0]
+        return x.isalpha() and y.isalpha() and min(len(x), len(y)) >= 4 and x[0] == y[0] and _one_edit(x, y)  # (a)
+    hit = [a for a in abs_authors if near(a)]
+    if len(hit) != 1: return None
+    return [tgt if a == hit[0] else a for a in abs_authors]
 
 def abs_link_order(cur, new):
     """F400 (round 33): the author order ABS ends with after ONE PATCH of new on a book that has cur - the surviving links keep their
@@ -9620,6 +9668,13 @@ def process_queue(work_queue, history, failed, recheck):
                         # names joined with '/' or ';' are split; a part that is the book's narrator goes, the rest must be Audible's authors
                         abs_updates['authors'] = [{'name': n} for n in split_]
                         log_updates.append(f"Authors: {authors} -> {split_} (names joined in one field split; narrators are no authors)")
+                    if lib_ok_ and aud_auth and authors and 'lock_authors' not in tags and not abs_updates.get('authors') \
+                            and str(aud_data.get('asin') or '').upper() == str(asin or '').upper() and not aud_data.get('related_edition') \
+                            and (sp_ := audible_author_spelling(authors, aud_auth, str(item_data.get('relPath') or '').replace('\\', '/').split('/')[0])):
+                        # F621 (authors loop round 1, Birth of the Witch 'Nora Roberst', The Quantum Garden 'Derek Kunsken'): one letter off / no
+                        # accents vs Audible's author of THIS product, and the author folder is spelled like Audible -> Audible's spelling
+                        abs_updates['authors'] = [{'name': n} for n in sp_]
+                        log_updates.append(f"Authors: {authors} -> {sp_} (Audible's spelling of the same product, the author folder agrees)")
                     if aud_auth and not authors:
                         if 'lock_authors' in tags: logging.info(f"        🔒 Authors Update Skipped (Locked): {aud_auth}")
                         else:
