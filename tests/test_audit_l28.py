@@ -1711,7 +1711,7 @@ def test_parallel_review_round2_book_step():
     F204 lock_subtitle net, F205 rating-only pass handles a deleted book."""
     src = open('abs_ratings.py', encoding='utf-8').read()
     assert "meta.update(_copy.deepcopy({k_: v_ for k_, v_ in wr_.items()" in src and "and meta_ok_:" in src and "if 'narrators' in wr_ and narr_filled_:" in src
-    assert "if 'lock_subtitle' in tags and 'subtitle' in abs_updates:" in src and src.count("narr_filled_ = True") == 3
+    assert "if 'lock_subtitle' in tags and 'subtitle' in abs_updates:" in src and src.count("narr_filled_ = True") == 4  # F629 sibling casts
     assert "F205" in src
 
 

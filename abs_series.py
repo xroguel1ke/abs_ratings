@@ -503,6 +503,33 @@ def _make_target(g, new):
     g.remove(new); g.insert(0, new)
     old.relation = getattr(new, 'relation', None) or 'name'
 
+_MINOR629 = frozenset({'a', 'an', 'the', 'and', 'or', 'nor', 'but', 'of', 'in', 'on', 'at', 'to', 'for', 'by', 'with', 'from', 'as', 'into',
+                       'vs', 'vs.', 'de', 'von', 'der', 'die', 'das', 'und'})
+_CASE629 = [None, {}]
+
+
+def case_rename629(ser, preferred_names, series_map):
+    """F629 (pre-embed check 2026-12-08, 'Instrument Of Omens' / Audible 'Instrument of Omens'): a series with no other spelling in the
+    library whose name differs from exactly one Audible series name ONLY in the case of minor words ('of', 'the', 'and' ...) inside the
+    name, Audible writing them in lower case, takes
+    Audible's form for the whole series - the merge step's case path (books leave the old spelling first: ABS matches names case-blind).
+    Not with lock_series books. Returns the target Series or None."""
+    if _CASE629[0] is not preferred_names:
+        _CASE629[0], _CASE629[1] = preferred_names, {}
+        for p in preferred_names or ():
+            if isinstance(p, str) and p.strip(): _CASE629[1].setdefault(p.strip().lower(), set()).add(p.strip())
+    nm = (ser.name or '').strip()
+    hits = _CASE629[1].get(nm.lower()) or set()
+    if not nm or nm in hits or len(hits) != 1 or any('lock_series' in r['tags'] for r, _ in ser.entries): return None
+    new = next(iter(hits))
+    a, b = nm.split(), new.split()
+    # only towards Audible's lower-case minor word inside the name ('The Bound and the Broken' never becomes Audible's 'and The Broken')
+    if len(a) != len(b) or any(x != y and (i == 0 or x.lower() not in _MINOR629 or not y.islower()) for i, (x, y) in enumerate(zip(a, b))): return None
+    if any(s is not ser and (s.name or '').strip().lower() == nm.lower() for s in series_map.values()): return None
+    tgt = Series(new); tgt.lib = getattr(ser, 'lib', None); ser.relation = 'case'
+    return tgt
+
+
 def find_merges(records, decisions=None, preferred_names=None):
     """Returns (merges, rejected). merges: list of dicts {lib, target, members:[Series], evidence}.
     preferred_names: exact series titles used by Audible; if exactly one name of a merge group is one of them, it becomes the target
@@ -572,6 +599,8 @@ def find_merges(records, decisions=None, preferred_names=None):
                                          f"names that differ only in upper/lower case as ONE name and '{stay[0].name}' keeps locked books", **pair_info(x, g[0])})
                     continue
                 merges.append({'lib': lib, 'target': g[0], 'members': g[1:]})
+            elif (cr629 := case_rename629(g[0], preferred_names, series_map)):  # F629: 'Instrument Of Omens' -> Audible's 'Instrument of Omens'
+                merges.append({'lib': lib, 'target': cr629, 'members': [g[0]]})
     return merges, rejected
 
 

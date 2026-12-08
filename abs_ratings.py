@@ -1099,9 +1099,46 @@ def title_is_series_name(title, abs_series, aud_title, aud_series):
         if not rest or re.match(r'(?i)^(?:an?\s|book\s*\d|vol(?:ume|\.)?\s*\d|part\s*\d|\d)', rest) \
                 or re.search(r'(?i)\b(?:novels?|novellas?|series|saga|litrpg|gamelit|cultivation|adventures?|fantasy|thriller|stories|story|tales?|edition)\b', rest):
             return False
-    if not any(normalize_title_text(x.get('name') or '') == t for x in (abs_series or [])): return False
     theirs = {p for p in _series_pairs(aud_series) if p[1] is not None}
+    if not any(normalize_title_text(x.get('name') or '') == t for x in (abs_series or [])):
+        # F629 (pre-embed check 2026-12-08, 'Mistborn' #1 of 'The Mistborn Saga' = Audible 'The Final Empire' + 'Mistborn Book 1'): the
+        # title is the series' name without its article / series word (the series key) - only when THAT series holds this number on Audible
+        tk629 = _series_pairs([{'name': title}])
+        return bool(tk629) and any(p[1] is not None and p[0] == tk629[0][0] and p in theirs for p in _series_pairs(abs_series))
     return any(p[1] is not None and p in theirs for p in _series_pairs(abs_series))
+
+def sibling_casts629(lib_id, key, series):
+    """F629 (pre-embed check 2026-12-08, Illuminae: 3 of the 11 names; Gemina / Obsidio carry Audible's whole cast): the series' other
+    library volumes with an Audible cast (3+ people) ALL carry that whole cast (at least one such volume) - the library's form for the
+    series is Audible's full list."""
+    seen, ok = set(), 0
+    for x in series or []:
+        nm = str((x or {}).get('name') or '').strip()
+        for b in SERIES_BOOKS.get((lib_id, nm.lower())) or [] if nm else []:
+            if b.get('key') == key or b.get('key') in seen: continue
+            seen.add(b.get('key'))
+            an = narr_keys((((SOURCE_STATE.get(b.get('key')) or {}).get('aud')) or {}).get('narrators_raw'))
+            if len(an) < 3: continue
+            if not an <= narr_keys([s_.strip() for s_ in str(b.get('narr') or '').split(', ') if s_.strip()]): return False
+            ok += 1
+    return ok >= 1
+
+
+def range_clash629(lib_id, name, seq, title, aud):
+    """F629 (pre-embed check 2026-12-08, 'Working for Bigfoot' 'The Dresden Files #1-3', Audible: the series without a number): a range
+    number ('1-3') on a book that is no box set / omnibus / pack (ABS title, Audible's title and subtitle) while OTHER library books of
+    the series hold single numbers inside that range (Storm Front #1) - the range is wrong. The caller checks: same recording, Audible's
+    own number is no range; the number becomes Audible's (or none)."""
+    m = re.fullmatch(r'\s*(\d+)\s*[-\u2013]\s*(\d+)\s*', str(seq or ''))
+    if not m or not 0 < int(m.group(2)) - int(m.group(1)) <= 20: return False
+    at, asub = str((aud or {}).get('title_raw') or ''), str((aud or {}).get('subtitle_raw') or '')
+    if is_boxset_title(title or '') or is_boxset_title(at) or is_boxset_subtitle(asub) \
+            or re.search(r"(?i)\b(?:pack|omnibus|collection|complete|bundle|books?\s+\d+\s*[-\u2013&,]|box|trilog\w*|duolog\w*)\b", f"{title or ''} {at} {asub}"):
+        return False
+    own = normalize_title_text(title or '')
+    return any({t_.split('|')[0] for t_ in SEQ_TITLES.get((lib_id, str(name or '').strip().lower(), str(q)), ())} - {own}
+               for q in range(int(m.group(1)), int(m.group(2)) + 1))
+
 
 def same_recording_loose(abs_dur, abs_narrators, aud, share=0.02):
     """F445 (shadow test 2026-12-03, 13 books: At All Costs 11 min, The Skies of Pern 16 min, Throne of Glass 15 min on 15-30 h): the
@@ -2840,6 +2877,28 @@ def title_tagline579(title, series=None):
     return None
 
 
+def hero_prefix_title629(title, series, lib_id, key):
+    """F629 (pre-embed check 2026-12-08, Percy Jackson and the Olympians): '<hero> and the <name>' ('Percy Jackson and the Lightning
+    Thief') in a series named '<hero> and the <X>' -> only '<The name>', one title form per series - only when most (> half) of the series'
+    other library volumes (2+) do not start with '<hero> and' AND Audible titles another library volume '<series name>: <its library
+    title>' ('Percy Jackson and the Olympians: The Chalice of the Gods'). Harry Potter ('Harry Potter and the ...' on every volume, series
+    'Harry Potter') stays. The rest passes F574's checks. None = nothing to cut."""
+    n = lambda x: normalize_title_text(x or '')
+    t = (title or '').strip()
+    m = re.match(r'(?i)^(\S.*?\s+and\s+)(the\s+\S.*)$', t)
+    if not m or len(m.group(1).split()) < 3: return None
+    head, rest = m.group(1), m.group(2)[:1].upper() + m.group(2)[1:]
+    for x in series or []:
+        nm = str((x or {}).get('name') or '').strip()
+        if not nm or not nm.lower().startswith((head + 'the ').lower()) or n(nm) == n(t) or own_prefix_title574(f"{nm}: {rest}", [x]) != rest: continue
+        sib = [b for b in SERIES_BOOKS.get((lib_id, nm.lower())) or [] if b.get('key') != key and str(b.get('title') or '').strip()]
+        if len(sib) < 2 or sum(1 for b in sib if str(b['title']).strip().lower().startswith(head.lower())) * 2 >= len(sib): continue
+        for b in sib:
+            at = str((((SOURCE_STATE.get(b.get('key')) or {}).get('aud')) or {}).get('title_raw') or '').strip()
+            if (ma := re.match(r'(?i)^' + re.escape(nm) + r'\s*:\s+(.+)$', at)) and n(b['title']) and n(ma.group(1)) == n(b['title']): return rest
+    return None
+
+
 def own_part_prefix582(title, series, lib_id, key):
     """F582 (field loop titles round 6, user 2026-12-07: volume name only): the own series' name in front of the volume's name where F574
     does not see it -> only the name. (a) A ':'-part of the own series name (2+ words) + ': ' ('Fate of the Jedi: Omen' on 'Star Wars: Fate
@@ -2946,12 +3005,32 @@ def series_aud_taglines589(lib_id, key, series, lang=None):
     return len(books) >= 2 and len(have) * 2 >= len(books)
 
 
+def sibling_tagline629(lib_id, key, series, title, aud_title, aud_sub, lang=None):
+    """F629 (pre-embed check 2026-12-08, Battle Mage Farmer #6 'Preservation': Audible's subtitle only 'Battle Mage Farmer, Book 6', #1-5 and
+    #7-9 'A Fantasy LitRPG Adventure'): Audible gives this volume NO tagline (subtitle empty or only an own-series label, its title = the
+    book's title) while ALL the series' other library volumes (3+) carry one and the same genre tagline -> theirs. None = no such case."""
+    from abs_series import _GENRE567 as g, clean_series_label_subtitle as csl, tagline_case609 as tc
+    s = (aud_sub or '').strip()
+    if (s and csl(s, series or [], lang)) or not normalize_title_text(title or '') or normalize_title_text(aud_title or '') != normalize_title_text(title or ''): return None
+    books = {}
+    for x in series or []:
+        nm = str((x or {}).get('name') or '').strip()
+        for b in SERIES_BOOKS.get((lib_id, nm.lower())) or [] if nm else []:
+            if b.get('key') != key: books[b.get('key')] = b
+    subs = [str(b.get('subtitle') or '').strip() for b in books.values()]
+    if len(subs) < 3 or not all(subs) or len({_tag_norm595(x) for x in subs}) != 1: return None
+    v = max(dict.fromkeys(subs), key=subs.count)
+    if not g.match(v) or re.search(r'\d|[()\[\]]', v) or len(v) > 60: return None
+    return tc(v)
+
+
 def genre_tagline586(lib_id, key, series, title, aud_title, aud_sub, lang=None):
     """F586 decision, shared by the book step and the offline audit / impact tools (F588: the same inputs as a live run): Audible's genre
     tagline of this volume (aud_genre_tagline589) when the series' other volumes carry it (F586) or Audible has one on most of the series'
     other volumes (F589 - each volume takes its OWN Audible tagline: The Ten Realms 1-3 'A Military Portal Fantasy LitRPG Series', 5-10 'A
     LitRPG Fantasy Series'). The caller checks: empty subtitle, locks, same recording, lib_ok_. None = nothing to take."""
     a = aud_genre_tagline589(title, aud_title, aud_sub, series, lang)
+    if not a and (s629 := sibling_tagline629(lib_id, key, series, title, aud_title, aud_sub, lang)): return s629  # F629: Audible has none for this volume
     if not a or not (tagline_siblings586(lib_id, key, series, a) or series_aud_taglines589(lib_id, key, series, lang)): return None
     # one spelling per series ('A litRPG Adventure' on Audible's Rogue Dungeon 1 / 2 / 5, 'A LitRPG Adventure' on 4; 'A LitRPG Fantasy
     # series' on Ten Realms 9 / 10): the series' library volumes' spelling (most of them), else the one with the most capitalized words
@@ -6813,7 +6892,7 @@ def note_listing_item(lib_id, it):
             SERIES_BOOKS.setdefault((lib_id, sn_.lower()), []).append({'num': q_, 'title': md_.get('title'), 'asin': md_.get('asin'), 'key': key, 'subtitle': md_.get('subtitle'),
                                                                      'lang': map_language(md_.get('language')), 'author': _first_author(md_.get('authorName')), 'name': sn_,
                                                                      'author_name': str(md_.get('authorName') or '').split(',')[0].strip(),
-                                                                     'year': md_.get('publishedYear')})  # F623: series_neighbour_years
+                                                                     'year': md_.get('publishedYear'), 'narr': md_.get('narratorName')})  # F623: series_neighbour_years; F629: narrators
             f_ = SERIES_FACTS.setdefault((lib_id, sn_.lower()), {'n': 0, 'authors': set(), 'folders': set(), 'name': sn_, 'langs': {}})
             f_['n'] += 1; f_['authors'] |= {_first_author(md_.get('authorName'))}
             SERIES_AUTHORS.setdefault((lib_id, sn_.lower()), set()).update(name_key(a_) for a_ in str(md_.get('authorName') or '').split(',') if a_.strip())
@@ -8940,6 +9019,10 @@ def process_queue(work_queue, history, failed, recheck):
                         # ('Lockwood & Co. The Creeping Shadow') in front, where the series' other volumes are bare
                         elif lib_ok_ and new_t and (pre574 := own_part_prefix582(new_t, ser_now, lib_id, key)):
                             new_t = pre574
+                        # F629 (pre-embed check 2026-12-08): '<hero> and the <name>' in the series '<hero> and the <X>' whose other volumes are
+                        # bare and one of them is Audible's '<series>: <name>' ('Percy Jackson and the Lightning Thief' -> 'The Lightning Thief')
+                        elif lib_ok_ and new_t and (pre574 := hero_prefix_title629(new_t, ser_now, lib_id, key)):
+                            new_t = pre574
                         # F597 (confirmation round 8): only the own series' name ('Vigor Mortis' #1) while Audible and most other volumes carry
                         # the series' label ('Vigor Mortis: Volume 1') -> Audible's label title (one form per series)
                         lt597 = None
@@ -9423,7 +9506,12 @@ def process_queue(work_queue, history, failed, recheck):
                                 existing = next((x for x in new_list if same(x['name'], canon)), None)
                                 if existing:
                                     if why: logging.info(f"        🔗 Series '{s_name}' -> '{canon}' ({'alias list' if why == 'alias' else 'existing ABS series'})")
-                                    if not existing.get('sequence') and s_seq: existing['sequence'] = s_seq
+                                    if lib_ok_ and ver and not rng_ and range_clash629(lib_id, existing['name'], existing.get('sequence'), abs_updates.get('title') or title, aud_data):
+                                        # F629 (pre-embed check 2026-12-08): 'Working for Bigfoot' 'The Dresden Files #1-3' - no omnibus, the library's
+                                        # Storm Front holds #1: the range goes, Audible's number of the same recording (none there) instead
+                                        logging.info(f"        🔢 Series '{canon}': #{existing['sequence']} -> {'#' + s_seq if s_seq else 'no number'} (a range on a book that is no omnibus; other volumes hold those numbers)")
+                                        existing['sequence'] = s_seq
+                                    elif not existing.get('sequence') and s_seq: existing['sequence'] = s_seq
                                     elif s_seq and existing.get('sequence') and str(existing['sequence']) != str(s_seq) and re.fullmatch(r'0+\d+(?:\.\d+)?', str(existing['sequence']).strip()) \
                                             and str(existing['sequence']).strip().lstrip('0') == str(s_seq).strip():
                                         existing['sequence'] = s_seq  # '04' -> '4' (a zero-padded file-name number, same value)
@@ -9730,6 +9818,18 @@ def process_queue(work_queue, history, failed, recheck):
                                 new_n_ = [n_ for n_ in aud_narr if not re.search(r'(?i)full\s*cast', n_)]
                                 abs_updates['narrators'] = new_n_
                                 log_updates.append(f"Narrators: {meta['narrators']} -> {new_n_} (the book folder and Audible's same recording name them all)")
+                        elif lib_ok_ and k_(meta['narrators']) and k_(meta['narrators']) < k_(aud_narr) and len(k_(aud_narr)) >= 3 \
+                                and sibling_casts629(lib_id, key, meta.get('series')):
+                            # F629 (pre-embed check 2026-12-08, Illuminae: 3 of Audible's 11 names, same recording 700 / 701 min): every ABS name is
+                            # in Audible's list of the same recording and the series' other volumes carry their whole Audible cast (Gemina,
+                            # Obsidio) - Audible's list in the library's spellings, 'Full Cast' where Audible has it (like the siblings)
+                            if 'lock_narrators' in tags: logging.info(f"        🔒 Narrators Update Skipped (Locked): {aud_narr}")
+                            else:
+                                new_n_ = list(dict.fromkeys('Full Cast' if name_key(n_) in ('fullcast', 'afullcast') else narrator_canonical(n_) for n_ in aud_narr
+                                                            if n_ and (name_key(n_) not in NARR_PLACEHOLDERS or name_key(n_) in ('fullcast', 'afullcast'))))
+                                abs_updates['narrators'] = new_n_
+                                narr_filled_ = True  # F203: names copied from Audible are no evidence for Audible later
+                                log_updates.append(f"Narrators: {meta['narrators']} -> {new_n_} (Audible's whole cast of the same recording, like the series' other volumes)")
                     if lib_ok_ and 'lock_narrators' not in tags and not abs_updates.get('narrators') and not meta.get('narrators') \
                             and (tn_ := tag_narrators(item_data)):
                         # loop 2026-11-29 ('Dune' {George Guidall & Davina Porter}: no narrator in ABS, Audible has only other recordings;
