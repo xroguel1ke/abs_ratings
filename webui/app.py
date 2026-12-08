@@ -577,6 +577,11 @@ def explain_entry(x, res_all):
                 p=round(float(m_.group(1)) * 100), a={'✓': T('same'), '✗': T('different')}.get(m_.group(2), T('unknown'))) if m_ else reason
     elif kind == 'series':
         what, why = T('Series "%(s)s" looks wrong for this book.', s=cand), reason
+    elif kind == 'chapters' and (cand == 'replaced_file' or 'chapters sit at only' in reason):  # F630: the book HAS chapters, they no longer fit
+        m_ = re.search(r'its (\d+) chapters? sit at only (\d+)\s?%', reason)
+        what = T('The audio file was replaced; its %(n)s chapters no longer fit the new file (only %(p)s %% sit on its pauses).',
+                 n=m_.group(1) if m_ else '?', p=m_.group(2) if m_ else '?')
+        why = T("The chapters still belong to the old file, so they now start in the middle of sentences. Audible's chapter list does not fit the new file either, so nothing was changed automatically. In ABS: Edit > Chapters - shift or set the chapters to the new file and check them.")
     elif kind == 'chapters':
         what = T('This book has no chapters.')
         why = T("Audible's chapters could not be matched to the file reliably, so none were set. In ABS: Edit > Chapters > look up chapters, and check them.")

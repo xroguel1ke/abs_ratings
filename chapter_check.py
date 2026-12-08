@@ -25,6 +25,29 @@ WORKERS = max(1, int(os.getenv('CHAPTER_WORKERS', 3) or 3))
 # (old) chapters still match Audible's list; CHAPTER_RECHECK=true does that for every book of the run
 FILES_FILE = os.path.join(A.SCRIPT_DIR, 'cache', 'chapter_files.json')
 CHANGED = 'the audio file was replaced since its chapters were checked'
+# F631 (user decision 2026-12-08: 'if it can assign the chapters correctly with certainty, it should always happen automatically'): every
+# book with an open 'chapters' review entry gets an alignment attempt in every chapter check that includes it (the nightly follow-up of the
+# scheduled scan, webui.core.chapter_auto_keys); a 'replaced_file' entry is handled as a replaced file each time (was: only in the run that
+# saw the swap - afterwards the fast path called its old chapters 'ok' (marks at Audible's starts) and never read the pauses again).
+# CHAPTER_AUTO_ALIGN=false switches it off
+AUTO_ALIGN = os.getenv('CHAPTER_AUTO_ALIGN', 'true').lower() == 'true'
+SETTLED = {}  # F631: key -> review candidates this run closed (or would close, test run): 'replaced_file' / 'no chapters'
+
+
+def open_chapter_entries():
+    """F631: {key: {candidate, ...}} of the OPEN 'chapters' review entries."""
+    q = A.rw_json(A.REVIEW_FILE) or []
+    out = {}
+    for x in q if isinstance(q, list) else []:
+        if isinstance(x, dict) and x.get('kind') == 'chapters' and x.get('status', 'open') == 'open' and x.get('key'):
+            out.setdefault(x['key'], set()).add(str(x.get('candidate') or ''))
+    return out
+
+
+def own_named(chs):
+    """F631: the book's own list carries chapter NAMES (not only 'Chapter N', not numbered download parts) - then a replaced file keeps
+    them when they line up with its pauses."""
+    return len(chs or []) >= 4 and not all(CA.RE_GENERIC.match(str(c.get('title') or '')) for c in chs) and not CA.numbered_parts(chs)
 
 
 def tags_of(d):
@@ -129,6 +152,7 @@ def complete(key, dur, aud):
 def chapters_present(key, n):
     """F478 (round 39, The Martian): a book that HAS chapters now (written here or by hand) - its 'no chapters' / 'a single chapter' entry
     is obsolete (export_review kept sending it to the chain as a download order). 'replaced_file' is not touched (F122)."""
+    if (n or 0) > 1: SETTLED.setdefault(key, set()).update({'no chapters', 'a single chapter'})  # F631 summary (test run: would close)
     if A.DRY_RUN or (n or 0) <= 1: return
     with A.IO_LOCK:
         q = A.rw_json(A.REVIEW_FILE) or []
@@ -141,6 +165,7 @@ def chapters_present(key, n):
 def settled(key):
     """The chapters fit the file (again): an open 'replaced_file' review entry is obsolete (2026-11-26 'Forever Peace': the chain put the old
     file back - the entry stayed). Only that entry: other chapter entries are abs_ratings' own."""
+    SETTLED.setdefault(key, set()).add('replaced_file')  # F631 summary (test run: would close)
     if A.DRY_RUN: return
     with A.IO_LOCK:
         q = A.rw_json(A.REVIEW_FILE) or []
@@ -196,6 +221,11 @@ def main():
     prints, seen = A.rw_json(FILES_FILE) or {}, {}
     replaced = set()  # keys of this run whose audio file changed
     force = os.getenv('CHAPTER_RECHECK', '').lower() == 'true'
+    open_ch = open_chapter_entries() if AUTO_ALIGN else {}  # F631
+    auto = set()  # F631: keys with an open chapter entry that this run compared
+    SETTLED.clear()
+    logging.info(f"Audio reads: {'allowed now (AUDIO_READ_ANYTIME - this run only)' if CA.AUDIO_ANYTIME else ('cached pauses only (outside 02:00-06:00)' if CA.cache_only() else 'allowed (02:00-06:00 window)')}"
+                 + (f"; {len(open_ch)} book(s) with an open chapter review entry get an alignment attempt (F631)" if open_ch else ''))
     for n_, (lib, d) in enumerate(books, 1):
         if n_ % 250 == 0:
             logging.info(f"   {n_}/{len(books)} books compared with Audible's chapter list"); A.rw_json(AUD_CACHE_FILE, cache)  # progress + cache kept
@@ -250,6 +280,12 @@ def main():
             except ValueError: dmv = False
             if what == 'ok' and changed: what, why = 'audio', f"{CHANGED} ({why})"
             if changed and (fit0 or dmv): replaced.add(key)
+            if 'replaced_file' in open_ch.get(key, ()):
+                # F631: the entry's file is still the replaced one - its old chapters are laid on its pauses in every check (King of Duels,
+                # the Redwall books: compared once at the swap, then 'ok' by the fast path for good)
+                replaced.add(key)
+                if what == 'ok': what, why = 'audio', f"open review entry: {CHANGED} ({why})"
+            if key in open_ch: auto.add(key)
             if what == 'ok':  # (a file without Audible's bonus excerpt / end credits is no redownload: Witch King, Holly ... 2026-11-26)
                 if fix_tail(d, key, title, chs0, dur, aud, f"{title} [{len(chs0)} chapters, {why}]", st): st['ok'] -= 1  # (counted as written)
                 # night 2026-12-01 (F122): no settled() here - 'marks at Audible's starts' says nothing about the REPLACED file's audio. The
@@ -295,6 +331,12 @@ def main():
                     st['unreadable'] += 1; seen.pop(key, None); logging.info(f"{pre}: ⚠️ {why}"); continue
                 # (0.5 s, not 3 s - loop 2026-11-29: The Bare Hunt's list 1.3 s off the pauses was kept; a start 1-3 s late cuts the chapter's
                 # first words. Only the 'moved' list below uses 3 s: it moves the old chapters by the file's own marks, which sit at no pause)
+                own_first = False
+                if new and AUTO_ALIGN and key in replaced and own_named(chs0) and CA.on_pause_share(chs0, sil) < 0.6:
+                    # F631: a replaced file takes the book's OWN chapter list (its names) moved onto the new pauses when that passes the same
+                    # acceptance as Audible's list (>= 80 % hits, chance < 1e-12, no rival offset / piecewise / prop / drift); else Audible's
+                    o_new, o_why = CA.realign_own(chs0, dur, sil)
+                    if o_new: new, why, own_first = o_new, o_why, True
                 if new and A.same_chapters(new, chs0):
                     # night run 2026-11-29 (Excalibur, Eulalia!): the aligned list is the book's list already - fine, nothing written
                     st['ok'] += 1; logging.info(f"{pre}: ℹ️ the book's chapters are Audible's on the file's pauses already")
@@ -309,7 +351,9 @@ def main():
                         if not moved:
                             fch = [c for f in sorted((d.get('media') or {}).get('audioFiles') or [], key=lambda f: f.get('index') or 0)[:1]
                                    for c in f.get('chapters') or []] if len((d.get('media') or {}).get('audioFiles') or []) == 1 else []
+                            own_why_ = mwhy
                             moved, mwhy = CA.realign_on_marks(chs0, fch, dur)
+                            if not moved: logging.info(f"{pre}: ℹ️ own chapters not moved: {own_why_}; {mwhy}")  # F631: the reason was not logged
                         if moved and A.same_chapters(moved, chs0, tol=3.0):
                             # 564 dry run 2026-11-29 (Catching Fire, Mockingjay, Syl: Catalysis): the old chapters moved by a steady 0-3 s are the
                             # book's list - nothing to write (settled like a write: the replaced file's check is done)
@@ -358,6 +402,10 @@ def main():
                 new = close_tail(new, dur, aud) or new  # F75
                 if (w_ := A.abs_set_chapters(d['id'], key, title, new, chs0, 'chapter_check')) is False:
                     seen.pop(key, None)  # F537 (round 74): a failed write saved the new print - never checked again (None = a rule skip: kept)
+                elif w_ and own_first:  # F631: the book's own chapters on the replaced file - no Audible chapter is 'lost'
+                    st['written'] += 1; chapters_present(key, len(new))
+                    clear_ok(key, dur, aud); complete(key, dur, aud); settled(key)
+                    logging.info(f"{pre}: 📑 {'would move' if A.DRY_RUN else 'moved'} the {len(new)} chapters onto the new file ({why})")
                 elif w_:
                     st['written'] += 1; chapters_present(key, len(new))  # F478
                     logging.info(f"{pre}: 📑 {'would take' if A.DRY_RUN else 'took'} {len(new)} chapters from Audible ({why})")
@@ -378,6 +426,11 @@ def main():
                  f"{st['kept']} own chapters kept, {st['not_aligned']} not safely alignable, {st['unreadable']} audio not readable, "
                  f"{st['no_audible']} without Audible chapters, {st['locked']} locked, {st['no_asin']} without ASIN, "
                  f"{st['redownload']} for a redownload (redownload.json)" + (f", {st['failed']} failed (see the log)" if st.get('failed') else ''))
+    if open_ch:  # F631: what the automatic alignment did with the review list
+        done_ = sorted(k for k in auto if open_ch[k] & SETTLED.get(k, set()))
+        logging.info(f"Automatic chapter alignment (F631): {len(open_ch)} open chapter review entr{'y' if len(open_ch) == 1 else 'ies'}, {len(auto)} checked, "
+                     f"{len(done_)} {'would be ' if A.DRY_RUN else ''}aligned and closed, {len(auto) - len(done_)} stay on the review list"
+                     + (f", {len(open_ch) - len(auto)} not checked (not in this run / no ASIN / locked)" if len(open_ch) > len(auto) else ''))
     try: A.export_review()
     except Exception as e: logging.warning(f"review.json not written ({type(e).__name__}: {e})")
     logging.info(f"Duration: {A.format_time(time.time() - t0)}")

@@ -10324,7 +10324,9 @@ def process_queue(work_queue, history, failed, recheck):
                         cc_ok, cc_why = False, 'you discarded this Hardcover book on the review list'  # F276 (parallel review round 5): the decision was ignored
                     if hc_data and cc_ok: hc_data['_cc_ok'] = True  # F357: passed the Audible cross-check
                     if hc_data and not cc_ok:
-                        m_cc = re.search(r'title ([\d.]+), author (\S+)', cc_why)
+                        # F630: '[^\s,]' - '\S+' took 'author ✓,' when more followed (', other number of the same series'), so another
+                        # volume of the series (Death: Genesis 12 -> #7, Five Ways -> Four Ways to Forgiveness) landed on the review list
+                        m_cc = re.search(r'title ([\d.]+), author ([^\s,]+)', cc_why)
                         other_ = bool(m_cc and float(m_cc.group(1)) < 0.5 and m_cc.group(2) == '✓') \
                             or bool(m_cc and m_cc.group(2) == '✓' and 'other number of the same series' in cc_why)
                         # (import check 2026-11-29 'The Remaining: Aftermath': the search landed on #1 'Allegiance' of the same author and

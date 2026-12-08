@@ -844,6 +844,11 @@ class RunManager:
                 elif not (trigger == 'quick' and 'cover' not in str(label or '').lower()): env['CHAPTER_NIGHT_ONLY'] = 'true'  # F541
                 cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'abs_ratings.py')]
                 log_path = os.path.join(LOG_DIR, f"run_{run_id}.log")
+            # F631: AUDIO_READ_ANYTIME (run setting of ONE run the user starts on purpose) lifts the 02:00-06:00 audio rule for that run only;
+            # never inherited from the container's environment
+            env.pop('AUDIO_READ_ANYTIME', None)
+            if (run_settings or {}).get('AUDIO_READ_ANYTIME') and kind not in ('undo', 'apply'):
+                env.pop('CHAPTER_CACHE_ONLY', None); env.pop('CHAPTER_NIGHT_ONLY', None); env['AUDIO_READ_ANYTIME'] = 'true'
             out = open(os.path.join(LOG_DIR, f"console_{run_id}.log"), 'w', encoding='utf-8')
             self.proc = subprocess.Popen(cmd, cwd=APP_DIR, env=env, stdout=out, stderr=subprocess.STDOUT,
                                          start_new_session=True)
@@ -1003,6 +1008,40 @@ def _loop_error(where):
     logging.getLogger('webui').error(f"{where} loop error (logged once):\n{msg}")
 
 
+def chapter_auto_keys(s, listing=None):
+    """F631 (user decision 2026-12-08: chapters on the file's pauses automatically whenever that is safe): the books the scheduled scan's
+    chapter follow-up checks - every book with an open 'chapters' review entry, and every book whose audio file changed since its last
+    chapter check (quick mode off, or its check could not read the file). listing: {lib: [items]} (tests); None = ABS is asked."""
+    if not s.get('MATCH_CHAPTERS', True) or os.getenv('CHAPTER_AUTO_ALIGN', 'true').lower() != 'true': return []
+    q = _load_json(os.path.join(CONFIG_DIR, 'review_queue.json'), [])
+    keys = [x['key'] for x in (q if isinstance(q, list) else []) if isinstance(x, dict) and x.get('kind') == 'chapters'
+            and x.get('status', 'open') == 'open' and x.get('key')]
+    prints = _load_json(CHAPTER_FILES, {})
+    ipaths = _load_json(os.path.join(CONFIG_DIR, 'item_paths.json'), {})
+    ipaths = ipaths if isinstance(ipaths, dict) else {}
+    for lib in [l.strip() for l in (s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if l.strip()]:
+        try: items = (listing or {}).get(lib) if listing is not None else (abs_get(s, f'/api/libraries/{lib}/items', timeout=60).json().get('results') or [])
+        except (requests.RequestException, ValueError): continue  # the review entries still go
+        for it in items or []:
+            k, fp = f"{lib}_{it.get('id')}", file_print(it)
+            if not fp or not isinstance(prints, dict) or k not in prints or prints[k] == fp: continue
+            old_p = (ipaths.get(k) or [None])[0]
+            if old_p and it.get('path') and old_p != it.get('path'): continue  # F318: another folder behind the entry - no in-place swap
+            keys.append(k)
+    return list(dict.fromkeys(keys))
+
+
+def scheduled_after(s):
+    """F631: the chapter follow-up of the scheduled scan (None when there is nothing to align). It reads audio only inside 02:00-06:00
+    (CHAPTER_NIGHT_ONLY / CHAPTER_CACHE_ONLY, RunManager.start) - outside it only the pauses measured before."""
+    try: keys = chapter_auto_keys(s)
+    except Exception:
+        _loop_error('Chapter follow-up'); return None
+    if not keys: return None
+    return [('chapters', {'only_items': keys, 'trigger': 'schedule', 'run_settings': {'ABS_BACKUP': False},
+                          'label': f'Scheduled: chapter alignment ({len(keys)} book(s): open chapter entries / replaced files)'})]
+
+
 def scheduler_loop():
     planned = None
     while True:
@@ -1013,7 +1052,7 @@ def scheduler_loop():
                 # switched off just before the slot: no run. F539 (round 76): another run busy at the slot (a quick run at 02:28) -
                 # the scan starts as soon as it is free (it held the slot for 24 h); given up only 4 h after the slot
                 if not s.get('schedule_enabled'): planned = None
-                elif not RUNNER.running(): RUNNER.start('full', trigger='schedule', label='Scheduled scan'); planned = None
+                elif not RUNNER.running(): RUNNER.start('full', trigger='schedule', label='Scheduled scan', after=scheduled_after(s)); planned = None  # F631
                 elif datetime.now() >= planned + timedelta(hours=4): planned = None
             if planned is None or planned > datetime.now():  # a changed time / day / cron moves the planned slot (later too, not only earlier)
                 planned = nxt

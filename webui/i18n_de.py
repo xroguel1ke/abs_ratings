@@ -474,6 +474,8 @@ add({  # page tour 2026-11-08
     'Remove illustrators, translators etc. from the author field (if a real author remains)': 'Illustratoren, Übersetzer usw. aus dem Autorfeld entfernen (wenn ein echter Autor bleibt)',
     'No findings': 'Ohne Befund',
     'This book has no chapters.': 'Dieses Buch hat keine Kapitel.',
+    'The audio file was replaced; its %(n)s chapters no longer fit the new file (only %(p)s %% sit on its pauses).': 'Die Audiodatei wurde ersetzt; ihre %(n)s Kapitel passen nicht mehr zur neuen Datei (nur %(p)s %% liegen auf ihren Pausen).',
+    "The chapters still belong to the old file, so they now start in the middle of sentences. Audible's chapter list does not fit the new file either, so nothing was changed automatically. In ABS: Edit > Chapters - shift or set the chapters to the new file and check them.": 'Die Kapitel gehören noch zur alten Datei und beginnen jetzt mitten im Satz. Audibles Kapitelliste passt auch nicht zur neuen Datei, deshalb wurde nichts automatisch geändert. In ABS: Bearbeiten > Kapitel - die Kapitel an die neue Datei anpassen oder neu setzen und prüfen.',
     "Audible's chapters could not be matched to the file reliably, so none were set. In ABS: Edit > Chapters > look up chapters, and check them.": 'Audibles Kapitel ließen sich der Datei nicht zuverlässig zuordnen, deshalb wurden keine gesetzt. In ABS: Bearbeiten > Kapitel > Kapitel suchen, und prüfen.',
     'Genres per book (max.)': 'Genres pro Buch (max.)', "Audible's genres stay first; genres only one book has go. 0 = no limit": 'Audibles Genres bleiben vorne; Genres, die nur ein Buch hat, fallen weg. 0 = ohne Grenze',
     "Other book folders lie inside this book's folder: %(f)s": 'Im Ordner dieses Buchs liegen weitere Buchordner: %(f)s',

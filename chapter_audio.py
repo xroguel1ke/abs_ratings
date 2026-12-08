@@ -20,13 +20,24 @@ CACHE_ONLY = os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true'  # loop 2026-
 NIGHT_ONLY = os.getenv('CHAPTER_NIGHT_ONLY', '').lower() == 'true'  # F541: a run started in the window reads audio only while it lasts
 
 
-def cache_only():
+AUDIO_ANYTIME = os.getenv('AUDIO_READ_ANYTIME', '').lower() == 'true'  # F631: one run that may read audio outside 02:00-06:00 (user's own start)
+AUDIO_WINDOW = (2, 6)  # user rule: audio files are read only 02:00-06:00 (the array may spin up then)
+
+
+def audio_window_open(now=None):
+    """F631: True inside the audio-read window (02:00-06:00 local time)."""
+    from datetime import datetime as _dt
+    h = (now or _dt.now()).hour
+    return AUDIO_WINDOW[0] <= h < AUDIO_WINDOW[1]
+
+
+def cache_only(now=None):
     """F541 (round 77): no audio read now - by day (CHAPTER_CACHE_ONLY) or, for a run started inside 02:00-06:00 (a scheduled scan
-    delayed by a busy run, F539), once the clock has left that window."""
+    delayed by a busy run, F539), once the clock has left that window. F631: AUDIO_READ_ANYTIME=true (a run the user starts on purpose)
+    reads at any time."""
+    if AUDIO_ANYTIME: return False
     if CACHE_ONLY: return True
-    if NIGHT_ONLY:
-        from datetime import datetime as _dt
-        return not (2 <= _dt.now().hour < 6)
+    if NIGHT_ONLY: return not audio_window_open(now)
     return False
 FILE_TIMEOUT = int(os.getenv('CHAPTER_AUDIO_TIMEOUT', 1800) or 1800)  # seconds per audio file (a 40 h m4b takes ~2 min)
 RE_GENERIC = re.compile(r'(?i)^\s*(?:(?:chapter|kapitel|track|part|teil|cd|disc|section|file|titel)\s*)?[\divxlc]+(?:\s*[-:.]\s*\d+)?\s*$|^\s*$')
@@ -314,6 +325,25 @@ def _pb_tail(ps, k):
     return min(1.0, sum(dp[k:]))
 
 
+def prop_rival(hits, marks, dur, w_max, tol=2.0, min_off=10.0):
+    """F631: True when the accepted chapter hits fit as well at ONE other offset d (|d| > 10 s, within the search window): >= half of
+    them have a long pause at hit + d (+-2 s) and that is far beyond chance (binomial tail <= 1e-6) - the pattern is there twice and
+    the pauses do not pin the chapters down (silence_align's rival rule; 3-7 s = the pauses around a spoken chapter title, allowed)."""
+    if len(hits) < 3 or not marks or not dur: return False
+    p = min(1.0, len(marks) / dur * 2 * tol)
+    cands = set()
+    for h in hits:
+        lo, hi = bisect.bisect_left(marks, h - w_max), bisect.bisect_right(marks, h + w_max)
+        cands.update(round(m - h) for m in marks[lo:hi] if abs(m - h) > min_off)
+    def near(t):
+        i = bisect.bisect_left(marks, t)
+        return any(0 <= j < len(marks) and abs(marks[j] - t) <= tol for j in (i - 1, i))
+    for d in cands:
+        h2 = sum(1 for h in hits if near(h + d))
+        if h2 >= 0.5 * len(hits) and _tail(len(hits), h2, p) <= 1e-6: return True
+    return False
+
+
 def prop_align(chs, dur, sil, tolf=0.06, need=0.85, max_chance=1e-12, min_win=20.0, dev_f=0.04, dev_min=15.0):
     """Audible's chapters on the file's LONGEST pauses, chapter by chapter (2026-11-26 library check: 290 books without a fit). For a
     file that runs at another speed (Charon's Claw: 0.908 x Audible's times throughout), lacks the end (Archmage: 28 min shorter, the
@@ -321,6 +351,8 @@ def prop_align(chs, dur, sil, tolf=0.06, need=0.85, max_chance=1e-12, min_win=20
     file's longest pauses (top n..3n): each next chapter is looked for around the previous hit + Audible's chapter length x
     (file length / Audible length), +-6 % of that stretch (>= 20 s). A hit far off the line between its neighbouring hits is dropped
     again. Accepted only with >= 85 % hits and a chance (every window on its own) < 1e-12; misses go on the line between their hits.
+    F631 (user 2026-12-08: 'only when the chapters are assigned correctly WITH CERTAINTY'): rejected as ambiguous when the same hits
+    also fit at a rival offset > 10 s away (prop_rival) - like silence_align, never the one nearest the length ratio.
     Returns the silence_align dict ('rate' = the overall length ratio - 1) or None."""
     inner = [c[0] for c in chs[1:]]
     n = len(inner)
@@ -329,6 +361,7 @@ def prop_align(chs, dur, sil, tolf=0.06, need=0.85, max_chance=1e-12, min_win=20
     if not total: return None
     f = dur / total
     bylen = sorted(sil, key=lambda p: p[0] - p[1])
+    rtop = sorted(max((a + b) / 2, b - 1.5) for a, b in bylen[:min(len(bylen), 3 * n + 2)])  # F631: rivals among all long pauses tried
     best = None
     for kf in (1.0, 1.5, 2.0, 3.0):
         k = min(len(bylen), int(n * kf) + 2)
@@ -371,6 +404,8 @@ def prop_align(chs, dur, sil, tolf=0.06, need=0.85, max_chance=1e-12, min_win=20
             else: pa, pc = (0.0, 0.0), (total, dur)
             starts.append(pa[1] + (s - pa[0]) * (pc[1] - pa[1]) / (pc[0] - pa[0]))
         if any(b <= a for a, b in zip(starts, starts[1:])): continue
+        if prop_rival([pick[i] for i in hs], rtop, dur, w_max=max(min_win, tolf * max(b - a for a, b in zip([0.0] + inner, inner)) * f)):
+            continue  # F631: the pattern fits at another offset as well - ambiguous
         if best is None or chance < best['chance']:
             best = {'starts': [round(x, 3) for x in starts], 'hit': hit, 'total': n, 'offset': 0.0, 'rate': round(f - 1, 6), 'chance': chance,
                     'tol': None, 'min_pause': None, 'proportional': True}
