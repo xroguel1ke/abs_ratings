@@ -661,6 +661,10 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F616 (series loop SC8, 2026-12-08): series_cleanup's 'held by a longer name' block (Witness / Tales of Witness) no longer keeps a
+  book-only longer name against the series of its siblings: Audible's name that is the book's series folder and a library series of 2+
+  books replaces the longer name when that one holds only this book and Audible does not list it (Unsouled 'Unwind Dystology' #3 ->
+  'Unwind' #3 like Unwind #1 / Unwholly #2). tests/test_behaviour_r113.py.
   F615 (series loop SC5, 2026-12-08): drop_duplicate_series also drops the bare series name D next to 'D (<reading order>)' with ANOTHER
   number when Audible lists D under a different order note (Erak's Ransom: 'Ranger's Apprentice' #7 from the import = Audible's
   '(published order)' #7, next to '(chronological order)' #5; every sibling holds only the chronological series). Each book of D must

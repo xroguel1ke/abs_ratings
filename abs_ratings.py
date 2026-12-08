@@ -791,6 +791,16 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
         if y.get('sequence') and any(o is not y and not same(o['name'], y['name']) and re.search(r'\b' + re.escape(plain_(y['name'])) + r'\b', plain_(o['name']))
                                      and strip_lead0(str(o.get('sequence') or '')) == strip_lead0(str(y['sequence'])) for o in orig_) \
                 and any(same(o['name'], z['name']) for o in orig_ for z in out if z is not y):
+            # F616 (series loop SC8, Unsouled: 'Unwind Dystology' #3 alone, siblings 'Unwind' #1 / #2): the added name is Audible's, the
+            # book's series folder and a library series of 2+ books, and the longer name is this book's alone (1 book, Audible does not
+            # list it) - one form per series: the longer name goes, Audible's stays
+            lo616 = [o for o in out if o is not y and not same(o['name'], y['name']) and re.search(r'\b' + re.escape(plain_(y['name'])) + r'\b', plain_(o['name']))
+                     and strip_lead0(str(o.get('sequence') or '')) == strip_lead0(str(y['sequence']))]
+            if folder and listed(y['name']) and same(y['name'], folder) and (fact(y['name']).get('n') or 0) >= 2 and lo616 \
+                    and all((fact(o['name']).get('n') or 0) <= 1 and not listed(o['name']) for o in lo616):
+                for o in lo616: out.remove(o)
+                notes.append(f"'{lo616[0]['name']}' -> '{y['name']}' #{y['sequence']} (Audible's series = the book's folder, the library's other volumes use it)")
+                continue
             out.remove(y)
             notes = [t for t in notes if not t.startswith(f"'{y['name']}' #")] + [f"'{y['name']}' #{y['sequence']} not added (the book's series holds that name with the same number)"]
     return out, notes
