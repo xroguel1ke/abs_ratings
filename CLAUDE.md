@@ -661,6 +661,17 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F617 (new-book path = loop rules, 2026-12-08): the first run on a fresh import proposed values the title / subtitle field loop had
+  removed (impact tool, every recent book through the new-book path: 10 books). Causes: new_book_subtitle judged only the folder series +
+  RELATED Audible series - (a) an F558 tagline of Audible's other series of the recording ('A Texas Reckoners Novel', Lux) and (b) labels
+  with the own number ('Book Six' = Ranger's Apprentice published order #6, 'Eisenhorn: Warhammer 40,000 Book 4', Silverborn's 89-char
+  'The Mystery of Morrigan Crow Book 4: Step boldly ...') passed; own_label617 drops them (sub-series labels naming another Audible
+  series stay, F373). (c) The new-book title took Audible's 'Sixth Realm Part 1' for 'The Sixth Realm, Part 1' (Ten Realms 6-8, series
+  form): a title that only loses its article is kept. (d) 'subtitle of another edition' replaced the volume name of a pure label title
+  ('Black Summoner: Volume 2' + 'The False Champions', Faraway Paladin 2) with Audible's bare label, then cleared it - not when Audible's
+  subtitle is only the label (F559 form; live, LAST_WRITTEN hid it on old books). (e) F170 dropped a recent book's OWN Audible genre
+  tagline (Beastborne 1 'A litRPG Saga'); kept now (keep586_), F609 then proposes 'A LitRPG Saga' like the normal path.
+  tests/test_behaviour_r114.py.
   F616 (series loop SC8, 2026-12-08): series_cleanup's 'held by a longer name' block (Witness / Tales of Witness) no longer keeps a
   book-only longer name against the series of its siblings: Audible's name that is the book's series folder and a library series of 2+
   books replaces the longer name when that one holds only this book and Audible does not list it (Unsouled 'Unwind Dystology' #3 ->

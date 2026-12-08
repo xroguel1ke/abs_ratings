@@ -6902,7 +6902,36 @@ def new_book_subtitle(sub, folder_series, aud_series, lang=None, title=None):
     if s and (jp_ := _jlp(s)) and any(_stl(p, ser) for p in jp_) and all(_stl(p, ser + aud) for p in jp_): return ''
     m = re.match(r'(?i)^(.+?),?\s+(?:books?|volumes?|vol\.)\s+(\d+)\s*(?:,|-|–|&|and)\s*(\d+)$', (s or '').strip())
     if m and not re.search(r'(?i)\b(?:pack|box(?:ed)?\s*set|collection|omnibus|bundle|books?\s*\d)', title or '') and any(_ssn(m.group(1), x['name']) and re.sub(r'\s+', '', str(x.get('sequence') or '')) == f"{int(m.group(2))}-{int(m.group(3))}" for x in ser): return ''
+    if s and own_label617(s, fs, aud_series): return ''  # F617: the loop's verdict on such a subtitle, already on the first run
     return s
+
+def own_label617(sub, folder_series, aud_series):
+    """F617 (new-book path = loop rules, 2026-12-08): Audible's subtitle of a NEW book that the title / subtitle field loop removed from the
+    library - the new-book fill wrote it back on the first run: (a) F558 tagline of one of Audible's series of this recording ('A Texas
+    Reckoners Novel' on Lux, Audible 'Texas Reckoners series' #1 = Reckoners #4); (b) a label with the book's OWN number (folder series, or
+    Audible's entry of the same series in another reading order: 'Book Six' on Ranger's Apprentice (chronological order) #7 = '(published
+    order)' #6) that is the whole subtitle or follows an own series name ('Eisenhorn: Warhammer 40,000 Book 4'), or sits in a long (> 70
+    chars, F587's marketing length) line ("The Mystery of Morrigan Crow Book 4: Step boldly into this fantastical children's series").
+    A sub-series label naming another Audible series of the recording stays (F373: its only mention - 'Shadow of Terra, Book 2',
+    'Legend of Drizzt: Dark Elf Trilogy, Book 1'). True = not taken."""
+    from abs_series import series_tagline558 as _st558, _label_text as _lt, _same_series_name as _ssn
+    s = (sub or '').strip()
+    aud = _aud_series_list(aud_series)
+    if not s: return False
+    if aud and _st558(s, aud): return True
+    base = lambda n: re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(n or '')).strip()
+    fs = [x for x in folder_series or [] if isinstance(x, dict) and (x.get('name') or '').strip()]
+    own = fs + [a for a in aud if not fs or any(_ssn(base(a['name']), base(f['name'])) for f in fs)]
+    nums = {float(q) for x in own if re.fullmatch(r'\d+(?:\.\d+)?', q := str(x.get('sequence') or '').strip())}
+    lt = _lt(s)
+    if not nums or not {float(n) for n in re.findall(r'(?i)(?:\b(?:book|vol\.?|volume|band|teil|part)|#)\s*(\d+(?:\.\d+)?)\b', lt)} & nums: return False
+    pl = lambda x: ' ' + re.sub(r'^the\s+', '', re.sub(r'[\W_]+', ' ', fold_accents(base(x)).lower()).strip()) + ' '
+    if any(pl(a['name']).strip() and pl(a['name']) in pl(s) for a in aud if not any(_ssn(base(a['name']), base(o['name'])) for o in own)): return False
+    if len(s) > 70: return True
+    m = re.match(r'(?i)^(.*?)[\s,:\-–]*\b(?:book|vol\.?|volume|band|teil|part)\s*(\d+(?:\.\d+)?)\s*$', lt)
+    if not m or float(m.group(2)) not in nums: return False
+    head = m.group(1).strip(' ,:-–')
+    return not head or any(_ssn(re.split(r'\s*:\s+', head)[0], o['name']) for o in own)
 
 def identity_subtitle(sub, series, lang=None, aud_series=None):
     """F451 (shadow test 2026-12-03 P5): the identity switch (an ASIN you confirmed as ANOTHER book) took Audible's subtitle as it came -
@@ -8395,6 +8424,12 @@ def process_queue(work_queue, history, failed, recheck):
                             logging.info(f"        ⏭️ Title kept: Audible's '{new_t}' only adds / is a series label of '{cur_}'")
                             new_t = (folder_title_spelling(title, kp_, None, item_data, ser_) if kp_ else None) or kl_ or cur_
                         if new_t != cur_: new_t = title_word_repair(new_t, cur_)  # F462: one word Audible cut short
+                        if new_t != cur_ and (ar617_ := re.match(r'(?i)^(?:the|an?)\s+(.+)$', cur_)) and not re.match(r'(?i)^(?:the|an?)\s', new_t) \
+                                and re.sub(r'[\W_]+', ' ', ar617_.group(1).lower()).strip() == re.sub(r'[\W_]+', ' ', new_t.lower()).strip():
+                            # F617 (new-book path = loop rules): Audible's title only drops the current title's article and punctuation
+                            # ('Sixth Realm Part 1' for The Ten Realms' 'The Sixth Realm, Part 1' - the series' form): no better title, kept
+                            logging.info(f"        ⏭️ Title kept: Audible's '{new_t}' only drops the article of '{cur_}'")
+                            new_t = cur_
                         if new_t != cur_ and title_drops_volume(cur_, new_t, aud_ser_):
                             # F454 (shadow test 2026-12-03 P5): 'Hell Mode - Volume 1' -> Audible's 'Hell Mode' (the bare series name) lost the volume
                             logging.info(f"        ⏭️ Title kept: Audible's '{new_t}' is only the series name, '{cur_}' has the volume number")
@@ -8729,12 +8764,15 @@ def process_queue(work_queue, history, failed, recheck):
                     # title, series, authors, Audible's title / subtitle or the description - Audible's subtitle (or none). Taglines stay.
                     st_ = {'the', 'and', 'of', 'a', 'an', 'in', 'to', 'for', 'book', 'books', 'series', 'novel', 'volume', 'vol', 'part', 'story',
                            'tale', 'tales', 'from', 'with', 'edition', 'saga', 'trilogy'}
+                    from abs_series import series_label as _sl617, _label_text as _lt617  # F617
                     ws_ = lambda t: {x for x in re.findall(r"[a-z]{4,}", fold_accents(re.sub(r'<[^>]+>', ' ', str(t or ''))).lower()) if x not in st_}
                     if cur_s and not ({'lock_subtitle', 'lock_title'} & set(tags)) and normalize_title_text(cur_s) != normalize_title_text(aud_sub or '') \
                             and _csl(cur_s, ser_now, meta.get('language') or lang) == cur_s \
                             and not re.match(r'(?i)^an?\s.*\b(?:litrpg|gamelit|fantasy|sci-?fi|epic|adventure|isekai|cultivation|novel|saga)\b', cur_s) \
                             and same_recording(abs_dur, meta.get('narrators'), aud_data) and ws_(cur_s) \
                             and ((LAST_WRITTEN.get(key) or {}).get('subtitle') or {}).get('ours') != listing_value('subtitle', cur_s) \
+                            and not (lib_ok_ and not _csl(aud_sub or '', ser_now, meta.get('language') or lang)
+                                     and _sl617(_lt617(abs_updates.get('title', title) or ''), ser_now)) \
                             and not (ws_(cur_s) & (ws_(abs_updates.get('title', title)) | ws_(' '.join(x_.get('name') or '' for x_ in ser_now)) | ws_(' '.join(authors or []))
                                                    | ws_(aud_data.get('title_raw')) | ws_(aud_sub) | ws_(meta.get('description')) | ws_(aud_data.get('summary')))):
                         abs_updates['subtitle'] = aud_sub or ''
@@ -8834,7 +8872,11 @@ def process_queue(work_queue, history, failed, recheck):
                     g589_ = (genre_tagline586(lib_id, key, ser_now, abs_updates.get('title', title) or '', aud_title, aud_sub, meta.get('language') or lang) or '') \
                         if lib_ok_ and _g586.match(gen_s.strip()) else ''
                     keep586_ = lib_ok_ and bool(gen_s.strip()) and bool(_g586.match(gen_s.strip())) and (tagline_siblings586(lib_id, key, ser_now, gen_s.strip())
-                                                                                                         or normalize_title_text(gen_s) == normalize_title_text(g589_))
+                                                                                                         or normalize_title_text(gen_s) == normalize_title_text(g589_)
+                                                                                                         # F617: the book's OWN Audible tagline it carries already ('Mark of the Founder: A litRPG Saga' -> 'A litRPG Saga', Beastborne 1)
+                                                                                                         or (bool(meta.get('subtitle')) and normalize_title_text(gen_s) == normalize_title_text(meta.get('subtitle'))
+                                                                                                             and normalize_title_text(gen_s) == normalize_title_text(aud_genre_tagline589(
+                                                                                                                 abs_updates.get('title', title) or '', aud_title, aud_sub, ser_now, meta.get('language') or lang) or '')))
                     if keep586_ and g589_ and g589_ != gen_s.strip() and normalize_title_text(g589_) == normalize_title_text(gen_s) and not meta.get('subtitle') \
                             and not ({'lock_subtitle', 'lock_title'} & set(tags)):
                         # F589: a tagline this run adds takes the series' spelling ('A litRPG Adventure' -> 'A LitRPG Adventure', Rogue Dungeon 2 / 5)
