@@ -661,6 +661,9 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F614 (series field loop round 1, 2026-12-08): drop_duplicate_series' name comparison counts 'vs' / 'vs.' as 'versus' - Alcatraz versus
+  the Evil Librarians #1 also held 'Alcatraz vs. the Evil Librarians' #1 (the other name, 5 books, wins as before). Audit tool
+  tools/field_audit_series.py (group dup_series:on_same_book). tests/test_behaviour_r111.py.
   F613 (2026-12-08, chain inbox 2026-12-07 20:12): unreadable audio the ABS scan reports (user script abs_scan_error_notify, after >= 1 h
   of failed scans) goes to abs_scripts/broken_audio.tsv (epoch, lib_item key from the ABS DB read-only, host path); export_review makes it
   a download order (kind 'incomplete', reason 'unreadable audio: <file>', fix 'download') - the chain's existing repair path, no separate

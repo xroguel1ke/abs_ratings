@@ -2494,6 +2494,7 @@ def drop_duplicate_series(ctx, records):
     num = lambda q: float(q) if re.fullmatch(r"\d+(\.\d+)?", str(q or '').strip()) else None
     def words(n):
         w = re.sub(r"[^a-z0-9\s]", ' ', fold_accents((n or '').lower()).replace("'", '')).split()  # '_' is punctuation too
+        w = ['versus' if t == 'vs' else t for t in w]  # F614 (series loop round 1): 'Alcatraz vs. the Evil Librarians' = '... versus ...'
         while w and w[0] in LEADING_ARTICLES: w = w[1:]
         return ' '.join(w)
     changed = 0
