@@ -3616,6 +3616,19 @@ def placeholder_publisher(name):
     """A publisher value that is Audible's placeholder text ('ZZZ – Series Advisor Placeholder')."""
     return bool(re.search(r'(?i)\bplaceholder\b|^\s*zzz\b', str(name or '')))
 
+# F624 (publisher loop round 1, 2026-12-08): the publisher of a foreign-market or comic edition on an ENGLISH recording - the 2026-11-15 word
+# list plus clear foreign-market names ('Hayabusa' = German manga imprint, 'Panini España', Spanish / Portuguese / Italian / Dutch / Swedish
+# house words). Egmont stays out (Egmont UK publishes English books). Audible's value must not be such a publisher itself (_NEW).
+FOREIGN_EDITION_PUB_RE = re.compile(r"(?i)\b(?:verlag|editorial|[ée]ditions?|edizioni|ediciones|editora|editrice|uitgeverij|f[öo]rlag|j'ai lu|bastei|"
+                                    r"l[üu]bbe|heyne|goldmann|piper|carlsen|argon|hayabusa|panini|espa[ñn]a|comics?)\b")
+FOREIGN_EDITION_NEW_RE = re.compile(r"(?i)\b(?:verlag|editorial|[ée]ditions?|edizioni|ediciones|editora|editrice|uitgeverij|f[öo]rlag|hayabusa|"
+                                    r"panini|espa[ñn]a|comics?)\b")
+# F624: a print / self-publishing placeholder ('Independently Published' = the print edition's KDP value) is no audiobook publisher
+PRINT_PLACEHOLDER_PUB_RE = re.compile(r'(?i)^\s*(?:independently[- ]published|independent publisher|createspace\b.*|self[- ]?published|'
+                                      r'kindle direct publishing|kdp)\s*$')
+# F624: a format tag at the END of a publisher ('Oakhill Publishing (CD)') - the CD / MP3 edition's listing
+PUB_FORMAT_TAG_RE = re.compile(r'(?i)\s*[(\[]\s*(?:(?:audio[\s-]*)?(?:cd|mp3|cassette)|audio(?:[\s-]*book)?)\s*[)\]]\s*$')
+
 def get_audible_api(asin, domain):
     """Query the Audible catalog API for one marketplace.
     Returns a result dict in the same shape as the web scraper, 'missing' if the product
@@ -9110,12 +9123,26 @@ def process_queue(work_queue, history, failed, recheck):
                             log_updates.append(f"Publisher: '{meta['publisher']}' -> '{abs_updates['publisher']}' (spaces)")
                         elif new_pub and same_recording(abs_dur, meta.get('narrators'), aud_data) and new_pub != meta.get('publisher') \
                                 and (map_language(meta.get('language') or lang) or '').lower() in ('english', '') \
-                                and re.search(r"(?i)\b(?:verlag|editorial|[ée]ditions?|edizioni|j'ai lu|bastei|l[üu]bbe|heyne|goldmann|piper|carlsen|argon|comics?)\b", meta['publisher']) \
-                                and not re.search(r"(?i)\b(?:verlag|editorial|[ée]ditions?|edizioni|comics?)\b", new_pub):
+                                and FOREIGN_EDITION_PUB_RE.search(meta['publisher']) and not FOREIGN_EDITION_NEW_RE.search(new_pub):
                             # publisher loop 2026-11-15: an English recording with the publisher of a foreign or comic edition ("J'ai Lu" on
                             # The Sword of Shannara, 'S. Fischer Verlag', 'NORMA EDITORIAL', 'Marvel Comics Group') - the recording's publisher
                             abs_updates['publisher'] = new_pub
                             log_updates.append(f"Publisher: '{meta.get('publisher')}' -> '{new_pub}' (publisher of another edition)")
+                        elif lib_ok_ and new_pub and meta.get('publisher') and PRINT_PLACEHOLDER_PUB_RE.search(meta['publisher']) \
+                                and same_recording(abs_dur, meta.get('narrators'), aud_data) \
+                                and not PRINT_PLACEHOLDER_PUB_RE.search(new_pub) and not placeholder_publisher(new_pub):
+                            # F624: 'Independently Published' (the print edition's KDP value, Casual Farming 3) - Audible's same recording names
+                            # the audiobook's publisher (like an Audible placeholder, F72)
+                            abs_updates['publisher'] = new_pub
+                            log_updates.append(f"Publisher: '{meta.get('publisher')}' -> '{new_pub}' (print placeholder)")
+                        elif lib_ok_ and meta.get('publisher') and PUB_FORMAT_TAG_RE.search(meta['publisher']):
+                            # F624: 'Oakhill Publishing (CD)' (The Inheritance) - the CD edition's listing: Audible's same recording names the
+                            # publisher, else the value without the format tag
+                            fmt_new_ = new_pub if new_pub and same_recording(abs_dur, meta.get('narrators'), aud_data) \
+                                and not PUB_FORMAT_TAG_RE.search(new_pub) and not placeholder_publisher(new_pub) else PUB_FORMAT_TAG_RE.sub('', meta['publisher']).strip()
+                            if fmt_new_ and fmt_new_ != meta['publisher']:
+                                abs_updates['publisher'] = fmt_new_
+                                log_updates.append(f"Publisher: '{meta['publisher']}' -> '{fmt_new_}' (format tag)")
                     elif new_pub and not meta.get('publisher'): logging.info(f"        🔒 Publisher Update Skipped (Locked): '{new_pub}'")
 
                     if 'lock_year' not in tags:

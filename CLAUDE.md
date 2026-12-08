@@ -661,6 +661,17 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F624 (publisher loop round 1, 2026-12-08): four set publishers no repair caught (audit p126). (1) the foreign-edition repair (English
+  book, Audible's SAME recording names another house) knew 'Panini España' / 'Hayabusa' (German manga imprint) not: word list now
+  FOREIGN_EDITION_PUB_RE (+ hayabusa, panini, españa, ediciones, editora, editrice, uitgeverij, förlag; Egmont not - Egmont UK is English);
+  Audible's value must not match FOREIGN_EDITION_NEW_RE. (2) a print / self-publishing placeholder ('Independently Published',
+  'CreateSpace', 'Self-published', KDP; PRINT_PLACEHOLDER_PUB_RE) -> Audible's publisher of the same recording (Casual Farming 3 ->
+  Wolfe Locke), like the Audible placeholder (F72); without Audible it stays. (3) a format tag at the end ('(CD)', '(MP3)', '(Audio)',
+  '(Audiobook)'; PUB_FORMAT_TAG_RE): Audible's same recording names the publisher (The Inheritance: 'Oakhill Publishing (CD)' ->
+  HarperCollins), else the tag is cut. A merely different house (UK imprint vs Audible's US one) still stays; German books keep German
+  houses; lock_publisher respected; (2)+(3) behind NEW_RULES_LIBRARY like the HTML / spaces repairs. Library impact (real book step,
+  publisher fed from the 2026-11-15 product snapshot): exactly the 4 books. Live: all 4 Audible products carry the publisher (API
+  product_attrs) - no product page needed. tests/test_behaviour_r126.py.
   F623 (year loop round 1, 2026-12-08): Hardcover's EARLIER first release was dropped when ONE of its two year checks failed, so the book
   kept Audible's release of this recording (audit p123 'vs_hc:skipped_differs'). Causes: (1) the title check compared the title the run
   STARTED with - a title cleaned in the same run ('How to Train Your Dragon: How to Break a Dragon's Heart', 'Artemis Fowl Movie Tie-In
