@@ -661,6 +661,14 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F619 (narrators loop NC2, 2026-12-08): narr_list_fix (e) + _narr_short_of: in a book whose Audible product is the SAME recording
+  (same_recording), an ABS narrator that is Audible's name for one of its narrators minus middle names / initials (first + last word
+  match; the first word may be one letter off when both have 6+ letters, Katherine / Katharine) takes Audible's form (narrator_canonical)
+  when exactly one Audible narrator fits, it is not in the list yet and the library has it at least as often as the ABS form
+  (_narr_lib_n). Not for Full Cast / placeholders, not when ABS already equals Audible ('Will Watt', 'Justin James'), not for another
+  middle name (two people), not for another recording; locks as F618. Stain + Jackson 'Laurie Winkel' -> 'Laurie Catherine Winkel'
+  (9 vs 2 books), A Reaper at the Gates 'Katherine McEwan' -> 'Katharine Lee McEwan'. Impact (whole library, real step): exactly
+  these 3 books. tests/test_behaviour_r117.py.
   F618 (narrators loop round 1, 2026-12-08): narr_list_fix in the book step's one-spelling pass (lib_ok_, lock_narrators / lock_metadata /
   lock_all respected, only when no other narrator rule wrote) fixes 4 audit GAPs no helper caught: (a) a name Audible's SAME recording
   (same_recording) spells one word off (narr_variant) takes the library's dominant form (>= 3 books, more than the ABS form) whatever the

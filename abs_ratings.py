@@ -6571,12 +6571,27 @@ def _narr_word_diff(a, b):
     ta, tb = fold_accents_s(a or '').lower().split(), fold_accents_s(b or '').lower().split()
     return next(re.sub(r'[^a-z]', '', x) for x, y in zip(ta, tb) if x != y)
 
+def _narr_short_of(x, b):
+    """F619: x is b minus middle names / initials ('Laurie Winkel' / 'Laurie Catherine Winkel', 'Katherine McEwan' / 'Katharine Lee McEwan'):
+    the last word the same, x's middle words in b's in order, b has more words; the first word the same or - 6+ letters, same first
+    letter - one letter off."""
+    w = lambda n: [t for t in (re.sub(r'[^a-z]', '', t) for t in fold_accents_s(n or '').lower().split()) if t]
+    tx, tb = w(x), w(b)
+    if len(tx) < 2 or len(tb) <= len(tx) or tx[-1] != tb[-1] or len(tx[-1]) < 2: return False
+    f, g = tx[0], tb[0]
+    if f != g and not (len(f) >= 6 and len(g) >= 6 and f[0] == g[0] and _edits(f, g) <= 1): return False
+    it_ = iter(tb[1:-1])
+    return all(m in it_ for m in tx[1:-1])
+
 def narr_list_fix(names, aud_narr=None, authors=None, same_rec=False):
     """F618 (narrators loop round 1, 2026-12-08): conservative per-name cleanup of a narrator list. Returns (list, reasons).
     (b) two spellings of ONE person in the list ('Joy Osmanksi' + 'Joy Osmanski', Shadow of the Fox): the rare one goes - only when the
         dominant library form has >= 3 books, the other only this one, and the differing word has >= 6 letters ('Mark' / 'Mary', 'Karen' / 'Karin' never);
     (a) same recording on Audible (same_rec) spells a name one letter off ('Jonathan' / 'Johnathan McClain', Illuminae - narr_respell
         needs equal lists, Audible lists 11 names): the library's dominant form (>= 3 books, more than the ABS form), whatever the lengths;
+    (e) F619: same recording on Audible names this narrator WITH middle names / initials ('Laurie Winkel' / 'Laurie Catherine Winkel',
+        Stain + Jackson; 'Katherine McEwan' / 'Katharine Lee McEwan', A Reaper at the Gates): Audible's form when exactly one of its
+        narrators fits (_narr_short_of), it is not in the list yet and the library has it at least as often as the ABS form;
     (c) 'Various' / 'Unknown' & co. next to real names go ('Dominic Hoffman, Various', The Starless Sea) - 'Full Cast' stays (F370);
     (d) a book AUTHOR in the list goes only when Audible's same recording lists real narrators WITHOUT him and another listed narrator of
         that recording stays ('Steven Pacey, Joe Abercrombie', Sharp Ends). Author-narrated books (Audible lists the author) stay."""
@@ -6595,6 +6610,12 @@ def narr_list_fix(names, aud_narr=None, authors=None, same_rec=False):
             c_ = [b for b in aud_narr if real(b) and narr_fold(b) not in have_ and narr_variant(x, b)]
             if len(c_) == 1 and _narr_lib_n(c_[0]) >= 3 and _narr_lib_n(c_[0]) > _narr_lib_n(x):
                 out[i] = narrator_canonical(c_[0]); why.append(f"'{x}' -> '{out[i]}' (spelling of Audible's same recording and the library)")
+        for i, x in enumerate(list(out)):  # (e) F619
+            if not real(x) or narr_fold(x) in {narr_fold(b) for b in aud_narr}: continue
+            have_ = {narr_fold(y) for y in out}
+            c_ = [b for b in aud_narr if real(b) and _narr_short_of(x, b)]
+            if len(c_) == 1 and narr_fold(c_[0]) not in have_ and _narr_lib_n(c_[0]) >= max(1, _narr_lib_n(x)):
+                out[i] = narrator_canonical(c_[0]); why.append(f"'{x}' -> '{out[i]}' (full name on Audible's same recording, the library's form)")
     if any(real(n) for n in out) and any(n and name_key(n) in NARR_DROP_PH for n in out):  # (c)
         why.append(f"{[n for n in out if n and name_key(n) in NARR_DROP_PH]} next to real names")
         out = [n for n in out if not (n and name_key(n) in NARR_DROP_PH)]
