@@ -523,6 +523,15 @@ def user_dropped(key, kind):
     e = USER_DROPS.get(key) if isinstance(USER_DROPS.get(key), dict) else {}
     return {str(x).lower() for x in (e.get(kind) or [])}
 
+def without_user_dropped_series(key, new_series, cur_series):
+    """F636: the planned series list without the series you removed from this book (user_drops 'series'); a series the book
+    still holds stays (never removed by this). Returns the list (the same object when nothing is dropped)."""
+    dr = user_dropped(key, 'series')
+    if not dr: return new_series
+    have = {str(x.get('name') or '').lower() for x in cur_series or []}
+    out = [x for x in new_series or [] if str(x.get('name') or '').lower() not in dr or str(x.get('name') or '').lower() in have]
+    return new_series if len(out) == len(new_series or []) else out
+
 GENRE_SERIES_DROPS_FILE = os.path.join(SCRIPT_DIR, 'genre_series_drops.json')  # key -> big genre + sub-genres the series check removed
 GENRE_SERIES_DROPS = {}
 GENRE_LADDERS = {}
@@ -10094,6 +10103,16 @@ def process_queue(work_queue, history, failed, recheck):
                     if 'lock_subtitle' in tags and 'subtitle' in abs_updates:
                         # F204 (parallel review round 2, 2026-12-02): four subtitle rules checked only lock_title
                         abs_updates.pop('subtitle'); log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
+                    if 'series' in abs_updates and (k636_ := without_user_dropped_series(key, abs_updates['series'], meta.get('series'))) != abs_updates['series']:
+                        # F636 (user 2026-12-09, 'Hoid's Travails' on The Fires of December): a series you removed is never added again
+                        # (the folder rule re-added it from the folder name); one the book still holds is not touched
+                        logging.info(f"        ⏭️ Series not added (you removed it): {', '.join(sorted({x['name'] for x in abs_updates['series'] if x not in k636_}))}")
+                        log_updates[:] = [x for x in log_updates if not x.startswith('Series:')]
+                        cur636_ = [(x.get('name'), str(x.get('sequence') or '')) for x in (meta.get('series') or []) if x.get('name')]
+                        if [(x['name'], str(x.get('sequence') or '')) for x in k636_] == cur636_: abs_updates.pop('series')
+                        else:
+                            abs_updates['series'] = k636_
+                            log_updates.append("Series: " + (", ".join(f"'{x['name']}'" + (f" #{x['sequence']}" if x.get('sequence') else '') for x in k636_) or '(none)'))
                     meta_ok_ = True
                     if abs_updates:
                         logging.info(f"        🛠️ Meta Updates{' (DRY_RUN, not saved)' if DRY_RUN else ''}:")

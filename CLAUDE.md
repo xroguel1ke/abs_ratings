@@ -661,6 +661,9 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F636 (user 2026-12-09, Hoid's Travails): a series you removed (user_drops.json 'series', per book) is never added again - helper
+  without_user_dropped_series, applied right before the metadata write (the folder rule re-added 'Hoid's Travails' on The Fires of
+  December from its folder name). A series the book still holds is not touched. tests/test_f636_user_dropped_series.py.
   F635 (import 2026-12-09, Zone War #1): title_drops_volume no longer keeps a title whose number sits only in a series label glued after
   Audible's title ('Zone War: Zone War Series, Book 1' -> Audible 'Zone War'): the volume IS named like the series (helper
   number_only_in_label, also in the existing-book glued-subtitle rule keeps_num). Real numbers
