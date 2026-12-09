@@ -257,6 +257,7 @@ RATING_SYMBOL_SETS['stars_dark'] = RATING_SYMBOL_SETS['yellow_stars']  # short-l
 RATING_LABELS = os.getenv('RATING_LABELS', 'en').lower()         # en | de
 RATING_POSITION = os.getenv('RATING_POSITION', 'top').lower()    # top | bottom of the description
 RATING_MIN_COUNT = int(os.getenv('RATING_MIN_COUNT', 0) or 0)    # a source with fewer ratings is not shown
+RATING_LINKS = os.getenv('RATING_LINKS', 'true').lower() == 'true'  # F637 web UI switch: the line icons link to the source's book page
 LABELS = {'en': {'head': 'Ratings & Infos', 'overall': 'Overall', 'performance': 'Performance', 'story': 'Story', 'rating': 'Rating'},
           'de': {'head': 'Bewertungen & Infos', 'overall': 'Gesamt', 'performance': 'Sprecher', 'story': 'Geschichte', 'rating': 'Bewertung'}}
 # Audible marketplaces. ABS may have matched a book in any of them (e.g. audible.co.uk), so all are checked
@@ -450,6 +451,12 @@ RE_BLOCK_HEAD = re.compile(r'^(Audible|Goodreads|Hardcover) \(')  # first line o
 BLOCK_RULE = '─' * 3
 BLOCK_END = '─' * 15
 RE_RATING_BLOCK = re.compile(r'(?s)(?:<br\s*/?>\s*)*(?:⭐|─{3,})\s*(?:Ratings|Bewertungen)\b.*?<br\s*/?>\s*(?:⭐|─{3,})(?=\s*(?:<|$))(?:\s|<br\s*/?>)*')  # top or bottom, EN or DE head
+# F637 (user 2026-12-09): the line icons (🏆 🎙️ 📖) of a source may be a link to its book page - '<a href="URL" target="_blank">🏆</a>'
+# (ABS's sanitizer keeps href / target of an 'a'). Every reader of the block accepts the plain and the linked icon.
+RATING_ICON_PAT = r'(?:<a\b[^>]*>\s*)?(?:🏆|🎙️|🎙|📖)(?:\s*</a>)?'
+RE_ICON_LEAD = re.compile(r'^(<a\b[^>]*>\s*)?(🏆|🎙️|🎙|📖)(\s*</a>)?(?= )')  # the icon at the start of one rating line
+RE_A_OPEN = re.compile(r'<a\b(?:[^>]*?\bhref\s*=\s*(["\'])(.*?)\1)?[^>]*>', re.I)  # an opening 'a' tag and its href
+RE_SAFE_HREF = re.compile(r'https://[^\s"\'<>&]+')
 RE_CLEAN_TITLE = re.compile(r'(?i)\b(unabridged|abridged|audiobook|graphic audio|dramatized adaptation)\b|[\(\[].*?[\)\]]')
 RE_VOL = re.compile(r'(?i)(?:\b(?:book|vol\.?|volume|part|no\.?|band|teil|folge|tome|libro|tomo)|#)\s*(\d+(?:\.\d+)?)')  # F314: Band/Teil/Tome  # F298: 'Vol. 4.5' is ONE volume (was {4, 5})
 RE_TEXT_RATING = re.compile(r'([0-9]+[.,]?[0-9]*)\s*(?:out of|von)\s*5\s*(?:stars|Sternen)', re.IGNORECASE)
@@ -6415,8 +6422,10 @@ def description_replaceable(own, audible):
     return None
 
 def normalize_desc(d):
-    """Compare descriptions independent of how ABS stores them ('<br />' vs '<br>', '&amp;' vs '&')."""
+    """Compare descriptions independent of how ABS stores them ('<br />' vs '<br>', '&amp;' vs '&'). F637: a link counts by its href
+    only (ABS's sanitizer may drop / reorder the other attributes - otherwise every run would write the block again)."""
     d = html_lib.unescape(d or '')
+    d = RE_A_OPEN.sub(lambda m_: f'<a href="{m_.group(2)}">' if m_.group(2) is not None else '<a>', d)
     return re.sub(r'\s+', ' ', re.sub(r'<br\s*/?>', '<br>', d)).strip()
 
 def strip_rating_block(desc):
@@ -6435,6 +6444,72 @@ def parse_rating_block(desc):
         elif cur and line: out[cur].append(line)
     return {k: '<br>'.join(v) for k, v in out.items()}
 
+def rating_url(src, d):
+    """F637: the page of the rating actually shown - Audible: https://<store>/pd/<ASIN> of the product whose ratings are used ('ratings_from':
+    the released edition, F262 Hanging Tree), '?ipRedirectOverride=true' on every store but .de (audible.com sends German visitors to
+    .de otherwise); Goodreads: the book page found ('url', query dropped); Hardcover: hardcover.app/books/<slug>. None when unknown."""
+    if not isinstance(d, dict): return None
+    if src == 'Audible':
+        asin = str(d.get('ratings_from') or d.get('asin') or '').strip()
+        dom = str((d.get('ratings_domain') if d.get('ratings_from') else None) or d.get('domain') or '').strip().lower()
+        if not re.fullmatch(r'[A-Z0-9]{10}', asin) or not re.fullmatch(r'www\.audible\.[a-z]{2,3}(?:\.[a-z]{2})?', dom): return None
+        return f"https://{dom}/pd/{asin}" + ('' if dom == 'www.audible.de' else '?ipRedirectOverride=true')
+    if src == 'Goodreads':
+        u = re.split(r'[?#]', str(d.get('url') or '').strip())[0]
+        return u if re.fullmatch(r'https://www\.goodreads\.com/book/show/\d+[\w.\-]*', u) else None
+    if src == 'Hardcover':
+        sl = str(d.get('slug') or '').strip()
+        return f"https://hardcover.app/books/{sl}" if re.fullmatch(r'[a-z0-9][a-z0-9\-]*', sl) else None
+    return None
+
+def link_icon(icon, url):
+    """F637: the line icon as a link to url (RATING_LINKS on and a safe https URL), else the plain icon."""
+    return f'<a href="{url}" target="_blank">{icon}</a>' if RATING_LINKS and url and RE_SAFE_HREF.fullmatch(url) else icon
+
+def relink_line(line, url=None):
+    """F637: one rating line with the icon in the form RATING_LINKS asks for. A link the line already has stays (it was written with
+    this rating); a line without one takes url (the cached page of the source). Off: always the plain icon. Other lines unchanged."""
+    m = RE_ICON_LEAD.match(line or '')
+    if not m: return line
+    old = None
+    if m.group(1) and m.group(3) and (h_ := RE_A_OPEN.match(m.group(1))) and h_.group(2) is not None:
+        old = html_lib.unescape(h_.group(2)).strip()
+        if not RE_SAFE_HREF.fullmatch(old): old = None
+    return link_icon(m.group(2), old or url) + line[m.end():]
+
+def cached_rating_urls(key, asin=None):
+    """F637: {source: page URL} from the caches only (no request) - for recycled lines and tools/block_links.py. Audible: the stored
+    product (source_state 'aud') when it is still the book's ASIN or the related edition of an 'other_edition' book (the rule of the
+    rating-only pass); Goodreads: goodreads_cache.json; Hardcover: hardcover_cache.json's slug."""
+    out = {}
+    aud = (SOURCE_STATE.get(key) or {}).get('aud') or {}
+    if aud and (not asin or str(aud.get('asin') or '') == str(asin) or (RESULTS.get(key) or {}).get('status') == 'other_edition'):
+        if u := rating_url('Audible', aud): out['Audible'] = u
+    if u := rating_url('Goodreads', {'url': GR_CACHE.get(key)}): out['Goodreads'] = u
+    if u := rating_url('Hardcover', HC_CACHE.get(key) or {}): out['Hardcover'] = u
+    return out
+
+def relink_block(block, links):
+    """F637: the rating block with only its icons' link form changed (relink_line per source section, links: {source: url}); every other
+    character stays as it is (no label / symbol / frame change)."""
+    parts = re.split(r'(<br\s*/?>)', block or '')
+    cur = None
+    for i in range(0, len(parts), 2):
+        seg = parts[i]; st = seg.lstrip(); lead = seg[:len(seg) - len(st)]
+        if st.startswith(('⭐', '─')) and not RE_ICON_LEAD.match(st): cur = None; continue
+        if m := RE_BLOCK_HEAD.match(st): cur = m.group(1); continue
+        if cur: parts[i] = lead + relink_line(st, (links or {}).get(cur))
+    return ''.join(parts)
+
+def relink_description(desc, key, asin=None):
+    """F637 (one-time library pass, tools/block_links.py): the description with the rating block's icons in the RATING_LINKS form from
+    cached data, or None when nothing changes. The same helpers as the normal run (relink_line, cached_rating_urls)."""
+    m = RE_RATING_BLOCK.search(desc or '')
+    if not m: return None
+    nb = relink_block(m.group(0), cached_rating_urls(key, asin))
+    new = desc[:m.start()] + nb + desc[m.end():]
+    return new if normalize_desc(new) != normalize_desc(desc) else None
+
 def r1(v):
     """F279 (parallel review round 5): ONE rounding (half up) for the number AND the symbols - round(4.25, 1) gave 4.2 while the symbols
     showed 4 1/2 (89 books)."""
@@ -6449,14 +6524,14 @@ def source_lines(src, d):
     if RATING_MIN_COUNT and int(d.get('count', 0) or 0) < RATING_MIN_COUNT: return None
     if src == 'Audible':
         if int(d.get('count', 0) or 0) <= 0: return None
-        lines = [f"Audible ({d.get('count')}):"]
-        if v := d.get('overall'): lines.append(f"🏆 {moon_rating(r1(v))} {r1(v)} / 5 - {L['overall']}")
-        if v := d.get('performance'): lines.append(f"🎙️ {moon_rating(r1(v))} {r1(v)} / 5 - {L['performance']}")
-        if v := d.get('story'): lines.append(f"📖 {moon_rating(r1(v))} {r1(v)} / 5 - {L['story']}")
+        lines = [f"Audible ({d.get('count')}):"]; u_ = rating_url(src, d)  # F637: all three icons link to the same product page
+        if v := d.get('overall'): lines.append(f"{link_icon('🏆', u_)} {moon_rating(r1(v))} {r1(v)} / 5 - {L['overall']}")
+        if v := d.get('performance'): lines.append(f"{link_icon('🎙️', u_)} {moon_rating(r1(v))} {r1(v)} / 5 - {L['performance']}")
+        if v := d.get('story'): lines.append(f"{link_icon('📖', u_)} {moon_rating(r1(v))} {r1(v)} / 5 - {L['story']}")
         return lines
     if src in ('Hardcover', 'Goodreads') and (not d.get('count') or not is_valid_rating(d.get('val'))): return None  # F280: no 'Goodreads (0):' header
     lines = [f"{src} ({d.get('count', 0)}):"]
-    if (v := d.get('val')) and is_valid_rating(v): lines.append(f"🏆 {moon_rating(r1(v))} {r1(v)} / 5 - {L['rating']}")
+    if (v := d.get('val')) and is_valid_rating(v): lines.append(f"{link_icon('🏆', rating_url(src, d))} {moon_rating(r1(v))} {r1(v)} / 5 - {L['rating']}")
     return lines
 
 # user 2026-11-17 ("very carefully, it must not break my descriptions"): advertising lines in FRONT of Audible's text. Only the FIRST
@@ -6529,18 +6604,20 @@ def strip_runtime_tail(html):
     return rest if len(_plain_text(rest)) >= DESC_MIN_LEN else html
 
 
-def _refresh_line(text):
+def _refresh_line(text, url=None):
     """F281 (parallel review round 5): a recycled rating line kept its old labels (EN after a switch to DE) and symbols - both follow the
-    current settings; symbols from the line's own number (also repairs old half-up rounding rows)."""
+    current settings; symbols from the line's own number (also repairs old half-up rounding rows). F637: the icons' link form follows
+    RATING_LINKS (relink_line; url = the cached page of this source, used when the line has no link yet)."""
     L = LABELS.get(RATING_LABELS, LABELS['en'])
     for o in LABELS.values():
         for k_ in ('overall', 'performance', 'story', 'rating'):
             if o[k_] != L[k_]: text = re.sub(rf'(/ 5 - ){re.escape(o[k_])}(?=$|<)', lambda m_: m_.group(1) + L[k_], text)
-    return re.sub(r'((?:🏆|🎙️|🎙|📖) )(\S+?) (\d+(?:\.\d+)?)(?= / 5)', lambda m_: f"{m_.group(1)}{moon_rating(r1(m_.group(3)))} {r1(m_.group(3))}", text)
+    text = re.sub(rf'({RATING_ICON_PAT} )(\S+?) (\d+(?:\.\d+)?)(?= / 5)', lambda m_: f"{m_.group(1)}{moon_rating(r1(m_.group(3)))} {r1(m_.group(3))}", text)
+    return '<br>'.join(relink_line(x_.strip(), url) for x_ in re.split(r'<br\s*/?>', text))
 
-def build_description(current_desc, fresh, old):
+def build_description(current_desc, fresh, old, links=None):
     """fresh: {source: data from this run}, old: {source: text from the existing block} (kept if nothing new).
-    Sources appear in RATING_ORDER."""
+    Sources appear in RATING_ORDER. links (F637): {source: cached page URL} for recycled lines without a link (cached_rating_urls)."""
     lines = [f"{BLOCK_RULE} {LABELS.get(RATING_LABELS, LABELS['en'])['head']} {BLOCK_RULE}"]
     for src in RATING_ORDER:
         if new := source_lines(src, fresh.get(src)): lines += new
@@ -6548,7 +6625,7 @@ def build_description(current_desc, fresh, old):
             continue  # F354: a recycled line below the minimum (source not asked this run) - F281 only covered fresh data
         elif fresh.get(src) and RATING_MIN_COUNT and int(fresh[src].get('count', 0) or 0) < RATING_MIN_COUNT: continue  # F281: below the minimum now - no old line
         elif old.get(src):
-            stats['recycled'] += 1; lines.append(_refresh_line(old[src]))  # F281: current labels and symbols
+            stats['recycled'] += 1; lines.append(_refresh_line(old[src], (links or {}).get(src)))  # F281: current labels and symbols
 
     clean_d = RE_RATING_BLOCK.sub('', current_desc)
     clean_d = re.sub(r'(?s)^\s*\*\*Audible\*\*.*?---\s*\n*', '', clean_d)  # F282: only the old block at the start, never the user's text
@@ -7157,7 +7234,7 @@ def rewrite_block(block, swap):
     # the symbols of one rating line: after the line icon (🏆 🎙️ 📖), before the value - 1-5 of them (sets without an empty one)
     # F283 (parallel review round 5): symbol-for-symbol left 1-4 symbols when the old set had no empty one - rebuilt from the line's number
     tgt_ = next((t_ for t_ in RATING_SYMBOL_SETS.values() if set(swap.values()) <= set(t_)), None)  # the set the symbols go to
-    nb = re.sub(f'((?:🏆|🎙️|🎙|📖) )((?:{tok}){{1,5}}) (\\d+(?:\\.\\d+)?)(?= /)', lambda x: f"{x.group(1)}{moon_rating(r1(x.group(3)), tgt_)} {r1(x.group(3))}", block)
+    nb = re.sub(f'({RATING_ICON_PAT} )((?:{tok}){{1,5}}) (\\d+(?:\\.\\d+)?)(?= /)', lambda x: f"{x.group(1)}{moon_rating(r1(x.group(3)), tgt_)} {r1(x.group(3))}", block)
     # the old '⭐' frame becomes the line frame (head and end line)
     nb = re.sub(r'^((?:<br\s*/?>\s*)*)⭐\s*((?:Ratings|Bewertungen)[^<]*?)\s*(?=<br)', lambda x: f"{x.group(1)}{BLOCK_RULE} {x.group(2)} {BLOCK_RULE}", nb)
     nb = re.sub(r'(<br\s*/?>\s*)⭐(?=\s*(?:<|$))', lambda x: x.group(1) + BLOCK_END, nb)
@@ -7483,7 +7560,7 @@ def remove_ratings_pass():
         if not gone: continue
         if 'lock_description' in expand_locks(item_tags(it)):
             n_locked += 1; logging.info(f"  🔒 {meta.get('title')}: description locked, ratings kept"); continue
-        nb_ = build_description('', {}, {k: v for k, v in old.items() if k not in REMOVE_RATINGS})
+        nb_ = build_description('', {}, {k: v for k, v in old.items() if k not in REMOVE_RATINGS}, cached_rating_urls(key, meta.get('asin')))  # F637
         m_ = RE_RATING_BLOCK.search(cur)  # F284 (parallel review round 5): only the block is replaced - the text around it stays byte for byte
         # F306 (parallel review round 6): the block regex takes the <br>s BEFORE a bottom block - they come back; at the top no extra <br>
         todo.append((key, meta, gone, ((cur[:m_.start()] + nb_ + cur[m_.end():]) if m_.start() == 0 else
@@ -8024,7 +8101,7 @@ def rating_only_pass(item, key, idx, total):
         for src_ in [s_ for s_ in ('Goodreads', 'Hardcover') if rating_removed(key, s_)]: fresh_[src_] = None; old_.pop(src_, None)  # F237
         if locals().get('hc_drop_'): old_.pop('Hardcover', None)  # F277
         if locals().get('gr_gone_'): old_.pop('Goodreads', None)  # F274
-        final = build_description(cur, fresh_, old_)  # Audible line stays as it is
+        final = build_description(cur, fresh_, old_, cached_rating_urls(key, meta.get('asin')))  # Audible line stays as it is (F637: its link form follows RATING_LINKS)
         if normalize_desc(final) != normalize_desc(cur) and abs_update(iid, key, title, {'description': final}, meta, 'ratings'):
             logging.info(f"      -> ✅ {'WOULD UPDATE (DRY_RUN)' if DRY_RUN else 'SUCCESS'}: ratings block (+{', '.join(n for n, d in (('Goodreads', gr_data), ('Hardcover', hc_data)) if d)})")
             stats['success'] += 1
@@ -8616,7 +8693,8 @@ def process_queue(work_queue, history, failed, recheck):
                             and narr_keys(rel.get('narrators_raw')) & narr_keys(aud_data.get('narrators_raw')):
                         # 2026-11-27 The Hanging Tree: the strict search confirmed the unreleased re-release (Tantor 2027) as THIS recording, so its
                         # metadata stays; the ratings come from the released edition with the same narrator (DAW 2017, 3266 ratings)
-                        aud_data = dict(aud_data, **{k_: rel.get(k_) for k_ in ('count', 'overall', 'performance', 'story')}, ratings_from=rel.get('asin'))
+                        aud_data = dict(aud_data, **{k_: rel.get(k_) for k_ in ('count', 'overall', 'performance', 'story')}, ratings_from=rel.get('asin'),
+                                        ratings_domain=rel.get('domain'))  # F637: the link goes to the product whose ratings are shown
                         logging.info(f"        📎 Ratings of the released edition [{rel.get('asin')}] on {rel.get('domain')} (same narrator, runtime "
                                      f"{format_time(rel.get('runtime_sec') or 0)} vs ABS {format_time(abs_dur or 0)}); metadata of {asin} (not released yet) as before")
                         stats['other_edition'] += 1
@@ -10790,10 +10868,11 @@ def process_queue(work_queue, history, failed, recheck):
                     fresh_ = {'Audible': aud_data, 'Goodreads': gr_data, 'Hardcover': hc_data}
                     for src_ in [s_ for s_ in list(fresh_) if rating_removed(key, s_)]:  # F237: 'remove ratings' holds until the source is due again
                         fresh_[src_] = None; old_blocks.pop(src_, None)
-                    final_desc = build_description(base_desc, fresh_, old_blocks)
+                    links_ = cached_rating_urls(key, asin)  # F637: pages of recycled lines (caches; fresh lines carry their own)
+                    final_desc = build_description(base_desc, fresh_, old_blocks, links_)
                     if base_desc != cur_desc and undone_before(key, 'description', final_desc):
                         logging.info("        ↩️ Description text kept: you undid this text before (only the rating block is renewed)")  # F236
-                        final_desc = build_description(cur_desc, fresh_, old_blocks)
+                        final_desc = build_description(cur_desc, fresh_, old_blocks, links_)
 
                     has_aud = bool(aud_data and int(aud_data.get('count', 0)) > 0)
                     has_gr = bool(gr_data)
@@ -11061,7 +11140,7 @@ DEBUG_ENV_KEYS = ['ABS_URL', 'LIBRARY_IDS', 'GOODREADS_ENABLED', 'BATCH_SIZE', '
                   'GR_BLOCK_COOLDOWN', 'GR_MAX_COOLDOWNS', 'RUNTIME_TOLERANCE_PCT', 'RUNTIME_TOLERANCE_MIN', 'FILL_COVERS', 'GENRE_LANGUAGE',
                   'SERIES_MERGE', 'SERIES_LOCK_AFTER_MERGE', 'AUTHOR_NORMALIZE', 'LIBRARY_REPORT', 'NO_RATINGS_RECHECK_DAYS',
                   'GR_MISSING_RECHECK_DAYS', 'SEARCH_PENALTY_SLEEP', 'ABS_TIMEOUT',
-                  'HARDCOVER_ENABLED', 'HARDCOVER_INTERVAL', 'HARDCOVER_PAID', 'GR_BOOK_PAGES', 'GOODREADS_PAGES_PER_RUN', 'GR_IMPERSONATE', 'WORKERS', 'REMOVE_RATINGS', 'RATING_ICONS', 'RATING_LABELS', 'RATING_POSITION', 'RATING_MIN_COUNT', 'GENRE_RULES', 'RUN_MODE', 'MAINTAIN_SAMPLE', 'MANUAL_LOCK_TAG', 'RATING_ORDER', 'EMBED_NEW_BOOKS', 'QUICK_RUN']  # never API_TOKEN
+                  'HARDCOVER_ENABLED', 'HARDCOVER_INTERVAL', 'HARDCOVER_PAID', 'GR_BOOK_PAGES', 'GOODREADS_PAGES_PER_RUN', 'GR_IMPERSONATE', 'WORKERS', 'REMOVE_RATINGS', 'RATING_ICONS', 'RATING_LABELS', 'RATING_POSITION', 'RATING_LINKS', 'RATING_MIN_COUNT', 'GENRE_RULES', 'RUN_MODE', 'MAINTAIN_SAMPLE', 'MANUAL_LOCK_TAG', 'RATING_ORDER', 'EMBED_NEW_BOOKS', 'QUICK_RUN']  # never API_TOKEN
 
 def write_debug_bundle(log_file):
     """One file with everything needed for troubleshooting: settings (no token), the run log, all changes

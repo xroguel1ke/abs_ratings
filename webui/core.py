@@ -69,6 +69,7 @@ FIELDS = [
     ('RATING_ICONS', 'Rating symbols', 'choice:moons|stars|circles|squares|diamonds|yellow_stars|hearts|traffic|green_squares|orange_circles', 'moons', 'For new ratings; "Change all rating symbols" updates existing ones', 'Metadata'),
     ('RATING_LABELS', 'Rating block language', 'choice:en|de', 'en', '', 'Metadata'),
     ('RATING_POSITION', 'Rating block position', 'choice:top|bottom', 'top', '', 'Metadata'),
+    ('RATING_LINKS', 'Rating icons link to the book page', 'bool', True, 'Click 🏆 / 🎙️ / 📖 to open the book on Audible, Goodreads or Hardcover. Existing blocks follow on their next update', 'Metadata'),  # F637
     ('RATING_MIN_COUNT', 'Minimum number of ratings', 'int', 0, 'A source with fewer ratings is not shown (0 = all)', 'Metadata'),
     ('FILL_COVERS', 'Set missing covers', 'bool', True, 'When ABS has no cover: for every ASIN the match accepted (as for ratings)', 'Metadata'),
     ('MATCH_CHAPTERS', 'Take Audible chapters', 'bool', True, "Audible's chapters for files without real chapters, when the runtime fits (no chapters at all: up to 60 s off)", 'Metadata'),
@@ -745,7 +746,7 @@ def other_script_pids(own=None):
             pid = int(os.path.basename(d))
             if pid in (own, os.getpid()): continue
             cmd = open(f'{d}/cmdline', 'rb').read().split(b'\0')
-            if not any(os.path.basename(x.decode(errors='replace')) in ('abs_ratings.py', 'abs_apply.py', 'abs_undo.py', 'chapter_check.py') for x in cmd[1:3]): continue
+            if not any(os.path.basename(x.decode(errors='replace')) in ('abs_ratings.py', 'abs_apply.py', 'abs_undo.py', 'chapter_check.py', 'block_links.py') for x in cmd[1:3]): continue  # F637: the link pass
             if b'GR_BACKGROUND=1' in open(f'{d}/environ', 'rb').read().split(b'\0'): continue
             out.append(pid)
         except (OSError, ValueError): continue

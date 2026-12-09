@@ -88,7 +88,7 @@ def seed(state, key, history_ts=None, audible_ok=False, gr_known=False, hc_known
     if hc_known: book['hardcover'] = {'st': 'found', 'ts': history_ts}
 
 
-AUD_FIELDS = ('asin', 'title_raw', 'subtitle_raw', 'authors_raw', 'narrators_raw', 'runtime_sec', 'domain')
+AUD_FIELDS = ('asin', 'title_raw', 'subtitle_raw', 'authors_raw', 'narrators_raw', 'runtime_sec', 'domain', 'ratings_from', 'ratings_domain')  # F637: ratings_* = link of the shown rating
 
 
 def audible_facts(aud):

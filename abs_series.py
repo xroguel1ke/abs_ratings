@@ -1837,10 +1837,11 @@ def manage_tags(ctx, records):
         for tt in sorted(r.get('_themes') or ()):
             if tt not in new and tt not in NO_THEME_TAGS and tt.lower() not in tdrops.get(f"{r['lib']}_{r['id']}", ()): new.append(tt)  # F351, F425
         # 'Audible 4.5+' (user 2026-11-15): Audible's overall rating of the rating block >= 4.5 with at least 50 ratings; gone when it drops
-        m_ = re.search(r'Audible \((\d+)\):(?:<br\s*/?>|\s)*\S*\s*\S*\s*([\d.]+) / 5 - (?:Overall|Gesamt)', r.get('description') or '')
+        # F637: the icon may be a link ('<a href="..." target="_blank">🏆</a>' - its attributes hold spaces)
+        m_ = re.search(r'Audible \((\d+)\):(?:<br\s*/?>|\s)*(?:<a\b[^>]*>[^<]*</a>|\S*)\s*\S*\s*([\d.]+) / 5 - (?:Overall|Gesamt)', r.get('description') or '')
         # user 2026-11-15: cumulative - a 4.8 book has 'Audible 4.5+', 'Audible 4.7+' and 'Audible 4.8+' (filter 4.7+ = everything >= 4.7)
         # user 2026-11-15: only the HIGHEST level per source (a 4.9 book has 'Audible 4.9+' only), at least 50 ratings for both sources
-        h_ = re.search(r'Hardcover \((\d+)\):(?:<br\s*/?>|\s)*\S*\s*\S*\s*([\d.]+) / 5 - (?:Rating|Bewertung)', r.get('description') or '')
+        h_ = re.search(r'Hardcover \((\d+)\):(?:<br\s*/?>|\s)*(?:<a\b[^>]*>[^<]*</a>|\S*)\s*\S*\s*([\d.]+) / 5 - (?:Rating|Bewertung)', r.get('description') or '')
         for src_, mm_, levels in (('Audible', m_, RATING_TAGS), ('Hardcover', h_, HC_RATING_TAGS)):
             best = max((l for l in levels if mm_ and int(mm_.group(1)) >= 50 and float(mm_.group(2)) >= l), default=None)
             for l in levels:

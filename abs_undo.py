@@ -58,7 +58,10 @@ def forget_written(undone):
 def norm(field, v):
     """Comparable form of an ABS value / journal value (ABS stores '<br />' and '&amp;', sorts lists, adds ids)."""
     import html
-    if field == 'description': return re.sub(r'\s+', ' ', re.sub(r'<br\s*/?>', '<br>', html.unescape(v or ''))).strip()
+    if field == 'description':  # F637: a link counts by its href only (= abs_ratings.normalize_desc; ABS's sanitizer may drop attributes)
+        d_ = re.sub(r'<a\b(?:[^>]*?\bhref\s*=\s*(["\'])(.*?)\1)?[^>]*>', lambda m_: f'<a href="{m_.group(2)}">' if m_.group(2) is not None else '<a>',
+                    html.unescape(v or ''), flags=re.I)
+        return re.sub(r'\s+', ' ', re.sub(r'<br\s*/?>', '<br>', d_)).strip()
     if field in ('authors', 'narrators', 'genres', 'tags'):
         return sorted(str((x.get('name') if isinstance(x, dict) else x) or '').strip().lower() for x in (v or []))
     if field == 'chapters':

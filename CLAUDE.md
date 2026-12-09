@@ -661,6 +661,20 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F637 (user 2026-12-09): the line icons of the rating block link to the source's page of the SHOWN rating - '<a href="URL"
+  target="_blank">🏆</a> ⭐... 4.7 / 5 - Overall' (ABS's sanitizer keeps href / target only; name + count stay plain). Audible: all three
+  icons (🏆 🎙️ 📖) -> https://<store>/pd/<ASIN> of the product whose ratings are used ('ratings_from' / 'ratings_domain' of the F262
+  released edition), '?ipRedirectOverride=true' on every store but .de; Goodreads: the book page found (query dropped); Hardcover:
+  hardcover.app/books/<slug> (rating_url, link_icon). No / unsafe URL -> plain icon. Web UI switch RATING_LINKS (Metadata, default on):
+  off = every block written plain. Recycled lines (relink_line in _refresh_line): a link the line has stays, a line without one takes the
+  cached page (cached_rating_urls: source_state 'aud' only for the book's ASIN or an other_edition result, goodreads_cache, hardcover_cache
+  slug) - so switching on / off converges in one write, never ping-pong. Every reader accepts both forms: RATING_ICON_PAT in _refresh_line
+  and rewrite_block, abs_series manage_tags' rating-tag regex (a hand-linked 🏆 made the tags step plan to drop 'Audible 4.7+' /
+  'Hardcover 4.2+'), parse_rating_block / RE_RATING_BLOCK unchanged (lines split on <br>). normalize_desc and abs_undo.norm compare a link
+  by its href only (ABS may drop / reorder attributes - else an endless rewrite / 'changed since' undo refusal). One-time pass from the
+  caches (no source request): tools/block_links.py --dry | --apply (relink_description = the run's helpers; only the icons change; locks
+  respected; journal source 'block_links', own run id for abs_undo; fingerprints refreshed; refuses while a script runs, re-reads each
+  book before the write; webui other_script_pids counts it as a running script). tests/test_f637_block_links.py.
   F636 (user 2026-12-09, Hoid's Travails): a series you removed (user_drops.json 'series', per book) is never added again - helper
   without_user_dropped_series, applied right before the metadata write (the folder rule re-added 'Hoid's Travails' on The Fires of
   December from its folder name). A series the book still holds is not touched. tests/test_f636_user_dropped_series.py.
