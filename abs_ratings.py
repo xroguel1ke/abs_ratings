@@ -7262,6 +7262,14 @@ def title_drops_volume(cur, new, series):
     # Children of Time' names the book itself after the label, Audible's 'Children of Time' drops nothing
     mt_ = re.search(r'(?i)(?:vol\.?|volume|book|band|teil|part|#)?\s*(\d+(?:\.\d+)?)\s*$', cur or '')
     nums = [mt_.group(1)] if mt_ else []
+    # F635 (import 2026-12-09, 'Zone War: Zone War Series, Book 1' -> Audible 'Zone War' + subtitle 'Zone War Series, Book 1'): the number
+    # sits only in a series label glued AFTER Audible's title - the volume's own name IS the series name, nothing is dropped
+    rest_ = re.match(r'(?i)^' + re.escape((new or '').strip()) + r'\s*[:,\-\u2013\u2014]\s*(.+)$', (cur or '').strip())
+    if rest_:
+        lbl_ = re.sub(r'(?i)[\s,]*(?:(?:vol\.?|volume|book|band|teil|part|#)\s*)?\d+(?:\.\d+)?\s*$', '', rest_.group(1))
+        lbl_ = normalize_title_text(re.sub(r'(?i)\s+(?:series|saga|trilogy|cycle|chronicles|reihe)$', '', lbl_.strip()))
+        if lbl_ and any(isinstance(x, dict) and normalize_title_text(x.get('name') or '') in (lbl_, lbl_ + ' series') for x in series or []):
+            return False
     for x in series or []:
         if not isinstance(x, dict): continue
         # F461 (shadow test 2026-12-03 P6, Mushoku Tensei 8 books): Audible's title 'Mushoku Tensei' is only the FIRST words of the series
