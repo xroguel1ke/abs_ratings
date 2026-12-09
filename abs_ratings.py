@@ -1861,7 +1861,11 @@ def embed_new_books():
             fp_new, files_ = _CA.file_print(new_), os.path.join(SCRIPT_DIR, 'cache', 'chapter_files.json')
             with IO_LOCK:
                 cur_ = rw_json(files_) or {}
-                if fp_new and fp_new != fp_old and cur_.get(key) in (None, fp_old): cur_[key] = fp_new; rw_json(files_, cur_)
+                # F633: only the same recording (length unchanged since fp_old) - a length change is a swap the chapter check must see;
+                # a stored print of an earlier tag state of the same recording is replaced too (else quick mode took the embed for a swap)
+                if fp_new and fp_new != fp_old and EN.same_length_print(fp_old, fp_new) \
+                        and (cur_.get(key) in (None, fp_old) or EN.same_length_print(cur_.get(key), fp_new)):
+                    cur_[key] = fp_new; rw_json(files_, cur_)
                 elif key in cur_ and (err or fp_new == fp_old):  # F506 (round 53): ABS has not rescanned yet - no stale print, the next one is first sight
                     cur_.pop(key, None); rw_json(files_, cur_)
             if clear_ and str((((new_.get('media') or {}).get('metadata') or {}).get('subtitle')) or '').strip():

@@ -14,6 +14,7 @@ from datetime import datetime
 
 import abs_ratings as A
 import chapter_audio as CA
+import embed_new as EN
 from abs_series import load_full_items, expand_locks
 
 AUD_CACHE_FILE = os.path.join(A.SCRIPT_DIR, 'cache', 'audible_chapters.json')
@@ -25,6 +26,7 @@ WORKERS = max(1, int(os.getenv('CHAPTER_WORKERS', 3) or 3))
 # (old) chapters still match Audible's list; CHAPTER_RECHECK=true does that for every book of the run
 FILES_FILE = os.path.join(A.SCRIPT_DIR, 'cache', 'chapter_files.json')
 CHANGED = 'the audio file was replaced since its chapters were checked'
+EMBEDDED_FILE = EN.embedded_file(A.SCRIPT_DIR)  # F633: books abs_ratings embedded (a size-only print change of these is the embed)
 # F631 (user decision 2026-12-08: 'if it can assign the chapters correctly with certainty, it should always happen automatically'): every
 # book with an open 'chapters' review entry gets an alignment attempt in every chapter check that includes it (the nightly follow-up of the
 # scheduled scan, webui.core.chapter_auto_keys); a 'replaced_file' entry is handled as a replaced file each time (was: only in the run that
@@ -219,6 +221,7 @@ def main():
     st = {'redownload': 0, 'checked': 0, 'no_asin': 0, 'locked': 0, 'no_audible': 0, 'ok': 0, 'written': 0, 'kept': 0, 'not_aligned': 0, 'unreadable': 0}
     todo = []
     prints, seen = A.rw_json(FILES_FILE) or {}, {}
+    embedded = EN.load(EMBEDDED_FILE)  # F633
     replaced = set()  # keys of this run whose audio file changed
     force = os.getenv('CHAPTER_RECHECK', '').lower() == 'true'
     open_ch = open_chapter_entries() if AUTO_ALIGN else {}  # F631
@@ -252,6 +255,12 @@ def main():
             # while the book had no ASIN or a doubled listing was never checked as replaced). Stored at the end of a real run: once, not every check
             if fp: seen[key] = fp
             st['checked'] += 1
+            if changed and not force and EN.embed_only_change(key, prints.get(key), fp, embedded):
+                # F633 (2026-12-08): ABS's embed changed only the size - the same recording; its chapters are never moved for that (165 books
+                # had them shifted by seconds up to 25 min). An open chapter entry still gets its F631 attempt as an unchanged book
+                changed = False
+                if key not in open_ch:
+                    st['kept'] += 1; logging.info(f"{title}: ℹ️ same recording (only the embedded tags changed): chapters kept"); continue
             c = cache.get(asin)
             if not c or (time.time() - c.get('ts', 0)) > AUD_CACHE_DAYS * 86400:
                 dom = (results.get(key) or {}).get('domain') or 'www.audible.com'

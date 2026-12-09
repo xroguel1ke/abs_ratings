@@ -280,6 +280,20 @@ def file_print(item):
 def chapter_files_path(data_dir): return os.path.join(data_dir, 'cache', 'chapter_files.json')  # = chapter_check.FILES_FILE
 
 
+def same_length_print(old, new):
+    """F633: two file prints ('size|length') with the same rounded length and another size - the same recording, only re-tagged."""
+    p0, p1 = str(old or '').split('|'), str(new or '').split('|')
+    return len(p0) == 2 and len(p1) == 2 and bool(p0[1]) and p0[1] == p1[1] and p0[0] != p1[0]
+
+
+def embed_only_change(key, old, new, embedded):
+    """F633 (2026-12-08: quick mode took 165 embedded books for replaced files and moved their chapters on the SAME recording by seconds
+    up to 25 min): ABS's embed rewrites the tags - the file SIZE changes, its length does not. A print change of a book abs_ratings
+    embedded (embedded.json) with the same rounded length is that embed, no file the chain replaced (a chain swap changes the length).
+    (embedded.json holds only the embed time, chapter_files.json no time - so the rule is: embedded + same length.)"""
+    return bool(old and new and old != new and key in (embedded or {}) and same_length_print(old, new))
+
+
 def refresh_chapter_fingerprints(session, abs_url, data_dir, keys, dry=False, log=print):
     """Fingerprints in cache/chapter_files.json for the given books (lib_item keys) from ABS's current item - as the quick-mode embed
     does after its rescan, so the next chapter check / quick mode does not take embedded files for files the chain replaced. For an embed

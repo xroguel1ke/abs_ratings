@@ -1017,6 +1017,7 @@ def chapter_auto_keys(s, listing=None):
     keys = [x['key'] for x in (q if isinstance(q, list) else []) if isinstance(x, dict) and x.get('kind') == 'chapters'
             and x.get('status', 'open') == 'open' and x.get('key')]
     prints = _load_json(CHAPTER_FILES, {})
+    emb, upd = EN.load(EN.embedded_file(CONFIG_DIR)), {}  # F633
     ipaths = _load_json(os.path.join(CONFIG_DIR, 'item_paths.json'), {})
     ipaths = ipaths if isinstance(ipaths, dict) else {}
     for lib in [l.strip() for l in (s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if l.strip()]:
@@ -1025,9 +1026,13 @@ def chapter_auto_keys(s, listing=None):
         for it in items or []:
             k, fp = f"{lib}_{it.get('id')}", file_print(it)
             if not fp or not isinstance(prints, dict) or k not in prints or prints[k] == fp: continue
+            if EN.embed_only_change(k, prints[k], fp, emb): upd[k] = fp; continue  # F633: our embed (same length), no replaced file
             old_p = (ipaths.get(k) or [None])[0]
             if old_p and it.get('path') and old_p != it.get('path'): continue  # F318: another folder behind the entry - no in-place swap
             keys.append(k)
+    if upd:  # F633: the embedded file's print is stored - no chapter run for it
+        try: cur_ = _load_json(CHAPTER_FILES, {}); cur_ = cur_ if isinstance(cur_, dict) else {}; cur_.update(upd); _save_json(CHAPTER_FILES, cur_)
+        except (OSError, RuntimeError): pass
     return list(dict.fromkeys(keys))
 
 
@@ -1096,6 +1101,7 @@ def quick_poll(s):
     # failed try) gets another quick run once it is ready - the script embeds at its end; never after 24 h in ABS (files on the array)
     emb_on = bool(s.get('EMBED_NEW_BOOKS')) and not s.get('DRY_RUN')
     emb_done, emb_tries = (EN.load(EN.embedded_file(CONFIG_DIR)), EN.load(EN.tries_file(CONFIG_DIR))) if emb_on else ({}, {})
+    emb_all = emb_done if emb_on else EN.load(EN.embedded_file(CONFIG_DIR))  # F633: also with the switch off (books embedded before)
     emb_queue = _load_json(os.path.join(CONFIG_DIR, 'review_queue.json'), []) if emb_on else []
     emb_dec = queue_decisions() if emb_on else {}  # F546 (round 84): a decided entry (still 'open' in the queue file) blocks only an unwritten accept
     emb_pend = EN.pending_keys(CONFIG_DIR) if emb_on else set()  # F548
@@ -1120,6 +1126,7 @@ def quick_poll(s):
                 fp = file_print(it)
                 if not fp: continue
                 if k not in prints: add[k] = fp  # first sight: the file the book has now
+                elif prints[k] != fp and EN.embed_only_change(k, prints[k], fp, emb_all): add[k] = fp  # F633: our embed (only the size), no swap
                 elif prints[k] != fp and _quick['tried'].get(k) != fp:
                     # F318 (parallel review round 7): ANOTHER folder behind the entry (ABS handed it to a new import) is no in-place swap - the
                     # full run's moved-item guard decides; a chapter check would compare the new audio with the old book's chapters
