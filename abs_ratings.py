@@ -7253,6 +7253,15 @@ def identity_subtitle(sub, series, lang=None, aud_series=None):
         return label_subtitle_keep(s) or ''  # F472: a real subtitle in label form keeps its real part
     return s
 
+def number_only_in_label(cur, new, series):
+    """F635 (import 2026-12-09, 'Zone War: Zone War Series, Book 1' -> Audible 'Zone War' + subtitle 'Zone War Series, Book 1'): the number
+    sits only in a series label glued AFTER Audible's title - the volume's own name IS the series name, nothing is dropped. True = take new."""
+    rest_ = re.match(r'(?i)^' + re.escape((new or '').strip()) + r'\s*[:,\-\u2013\u2014]\s*(.+)$', (cur or '').strip())
+    if not rest_ or not (new or '').strip(): return False
+    lbl_ = re.sub(r'(?i)[\s,]*(?:(?:vol\.?|volume|book|band|teil|part|#)\s*)?\d+(?:\.\d+)?\s*$', '', rest_.group(1))
+    lbl_ = normalize_title_text(re.sub(r'(?i)\s+(?:series|saga|trilogy|cycle|chronicles|reihe)$', '', lbl_.strip()))
+    return bool(lbl_) and any(isinstance(x, dict) and normalize_title_text(x.get('name') or '') in (lbl_, lbl_ + ' series') for x in series or [])
+
 def title_drops_volume(cur, new, series):
     """F454 (shadow test 2026-12-03 P5, 'Hell Mode - Volume 1' -> Audible's 'Hell Mode'): Audible's title of a new book is only the name of
     one of the book's series while the current title carries that series' own number - taking it would drop the volume. True = keep."""
@@ -7262,14 +7271,7 @@ def title_drops_volume(cur, new, series):
     # Children of Time' names the book itself after the label, Audible's 'Children of Time' drops nothing
     mt_ = re.search(r'(?i)(?:vol\.?|volume|book|band|teil|part|#)?\s*(\d+(?:\.\d+)?)\s*$', cur or '')
     nums = [mt_.group(1)] if mt_ else []
-    # F635 (import 2026-12-09, 'Zone War: Zone War Series, Book 1' -> Audible 'Zone War' + subtitle 'Zone War Series, Book 1'): the number
-    # sits only in a series label glued AFTER Audible's title - the volume's own name IS the series name, nothing is dropped
-    rest_ = re.match(r'(?i)^' + re.escape((new or '').strip()) + r'\s*[:,\-\u2013\u2014]\s*(.+)$', (cur or '').strip())
-    if rest_:
-        lbl_ = re.sub(r'(?i)[\s,]*(?:(?:vol\.?|volume|book|band|teil|part|#)\s*)?\d+(?:\.\d+)?\s*$', '', rest_.group(1))
-        lbl_ = normalize_title_text(re.sub(r'(?i)\s+(?:series|saga|trilogy|cycle|chronicles|reihe)$', '', lbl_.strip()))
-        if lbl_ and any(isinstance(x, dict) and normalize_title_text(x.get('name') or '') in (lbl_, lbl_ + ' series') for x in series or []):
-            return False
+    if number_only_in_label(cur, new, series): return False
     for x in series or []:
         if not isinstance(x, dict): continue
         # F461 (shadow test 2026-12-03 P6, Mushoku Tensei 8 books): Audible's title 'Mushoku Tensei' is only the FIRST words of the series
@@ -8845,6 +8847,7 @@ def process_queue(work_queue, history, failed, recheck):
                         # 'Dragon's Kin' (a real title) of 'Dragon's Kin: Dragonriders of Pern, Book 16' is fine
                         keeps_num = not (any(re.search(rf'(?<![\d.]){re.escape(q_)}(?![\d.])', title) and not re.search(rf'(?<![\d.]){re.escape(q_)}(?![\d.])', new_t) for q_ in own_q_)
                                          and any(normalize_title_text(s_.get('name') or '').startswith(normalize_title_text(new_t)) for s_ in (meta.get('series') or [])))
+                        keeps_num = keeps_num or number_only_in_label(title, new_t, meta.get('series') or [])  # F635: 'Zone War: Zone War Series, Book 1'
                         if 'lock_title' in tags: logging.info(f"        🔒 Title Update Skipped (Locked): '{new_t}'")
                         elif not keeps_num:  # title loop 2026-11-15: 'Mushoku Tensei: Jobless Reincarnation, Vol. 5' -> 'Mushoku Tensei' loses the volume
                             logging.info(f"        ⏭️ Title kept: '{new_t}' would lose the volume number")
