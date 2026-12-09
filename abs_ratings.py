@@ -1853,7 +1853,7 @@ def embed_new_books():
             logging.warning(f"   ⚠️ '{title}': metadata not embedded ({err}) - try {n_}/{EN.MAX_TRIES}{', given up' if n_ >= EN.MAX_TRIES else ', tried again at the next poll'}")
             continue
         EN.mark_embedded(SCRIPT_DIR, key)
-        journal_change(iid, key, title, 'file_tags', None, {'asin': md_.get('asin'), 'subtitle_cleared': clear_, 'backup': True}, 'embed')
+        journal_change(iid, key, title, 'file_tags', None, {'asin': md_.get('asin'), 'subtitle_cleared': clear_, 'backup': False}, 'embed')  # F634
         with IO_LOCK: OUR_WRITTEN.add(key)  # the rescan stamps the item: its fingerprint is refreshed (no 'manual update' next run)
         logging.info(f"   🏷️ '{title}': metadata embedded into the audio file")
         try:  # the embed changed the file size: new fingerprint, so quick mode does not take it for a file the chain replaced

@@ -4,8 +4,8 @@ Why: ABS reads the audio tags at every library scan; a value abs_ratings correct
 (file_tag_subtitle: 41 subtitles ping-ponged). New books are still on the cache disk until the mover runs at night, so their files are
 rewritten right after abs_ratings checked them - only books added to ABS < 24 h ago (never array files).
 
-ABS does the writing itself (POST /api/tools/item/<id>/embed-metadata?forceEmbedChapters=1&backup=1: a backup of the original file
-goes to ABS's metadata folder), then the book is rescanned. Dependency-free (no abs_ratings import): abs_ratings.py runs it at the end
+ABS does the writing itself (POST /api/tools/item/<id>/embed-metadata?forceEmbedChapters=1&backup=0 - F634, user 2026-12-09: no backup
+copy on the main cache disk; ABS writes a temp file next to the original and swaps it in), then the book is rescanned. Dependency-free (no abs_ratings import): abs_ratings.py runs it at the end
 of a quick-mode run, the web UI (webui/core.py quick_poll) uses the same checks to start a retry run for a book that had to wait.
 """
 import json, os, re, sys, time
@@ -244,7 +244,7 @@ def embed_book(session, abs_url, iid, sleep=None, monotonic=None, wait_sec=None)
                                  (f.get('metadata') or {}).get('size')) for f in af)) or None
         except Exception: return None
     before_ = _stamps()
-    r = session.post(f"{abs_url}/api/tools/item/{iid}/embed-metadata", params={'forceEmbedChapters': '1', 'backup': '1'}, timeout=60)
+    r = session.post(f"{abs_url}/api/tools/item/{iid}/embed-metadata", params={'forceEmbedChapters': '1', 'backup': '0'}, timeout=60)  # F634: no backup copy (main cache)
     if r.status_code != 200: return False, f"embed request refused (HTTP {r.status_code}: {str(getattr(r, 'text', ''))[:120]})"
     t0, mine = monotonic(), None
     while True:

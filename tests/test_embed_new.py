@@ -88,10 +88,10 @@ def test_eligible_book_is_embedded_and_scanned_once(monkeypatch):
     json.dump({KEY: '1000|3600'}, open(os.path.join(cfg, 'cache', 'chapter_files.json'), 'w'))  # the print before the embed
     A.embed_new_books()
     assert embeds(abs_) == [f'{A.ABS_URL}/api/tools/item/{IID}/embed-metadata'] and len(scans(abs_)) == 1
-    assert abs_.posts[0][1] == {'forceEmbedChapters': '1', 'backup': '1'}
+    assert abs_.posts[0][1] == {'forceEmbedChapters': '1', 'backup': '0'}  # F634: no backup copy on the main cache
     assert KEY in json.load(open(os.path.join(cfg, 'embedded.json')))
     (iid, key, title, field, old, new, source), = journal
-    assert (field, source, new['asin'], new['backup']) == ('file_tags', 'embed', 'B000000001', True)
+    assert (field, source, new['asin'], new['backup']) == ('file_tags', 'embed', 'B000000001', False)
     assert json.load(open(os.path.join(cfg, 'cache', 'chapter_files.json')))[KEY] == '1100|3600'  # no chapter run for the embedded file
     assert KEY in A.OUR_WRITTEN
     A.embed_new_books()  # second time: already embedded

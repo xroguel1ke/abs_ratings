@@ -661,6 +661,9 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   verified_recording / the new-book path), lock_title respected; case and words still count. Audit group title_folder_sanitised.
   Synthetic goldens (17990 fixture items, Audible titles from the recordings): 0 changes, no expect_title conflict. Library impact (real
   book step, 2 passes = stable) 1 title (Chrysalis 5). tests/test_behaviour_r108.py.
+  F634 (user 2026-12-09): the automatic embed of new books (embed_new.embed_book) asks ABS for NO backup copy (backup=0): each copy
+  (~1 GB/book) landed on the main cache disk (metadata/cache/items). The embed is still checked (wait for ABS's task, rescan); a
+  broken file can be fetched again by the chain. Journal 'backup': False. tests/test_embed_new.py.
   F633 (embed taken for a replaced file, 2026-12-08): quick mode (webui quick_poll) detects a replaced audio file by its print 'size|round(length)'
   in cache/chapter_files.json; ABS's embed-metadata (EMBED_NEW_BOOKS, embed_new.py) rewrites the tags - only the SIZE changes. Prints the
   quick-mode embed had not refreshed (stored print of an earlier tag state, F506 pop before ABS's rescan, embeds outside quick mode) made
