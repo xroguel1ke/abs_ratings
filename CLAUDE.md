@@ -675,6 +675,14 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   caches (no source request): tools/block_links.py --dry | --apply (relink_description = the run's helpers; only the icons change; locks
   respected; journal source 'block_links', own run id for abs_undo; fingerprints refreshed; refuses while a script runs, re-reads each
   book before the write; webui other_script_pids counts it as a running script). tests/test_f637_block_links.py.
+  F638 (chain 2026-12-10, 'Bog Standard Isekai 1 - Scarred' +22.6 min: chapter 34 twice, the >1.5x too-long check missed it): a file
+  > DUP_MIN_EXCESS (120 s) longer than Audible's edition has its pauses searched for audio twice (chapter_audio.repeated_span: >= 20
+  consecutive pauses over >= 120 s recur at one shift with equal spacing and lengths; by day only cached pauses). repeated_audio counts
+  it only when the shift explains the extra length (0.8-1.25 x excess) -> review 'too_long' + redownload_flag kind 'too_long' (chain
+  repair_ok: within 120 s of Audible). Not cleared by the chapters-fit clear in the same run (ch_dup_); the 'too_long' entry is swept
+  when the pauses were read and repeat nothing or the file is no longer > 120 s longer. Library scan 2026-12-10 (2666 cached files): 12
+  repeats, 4 explain the extra length (Book That Wouldn't Burn, Heaven's River, Shadow Scale, House of Sky and Breath); repeats with ~0
+  extra (LitRPG re-used screens: Guardian Guild, Columbus Day, Awakener ...) and Cujo / Runebound Professor (opening again later) not flagged.
   F636 (user 2026-12-09, Hoid's Travails): a series you removed (user_drops.json 'series', per book) is never added again - helper
   without_user_dropped_series, applied right before the metadata write (the folder rule re-added 'Hoid's Travails' on The Fires of
   December from its folder name). A series the book still holds is not touched. tests/test_f636_user_dropped_series.py.

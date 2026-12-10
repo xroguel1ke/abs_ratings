@@ -2107,6 +2107,23 @@ def audio_chapters(iid, key, title, item_data, abs_chs, abs_dur, aud_ch, source=
         return True, why
     return False, 'write failed'
 
+DUP_MIN_EXCESS = 120  # F638: seconds a file must be longer than Audible's edition before its pauses are searched for audio twice (constant)
+
+def repeated_audio(item_data, excess):
+    """F638: ((start_s, span_s, pauses, shift_s), True) when one stretch of the file's audio comes again right after itself and that
+    repeat explains the file's extra length over Audible's edition (shift within 0.8-1.25 x the excess: Scarred 25.2 min for +22.6 min,
+    Heaven's River 25.0 for +25.9). A repeat that does not explain it (a re-used status screen or recap of a LitRPG, 0 min extra: The
+    Guardian Guild, Columbus Day) never counts. (None, read) otherwise - read: the pauses were known (by day only the cached ones)."""
+    import chapter_audio as CA
+    if not CA.available(): return None, False
+    try: sil = CA.book_silences(item_data, SILENCE_CACHE_DIR)
+    except Exception as e:
+        logging.warning(f"        ⚠️ Pause analysis failed: {type(e).__name__}: {e}"); return None, False
+    if sil is None: return None, False
+    r = CA.repeated_span(sil)
+    if not r or not 0.8 * excess <= r[3] <= 1.25 * excess: return None, True
+    return (r[1], r[2] - r[1], r[0], r[3]), True
+
 SAME_CH_WHY = "the book's chapters are Audible's on the file's pauses already"  # audio_chapters: nothing written, nothing to write (constant)
 RE_CREDITS_CH = re.compile(r'(?i)^\s*(?:opening|end|closing)\s+credits\s*$')
 DRIFT_MARKS_WHY = "the file's own marks are Audible's chapters"
@@ -8763,6 +8780,7 @@ def process_queue(work_queue, history, failed, recheck):
 
                 ch_done_ = False  # chapters written in this run (the review entry 'no chapters' is then obsolete)
                 ch_checked_ = ch_incomplete_ = False  # chapter/length checks ran / found the file incomplete (2026-11-26: stale 'incomplete' entries)
+                ch_dup_ = dup_settled_ = False  # F638: audio twice in the file / the length check settled that it is not
                 auth_wr_ = False  # the co-author step wrote the authors in this run (the order step then waits for the next run)
                 co_late = None  # co-authors to add once Hardcover had its say on roles (see 'user 2026-11-24' below)
                 nb_sub_ = False  # F416: the new-book title rule ran (verified recording) - an empty subtitle may come from Hardcover
@@ -10308,6 +10326,19 @@ def process_queue(work_queue, history, failed, recheck):
                             more_ = round((abs_dur - rt_) / 60)
                             logging.info(f"        ⚠️ The audio is {more_} min longer than Audible's edition ({round(rt_ / 60)} min): review list")
                             add_review(key, title, 'too_long', str(more_), f"the audio is {more_} min longer than Audible's edition of {round(rt_ / 60)} min - content twice, a collection or another edition?")
+                        elif rt_ and abs_dur and abs_dur - rt_ > DUP_MIN_EXCESS and CHAPTER_AUDIO:
+                            dup_, dup_read_ = repeated_audio(item_data, abs_dur - rt_)
+                            if dup_:
+                                # F638 (chain 2026-12-10, 'Bog Standard Isekai 1 - Scarred' +22.6 min: chapter 34 twice): the file's own
+                                # pauses show the extra length is one stretch of audio twice - a damaged release; the chain fetches a clean one
+                                more_ = round((abs_dur - rt_) / 60); ch_dup_ = True
+                                why_d = (f"{dup_[1] / 60:.0f} min of audio from {format_time(dup_[0])} are in the file twice "
+                                         f"({dup_[2]} pauses repeat {format_time(dup_[3])} later)")
+                                logging.info(f"        ⚠️ The audio is {more_} min longer than Audible's edition: {why_d} - review list + redownload")
+                                add_review(key, title, 'too_long', str(more_), f"the audio is {more_} min longer than Audible's edition of {round(rt_ / 60)} min: {why_d}")
+                                redownload_flag(key, item_data, 'too_long', f"the file is {more_} min longer than Audible's edition: {why_d}")
+                            else: dup_settled_ = dup_read_
+                        elif rt_ and abs_dur and abs_dur - rt_ <= DUP_MIN_EXCESS: dup_settled_ = True
                         poor = chapters_poor(abs_chs, abs_dur)
                         ch_checked_ = True  # the chapter/length checks ran: an 'incomplete' entry they no longer raise is obsolete
                         if poor and 'lock_chapters' in tags: logging.info("        🔒 Chapters not replaced (locked)")
@@ -10973,8 +11004,9 @@ def process_queue(work_queue, history, failed, recheck):
                              # only goes when the file is as long as Audible's edition too (the 5 min of the check), not because its chapters fit
                              | ({'incomplete'} if ch_checked_ and not ch_incomplete_ and not ((aud_data or {}).get('runtime_sec') and abs_dur
                                                                                                and abs_dur < aud_data['runtime_sec'] - 300) else set())
+                             | ({'too_long'} if ch_checked_ and dup_settled_ else set())  # F638: the file's pauses repeat nothing (or it is not longer)
                              | ({'description'} if 'lock_description' not in tags else set()), chapters_written=bool(ch_done_))  # F403; the description step runs for every unlocked book
-                if ch_checked_ and not ch_incomplete_ and (ch_done_ or not chapters_poor((item_data.get('media') or {}).get('chapters') or [], abs_dur)):
+                if ch_checked_ and not ch_incomplete_ and not ch_dup_ and (ch_done_ or not chapters_poor((item_data.get('media') or {}).get('chapters') or [], abs_dur)):
                     # 2026-11-26: the file (e.g. replaced by the chain) has fitting chapters now; 'incomplete' only goes when it is as long as Audible's
                     rt_ = (aud_data or {}).get('runtime_sec')
                     redownload_clear(key, None if (rt_ and abs_dur and abs_dur >= rt_ - 300) else {'chapters'})

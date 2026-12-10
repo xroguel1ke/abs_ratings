@@ -174,6 +174,37 @@ def book_silences(item_data, cache_dir):
     return out
 
 
+def repeated_span(sil, min_shift=30.0, tol=0.2, len_tol=0.15, min_run=20, min_span=120.0):
+    """F638 (chain 2026-12-10, 'Bog Standard Isekai 1 - Scarred': chapter 34 twice in the file, 22.6 min longer than Audible): the
+    longest stretch of CONSECUTIVE pauses that recurs at one constant shift D with the same spacing and the same pause lengths =
+    the same audio twice. Candidate shifts come from pauses whose next three gaps look alike (0.1 s), each is then checked pause by
+    pause. Scarred: 199 pauses over 1202 s again 1512 s later. Speech does not repeat its pause pattern by chance (20 pauses in a row
+    within 0.2 s). Returns (pauses, first_start_s, last_start_s, shift_s) for a run of >= min_run pauses over >= min_span, else None."""
+    st = [float(a) for a, b in sil or []]; ln = [float(b) - float(a) for a, b in sil or []]; n = len(st)
+    if n < 2 * min_run: return None
+    g = [st[i + 1] - st[i] for i in range(n - 1)]
+    idx = {}
+    for i in range(n - 3): idx.setdefault((round(g[i] * 10), round(g[i + 1] * 10), round(g[i + 2] * 10)), []).append(i)
+    hist = {}
+    for v in idx.values():
+        if len(v) > 50: continue  # a gap pattern that common (music, regular beats) says nothing
+        for x in range(len(v)):
+            for y in range(x + 1, len(v)):
+                if (d := st[v[y]] - st[v[x]]) >= min_shift: hist[round(d * 10)] = hist.get(round(d * 10), 0) + 1
+    best = None
+    for b, c in sorted(hist.items(), key=lambda z: -z[1])[:8]:
+        if c < 5: break
+        d0, run, i0 = b / 10, 0, 0
+        for i in range(n):
+            j = bisect.bisect_left(st, st[i] + d0 - tol)
+            if j < n and abs(st[j] - st[i] - d0) <= tol and abs(ln[j] - ln[i]) <= len_tol:
+                if not run: i0 = i
+                run += 1
+                if best is None or run > best[0]: best = (run, st[i0], st[i], d0)
+            else: run = 0
+    return best if best and best[0] >= min_run and best[2] - best[1] >= min_span else None
+
+
 def _tail(n, k, p):
     """P(X >= k) for X ~ Binomial(n, p): how likely k chapter starts hit a pause by chance."""
     if k <= 0: return 1.0
