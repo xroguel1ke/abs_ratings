@@ -758,6 +758,32 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F648 (corpus test 2026-12-11 batch 3, genres - reviews review300_h2 / _t4 cat. H + nits N): (1) a bare one-level NON-fiction main root
+  ('History', 'Biographies & Memoirs', NF_MAIN646) joins the ladders of a book without fiction ladders only when the book confirms it
+  (abs_series.bare_nf_main648: another ladder names History / Historical resp. a Biographies / Memoirs node, or - B&M only - the title /
+  subtitle says memoir / autobiography / Erinnerungen / Tagebuch, MEMOIR_TEXT648): h2 #295 'A Brief History of Leather' 'Computers &
+  Technology; History & Culture' -> 'History'. Unconfirmed bare roots are cross-listings as often as not (bare History on 'Talking to
+  Strangers', bare B&M on self-help) and stay out. (2) fiction_ladder646: 'Literature & Fiction > Literary History & Criticism' (NF_SHELF648)
+  and the audience roots' own non-fiction shelves (AUDIENCE_NF648: Biographies, Science & Technology, Geography & Cultures, Religions, Teen's
+  History & Culture / Politics, Society & Current Events / Health, Lifestyle & Relationships / Religion & Spirituality) are no fiction
+  ladders - as fiction they made every other non-fiction leaf a 'topic' (books ended with root names: 'Politics & Social Sciences; Social
+  Sciences'). (3) "Children's Audiobooks > History > Asia" / '> Biographies > X' make History / Biographies & Memoirs the main genre of a
+  non-fiction book (like F646's roots; h2 #119). (4) names: 'Biographies' (Islam / Teen / Children's / Biografien leaf) = 'Biographies &
+  Memoirs' (h2 #99, #195; single_step_genre keeps 'Comedy & Humor > Biographies & Memoirs' as before - Humorous stays), 'Australia &
+  Oceania' = 'Australia, New Zealand & Oceania' (h2 #216). (5) Westerns: Audible.de has no Western shelf for novels - genre_hints adds
+  'Westerns' when the title / subtitle / series names say it (WESTERN_TEXT648: 'G. F. Unger Western 3', 'A Classic Western Adventure',
+  'Western-Klassiker'; never 'Western Front / World / Europe / Shore / New York') on a book with a fiction ladder (h2 #237; Unger's
+  Thriller / Historical Fiction ladders stay - source). NOT done - single cross-listing noise (H: Historical Fiction on a contemporary
+  romance, Investing on The Toyota Way, Law on a gardening book ...): precision study on the whole corpus (both splits, 30,000 books),
+  176 hand-labelled drops over 5 candidate rules - none near 95 %: category_ladders are sorted by category ID (96 %), the order says
+  nothing; thesaurus_subject_keywords are internal flags (la_confidential, AI_edition_inclusion, tandem) on 39 %; fiction ladder alone
+  on a non-fiction book ~55 %, minority non-fiction root ~30 % (with title/summary word support ~20 %), minority fiction root ~15 %,
+  'Historical Fiction' vs a Contemporary ladder ~30 %, 'Biographical Fiction' on a biography ~70 % - Audible's cross-listings are mostly
+  right (essays, letters, novels about real people). A second source (Hardcover votes) would be needed. Also not done: 'Education &
+  Learning > Education' next to a personal-development ladder (121 corpus books, ~96 % noise - not clearly safe), Short Stories on box
+  sets, thin YA 'Krimis & Thriller'. Corpus runs b3g_tr / b3g_ho vs b2m / h2: 341 + 202 books with other genres, no other field, no
+  new finding (+Biographies & Memoirs 302, +History 132, -Biographies 90, -Historical 73, root names out). Library check (snapshots 11-03 + 11-16 with stored products): 0 genre changes; no library title says
+  Western. tests/test_f648_batch3_genres.py.
   F646 [release-year Classics exception switched OFF before deploy: live check found 61 modern library books under Audible's Literature & Fiction > Classics (Circe, Foundryside, LitRPG) - classics_modern646 = Hardcover year when known, else F87 as before] (corpus test 2026-12-11 batch 2, genres - review of 300 imports of run t4): (1) F87 Classics cutoff by the FIRST-PUBLICATION year
   only (user decision): abs_series.classics_modern646(year, Audible release, Hardcover year) - a year that only repeats the recording's
   release keeps Audible's Classics (Tolstoy's Resurrection 2026 recording was 'Thriller; Psychological'); Hardcover's first release decides
@@ -798,6 +824,39 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   English translation in [..] from a German book's series name (series_name_lang644; '[publication order]' stays). '(gekürzt)' /
   '(Abridged)' stay (F179). Hardcover's series fill skips '<own title> Collection/Series/...' (own_title_series644, The Kite Runner).
   Not done: ALL-CAPS titles (acronyms / German noun case not provable), 'Spice up the holidays ...' (imperative ad, no general form).
+  F647 (corpus batch 3, manual review of 300 holdout imports run h2, review300_h2.md cat. B-G, M, O): (O) audible_result reads Audible's
+  title / subtitle / author / narrator / series / publisher names HTML-unescaped (_unescape647: '&quot;Mush&quot;', 'R&amp;B'). (G) NARR_NONPERSON647
+  ('uncredited', 'anonymous', 'Old Time Radio', 'Original Radio Broadcast', 'N.N.') is no narrator: never taken from Audible (aud_narr), dropped by
+  narr_list_fix (g) even when nothing is left, part of NARR_PLACEHOLDERS (no matching evidence). (F) nonperson_credit: a company form at the end
+  (_CORP_END647: 'Artful Doodlers Ltd.', 'DK Verlag', 'tonAtelier GmbH & Co KG', 'Audio Up INC.'; case-sensitive 'AG'/'KG') and the publisher
+  without its company words ('Heart Eyes Press' of 'Heart Eyes Press LLC'); 'Original Radio Broadcast' / 'Old Time Radio' are AUTHOR_NO_NAME (alone
+  -> no author). (C, NEW books, title_shop_cut644) a kind / format word after a full stop ('Nordsee Magd. Küstenkrimi', '. Erotisches Hörbuch' + the
+  pitch sentence before it), ': An AFK Book' (Scholastic imprints), 'PREMIUM-BUNDLE - '; title_tagline647: a KDP genre tagline after ': ' ('eine
+  Smalltown MM Romance mit ...', 'Ein Progression-Fantasy-Abenteuer', 'An Emotional Family Drama set in ...', 'A Novel') goes to the EMPTY
+  subtitle like F644's retelling line ('A Short History', 'A Love Story', 'Ein Wintermärchen', 'A New Hope' stay); ' - Ein (neuer) Fall für X'
+  goes when the book has a numbered series; bookword_title647 ('Jo and Riley Book Two The Weight of Light', no series anywhere, number in words
+  only) -> title + series. title_series_tail (library + new; library check 0 titles): the FULL own series name after ' - ' ('Schleier aus Lügen
+  - Bunburry: Ein Idyll zum Sterben'; not when only a pack word is left: 'Gesamtausgabe'), '<own series ending in a digit> <own N>: X' ('Conni
+  15 1: ...'). (B/D, NEW books: new_book_subtitle and the new book's file-tag subtitle via sub_new647, only the OWN series - F373: a sub-series
+  label of another Audible series stays, 'Steel Pack Alphas, Book 1' / 'Natchez 2') abs_series.sub_shop647 (Audible.de edition lines
+  'Gekürzte Hörfassung', 'Ungekürztes Hörbuch', 'Die vollständige Lesung', '(Die) Komplette Reihe (in einem Buch)', 'Das ungekürzte Hörspiel',
+  'Das Original-Hörspiel zum Kinofilm'; an 'Originally published as ...' tail; '(The MIT Press)' / '(... Publishing)' brackets),
+  own_variant_label647 (the own series under a shorter / other spelling + the own number: 'Bibi und Tina 6' on 'Bibi und Tina 1-50', 'Robert
+  Langdon 3' on '... (gekürzt)', 'Gezeitensternsaga 3', 'X, Buch 9' / 'X, Folge 7' / 'Staffel 1' - the label's words all in the series name;
+  the bare Audible.de form '<Name> <N>' also with NO shared word: 'Taxi, Tod und Teufel 15' on 'Mord auf Friesisch' #15; a label naming more
+  than the series, with ':' or a pack word stays: 'Star Trek Vanguard 1', 'Legend of Drizzt: Dark Elf Trilogy, Book 3', "Publisher's Pack 1"),
+  author_sub647 ('A Leo Tolstoy Short Story', 'Ein Porträt von Simon Graf', a person-like author's name alone; 'A Portrait of X' stays), the
+  publisher without company words ('Hypnosis & Subliminal'). (E, NEW books, after the series step) genre_series_label647: an Audible.de series
+  'Ein/Eine ...-Krimi/-Roman/-Thriller' + Audible's subtitle '<Name>, Book/Band N' with the SAME number -> that name ('Ein
+  Wolf-Gestaltwandler-Liebesroman' #2 -> 'Rune Moon Wolves', 'Ein Polarkreis-Krimi' #5 -> 'Die Åre-Morde'). (M, library-wide
+  clean_series_label_subtitle; library check: 0 subtitles) own-series taglines under other spellings: a rank before the hero ('A Detective Hole
+  Novel' on Harry Hole Series, 'A DS George Cross Mystery', _RANK647), genre words around the FULL own name ('A DJ Slaughter Action Adventure
+  Thriller'; 'A Hockey Romance' on Moonshot Hockey stays), 'Ein (neuer) Fall für X' with X's words in a series name (_fall_words647: 'Tempe
+  Brennan (gekürzt)', 'Thomas Andreasson ermittelt', 'Juncker & Kristiansen'), the own tagline + '(<other name>, Book <own N>)' ('An Orphan X
+  Novel (Evan Smoak, Book 4)'). Not done: degrees / honorifics in names (cat. L: name_key would change and break narrator / author matching,
+  'Dr. Block' pen names - F645's reason), 'A Harry Bosch Novel' as SERIES name (series naming, not a subtitle), 'Movers, Shakers, and History
+  Makers' / '(Graphic History: Warriors)' (a series label without any signal), 'Terrifying Towns: Dead Man's Gulch Vol. 3 - ...' (judgement).
+  tests/test_f647_batch3_titles.py.
   Library check (snapshot): no title / series name changes; the new-book-only subtitle cut would match 2 library subtitles (not applied).
   tests/test_f644_batch2_titles.py.
   F636 (user 2026-12-09, Hoid's Travails): a series you removed (user_drops.json 'series', per book) is never added again - helper

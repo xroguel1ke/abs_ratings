@@ -758,6 +758,13 @@ RE_TITLE_HOERSPIEL644 = re.compile(r"(?i)(?:\s*\.\s+|\s+[-–]\s+|\s*\(\s*)(?:da
 RE_TITLE_IMPRINT644 = re.compile(r"(?i)\s*[(\[]\s*(?:scholastic\s+(?:gold|classics|readers?)|(?:penguin|puffin|vintage|oxford\s+world'?s|wordsworth|signet|"
                                  r"everyman'?s|dover\s+thrift|harper\s+perennial)\s+(?:modern\s+)?classics?)\s*[)\]]\s*$")
 RE_TITLE_SHOP644 = re.compile(r"\s*\|\s*[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|de|co\.il|co\.uk|il|io)\b(?:\s*\(\d+\))?")
+# F647 (corpus batch 3, review of 300 holdout imports): KDP / Audible.de shop tails of a NEW book's title - a kind / format word after a full
+# stop ('Nordsee Magd. Küstenkrimi', 'Caffè Latte mit Schuss. Gardasee-Krimi', '... . Erotisches Hörbuch' - then also the pitch sentence
+# before it: 'Ich will es noch mal unanständig! Anregende Geschichten für heiße Nächte'), Scholastic's imprint line (': An AFK Book') and a
+# bundle prefix ('PREMIUM-BUNDLE - Rhetorik, ...')
+RE_TITLE_KIND647 = re.compile(r"(?i)\.\s+(?:[\w-]*(?:krimi|thriller)|(?:erotisches\s+)?h(?:ö|oe)rbuch)\s*$")
+RE_TITLE_IMPRINT647 = re.compile(r"\s*:\s+An?\s+(?:AFK|Graphix|Branches|Acorn)\s+Book\s*$")
+RE_TITLE_BUNDLE647 = re.compile(r"(?i)^\s*premium[-\s]?bundle\s*[-–:]\s+")
 
 
 def title_ad644(tail):
@@ -781,7 +788,49 @@ def title_shop_cut644(t, lang=None):
     if (c_ := RE_TITLE_SHOP644.sub('', x).strip()) != x and len(c_) >= 3: x = c_
     if (c_ := re.sub(r'\s+[-–]\s*$', '', x).strip()) != x and len(c_) >= 3: x = c_
     if (m_ := re.match(r'^(.{3,}?)\s*:\s+(.+)$', x)) and title_ad644(m_.group(2)): x = m_.group(1).strip()
+    # F647: the kind / format word after a full stop, the imprint line, the bundle prefix
+    if (c_ := RE_TITLE_KIND647.sub('', x).strip()) != x and len(re.sub(r'\W', '', c_)) >= 3:
+        x = c_
+        # what is left is a title + a pitch sentence ('Ich will es noch mal unanständig! Anregende Geschichten für heiße Nächte') -> the title
+        if (m_ := re.match(r'^(.{3,}?[!?])\s+[A-ZÄÖÜ][^!?]{8,}$', x)): x = m_.group(1).strip()
+    if (c_ := RE_TITLE_IMPRINT647.sub('', x).strip()) != x and len(re.sub(r'\W', '', c_)) >= 3: x = c_
+    if (c_ := RE_TITLE_BUNDLE647.sub('', x).strip()) != x and len(re.sub(r'\W', '', c_)) >= 3: x = c_[:1].upper() + c_[1:]
     return x
+
+
+# F647 (corpus batch 3: 'Sturmherzen: eine Smalltown MM Romance mit heißen Handwerkern', 'Wiedergeburt des Magus 2: Ein Progression-Fantasy-
+# Abenteuer', 'The Last Happy Summer: An Emotional Family Drama set in Boston during World War Two'): a KDP genre tagline after ': ' in a NEW
+# book's title - an article, at most 8 words, a kind noun (also as the end of a German compound), then at most a short tail ('mit ...',
+# 'set in ...'). It goes to the EMPTY subtitle like F579 / F644's retelling line. History / biography lines ('Ireland: A Short History',
+# 'Baldwin: A Love Story') and 'Deutschland: Ein Wintermärchen' are no such tagline (no kind noun of the list)
+RE_TAGLINE647 = re.compile(r"(?i)^(?P<t>.{3,}?)\s*:\s+(?P<g>(?:an?|ein|eine)\s+(?:[\w'’&-]+\s+){0,8}?[\w'’-]*(?:romance|thriller|krimi|roman|abenteuer|"
+                           r"fantasy|drama|saga|novel|novella|mystery|western|litrpg)(?:\s+(?:mit|voller|set\s+in|in|im|um|aus|f(?:ü|ue)r|of|with|about|for)"
+                           r"\s+[^:()\[\]|]{2,70})?)(?P<b>\s*\([^()]*\b(?:Books?|Series|Band|Buch|Vol\.?|Volume)\b[^()]*\))?\s*$")
+
+
+def title_tagline647(t):
+    """F647: (title, tagline) of such a title, else None (the title part must keep 2+ letters, the tagline no number of its own)."""
+    m = RE_TAGLINE647.match(str(t or '').strip())
+    if not m or len(re.sub(r'\W', '', m.group('t'))) < 2 or re.search(r'\d', m.group('g')) or re.search(r'\s[-–]\s', m.group('g')): return None
+    # a series label bracket after the tagline ('... set in Boston during World War Two (The Days of War Series Book 1)': the bracket cut of
+    # the loop comes later) is no part of the tagline - returned on its own (the series field holds it; a book without series takes it there)
+    return m.group('t').strip(), m.group('g').strip(), (m.group('b') or '').strip().strip('()').strip() or None
+
+
+# F647 (cat. C, 'Jo and Riley Book Two The Weight of Light', no series anywhere): '<series> Book <number> <title>' without a separator - the
+# series name (2-5 capitalised words) + the volume's own title (capitalised, 2+ words); only a number in words ('Two Joe and Charlie Big Book
+# 12 Step Studies' is one title)
+RE_BOOKWORD_TITLE647 = re.compile(r"^(?P<s>(?:[A-Z][\w'’&.-]*\s+(?:(?:and|&|of|the)\s+)?){1,4}?)Book\s+(?P<n>One|Two|Three|Four|Five|Six|"
+                                  r"Seven|Eight|Nine|Ten|Eleven|Twelve)\s+(?P<t>(?:The|A|An|[A-Z][\w'’-]*)\s+\S.{2,})$")
+
+
+def bookword_title647(t):
+    """F647: (title, series, number) of such a title, else None."""
+    m = RE_BOOKWORD_TITLE647.match(str(t or '').strip())
+    if not m or re.search(r'(?i)\bbook\b|[:()\[\]]', m.group('t')): return None
+    from abs_series import _WORD_NUM as _wn
+    n = m.group('n'); n = str(_wn[n.lower()]) if n.lower() in _wn else n
+    return m.group('t').strip(), m.group('s').strip(), n
 
 
 def title_edition_cut639(t, lang=None):
@@ -3762,6 +3811,20 @@ def title_series_tail(title, series, aud_title=None):
             return h
     if (m := re.match(r'^(?P<t>.*[^\W\d_].*?)\s*\((?P<n>\d{1,3})\)\s*$', t)) and num_ok(m.group('n')) and (h := ok_head(m.group('t'))):
         return h
+    # F647 (corpus batch 3): the own series' FULL name after ' - ' ('Schleier aus Lügen - Bunburry: Ein Idyll zum Sterben' on 'Bunburry - Ein
+    # Idyll zum Sterben' #21; punctuation does not count), and '<own series> <own number>: X' when the series name ends in a number itself
+    # ('Conni 15 1: Mein Leben, die Liebe und der ganze Rest' on 'Conni 15' #1 - other '<series> <N>: X' titles are F559 / F574's case)
+    for m in re.finditer(r'\s+[-–—]\s+', t):
+        tail = t[m.end():]
+        if len(n(tail)) >= 6 and any(n(tail) == n(x.get('name')) and str(x.get('sequence') or '').strip() for x in series) and (h := ok_head(t[:m.start()])) \
+                and t[:m.start()].count('(') == t[:m.start()].count(')') and t[:m.start()].count('[') == t[:m.start()].count(']') \
+                and not re.fullmatch(r'(?i)\W*(?:gesamtausgabe|sammelband|omnibus|box\s*set|boxset|bundle|komplettausgabe|complete\s+series|the\s+complete\s+collection)\W*', h):
+            return h
+    for x in series:
+        nm_, q_ = str(x.get('name') or '').strip(), strip_lead0(str(x.get('sequence') or '').strip())
+        if nm_ and q_ and re.search(r'\d$', nm_) and (m := re.match(rf'(?i)^{re.escape(nm_)}\s+0*{re.escape(q_)}\s*:\s+(?P<t>[A-ZÄÖÜ].{{2,}})$', t)) \
+                and (h := ok_head(m.group('t'))) and not re.search(r'(?i)^(?:an?|ein|eine)\s', h):
+            return h
     # audit 2026-11-28 ('The Skies of Pern: Dragonriders of Pern, Book 15', series 'Pern' #15, Audible 'The Skies of Pern'): a '<name>, Book N'
     # label with the book's OWN number after exactly Audible's title - the label's series name need not be the ABS one
     if aud_title and (m := re.match(r'^(.+?)\s*[:,]\s+(.{3,60}?),?\s+(?:Book|Volume|Vol\.|Band)\s+(\w+)\s*$', t, re.I)) \
@@ -3909,8 +3972,11 @@ def format_time(seconds):
         return f"{hours}h {minutes}m"
     return f"{int(seconds // 60)}m {int(seconds % 60)}s"
 
+# F647 (corpus batch 3): credits that name nobody - 'uncredited' / 'anonymous' (Capstone), Radio Spirits' 'Old Time Radio' / 'Original Radio
+# Broadcast' next to the cast: never a narrator (dropped even when nothing is left; never copied from Audible)
+NARR_NONPERSON647 = frozenset({'uncredited', 'anonymous', 'anonym', 'oldtimeradio', 'originalradiobroadcast', 'nn', 'notcredited'})
 NARR_PLACEHOLDERS = frozenset({'fullcast', 'afullcast', 'thefullcastfamily', 'various', 'variousnarrators', 'multiplenarrators', 'variousreaders',
-                               'libraryofcongressrecording', 'unknown', 'unknownnarrator'})
+                               'libraryofcongressrecording', 'unknown', 'unknownnarrator'}) | NARR_NONPERSON647
 # F430 (shadow test 2026-12-03): the CAST placeholders among them - 'Unknown' / 'Library of Congress recording' stand for ONE unnamed reader.
 # A book folder '{Full Cast}' names a cast of more than 3 people (folder rename 2026-11-17)
 NARR_CAST_PH = frozenset({'fullcast', 'afullcast', 'thefullcastfamily', 'various', 'variousnarrators', 'multiplenarrators', 'variousreaders'})
@@ -4238,8 +4304,22 @@ def aud_prefetch(items):
     if n: logging.info(f"Audible: {n} product(s) loaded in bulk ({sum(len(v) for v in by_host.values())} queued books with an ASIN).")
 
 
+def _unescape647(p):
+    """F647 (corpus batch 3, 'The World War II Story of &quot;Mush&quot; Morton'): Audible's catalog sends some text fields HTML-escaped
+    ('&quot;', '&amp;') - title, subtitle, author / narrator / series names and the publisher as plain text (a copy; the answer stays as recorded)."""
+    if not isinstance(p, dict): return p
+    u = lambda x: html_lib.unescape(x) if isinstance(x, str) and '&' in x else x
+    q = dict(p)
+    for f in ('title', 'subtitle', 'publisher_name'):
+        if f in q: q[f] = u(q[f])
+    for f in ('authors', 'narrators'):
+        if isinstance(q.get(f), list): q[f] = [dict(x, name=u(x.get('name'))) if isinstance(x, dict) else x for x in q[f]]
+    if isinstance(q.get('series'), list): q['series'] = [dict(x, title=u(x.get('title'))) if isinstance(x, dict) else x for x in q['series']]
+    return q
+
 def audible_result(p, asin, domain):
     """Catalog product -> result dict (same shape as the web scraper)."""
+    p = _unescape647(p)
     res = {'domain': domain, 'source': 'API', 'page_ok': True, 'title_raw': (p.get('title') or '').strip() or p.get('title'), 'asin': p.get('asin') or asin,
            'authors_raw': [a['name'].strip() for a in (p.get('authors') or []) if str(a.get('name') or '').strip()],
            'authors_asin': [{'name': a.get('name'), 'asin': a.get('asin')} for a in (p.get('authors') or []) if a.get('name') and a.get('asin')],
@@ -4278,6 +4358,14 @@ def audible_result(p, asin, domain):
         if bare_ and (any(_fl646(l_) for l_ in _ml646) or all(_gk643(g_) in _ph643 for g_ in _rg643(['Audiobook'], _ml646, 6, set()) if isinstance(g_, str))):
             ladders += [l_ for l_ in bare_ if l_ and isinstance(l_[0], dict) and _gk643(_cg643(map_genre(l_[0].get('name'), domain) or '') or '') in _mg643
                         and not (map_genre(l_[0].get('name'), domain) in __import__('abs_series').UMBRELLA_NODES and any(_fl646(x_) for x_ in _ml646))]  # F646: no bare 'Comedy & Humor'
+        # F648 (corpus review 2026-12-11 h2 #295, 'A Brief History of Leather': bare 'History' next to 'Computers & Technology > History &
+        # Culture > History' ended as 'Computers & Technology; History & Culture'): a bare NON-FICTION main root (History, Biographies &
+        # Memoirs - NF_MAIN646) stays on a book without any fiction ladder when the book confirms it (abs_series.bare_nf_main648: another
+        # ladder names History / a Biographies node, or the title says 'A Memoir') - a bare root alone is often a cross-listing
+        if bare_ and not any(_fl646(l_) for l_ in _ml646):
+            from abs_series import NF_MAIN646 as _nfm648, bare_nf_main648 as _bnf648
+            ladders += [l_ for l_ in bare_ if l_ and isinstance(l_[0], dict) and map_genre(l_[0].get('name'), domain) in _nfm648 and l_ not in ladders
+                        and _bnf648(map_genre(l_[0].get('name'), domain), _ml646, f"{p.get('title') or ''} | {p.get('subtitle') or ''}")]
     for lad in ladders:
         ladder = {'ladder': lad}
         # Only the finest level of each ladder ('Space Opera' instead of 'Science Fiction & Fantasy' > 'Science Fiction' > 'Space Opera')
@@ -7378,6 +7466,9 @@ def narr_list_fix(names, aud_narr=None, authors=None, same_rec=False):
             c_ = [b for b in aud_narr if real(b) and _narr_short_of(x, b)]
             if len(c_) == 1 and narr_fold(c_[0]) not in have_ and _narr_lib_n(c_[0]) >= max(1, _narr_lib_n(x)):
                 out[i] = narrator_canonical(c_[0]); why.append(f"'{x}' -> '{out[i]}' (full name on Audible's same recording, the library's form)")
+    if any(n and name_key(n) in NARR_NONPERSON647 for n in out):  # (g) F647: 'uncredited' / 'anonymous' / 'Old Time Radio' name nobody
+        why.append(f"{[n for n in out if n and name_key(n) in NARR_NONPERSON647]} is no narrator")
+        out = [n for n in out if not (n and name_key(n) in NARR_NONPERSON647)]
     if any(real(n) for n in out) and any(n and name_key(n) in NARR_DROP_PH for n in out):  # (c)
         why.append(f"{[n for n in out if n and name_key(n) in NARR_DROP_PH]} next to real names")
         out = [n for n in out if not (n and name_key(n) in NARR_DROP_PH)]
@@ -7710,7 +7801,21 @@ def _aud_series_list(aud_series):
     return [{'name': (x.get('name') or '').strip(), 'sequence': str(x.get('part') or '').strip()} for x in aud_series or []
             if isinstance(x, dict) and (x.get('name') or '').strip() and str(x.get('part') or '').strip()]
 
-def new_book_subtitle(sub, folder_series, aud_series, lang=None, title=None, _cut642=True):
+def sub_new647(sub, series, authors=None, publisher=None):
+    """F647 (corpus batch 3, review of 300 holdout imports): a NEW book's subtitle that only says what the shop says - an edition / format
+    line or an imprint bracket / 'Originally published as' tail (abs_series.sub_shop647), a label of the own series under another spelling
+    (own_variant_label647: 'Bibi und Tina 6', 'Taxi, Tod und Teufel 15', 'Der Weg des Waldläufers, Buch 9'), an author credit
+    (author_sub647: 'A Leo Tolstoy Short Story', 'Ein Porträt von Simon Graf') or the publisher ('Hypnosis & Subliminal' of 'Hypnosis &
+    Subliminal LLC'). Returns the subtitle to keep ('' = none)."""
+    from abs_series import sub_shop647, own_variant_label647, author_sub647, _corp_core647
+    if not sub: return sub
+    s = sub_shop647(sub)
+    if not s: return ''
+    if own_variant_label647(s, series) or author_sub647(s, authors): return ''
+    if publisher and len(pc_ := _corp_core647(publisher)) >= 4 and _corp_core647(s) == pc_: return ''
+    return s
+
+def new_book_subtitle(sub, folder_series, aud_series, lang=None, title=None, _cut642=True, authors=None, publisher=None):
     """F450 (shadow test 2026-12-03 P5): the subtitle a NEW book takes from Audible, judged with the folder series AND Audible's series of
     the verified recording. The label checks knew only the folder series: Mort / Hogfather in the folder series 'Death' got 'Discworld,
     Book 4' / '(Discworld Novel 26)', the German Harry Potter (folder 'Harry Potter (Rufus Beck)') 'Harry Potter 4', Casual Farming
@@ -7764,6 +7869,7 @@ def new_book_subtitle(sub, folder_series, aud_series, lang=None, title=None, _cu
     if s and _ol644(s, fs + aud): return ''
     if s and not fs and not any(isinstance(x, dict) and (x.get('name') or '').strip() for x in aud_series or []) and (nl644_ := _nl644(s)) is not None:
         return nl644_[0]
+    if s: s = sub_new647(s, ser, authors, publisher)  # F647 (only the own series: F373 - a sub-series label of another Audible series stays)
     return s
 
 def own_label617(sub, folder_series, aud_series):
@@ -9344,14 +9450,27 @@ def process_queue(work_queue, history, failed, recheck):
                         # F644 (corpus batch 2, 'Lady in the Tower: A Rapunzel retelling with dragons, curses, and daring escape.'): a retelling
                         # tagline glued to the title goes to the EMPTY subtitle (F579: taglines are subtitles), when Audible gives none
                         t644_ = abs_updates.get('title', title) or ''
+                        lbl647_ = None  # F647: a series label bracket that followed a title tagline
+                        # F647 (corpus batch 3): also a KDP genre tagline ('Sturmherzen: eine Smalltown MM Romance mit heißen Handwerkern')
                         if not aud_sub and not meta.get('subtitle') and not ({'lock_subtitle', 'lock_title'} & set(tags)) \
-                                and (rt644_ := RE_RETELLING644.match(t644_)):
+                                and ((rt644_ := RE_RETELLING644.match(t644_)) or (rt644_ := title_tagline647(t644_))):
+                            if isinstance(rt644_, tuple): lbl647_, rt644_ = rt644_[2], re.match(r'^(.*)\x00(.*)$', f"{rt644_[0]}\x00{rt644_[1]}", re.S)
                             new_t = abs_updates['title'] = rt644_.group(1).strip()
                             abs_updates['subtitle'] = re.sub(r'\.(\s*\([^()]*\))?$', r'\1', rt644_.group(2).strip()).strip()  # no full stop before a label bracket
                             log_updates[:] = [x for x in log_updates if not x.startswith('Title:')]
-                            log_updates.append(f"Title: '{title}' -> '{new_t}' (new book, same recording on Audible; the retelling tagline went to the subtitle)")
-                            log_updates.append(f"Subtitle: '' -> '{abs_updates['subtitle']}' (the retelling tagline of the title)")
-                        nb_s_ = new_book_subtitle(aud_sub, meta.get('series') or [], md_raw.get('series'), meta.get('language') or lang, new_t or title)
+                            log_updates.append(f"Title: '{title}' -> '{new_t}' (new book, same recording on Audible; the tagline went to the subtitle)")
+                            log_updates.append(f"Subtitle: '' -> '{abs_updates['subtitle']}' (the tagline of the title)")
+                        # F647 (corpus batch 3, 'Gnadenopfer - Ein Fall für Hanna Ahlander'): the German case formula after ' - ' is the series'
+                        # tagline - it goes from a new book's title when the book HAS a numbered series (the series field holds it)
+                        t647_ = abs_updates.get('title', title) or ''
+                        if 'lock_title' not in tags and (m647_ := re.match(r'(?i)^(.{3,}?)\s+[-–]\s+(?:ein|der)\s+(?:neuer\s+)?fall\s+f(?:ü|ue)r\s+[^\d:()\[\]]{3,60}$', t647_)) \
+                                and any(str((x_ or {}).get('sequence') or '').strip() for x_ in (meta.get('series') or []) + list(abs_updates.get('series') or [])):
+                            abs_updates['title'] = m647_.group(1).strip()
+                            log_updates[:] = [x for x in log_updates if not x.startswith('Title:')]
+                            log_updates.append(f"Title: '{title}' -> '{abs_updates['title']}' (new book; the series' case formula 'Ein Fall für ...' is no part of the title)")
+                        np647_ = (md_raw.get('publisher') or {}).get('name') if isinstance(md_raw.get('publisher'), dict) else md_raw.get('publisher')
+                        nb_s_ = new_book_subtitle(aud_sub, meta.get('series') or [], md_raw.get('series'), meta.get('language') or lang, new_t or title,
+                                                  authors=list(authors or []) + list(aud_data.get('authors_raw') or []), publisher=np647_)
                         if aud_sub and nb_s_ != aud_sub and not meta.get('subtitle'):
                             logging.info(f"        ⏭️ Audible's subtitle '{aud_sub}' {'cut to ' + repr(nb_s_) if nb_s_ else 'not taken'}: a series label (folder / Audible series)")
                         if nb_s_ and not meta.get('subtitle') and 'lock_subtitle' not in tags and 'lock_title' not in tags \
@@ -9377,13 +9496,29 @@ def process_queue(work_queue, history, failed, recheck):
                             n644_ = None
                             if _ol644(cur644_, (meta.get('series') or []) + _aud_series_list(md_raw.get('series'))): n644_ = ''
                             elif no_ser644_ and (nl644_ := _nl644(cur644_)) is not None: n644_ = nl644_[0]
+                            # F647 (corpus batch 3): the new-book subtitle checks (shop / edition line, the own series under another spelling,
+                            # an author credit, the publisher) on the subtitle the file tag gave ('Kommissar Kluftinger 12' on 'Kommissar
+                            # Kluftinger (Ungekürzt)' #12)
+                            elif (n647s_ := sub_new647(cur644_, (meta.get('series') or []) or _aud_series_list(md_raw.get('series')),
+                                                       list(authors or []) + list(aud_data.get('authors_raw') or []), np647_)) != cur644_: n644_ = n647s_
                             if n644_ is not None and n644_ != cur644_:
                                 abs_updates['subtitle'] = n644_
                                 log_updates[:] = [x for x in log_updates if not x.startswith('Subtitle:')]
                                 log_updates.append(f"Subtitle: '{meta['subtitle']}' -> '{n644_}' (a series label, new book)")
                         # F644: the label of a book without any series names its series and number ('The Neville Collection, Book 2',
                         # 'Nonprofit Law Series, Book 1') - it goes into the empty series field (a 'Part' split or a bare label: no number, no series)
-                        lbl644_ = _nl644(aud_sub or meta.get('subtitle') or '') if no_ser644_ else None
+                        bw647_ = bookword_title647(abs_updates.get('title', title)) if no_ser644_ and not ({'lock_title', 'lock_series', 'lock_all'} & set(tags)) else None
+                        if bw647_ and len(normalize_title_text(bw647_[0])) >= 3:
+                            # F647 (corpus batch 3, 'Jo and Riley Book Two The Weight of Light', no series on Audible / ABS / folder): the
+                            # series label glued in front of the title -> the title + the series field
+                            old647_ = abs_updates.get('title', title)
+                            abs_updates['title'] = bw647_[0]
+                            abs_updates['series'] = [{'name': bw647_[1], 'sequence': bw647_[2]}]
+                            no_ser644_ = False
+                            log_updates[:] = [x for x in log_updates if not x.startswith('Title:')]
+                            log_updates.append(f"Title: '{old647_}' -> '{bw647_[0]}' (new book; the series label in front went to the series field)")
+                            log_updates.append(f"Series: '{bw647_[1]}' #{bw647_[2]} (from the title, no series on Audible)")
+                        lbl644_ = _nl644(aud_sub or meta.get('subtitle') or (lbl647_ or '').replace('Buch ', 'Book ')) if no_ser644_ else None
                         if lbl644_ and lbl644_[1] and lbl644_[2] and not ({'lock_series', 'lock_all'} & set(tags)):
                             abs_updates['series'] = [{'name': _ssf644(lbl644_[1]), 'sequence': lbl644_[2]}]
                             log_updates.append(f"Series: '{abs_updates['series'][0]['name']}' #{lbl644_[2]} (the series label Audible gives as the subtitle; no series on Audible)")
@@ -10324,6 +10459,19 @@ def process_queue(work_queue, history, failed, recheck):
                             abs_updates['series'] = cleared
                             log_updates.append("Series: " + ", ".join(f"'{x['name']}'" + (f" #{x['sequence']}" if x.get('sequence') else '') for x in cleared))
                     else: logging.info("        🔒 Series Update Skipped (Locked)")
+                    # F647 (corpus batch 3, cat. E): a NEW book in an Audible.de series that is a genre line ('Ein Wolf-Gestaltwandler-Liebesroman'
+                    # #2, 'Ein Polarkreis-Krimi' #5) whose Audible subtitle names the real series with the SAME number ('Rune Moon Wolves, Book 2',
+                    # 'Die Åre-Morde, Band 5') -> that name (the number stays)
+                    if new_book and aud_data.get('subtitle_raw') and not ({'lock_series', 'lock_all', 'lock_metadata'} & set(tags)):
+                        from abs_series import genre_series_label647 as _gs647
+                        cur647_ = abs_updates.get('series') if 'series' in abs_updates else [{'name': x.get('name'), 'sequence': x.get('sequence')} for x in (meta.get('series') or []) if x.get('name')]
+                        new647_ = [dict(x, name=nm_) if (nm_ := _gs647(x.get('name'), x.get('sequence'), aud_data['subtitle_raw'])) else x for x in cur647_ or []]
+                        if new647_ != cur647_ and not any(str(x.get('name') or '').strip().lower() == str(y.get('name') or '').strip().lower()
+                                                           for x in new647_ for y in cur647_ if x is not y and x not in cur647_):
+                            abs_updates['series'] = new647_
+                            log_updates[:] = [x for x in log_updates if not x.startswith('Series:')]
+                            log_updates.append("Series: " + ", ".join(f"'{x['name']}'" + (f" #{x['sequence']}" if x.get('sequence') else '') for x in new647_)
+                                               + " (Audible's series name was a genre line; the subtitle names the series with the same number)")
 
                     # Proven data errors in authors (same recording only, runtime to 2 min):
                     # 1) authors and narrators SWAPPED ('Overlord, Vol. 14': author Chris Guerrero, narrator Kugane Maruyama)
@@ -10394,6 +10542,7 @@ def process_queue(work_queue, history, failed, recheck):
                     from abs_series import is_role_credit as _irc_n, role_base as _rb_n
                     # audit 2026-11-28: Audible credits 'Robert J. Sawyer - introduction' as narrator - the person, without the role
                     aud_narr = list(dict.fromkeys(_rb_n(n_) if _irc_n(n_) else n_ for n_ in (aud_data.get('narrators_raw') or [])))
+                    aud_narr = [n_ for n_ in aud_narr if name_key(n_) not in NARR_NONPERSON647]  # F647: 'uncredited' / 'Old Time Radio' name nobody
                     if aud_narr and not meta.get('narrators') and same_rec_fill_:  # F445
                         if 'lock_narrators' in tags: logging.info(f"        🔒 Narrators Update Skipped (Locked): {aud_narr}")
                         else:
