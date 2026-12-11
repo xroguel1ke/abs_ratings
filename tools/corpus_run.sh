@@ -14,7 +14,7 @@
 # After a run: missed Audible requests -> python -I tools/corpus_fetch.py --out <corpus> --fill-misses <corpus>/runs/<run>, then a new run.
 set -e
 CORPUS="$1"; SPLIT="$2"; RUN="$3"; CHUNK="${4:-500}"; JOBS="${5:-8}"; LIMIT="${6:-0}"
-[ -n "$RUN" ] && [ -f "$CORPUS/corpus_$SPLIT.json" ] || { echo "usage: $0 <corpus_dir> <train|holdout> <run_name> [chunk] [jobs] [limit]" >&2; exit 2; }
+[ -n "$RUN" ] && [ -f "$CORPUS/corpus_$SPLIT.json" ] || { echo "usage: $0 <corpus_dir> <split: train|holdout|<name> of corpus_<name>.json> <run_name> [chunk] [jobs] [limit]" >&2; exit 2; }
 [[ "$RUN" =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "run name: letters, digits, _ . - only" >&2; exit 2; }
 [ "$JOBS" -le 25 ] || { echo "jobs > 25 not allowed" >&2; exit 2; }
 DEV=/mnt/user/appdata/abs_ratings_dev

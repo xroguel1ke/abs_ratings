@@ -24,6 +24,10 @@ products without title/author, other-language products of a store.
 Usage (inside the abs_ratings image, repo at /src):
   python -I tools/corpus_fetch.py --out /mnt/dl_cache/abs_corpus/full --split train --n-en 13300 --n-de 6700 --max-requests 4000
   python -I tools/corpus_fetch.py --out ... --select-only        (no network: rebuild corpus_<split>.json + recordings from the pool)
+  python -I tools/corpus_fetch.py --out ... --select-only --split any --exclude corpus_train.json corpus_holdout.json --name fresh1
+         --n-en 2000 --n-de 1000 --min-per-leaf 1   (no network: a FRESH set of pooled books in none of the excluded corpus files, same stratified
+         selection, library re-checked against the current snapshot -> corpus_fresh1.json; corpus_run.sh <corpus> fresh1 <run>;
+         min-per-leaf 1 for a small set: 747 .com leaves x 4 would use the whole target and drop the proportional part)
   python -I tools/corpus_fetch.py --out ... --fill-misses <out>/runs/<run> --max-requests N   (what a replay missed: series lists ...)
 """
 import argparse, collections, hashlib, json, math, os, random, re, sys, time, unicodedata, urllib.parse
@@ -133,13 +137,15 @@ def valid(p, store, lib_asins, lib_ta):
     return ''
 
 
-def select(pool, state, store, split, n, min_leaf, spare=None):
+def select(pool, state, store, split, n, min_leaf, spare=None, spread=False):
     """Deterministic pick from the pool: min_leaf per leaf (leaf order), the rest in proportion to the leaf sizes.
+    spread (fresh sets, --exclude): the spare fill for exhausted leaves' quotas is spread in proportion to the leaf sizes over all
+    leaves with spare books (the old fill - kept for train/holdout, so their rebuild stays identical - takes all from the first one).
     -> (picked list of pool entries, per-leaf deficit {leaf_id: books still wanted from that leaf})"""
     order = [l['id'] for l in state['leaf_order'][store]]
     by_leaf = collections.defaultdict(list)
     for e in pool:
-        if e['store'] == store and e['split'] == split: by_leaf[e['leaf']].append(e)
+        if e['store'] == store and (split == 'any' or e['split'] == split): by_leaf[e['leaf']].append(e)
     picked, taken, need = [], collections.Counter(), {}
     for lid in order:
         if len(picked) >= n: break
@@ -165,6 +171,15 @@ def select(pool, state, store, split, n, min_leaf, spare=None):
             if len(avail) < want: need[lid] = need.get(lid, 0) + want - len(avail)
         info_ = state['leaves'][store]
         if spare is None: spare = all(v['pages'] or v['done'] for v in info_.values())  # every leaf asked once: no stratum left to fetch
+        while rest > 0 and spare and spread:  # proportional passes over the leaves that still have books
+            have = {lid: info[lid].get('total') or 1 for lid in order if len(by_leaf.get(lid, [])) > taken[lid]}
+            if not have: break
+            tot_, r0 = sum(have.values()), rest
+            for lid in sorted(have, key=lambda x: -have[x]):
+                if rest <= 0: break
+                k = min(rest, max(1, math.floor(r0 * have[lid] / tot_)))
+                avail = by_leaf[lid][taken[lid]:taken[lid] + k]
+                picked += avail; taken[lid] += len(avail); rest -= len(avail)
         if rest > 0 and spare:  # quotas of exhausted leaves: fill from any leaf with spare books (leaf order)
             for lid in order:
                 if rest <= 0: break
@@ -173,12 +188,15 @@ def select(pool, state, store, split, n, min_leaf, spare=None):
     return picked, need
 
 
-def write_outputs(out, pool, state, split, targets, min_leaf):
+def write_outputs(out, pool, state, split, targets, min_leaf, name='', sel_pool=None):
+    """name: output corpus_<name>.json (default the split); sel_pool: the pool entries the selection may pick (default all)."""
     corpus, recdir = {}, os.path.join(out, 'recordings')
+    name = name or split
     os.makedirs(recdir, exist_ok=True)
     if not os.path.exists(os.path.join(recdir, '_misses.jsonl')): open(os.path.join(recdir, '_misses.jsonl'), 'w').close()
     for store, n in targets.items():
-        picked, _ = select(pool, state, store, split, n, min_leaf, spare=True)
+        picked, _ = select(pool if sel_pool is None else sel_pool, state, store, split, n, min_leaf, spare=True, spread=sel_pool is not None)
+        if len(picked) < n: print(f"  {store}: only {len(picked)} of {n} books available")
         for e in picked: corpus[e['asin']] = {'store': store, 'lang': 'German' if store == 'de' else 'English', 'leaf': e['leaf'], 'leaf_path': e['leaf_path'], 'product': e['product']}
     n_new = 0
     for e in pool:  # recordings for EVERY pooled product (holdout runs need them too); cheap, offline
@@ -190,11 +208,11 @@ def write_outputs(out, pool, state, split, targets, min_leaf):
         json.dump({'method': 'GET', 'url': url + '?' + urllib.parse.urlencode(prm), 'params': prm, 'status': 200, 'content_type': 'application/json',
                    'body': body, 'corpus': True}, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
         os.replace(tmp, path); n_new += 1
-    tmp = os.path.join(out, f'corpus_{split}.json.tmp')
+    tmp = os.path.join(out, f'corpus_{name}.json.tmp')
     json.dump(corpus, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
-    os.replace(tmp, os.path.join(out, f'corpus_{split}.json'))
+    os.replace(tmp, os.path.join(out, f'corpus_{name}.json'))
     by = collections.Counter(v['store'] for v in corpus.values())
-    print(f"corpus_{split}.json: {len(corpus)} books ({', '.join(f'{k} {v}' for k, v in sorted(by.items()))}); pool {len(pool)}; new recordings {n_new}")
+    print(f"corpus_{name}.json: {len(corpus)} books ({', '.join(f'{k} {v}' for k, v in sorted(by.items()))}); pool {len(pool)}; new recordings {n_new}")
     return corpus
 
 
@@ -262,15 +280,21 @@ def fill_misses(out, run_dir, net, state, save):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--out', required=True); ap.add_argument('--split', choices=['train', 'holdout'], default='train')
+    ap.add_argument('--out', required=True)
+    ap.add_argument('--split', choices=['train', 'holdout', 'any'], default='train', help="'any' (only with --select-only): both hash splits")
     ap.add_argument('--n-en', type=int, default=150); ap.add_argument('--n-de', type=int, default=0)
     ap.add_argument('--train-frac', type=float, default=0.667); ap.add_argument('--min-per-leaf', type=int, default=4)
     ap.add_argument('--max-pages', type=int, default=10, help='pages per leaf at most'); ap.add_argument('--max-requests', type=int, default=40)
     ap.add_argument('--interval', type=float, default=0.8); ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--select-only', action='store_true', help='no network: selection + recordings from the pool')
     ap.add_argument('--fill-misses', default='', help='run dir of tools/corpus_run.sh: fetch the Audible requests the replay missed (then stop)')
+    ap.add_argument('--name', default='', help='--select-only: write corpus_<name>.json instead of corpus_<split>.json')
+    ap.add_argument('--exclude', nargs='*', default=[], help='--select-only: corpus files (relative to --out or absolute) whose books are never picked')
     a = ap.parse_args()
     if a.interval < 0.6: sys.exit('--interval must be >= 0.6 s')
+    if (a.name or a.exclude or a.split == 'any') and not a.select_only: sys.exit('--name / --exclude / --split any only with --select-only')
+    if a.name and not re.fullmatch(r'[A-Za-z0-9_]+', a.name): sys.exit('--name: letters, digits, _ only')
+    if a.name in ('train', 'holdout') and (a.exclude or a.split == 'any'): sys.exit(f'--name {a.name} would overwrite the {a.name} corpus')
     os.makedirs(a.out, exist_ok=True)
     sp, pp = os.path.join(a.out, 'state.json'), os.path.join(a.out, 'pool.jsonl')
     state = json.load(open(sp, encoding='utf-8')) if os.path.exists(sp) else {'requests': 0, 'leaves': {}, 'leaf_order': {}, 'train_frac': a.train_frac}
@@ -335,7 +359,18 @@ def main():
     except StopIteration as e: stop = str(e)
     save()
     print(f"stopped: {stop or 'select only'}; requests this call {net.n} (all calls {state['requests']}), {time.time() - t0:.0f} s")
-    write_outputs(a.out, pool, state, a.split, targets, a.min_per_leaf)
+    sel_pool = None
+    if a.exclude or a.name:  # fresh set: not in the excluded corpora, library re-checked (the snapshot may be newer than the pool)
+        excl, why = set(), collections.Counter()
+        for f in a.exclude:
+            excl |= set(json.load(open(f if os.path.isabs(f) else os.path.join(a.out, f), encoding='utf-8')))
+        sel_pool = []
+        for e in pool:
+            if e['asin'] in excl: why['excluded corpus'] += 1; continue
+            if (w_ := valid(e['product'], e['store'], lib_asins, lib_ta)): why[w_] += 1; continue
+            sel_pool.append(e)
+        print(f"selection pool: {len(sel_pool)} of {len(pool)} ({', '.join(f'{k} {v}' for k, v in why.most_common())}); excluded ASINs {len(excl)}")
+    write_outputs(a.out, pool, state, a.split, targets, a.min_per_leaf, a.name, sel_pool)
 
 
 if __name__ == '__main__': main()
