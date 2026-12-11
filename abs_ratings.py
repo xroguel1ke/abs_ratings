@@ -360,6 +360,9 @@ GENRE_MAP_DE = {
     'hörspiele': 'Radio & TV', 'kurzgeschichten': 'Short Stories', 'anthologien & kurzgeschichten': 'Anthologies & Short Stories',
     # F639 (import check 2026-12-11): leaves that leaked as German genres (Der Trafikant, Käpt'n Blaubär, Eine Billion Dollar, Das Jesus-Video)
     'psychologie': 'Psychological', 'literatur des absurden': 'Absurdist', 'großstadtleben': 'City Life', 'übernatürliches': 'Supernatural',
+    # F640 (import check 2026-12-11: Gereon Rath, Henkerstochter, Die Therapie, Drachenbanner)
+    'historische krimis': 'Historical Mystery', 'für hartgesottene': 'Hard-Boiled', 'hörspiele & dramatisierungen': 'Dramatized',
+    'dramatisierungen': 'Dramatized', 'mittelalter': 'Medieval',
 }
 UNMAPPED_GENRES = set()
 
@@ -526,6 +529,11 @@ RE_TITLE_PROMO639 = re.compile(r"(?i)\s*[(\[]\s*(?:winner\b[^()\[\]]*\b(?:prize|
                                r"|[^()\[\]]*\bbook\s+club\b[^()\[\]]*|[^()\[\]]*\bpick)\s*[)\]]\s*$")
 # F639: Audible's 'Signature Performance' editions carry it in the title - 'A Christmas Carol: A Signature Performance by Tim Curry'
 RE_SIGNATURE639 = re.compile(r'(?i)\s*[:\-–]\s*an?\s+signature\s+performance\s+by\s+[^:()\[\]]+$')
+
+
+# F640 (import check 2026-12-11, The Moonstone got Hardcover's 'Marvel Classics Comics' #23): a publisher / format line (comics,
+# classics imprints, readers) is no series of the audiobook
+RE_PUBLISHER_SERIES640 = re.compile(r"(?i)\b(?:comics?|graphic\s+novels?|manga|classics|(?:modern|everyman'?s)\s+library|(?:penguin|oxford|cambridge)\s+readers|bookworms|illustrated)\b")
 
 
 def title_edition_cut639(t):
@@ -1992,6 +2000,11 @@ def abs_set_cover(iid, key, title, url, source, replace=False, fallback=False):
             r = abs_session.post(f"{ABS_URL}/api/items/{iid}/cover", json={"url": url}, timeout=120)
             err = None if r.status_code == 200 else f"HTTP {r.status_code}: {r.text[:200]}"
         except requests.exceptions.RequestException as e: err = str(e)[:200]
+        if err and cover_upload_self640(iid, url):
+            # F640 (import check 2026-12-11: Henkerstochter 8, Der nasse Fisch, Marlow, Three Men in a Boat - ABS 'Failed to download image
+            # from url' while the same Amazon URL loaded fine from here): the image is fetched here and uploaded as a file
+            logging.info(f"        ℹ️ ABS could not load the cover ({err}): fetched it here and uploaded the file")
+            err = None
         if err:
             if fallback: logging.info(f"        ℹ️ ABS could not load the original-size cover ({err}): trying the smaller one")
             else: logging.error(f"        ❌ Cover upload failed for '{title}' ({err})")
@@ -2000,6 +2013,18 @@ def abs_set_cover(iid, key, title, url, source, replace=False, fallback=False):
     journal_change(iid, key, title, 'cover', old, url, source)
     with IO_LOCK: COVERS_SET.add(iid)
     return True
+
+def cover_upload_self640(iid, url):
+    """F640: the cover image fetched here (Amazon) and uploaded to ABS as a file - only a real jpg / png / webp of 5 kB+. True = ABS took it."""
+    try:
+        rd = requests.get(url, headers={'User-Agent': FIXED_USER_AGENT}, timeout=60)
+        data = rd.content if rd.status_code == 200 else b''
+        if len(data) < 5000 or not (data[:3] == b'\xff\xd8\xff' or data[:8] == b'\x89PNG\r\n\x1a\n' or (data[:4] == b'RIFF' and data[8:12] == b'WEBP')): return False
+        ext = image_ext(data)
+        mime = 'image/png' if ext == 'png' else 'image/webp' if ext == 'webp' else 'image/jpeg'
+        r = abs_session.post(f"{ABS_URL}/api/items/{iid}/cover", files={'cover': (f"cover.{ext}", data, mime)}, headers={'Content-Type': None}, timeout=120)
+        return r.status_code == 200 and bool((r.json() or {}).get('success'))
+    except (OSError, ValueError, requests.exceptions.RequestException): return False
 
 COVERS_SET = set()  # items that got a cover from a URL in this run (ABS keeps it in /metadata already)
 COVERS_TO_METADATA = os.getenv('COVERS_TO_METADATA', 'true').lower() == 'true'  # web UI switch (user 2026-11-19)
@@ -3333,6 +3358,24 @@ def subtitle_siblings565(lib_id, key, series):
     have = [b for b in books.values() if n(b.get('subtitle')) and n(b.get('subtitle')) == n((((SOURCE_STATE.get(b.get('key')) or {}).get('aud')) or {}).get('subtitle_raw'))]
     return len(books) >= 2 and len(have) * 2 >= len(books)
 
+_SER_WORD640 = r'(?:saga|reihe|serie|series|romane?|krimis?|novels?|trilogie|trilogy|zyklus|cycle|chroniken|chronicles|mysteries|mystery|thriller|b(?:ä|ae)nde|books)'
+
+
+def paren_series640(inner, series):
+    """F640 (import check 2026-12-11, Audible.de 'Der nasse Fisch (Die Gereon-Rath-Romane 1)' on Gereon Rath #1, 'Die Henkerstochter und der
+    Fluch der Pest (Die Henkerstochter-Saga 8)' on Die Henkerstochter-Saga #8): the bracket is the own series under its shop name (article
+    and a kind word like Saga / Romane / Reihe off) + the own number."""
+    m = re.match(r'(?i)^(.+?)[\s,#:-]*(?:band|bd\.|teil|book|vol\.?|volume|nr\.)?\s*(\d{1,3}(?:\.\d+)?)$', str(inner or '').strip())
+    if not m: return False
+    def core(x):
+        x = re.sub(r'^(?:die|der|das|the)\s+', '', normalize_title_text(x or ''))
+        return re.sub(rf'(?:\s+{_SER_WORD640})+$', '', x).strip()
+    c = core(m.group(1))
+    return len(c) >= 3 and any(core(str(s_.get('name') or '')) == c and str(s_.get('sequence') or '').strip()
+                               and re.fullmatch(r'\d+(?:\.\d+)?', str(s_.get('sequence')).strip())
+                               and float(str(s_.get('sequence')).strip()) == float(m.group(2)) for s_ in series or [])
+
+
 def title_series_tail(title, series, aud_title=None):
     """'Shaman's Crossing, Book One of the Soldier Son Trilogy' / 'X: Soldier Son Trilogy, Book 1' / 'X (Soldier Son Trilogy #1)' / 'X - Book 1 of the
     Soldier Son Trilogy': the title ends with one of the book's OWN series names + its own number -> the title without it, else None.
@@ -3358,6 +3401,7 @@ def title_series_tail(title, series, aud_title=None):
                           or (len(series_key(s_.get('name') or '')) >= 4 and series_key(re.sub(r'[\s,#:.-]*(?:book |vol\.? |volume |no\.? )?[\d.]+\s*$', '', x, flags=re.I)) == series_key(s_.get('name') or ''))
                           for s_ in series)
     if (m := re.match(r'^(.+?)\s*\(([^()]+)\)\s*$', t)) and named(m.group(2)) and _sbl(m.group(2), series) and (h := ok_head(m.group(1))): return h
+    if (m := re.match(r'^(.+?)\s*\(([^()]+)\)\s*$', t)) and paren_series640(m.group(2), series) and (h := ok_head(m.group(1))): return h
     for m in re.finditer(r'\s*[,:]\s+|\s+[-–—]\s+', t):
         tail = t[m.end():]
         # F485 (import 2026-12-06, 'Teresa: Everybody Loves Large Chests (Vol.5)' stayed, 'Mortimer: ..., Vol.6' was cut): the label's
@@ -10634,6 +10678,7 @@ def process_queue(work_queue, history, failed, recheck):
                     upd_ = {}
                     hs_name, hs_pos = ((hc_data.get('series') or [('', None)])[0])
                     if not meta.get('series') and not hc_aud_ser and hs_name and hs_pos is not None and 'lock_series' not in tags \
+                            and not RE_PUBLISHER_SERIES640.search(hs_name) \
                             and not hc_series_foreign(hs_name, hc_data, title, (aud_data or {}).get('title_raw'), meta.get('language') or lang) \
                             and normalize_title_text(title) not in {normalize_title_text(p_) for p_ in [hs_name] + re.split(r'\s+[/&]\s+', hs_name)[:1]}:  # 'The Tatami Galaxy' #1 on The Tatami Galaxy: noise; F315 'Cujo / Rattlesnakes' too; F453
                         q_ = str(hs_pos).rstrip('0').rstrip('.') if '.' in str(hs_pos) else str(hs_pos)

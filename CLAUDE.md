@@ -710,6 +710,18 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   wrote [Tom Clancy, co-author]; bookAuthors.createdAt and libraryItems.authorNamesFirstLast read 'Tom Clancy, ...'; an ABS read without
   ORDER BY returns the link rows in index order. Not changed. Titles (1)(2)(3)(8) apply to NEW books only (key not in history /
   NEW_PENDING); subtitles, genres and the range reach books already imported too. tests/test_f639_import_titles.py.
+  F640 (import check 2026-12-11 afternoon, 26 new books): (1) cover: ABS answered 'Failed to download image from url' (HTTP 400) for
+  Amazon covers that loaded fine from abs_ratings (Henkerstochter 8, Der nasse Fisch, Marlow, Three Men in a Boat - the last two kept NO
+  cover) -> abs_set_cover fetches the image itself (cover_upload_self640: real jpg/png/webp of 5 kB+) and uploads it as a file before it
+  gives up. (2) title: Audible.de's shop series bracket 'Der nasse Fisch (Die Gereon-Rath-Romane 1)' on Gereon Rath #1, '(Die
+  Henkerstochter-Saga 8)' -> paren_series640 in title_series_tail: the bracket minus article and kind words (_SER_WORD640: Saga, Reihe,
+  Romane, Series ...) is the own series name + the own number. (3) subtitles: marketing_subtitle also takes sub_junk640 - every part
+  (split at ' | ' / ' - ') an imprint ('Penguin Classics'), a series count ('Der siebte Rath-Roman'), a tie-in ('Vom Autor der
+  Romanvorlage zu ...', 'Das Hörspiel zur Prime Video Serie ...'), a fan pitch ('Wer Blaubär mag, wird Qwert lieben!') or 'Roman'.
+  (4) Hardcover's series fill skips publisher / format lines (RE_PUBLISHER_SERIES640: 'Marvel Classics Comics' on The Moonstone and
+  Gullivers Reisen - both cleared by hand, run f640-manual-20261211). (5) genres: GENRE_MAP_DE + _GENRE_SYN 'Historische Krimis' ->
+  Historical Mystery, 'Für Hartgesottene' -> Hard-Boiled, 'Hörspiele & Dramatisierungen' / 'Dramatisierungen' -> Dramatized,
+  'Mittelalter' -> Medieval, 'Action & Abenteuer' -> Adventure. Library check before the change: only the new imports match (2)-(3).
   F636 (user 2026-12-09, Hoid's Travails): a series you removed (user_drops.json 'series', per book) is never added again - helper
   without_user_dropped_series, applied right before the metadata write (the folder rule re-added 'Hoid's Travails' on The Fires of
   December from its folder name). A series the book still holds is not touched. tests/test_f636_user_dropped_series.py.

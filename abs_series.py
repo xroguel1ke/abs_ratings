@@ -83,7 +83,24 @@ def marketing_subtitle(sub):
     series' marketing tail (the F127 rule) - no information about the book."""
     m = SERIES_MARKETING_TAIL.search(': ' + str(sub or '').strip()) if sub and str(sub).strip() else None
     # F477 (import 2026-12-04, Murtagh: Audible.de 'Das große neue Fantasyabenteuer in Eragons Welt. Deutsche Ausgabe'): German shop lines
-    return bool(m and m.start() == 0) or bool(RE_DE_MARKETING.search(str(sub or '')))
+    return bool(m and m.start() == 0) or bool(RE_DE_MARKETING.search(str(sub or ''))) or sub_junk640(sub)
+
+
+# F640 (import check 2026-12-11): shop lines that say nothing about the book - an imprint ('Penguin Classics': The Moonstone, Cold Comfort
+# Farm), the series count ('Der siebte Rath-Roman'), author / screen tie-ins ('Vom Autor der Romanvorlage zu Babylon Berlin', 'Das Hörspiel
+# zur Prime Video Serie von Sebastian Fitzek'), fan pitches ('Wer Blaubär mag, wird Qwert lieben!'); joined by ' | ' / ' - ' with 'Roman'
+_ORD640 = r"(?:erste|zweite|dritte|vierte|f(?:ü|ue)nfte|sechste|siebte|siebente|achte|neunte|zehnte|elfte|zw(?:ö|oe)lfte|\d{1,2}\.)"
+RE_SUB_JUNK640 = re.compile(r"(?i)^\s*(?:(?:penguin|oxford\s+world'?s|vintage|wordsworth|signet|bantam|puffin|collins|everyman'?s|dover\s+thrift)\s+classics?"
+                            rf"|(?:der|die|das|ein)\s+{_ORD640}\s+[\w-]+-(?:roman|krimi|thriller|fall|band|abenteuer)"
+                            r"|vom\s+autor\b.+|von\s+der\s+autorin\b.+|wer\s+.+\s+mag,?\s+wird\s+.+\s+lieben"
+                            r"|(?:das\s+)?h(?:ö|oe)rspiel\s+zu[mr]\s+.*\b(?:serie|film|kinofilm|verfilmung)\b.*"
+                            r"|(?:ein\s+)?(?:roman|kriminalroman))\s*[.!]?\s*$")
+
+
+def sub_junk640(sub):
+    """F640: every part of the subtitle (split at ' | ' / ' - ') is such a shop line."""
+    parts = [p for p in re.split(r'\s*\|\s*|\s+[-–]\s+', str(sub or '').strip()) if p.strip()]
+    return bool(parts) and all(RE_SUB_JUNK640.match(p) for p in parts)
 
 
 # (review: anchored, 'große' / 'lang erwartete' needed - 'Das neue Abenteuer von Pettersson und Findus' is a real subtitle; 'Deutsche Ausgabe'
@@ -921,7 +938,7 @@ _GENRE_SYN = {
     'Urban Fantasy': ['Urban', 'Paranormal & Urban', 'Zeitgenössische Fantasy'],
     'Romance': ['Liebesromane'],
     'Sword & Sorcery': ['Schwerter & Magie'],
-    'Adventure': ['Action & Adventure', 'Action', 'Action and Adventure', 'Sea Adventures'],
+    'Adventure': ['Action & Adventure', 'Action', 'Action and Adventure', 'Sea Adventures', 'Action & Abenteuer'],
     'Mystery': ['Mysteries', 'Detective and mystery stories', 'International Mystery & Crime'],
     'Paranormal': ['Paranormal & Supernatural'],
     'Espionage': ['Spies & Politics', 'Spionage', 'Politik & Spionage'],  # F622: audible.de's names (GENRE_LANGUAGE en; Dreifach)
@@ -931,11 +948,12 @@ _GENRE_SYN = {
     'Anime & Manga': ['anime'],
     'Slice of Life': [],  # F626 (user 2026-12-08): the canonical case ('Slice of life' on 39 books)
     'Mythology': ['Greek & Roman', 'Norse'],
-    'Dramatized': ['Dramatizations', 'Audio Performances & Dramatizations'],
+    'Dramatized': ['Dramatizations', 'Audio Performances & Dramatizations', 'Hörspiele & Dramatisierungen', 'Dramatisierungen'],  # F640
     'Ancient': ['Ancient World'],  # F628 (genres loop GC7: Anathem had both)
     # F639 (import check 2026-12-11): audible.de leaf names GENRE_MAP_DE did not know (genres are English) - Der Trafikant 'Psychologie',
     # Käpt'n Blaubär 'Literatur des Absurden', Eine Billion Dollar 'Großstadtleben', Das Jesus-Video 'Übernatürliches'; the library's names
     'Psychological': ['Psychologie'], 'Absurdist': ['Literatur des Absurden'], 'City Life': ['Großstadtleben'], 'Supernatural': ['Übernatürliches'],
+    'Historical Mystery': ['Historische Krimis'], 'Hard-Boiled': ['Für Hartgesottene'], 'Medieval': ['Mittelalter'],  # F640 (import check 2026-12-11)
     '-': ['Exploration & Discoveries', 'adult', 'Amazon', 'Book Club', 'smut', 'Large type books', 'Unfinished', 'Science Fiction & Fantasy', 'Sci-Fi & Fantasy', 'Literature & Fiction',
           'Fiction', 'Novels', 'Literature', 'Fiction & Literature', 'Genre Fiction', 'Social & Life Skills', 'Growing Up & Facts of Life', 'Death & Dying',
           'Physical & Emotional Abuse', 'Difficult Situations', 'Family Life', 'Emotions & Feelings', 'Explore the World', 'Self Esteem & Self Image',
