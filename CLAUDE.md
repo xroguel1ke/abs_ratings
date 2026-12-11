@@ -1284,6 +1284,14 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
 
 ## Testing
 - **pytest:** `tools/pytest_all.sh` (one process per test file; also step 2a of the gate).
+- **Corpus cleanliness test (2026-12-11, offline):** real Audible books as fresh chain imports. `tools/corpus_fetch.py` (ONE sequential
+  process, api.audible.de/.com only, >= 0.6 s; category tree -> min per leaf + proportional fill; `--split train|holdout` by ASIN hash 2:1,
+  never overlapping; pool.jsonl + recordings in /mnt/dl_cache/abs_corpus/<name>; `--fill-misses <run>` fetches what a replay missed, e.g.
+  series relationships + member lists) -> `tools/corpus_run.sh <corpus> <split> <run> [chunk] [jobs]` (tools/corpus_items.py builds the
+  items; containers `--network none`, REPLAY_DIR, fake ABS + library snapshot; FAKE_WRITE=1 = writes only into the in-container fake ABS so
+  the library task sees the per-book changes - DRY_RUN alone keeps 'Audiobook' etc.) -> `tools/corpus_eval.py <run>` (clusters by rule +
+  pattern, `--json`, `--sample N`, `--compare old.json`, `--golden-out/--golden`). Plausibility rules: `tools/plaus_rules.py`, shared with
+  the hourly import check (tests/private/import_check/imp3.py). Hardcover / Goodreads / chapters are off in the replay.
 - **Undefined names:** `tests/test_namecheck.py` runs `tools/namecheck.py` (symtable; XCHECK=1 = cross-module attributes / imports) over the main modules; a false positive goes to its WHITELIST with a reason.
 - **Regression gate (mandatory):** every change to matching, series or author logic runs `tools/regress.sh` before it is kept (12 s: syntax, synthetic unit tests `tests/test_authors.py`/`tests/test_series.py`,
   whole-library series+author decisions vs hand-verified baseline `tools/lib_check.py`, all golden rounds replayed from recordings). A deviation is judged by hand:
