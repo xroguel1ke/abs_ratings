@@ -64,8 +64,11 @@ def test_bare_main_root_kept_when_nothing_else():
                          'B000000001', 'www.audible.com')
     assert ['Romance'] in r['meta_raw']['ladders']
     assert 'Romance' in S.rebuild_genres(['Audiobook'], r['meta_raw']['ladders'], 6, set())
-    # another ladder names a main genre: bare roots are skipped as before
+    # F646: next to another FICTION ladder the bare main-genre root stays too (it was skipped: 'Satire' / 'Sports' only on romances)
     r = A.audible_result(_prod(ladders=[['Science Fiction & Fantasy', 'Fantasy', 'Epic'], ['Romance']]), 'B000000001', 'www.audible.com')
+    assert ['Romance'] in r['meta_raw']['ladders']
+    # ... but not next to non-fiction ladders only
+    r = A.audible_result(_prod(ladders=[['Business & Careers', 'Marketing & Sales', 'Marketing'], ['Romance']]), 'B000000001', 'www.audible.com')
     assert ['Romance'] not in r['meta_raw']['ladders']
     # a bare root that is no main genre stays out
     r = A.audible_result(_prod(ladders=[['Literature & Fiction', "Women's Fiction"], ['Literature & Fiction']]), 'B000000001', 'www.audible.com')

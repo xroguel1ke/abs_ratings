@@ -33,7 +33,7 @@ def test_narrator_in_author_field_with_narrator_set_gets_audibles_author():
     assert "and set(_nk(authors)) <= set(_nk(meta.get('narrators'))) and not set(_nk(authors)) & set(_nk(a_auth)):" in SRC
     assert 'log_updates.append(f"Author field held the narrator: authors -> {a_auth}")' in SRC
     # no review entry 'Audible names other authors' once the author field was corrected
-    assert "if not abs_updates.get('authors') and not match_author(authors, ', '.join(aud_auth))" in SRC
+    assert "if 'authors' not in abs_updates and aud_auth and not match_author(authors, ', '.join(aud_auth))" in SRC  # F645: [] = written (N.N.)
 
 
 def test_title_and_author_swapped_in_tags_gets_audibles_author():

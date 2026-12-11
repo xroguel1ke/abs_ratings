@@ -191,7 +191,9 @@ def main():
     ap.add_argument('--golden', default=''); ap.add_argument('--lib-snapshot', default=os.path.join(ROOT, 'tests', 'private', 'abs_snapshot.json'))
     a = ap.parse_args()
     books = load_run(a.run)
-    cp = a.corpus or next(iter(sorted(glob.glob(os.path.join(a.run, '..', '..', 'corpus_*.json')))), '')
+    # 2026-12-11: the split the run was made from (corpus_run.sh writes <run>/split; default train) - the old glob guess picked holdout
+    sp_ = (open(os.path.join(a.run, 'split')).read().strip() if os.path.isfile(os.path.join(a.run, 'split')) else 'train') or 'train'
+    cp = a.corpus or os.path.join(a.run, '..', '..', f'corpus_{sp_}.json')
     corpus = json.load(open(cp, encoding='utf-8')) if cp and os.path.exists(cp) else {}
     lib_genres = None
     if a.lib_snapshot and os.path.exists(a.lib_snapshot):

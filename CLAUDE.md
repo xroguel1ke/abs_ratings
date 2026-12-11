@@ -722,6 +722,19 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   Gullivers Reisen - both cleared by hand, run f640-manual-20261211). (5) genres: GENRE_MAP_DE + _GENRE_SYN 'Historische Krimis' ->
   Historical Mystery, 'Für Hartgesottene' -> Hard-Boiled, 'Hörspiele & Dramatisierungen' / 'Dramatisierungen' -> Dramatized,
   'Mittelalter' -> Medieval, 'Action & Abenteuer' -> Adventure. Library check before the change: only the new imports match (2)-(3).
+  F645 (corpus test 2026-12-11, runs t4 -> b2a2; authors / narrators): (1) ROLE_CREDIT_RE also takes a degree / rank after the role
+  ('John Stracks — Introduction MD', '— Editor Ph.D.', 'Foreword USA (Ret.)', case-sensitive abbreviations only), 'by' after it ('foreword
+  by', 'adapted by'), two roles ('editor and translator'), 'series editor', director / essay / prologue / epilogue / Einleitung; 'X - with'
+  is an AUTHOR_NOTE (co-writer, the note goes). (2) co-editors named FIRST are all main credits (leading_editors / anthology_editors: Tel
+  Aviv Noir kept only Gavron - per-book step and library task disagreed); an editor after another credit still goes (Unfinished Tales).
+  (3) new books (lib_ok_): Audible's author list without credits that are no person (nonperson_credit / real_author_filter) when a real
+  author remains - the publisher spelled the same and not person_like ('The Great Courses', 'von Morgen Verlag', 'Marvel'; a
+  self-publisher 'Wolfe Locke' stays), a 2+-word non-person series name or its start ('Greater Than a Tourist', 'Die drei !!!'; one word
+  like 'Loriot' stays), 'Various' / 'Unknown'; the 'names Audible does not list' step then drops them. 'N.N.' / 'Unknown' alone with
+  Audible naming nobody either -> no author. (4) new books: a 2+-word name in capitals -> normal case (caps_name_fix; name keys ignore
+  case). Not done (no general rule / library has no convention): degrees and honorifics (Dr., PhD, MD - name_key would change and break
+  narrator matching), letter-spaced names, '/'-joined narrator strings, a foreword writer Audible lists as plain author (Coppola).
+  Library check (snapshots 11-03 + 11-16): no library book changes. tests/test_f645_batch2_authors.py.
   F642 (corpus test 2026-12-11, run t2: 20,000 Audible books replayed as new imports; titles / subtitles): (1) own-series labels in more
   spellings (clean_series_label_subtitle, new books AND library): a bare range 'Tee? Kaffee? Mord! 4-6' on #4-6 (range_label577), the
   tagline nouns standalone / romance / western / krimi with the FULL own name ('An Unlucky 13 Standalone', 'A Moo U Hockey Romance';
@@ -745,6 +758,48 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F646 [release-year Classics exception switched OFF before deploy: live check found 61 modern library books under Audible's Literature & Fiction > Classics (Circe, Foundryside, LitRPG) - classics_modern646 = Hardcover year when known, else F87 as before] (corpus test 2026-12-11 batch 2, genres - review of 300 imports of run t4): (1) F87 Classics cutoff by the FIRST-PUBLICATION year
+  only (user decision): abs_series.classics_modern646(year, Audible release, Hardcover year) - a year that only repeats the recording's
+  release keeps Audible's Classics (Tolstoy's Resurrection 2026 recording was 'Thriller; Psychological'); Hardcover's first release decides
+  when known; no Audible release -> the year as before. All 5 call sites (book step x2, F451, Hardcover hint path, series task via ctx
+  'classics_years646' = abs_ratings.classics_years646(): SOURCE_STATE aud.release + HC_CACHE year). (2) a bare main-genre root ('Romance',
+  'Liebesromane') stays next to another FICTION ladder (was: only when nothing else - romances ended as 'Satire' / 'Sports'); a bare umbrella
+  root ('Comedy & Humor') not. (3) non-fiction: History and Biographies & Memoirs are the main genre of a non-fiction book filed there
+  (NF_MAIN646; 'Asia; Europe' -> 'History; Asia; Europe'); 'History' is no '-' name any more but only a genre where a ladder's first real
+  node is History (history_ok646: rebuild drops an old one, genre cleanup / series fill / Hardcover fill never add it elsewhere); a vague
+  non-fiction leaf takes its parent (VAGUE_LEAF646: 'Philosophy > Eastern' = Philosophy, 'Economics > Theory', 'United States > State &
+  Local', 'History > World', 'Christianity > History' = Christianity; a '&' shelf parent = none); an audience root over a non-fiction shelf is
+  no fiction ladder (fiction_ladder646: the football book kept only 'Young Adult'). (4) names: '<origin> literature' is no genre
+  (ORIGIN_LIT646 in canonical_genre - 'Polish literature' came via the series fill; Classic / Juvenile / Erotic / Children's stay), GENRE_CTX
+  Erotica > Romantic = Romance, Audible's Erotica root is a main genre, 'Drama & Plays' -> Drama, 'Mash-Ups' '-'. Not changed: single
+  cross-listings (Law on a gardening book, Romance > Historical on a Viking novel) - no general rule without losing real genres; bare
+  Fantasy next to 2+ SF ladders (user rule 2026-11-16; Hardcover arbitrates live). tests/test_f646_batch2_genres.py.
+  F644 (corpus batch 2, manual review of 300 replayed imports, review300_t4.md cat. A-E): (A) file-tag subtitle guard: no code change
+  live - embed_clears_subtitle already clears a wrong subtitle when the book is embedded in that run (EMBED_NEW_BOOKS; live test
+  2026-12-06: ABS's embed drops the tag of an EMPTY field, the rescan keeps the subtitle empty); the corpus replay had the switch off, so
+  every such subtitle stayed. EMBED_SIM=true (corpus_run.sh default, only with REPLAY_DIR) lets the replay decide like a live quick run
+  (embed_why_not; nothing embedded). A book whose embed waits (open review entry) or misses the 24 h window keeps the old guard. (B) NEW
+  books, only when the book has NO series (folder / ABS / Audible): a series / imprint label as subtitle goes (abs_series.noseries_label644:
+  'Joyce McPherson Biographies', 'Made for Success Collection', 'The Neville Collection, Book 2'; the rest after '<label>: ' stays - 'The
+  Pack Series Book Five Part II: The Trafficking Ring' -> 'The Trafficking Ring'); a numbered label fills the empty series field ('The
+  Neville Collection' #2, 'Hard Case Crime' #65; not for a 'Part' split). other_labels644: a subtitle of only series labels where one
+  carries the own number -> '' (The Reversal 'Harry Bosch, Book 16 (Mickey Haller, Book 3)' on A Lincoln Lawyer Novel #3; one label alone
+  keeps F373). (C) new-book title (title_edition_cut639 -> title_shop_cut644): '. (Das Original-)Hörspiel zur/zum ...' tails, imprint
+  brackets ('(Scholastic Gold)', '(Penguin Classics)'), ' - Second Edition (Nov 2024)' / ', 2nd Edition', ' | <web shop> (<sku>)', a
+  dangling ' -', a KDP ad line after ': ' (title_ad644: 'An absolutely addictive FBI thriller with a jaw-dropping twist'); a retelling
+  tagline after ': ' goes to the EMPTY subtitle (RE_RETELLING644, F579's way). title_series_tail (library + new; library check: 0 titles):
+  '<own series> (Band N) - X', '<own series>, Folge/Teil N: X' (rest capitalised - 'Benjamin Blümchen, Folge 160: als Höhlenforscher'
+  stays; '&' = 'und'), '<title> (N)' with the own number. own_prefix_title574 keeps a title whose rest is only the kind of book ('Ein
+  Wochenendtrip: Kurzroman'). (D) shop_cut642 (new books): sub_ad644 whole-line ad copy (article + unputdownable / addictive / twisty /
+  must-read / 'perfect for fans' ...; 'gripping' / 'thrilling' only with a genre noun - 'A Gripping Account of ...', 'The Thrilling Story
+  of ...' stay), box-set counts ('Four-Book Series', '25 Book Box Set'; "X's Early Cases (Box Set)" -> the name), fan pitches, Audible.de
+  age lines ('Für Kinder ab 5 Jahren', '... Hörbuch für Kinder ab 10 Jahren'); edition tails after ' / ' and 'Fully Revised and Updated
+  Edition'. (E) strip_series_format: '®' / '™', an open range ('Bibi und Tina 101-'), ' - Reihe'; tidy_series_entries also drops Audible.de's
+  English translation in [..] from a German book's series name (series_name_lang644; '[publication order]' stays). '(gekürzt)' /
+  '(Abridged)' stay (F179). Hardcover's series fill skips '<own title> Collection/Series/...' (own_title_series644, The Kite Runner).
+  Not done: ALL-CAPS titles (acronyms / German noun case not provable), 'Spice up the holidays ...' (imperative ad, no general form).
+  Library check (snapshot): no title / series name changes; the new-book-only subtitle cut would match 2 library subtitles (not applied).
+  tests/test_f644_batch2_titles.py.
   F636 (user 2026-12-09, Hoid's Travails): a series you removed (user_drops.json 'series', per book) is never added again - helper
   without_user_dropped_series, applied right before the metadata write (the folder rule re-added 'Hoid's Travails' on The Fires of
   December from its folder name). A series the book still holds is not touched. tests/test_f636_user_dropped_series.py.
@@ -1314,7 +1369,8 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   items; containers `--network none`, REPLAY_DIR, fake ABS + library snapshot; FAKE_WRITE=1 = writes only into the in-container fake ABS so
   the library task sees the per-book changes - DRY_RUN alone keeps 'Audiobook' etc.) -> `tools/corpus_eval.py <run>` (clusters by rule +
   pattern, `--json`, `--sample N`, `--compare old.json`, `--golden-out/--golden`). Plausibility rules: `tools/plaus_rules.py`, shared with
-  the hourly import check (tests/private/import_check/imp3.py). Hardcover / Goodreads / chapters are off in the replay.
+  the hourly import check (tests/private/import_check/imp3.py). Hardcover / Goodreads / chapters are off in the replay; EMBED_SIM=true (F644) = the file-tag
+  subtitle guard decides like a live quick run with EMBED_NEW_BOOKS on.
 - **Undefined names:** `tests/test_namecheck.py` runs `tools/namecheck.py` (symtable; XCHECK=1 = cross-module attributes / imports) over the main modules; a false positive goes to its WHITELIST with a reason.
 - **Regression gate (mandatory):** every change to matching, series or author logic runs `tools/regress.sh` before it is kept (12 s: syntax, synthetic unit tests `tests/test_authors.py`/`tests/test_series.py`,
   whole-library series+author decisions vs hand-verified baseline `tools/lib_check.py`, all golden rounds replayed from recordings). A deviation is judged by hand:

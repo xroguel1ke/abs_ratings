@@ -440,10 +440,11 @@ def test_anthology_editor_named_first_is_the_main_author():
     assert f(['Shawn Speakman - editor', 'Lev Grossman']) == 'Shawn Speakman' and f(['Ellen Datlow - editor']) == 'Ellen Datlow'
     assert f(['J. R. R. Tolkien', 'Christopher Tolkien - editor']) is None and f(['Cixin Liu', 'Ken Liu - translator']) is None
     assert f([]) is None and f(None) is None and f(['Kurone Mishima - illustrator', 'X']) is None
-    assert "if ed0_: ROLE_NAMES.discard(ed0_)" in SRC and "role_base(a) != ed0_" in SRC
-    i = SRC.index("ed0_ = anthology_editor(aud_auth) if lib_ok_ else None")
+    # F645: every co-editor named first (anthology_editors) - same wiring as a list
+    assert "for ed0_ in eds0_: ROLE_NAMES.discard(ed0_)" in SRC and "role_base(a) not in eds0_" in SRC
+    i = SRC.index("eds0_ = anthology_editors(aud_auth) if lib_ok_ else []")
     blk = SRC[i:i + 1200]
-    assert "- ({_ak(ed0_)} if ed0_ else set())" in blk and "aud_auth = ([ed0_] if ed0_ else []) + [" in blk
+    assert "- {_ak(e_) for e_ in eds0_}" in blk and "aud_auth = list(dict.fromkeys(eds0_ + [" in blk
 
 
 def test_chapters_moved_by_0_to_3_s_are_not_written_again():

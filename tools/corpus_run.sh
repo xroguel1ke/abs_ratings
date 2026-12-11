@@ -6,6 +6,7 @@
 # Safety: every container runs with --network none (nothing can leave the machine), REPLAY_DIR (recorder.py answers only from the
 # corpus recordings, a missing one = HTTP 599 + _misses.jsonl), ABS_URL = the fake ABS inside the container, DRY_RUN forced by
 # tools/round_entry.sh. The repo and the recordings are mounted read-only. No live config, no ABS, no Hardcover / Goodreads.
+# EMBED_SIM=true (default, F644): the file-tag subtitle guard decides like a live quick run with EMBED_NEW_BOOKS on (nothing is embedded).
 # FAKE_WRITE=1 (recommended): DRY_RUN off, but ABS_URL is still the in-container fake ABS (snapshot in memory, writes -> chunk/patches.jsonl):
 #   only then does the library task (FOLLOW_UP=true, default) see the per-book changes ('Audiobook' genre removed, series merge ...).
 #   DRY_RUN (default, FAKE_WRITE=0) shows each step's PLANNED values only.
@@ -24,6 +25,7 @@ mkdir -p "$OUT"; touch "$CORPUS/recordings/_misses.jsonl"
 SNAP=$DEV/tests/private/abs_snapshot.json
 docker run --rm --network none --name "abs_ratings_test_corpus_${RUN}_items" -e PYTHONDONTWRITEBYTECODE=1 -v $DEV:/src:ro -v "$CORPUS":/corpus -w /src $IMG \
   python -I tools/corpus_items.py --corpus /corpus/corpus_$SPLIT.json --out /corpus/runs/$RUN --chunk "$CHUNK" --limit "$LIMIT" --recordings /corpus/recordings
+echo "$SPLIT" > "$CORPUS/runs/$RUN/split"  # corpus_eval.py reads it (2026-12-11: its glob guess picked holdout)
 LIB=$(jq -r '.library' "$OUT/chunk_000.json")
 echo "$(date '+%F %T') start: $(ls $OUT/chunk_*_keys.txt | wc -l) chunk(s), $JOBS parallel" | tee "$OUT/run.log"
 t0=$(date +%s)
@@ -38,7 +40,7 @@ run_chunk() {
     -e SNAPSHOT=/snap/snapshot.json -e SYNTH_FILE=/snap/extra.json -e FAKE_PORT=18999 -e DATA_DIR=/data -e REPLAY_DIR=/rec \
     -e ONLY_ITEMS="$(paste -sd, "$OUT/${c}_keys.txt")" -e LIBRARY_IDS="$LIB" -e WORKERS=${WORKERS:-4} \
     -e HARDCOVER_ENABLED=false -e GOODREADS_ENABLED=false -e MISSING_SERIES=false -e SOURCE_CANARY=false -e FOLLOW_UP_TASKS=${FOLLOW_UP:-true} -e FAKE_WRITE=${FAKE_WRITE:-0} \
-    -e MATCH_CHAPTERS=false -e CHAPTER_AUDIO=false -e EMBED_NEW_BOOKS=false -e ABS_BACKUP=false -e LIBRARY_REPORT=false -e NET_WAIT_MINUTES=0 \
+    -e MATCH_CHAPTERS=false -e CHAPTER_AUDIO=false -e EMBED_NEW_BOOKS=false -e EMBED_SIM=${EMBED_SIM:-true} -e ABS_BACKUP=false -e LIBRARY_REPORT=false -e NET_WAIT_MINUTES=0 \
     -e REFRESH_DAYS=0 -e BATCH_SIZE=100000 -e SLEEP_TIMER=0 -e NEW_BOOK_DAYS=30 \
     -e AUDIBLE_MARKETPLACES=com,co.uk,ca,com.au,de -e BOOK_LANGUAGES="English, German" -e RUNTIME_TOLERANCE_PCT=15 -e RUNTIME_TOLERANCE_MIN=20 \
     -e FILL_COVERS=true -e UPDATE_COVERS=true -e COVERS_TO_METADATA=true -e GENRE_LANGUAGE=en -e GENRE_MAX=6 -e GENRE_CLEANUP=true \

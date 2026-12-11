@@ -116,10 +116,10 @@ _PITCH642 = re.compile(r"(?i)^\s*[»„“\"]|[«“\"]\s*[(–-]?\s*(?-i:[A-ZÄ
                        r"liest\s+sich\s+wie|guilty\s+pleasure|perfect\s+(?:christmas\s+)?gift|perfekte\s+geschenk)\b|^\s*\+?\s*bonus\s*:")
 _ED_WORD642 = (r"(?:\d+(?:st|nd|rd|th|\.)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|twentieth|[\w-]+\s+anniversary|revised|"
                r"updated|expanded|new|complete|definitive|special|deluxe|collector'?s|classic\s+tales|\d{4}|deutsche|german|english|"
-               r"(?:ü|ue)berarbeitete|erweiterte|aktualisierte|neue)")
+               r"(?:ü|ue)berarbeitete|erweiterte|aktualisierte|neue|fully|completely|thoroughly)")  # F644: 'Fully Revised and Updated Edition'
 _ED_RUN642 = rf"(?:the\s+)?(?:{_ED_WORD642}[\s,&]*(?:(?:and|und)\s+)?)+(?:edition|ausgabe|auflage)"
 RE_EDITION_ONLY642 = re.compile(rf"(?i)^\W*{_ED_RUN642}\W*$")
-RE_EDITION_TAIL642 = re.compile(rf"(?i)(?:\s*[,:(]\s*|\s+[-–]\s+|\s+(?=\d+(?:st|nd|rd|th)\s))\(?\s*{_ED_RUN642}\s*\)?\s*$"
+RE_EDITION_TAIL642 = re.compile(rf"(?i)(?:\s*[,:(]\s*|\s+[-–/]\s+|\s+(?=\d+(?:st|nd|rd|th)\s))\(?\s*{_ED_RUN642}\s*\)?\s*$"
                                 r"|\s*\(\s*(?:revised|updated|expanded)(?:\s*(?:and|&|,)\s*(?:revised|updated|expanded))*\s*\)\s*$")
 _DE_FUNC642 = re.compile(r"(?i)\b(?:der|die|das|und|ein|eine|einer|mit|f(?:ü|ue)r|von|zu|zum|zur|im|ist|nicht|auf|den|dem|des|wie|band|teil|folge)\b|[äöüß]")
 
@@ -143,7 +143,7 @@ def shop_cut642(sub, lang=None):
     s = re.sub(r'\s+', ' ', str(sub or '')).strip()
     if not s: return sub
     if (e_ := en_bracket642(s, lang)) is not None: s = e_
-    junk = lambda p: bool(_KIND642.match(p) or _PITCH642.search(p) or RE_SUB_JUNK640.match(p) or RE_EDITION_ONLY642.match(p))
+    junk = lambda p: bool(_KIND642.match(p) or _PITCH642.search(p) or RE_SUB_JUNK640.match(p) or RE_EDITION_ONLY642.match(p) or RE_KIDS_AGE644.match(p))
     if re.search(r'\s[|·]\s', s):
         parts = [p.strip() for p in re.split(r'\s+[|·]\s+', s) if p.strip()]
         s = '' if not parts or junk(parts[0]) else parts[0]
@@ -154,9 +154,101 @@ def shop_cut642(sub, lang=None):
         keep = [p for p in parts if not junk(p)]
         if len(keep) < len(parts): s = ' - '.join(keep)
     s = re.sub(r'\s*\(\s*(?:roman|novel)\s*\)\s*$', '', s, flags=re.I).strip()
+    if s and len(c_ := RE_BOXSET_BR644.sub('', s).strip()) >= 3: s = c_  # F644: "Blake Franklin's Early Cases (Box Set)" -> the name
+    if s and sub_ad644(s): s = ''  # F644: the whole line is ad copy, a box-set count or a fan pitch
     if s and RE_EDITION_ONLY642.match(s): s = ''
     if s and (c_ := RE_EDITION_TAIL642.sub('', s).strip(' ,:-–')) and len(c_) >= 3: s = c_
     return s if s != re.sub(r'\s+', ' ', str(sub or '')).strip() else sub
+
+
+# F644 (corpus batch 2, manual review of 300 replayed imports): shop lines Audible gives as a subtitle that say nothing about the book -
+# KDP ad copy ('An absolutely gripping and twisty psychological thriller', 'A thrilling read of corruption, danger and revenge by Andrew
+# Warren', 'The masterpiece of historical fiction perfect for fans of ALEXANDER'), box-set counts ('Four-Book Series', '12 Book Mail Order
+# Bride Boxset', '25 Book Box Set', 'Epic LitRPG Boxset') and fan pitches as the whole line. 'gripping' / 'thrilling' alone are no ad
+# ('A Gripping Account of Terror, Betrayal ...' and 'The Thrilling Story of the First Mission to the Moon' are real subtitles): only with
+# a genre / reading noun ('thriller', 'mystery', 'read', 'page-turner' ...)
+_NUM_W644 = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|zwei|drei|vier|f(?:ü|ue)nf|sechs|sieben|acht|neun|zehn)"
+_AD_STRONG644 = re.compile(r"(?i)\b(?:unputdownable|addictive|jaw-?dropping|page-?turner|twisty|nail-?biting|heart-?pounding|pulse-?pounding|"
+                           r"heart-?stopping|edge-of-(?:your|the)-seat|must-?read|brand\s+new\b.*\bfor\s+20\d\d|perfect\s+for\s+(?:fans|20\d\d|autumn|"
+                           r"summer|winter|spring|christmas|the\s+holidays))\b")
+_AD_WEAK644 = re.compile(r"(?i)\b(?:gripping|thrilling|spellbinding|riveting|breathtaking)\b.*\b(?:thrillers?|myster(?:y|ies)|read|romance|crime|"
+                         r"novel|suspense|page-?turner|whodunn?it)\b")
+RE_BOXSET644 = re.compile(rf"(?i)^\W*(?:(?:the|an?|ein|eine)\s+)?(?:complete\s+)?{_NUM_W644}[-\s]+(?:books?|b(?:ü|ue)cher|band|b(?:ä|ae)nde)\b[^:;|]{{0,60}}?"
+                          r"(?:series|serie|reihe|box\s*set|boxset|bundle|collection|sammelband|set)\W*$"
+                          r"|^(?:[^:;|()'’]{0,60}?\s)?(?:box\s*set|boxset|bundle)\W*$")  # not a named set: "Blake Franklin's Early Cases (Box Set)"
+RE_BOXSET_BR644 = re.compile(r"(?i)\s*\(\s*(?:box\s*set|boxset|bundle)\s*\)\s*$")
+# F644: Audible.de's age line as a part of the subtitle ('Für Kinder ab 5 Jahren', 'Abenteuer-Hörbuch für Kinder ab 8 Jahren') and a line
+# that calls itself a 'Hörbuch für Kinder' ('Erlebe, wie ... Höllisch lustiges Hörbuch für Kinder ab 10 Jahren')
+RE_KIDS_AGE644 = re.compile(r"(?i)^\W*(?:[\w-]+\s+){0,2}?(?:[\w-]*h(?:ö|oe)rbuch\s+)?f(?:ü|ue)r\s+(?:kinder|jugendliche)\s+ab\s+\d+(?:\s+jahren?)?\W*$")
+RE_KIDS_LINE644 = re.compile(r"(?i)\bh(?:ö|oe)rbuch\s+f(?:ü|ue)r\s+(?:kinder|jugendliche)\b")
+RE_FANS_LINE644 = re.compile(r"(?i)^\W*(?:[\w'’-]+\s+){0,8}?(?:perfect\s+for\s+fans\s+of|for\s+fans\s+of|f(?:ü|ue)r\s+fans\s+von)\b")
+
+
+def sub_ad644(sub):
+    """F644: the whole subtitle is shop text - ad copy (a line opening with an article and carrying a strong ad word, or 'gripping' /
+    'thrilling' with a genre noun), a box-set count, or a fan pitch. Real subtitles (no article, no ad word) never match."""
+    s = str(sub or '').strip()
+    if not s: return False
+    if RE_BOXSET644.match(s) or RE_FANS_LINE644.match(s) or RE_KIDS_AGE644.match(s) or RE_KIDS_LINE644.search(s): return True
+    if re.match(r'(?i)^(?:an?|the)\s', s) and (_AD_STRONG644.search(s) or _AD_WEAK644.search(s)): return True
+    return False
+
+
+# F644: a series / imprint label as the subtitle of a book that has NO series at all (folder / ABS / Audible): 'Joyce McPherson
+# Biographies', 'Made for Success Collection', 'MIT Press Essential Knowledge Series', 'The Neville Collection, Book 2', 'Nonprofit Law
+# Series, Book 1', 'The Pack Series Book Five Part II: The Trafficking Ring' (-> the rest after the label). Without a number only the
+# kind words Series / Collection(s) / Biographies / Library (Saga / Trilogy / Chronicles name real subtitles too: 'The Plantagenet
+# Chronicles'); 'A ... Collection' is a genre tagline (left to the tagline rules)
+RE_NOSER_NUM644 = None  # built lazily (needs _WORD_NUM, defined further down)
+RE_NOSER_BARE644 = re.compile(r"^\(?\s*(?!An?\s)(?:The\s+)?[A-Z0-9][\w'’.&!?-]*\s+(?:(?:[A-Z0-9][\w'’.&!?-]*|for|of|and|the|to|in|on|&)\s+){0,5}(?i:series|collections?|biographies|library)\s*\)?$")
+
+
+def _noser_num_re644():
+    global RE_NOSER_NUM644
+    if RE_NOSER_NUM644 is None:
+        num = rf"(?:\d+(?:\.\d+)?|[IVXLC]+|{'|'.join(_WORD_NUM)})"
+        RE_NOSER_NUM644 = re.compile(rf"(?i)^\(?\s*(?P<name>(?-i:[A-Z0-9])[\w'’.&!?-]*(?:\s+[\w'’.&!?-]+){{0,7}}?)\s*,?\s+"
+                                     rf"(?P<word>book|volume|vol\.|band|teil|folge)\s+(?P<num>{num})"
+                                     rf"(?:\s*,?\s+part\s+(?P<part>{num}))?\s*\)?(?:\s*:\s+(?P<rest>.+))?$")
+    return RE_NOSER_NUM644
+
+
+def noseries_label644(sub):
+    """F644: for a book WITHOUT any series - the subtitle is a series / imprint label: returns (rest, name, number) with rest = what is
+    left of the subtitle ('' when nothing), name / number = the label's series (number None for a bare label or a 'Part' split), else
+    None. The name must be capitalised; a numbered label needs a kind word or ', Book N' / 'Book N' after a name."""
+    s = re.sub(r'\s+', ' ', str(sub or '')).strip()
+    if not s: return None
+    if RE_NOSER_BARE644.match(s): return '', None, None
+    m = _noser_num_re644().match(s)
+    if not m: return None
+    name, rest = m.group('name').strip(' ,:;-–'), (m.group('rest') or '').strip()
+    if len(name) < 3 or not re.search(r'[^\W\d_]{2}', name): return None
+    if rest and (len(rest) < 3 or _noser_num_re644().match(rest)): return None
+    w = m.group('num')
+    n = _WORD_NUM.get(w.lower()) if w.lower() in _WORD_NUM else (_roman(w) if re.fullmatch(r'(?i)[ivxlc]+', w) else w)
+    if m.group('part'): n = None  # 'Book Five Part II': one of the parts of a volume - no series number of its own
+    return rest, name, (str(n) if n is not None else None)
+
+
+def other_labels644(sub, series):
+    """F644 (import check 2026-12-11, The Reversal = 'A Lincoln Lawyer Novel' #3: 'Harry Bosch, Book 16 (Mickey Haller, Book 3)'): the
+    subtitle is only series labels - '<label> (<label>)' or '<label>, <label>' - and one of them carries the book's OWN number (its own
+    series under another name): no subtitle. One label alone keeps the F373 rule (a sub-series label is its only mention)."""
+    s = str(sub or '').strip()
+    m = re.match(r'^(.+?)\s*\(([^()]+)\)\s*$', s)
+    parts = [m.group(1), m.group(2)] if m else (joined_label_parts(s) or [])
+    if len(parts) < 2: return False
+    lab = re.compile(rf'(?i)^(?:[^\W\d_][\w\'’.&-]*\s+){{0,6}}[^\W\d_][\w\'’.&-]*,?\s+{_LBL_WORD}\s+(\d+(?:\.\d+)?)$')
+    own = set()
+    for x in series or []:
+        try: own.add(float(str(x.get('sequence') or '').strip()))
+        except (ValueError, AttributeError): pass
+    ms = [lab.match(_label_text(p)) for p in parts]
+    if not all(ms) or not any(float(x.group(1)) in own for x in ms): return False
+    # F611 decides when a part names the own series itself ('Light of Terra, Book 4 (The Duchy of Terra, Book 1)': the front label stays)
+    heads = [re.sub(rf'(?i),?\s+{_LBL_WORD}\s+\d+(?:\.\d+)?$', '', _label_text(p)).strip() for p in parts]
+    return not any(_same_series_name(h, str(x.get('name') or '')) for h in heads for x in series or [] if isinstance(x, dict))
 
 
 # (review: anchored, 'große' / 'lang erwartete' needed - 'Das neue Abenteuer von Pettersson und Findus' is a real subtitle; 'Deutsche Ausgabe'
@@ -203,8 +295,16 @@ def _n(x): return str(int(x)) if float(x).is_integer() else str(x)
 
 
 # Role credits that are not authors ('Kevin Steinbach - translator', 'X - Illustrator', 'Y - Übersetzer'): Audible lists them in the authors list
-ROLE_CREDIT_RE = re.compile(r'\s+[-–—]\s+(?:\S.*?\s+[-–—]\s+)?(other|illustrat\w*|illustrations?|translat\w*|translated by|edited by|editor|editors|introductions?|foreword|afterword|preface|contributor|adapt\w*|cover\s+\w+|'
-                            r'übersetz\w*|übertragen\w*|herausgeb\w*|hrsg\.?|zeichn\w*|illustriert\w*|vorwort|nachwort|bearbeit\w*)\s*$', re.I)
+# F645 (corpus test 2026-12-11, 20,000 Audible books): Audible also writes a degree / rank AFTER the role ('John Stracks — Introduction MD',
+# 'Jeffrey Hopkins — Editor Ph.D.', 'LTG Ben Hodges - Foreword USA (Ret.)', 'Eddie S. Glaude — Introduction Jr.'), 'by' after it ('Bob Burg
+# - foreword by', 'Franck Gombert - adapted by'), two roles ('editor and translator', 'translator editor'), 'series editor' and a few more
+# roles (director, essay, prologue, epilogue, Einleitung). The degree tokens are case-sensitive (capitalised abbreviations only).
+_ROLE_WORD645 = (r'(?:series\s+)?(?:other|illustrat\w*|illustrations?|translat\w*|edited|editor|editors|introductions?|foreword|afterword|preface|'
+                 r'contributor|adapt\w*|cover\s+\w+|director|essays?|prologue|epilogue|übersetz\w*|übertragen\w*|herausgeb\w*|hrsg\.?|zeichn\w*|'
+                 r'illustriert\w*|vorwort|nachwort|einleitung|bearbeit\w*)')
+_ROLE_TAIL645 = r'(?:\s+by)?(?:\s+(?-i:[A-Z]{2,5}|(?:[A-Z][a-z]{0,2}\.){1,3}|Ph\.?D\.?|Psy\.?D\.?|Jr\.?|Sr\.?|\(Ret\.?\)))*'
+ROLE_CREDIT_RE = re.compile(r'\s+[-–—]\s+(?:\S.*?\s+[-–—]\s+)?(' + _ROLE_WORD645 + r'(?:(?:\s*(?:and|&|/|,)\s*|\s+)' + _ROLE_WORD645 + r')*)'
+                            + _ROLE_TAIL645 + r'\s*$', re.I)
 
 
 CREDIT_PREFIX_RE = re.compile(r'^\s*(?:(?:written|read|narrated)\s+)?by\s*:\s*|^\s*(?:von|author|autor(?:in)?)\s*:\s*', re.I)
@@ -1010,6 +1110,7 @@ _GENRE_SYN = {
     # Käpt'n Blaubär 'Literatur des Absurden', Eine Billion Dollar 'Großstadtleben', Das Jesus-Video 'Übernatürliches'; the library's names
     'Psychological': ['Psychologie'], 'Absurdist': ['Literatur des Absurden'], 'City Life': ['Großstadtleben'], 'Supernatural': ['Übernatürliches'],
     'Historical Mystery': ['Historische Krimis'], 'Hard-Boiled': ['Für Hartgesottene'], 'Medieval': ['Mittelalter'],  # F640 (import check 2026-12-11)
+    'Drama': ['Drama & Plays'],  # F646 (corpus review 2026-12-11, Ivanov): Audible's 'Literature & Fiction > Drama & Plays' (.de 'Schauspiel & Theater') - the library's name
     '-': ['Exploration & Discoveries', 'adult', 'Amazon', 'Book Club', 'smut', 'Large type books', 'Unfinished', 'Science Fiction & Fantasy', 'Sci-Fi & Fantasy', 'Literature & Fiction',
           'Fiction', 'Novels', 'Literature', 'Fiction & Literature', 'Genre Fiction', 'Social & Life Skills', 'Growing Up & Facts of Life', 'Death & Dying',
           'Physical & Emotional Abuse', 'Difficult Situations', 'Family Life', 'Emotions & Feelings', 'Explore the World', 'Self Esteem & Self Image',
@@ -1018,7 +1119,8 @@ _GENRE_SYN = {
           'Literary History & Criticism', 'Writing & Publishing', 'Politics & Government', 'Roman',
           # genre loop 2026-11-16: origin / format / audience topics are no genres ('German literature' on Tad Williams)
           'Japanese literature', 'German literature', 'World Literature', 'Asian', 'African American', 'Indigenous', 'Japan', 'Novella', 'Web',
-          'Adaptations', 'Violence', 'History',  # audit 2026-11-16: no fiction genres
+          'Adaptations', 'Violence',  # audit 2026-11-16: no fiction genres ('History': F646 history_ok646 - only on books Audible files under History)
+          'Mash-Ups',  # F646 (corpus review 2026-12-11: Around the World in 80 Days): Audible's shelf for parody crossovers, no genre of the book
           # F639 (import check 2026-12-11, The Lion Women of Tehran 'Emotionally Gripping', 'Heartfelt' from ABS's own match): Audible's
           # MOOD tags say how a book feels, not what it is - never a genre
           'Emotionally Gripping', 'Heartfelt', 'Heartwarming', 'Thought-Provoking', 'Suspenseful', 'Inspiring', 'Uplifting', 'Feel-Good',
@@ -1062,6 +1164,7 @@ GENRE_CTX = {  # (parent, leaf) -> genre; None = no genre ('Fantasy > Action & A
     ('Mystery', 'Historical'): 'Historical Mystery', ('Thriller & Suspense', 'Historical'): 'Historical Thriller',
     ('Teen & Young Adult', 'Literature & Fiction'): None,
     ('Genre Fiction', 'Urban'): None,  # F423
+    ('Erotica', 'Romantic'): 'Romance',  # F646 (corpus review 2026-12-11, Love Language): 'Erotica > Literature & Fiction > Romantic' = erotic romance
 }
 GENRE_TOP = {'Teen & Young Adult': 'Young Adult', "Children's Audiobooks": "Children's Audiobooks",
              'Jugendliche & Heranwachsende': 'Young Adult', 'Kinder-Hörbücher': "Children's Audiobooks"}  # audience roots (F424: Audible.de's too)
@@ -1156,6 +1259,51 @@ NF_ROOTS = {'Arts & Entertainment', 'Sports & Outdoors', 'Relationships, Parenti
 TOPIC_PARENTS = {'Animals & Nature', 'Animals', 'Difficult Situations', 'Family & Relationships', '20th Century', '19th Century', 'World Literature',
                  'Fairy Tales, Folk Tales & Myths', 'Geography & Cultures', 'Social Issues', 'People & Places'}
 
+# F646 (corpus test 2026-12-11, review of 300 fresh imports): non-fiction ladders
+# - NF_MAIN646: History and Biographies & Memoirs are the MAIN genre of a non-fiction book Audible files there ('History > Asia' gave only
+#   'Asia', 'Biographies & Memoirs > Military & War > World War I' only 'World War I'): the root joins like a fiction main genre.
+# - VAGUE_LEAF646: a non-fiction leaf that is only an adjective / a catch-all says nothing without its parent ('Philosophy > Eastern',
+#   'Economics > Theory', 'Public Policy > Social', 'United States > State & Local', 'History > World') -> the parent instead.
+# - fiction_ladder646: an audience root over a non-fiction shelf ('Teen & Young Adult > Sports & Outdoors') is no fiction ladder - it made
+#   every other non-fiction leaf a 'topic' (a football book kept only 'Young Adult').
+# - Audible's Erotica root is the main genre of its books too ('Erotica > Literature & Fiction > Romantic' is Romance now, GENRE_CTX - the
+#   book stays Erotica; before, 'Erotica' came only from the F643 nothing-left fallback).
+NF_MAIN646 = ('History', 'Biographies & Memoirs')
+VAGUE_LEAF646 = {'Eastern', 'Western', 'Theory', 'Social', 'Economic', 'Environmental', 'Corporate', 'Public', 'Modern', 'Society', 'International',
+                 'Comparative', 'Systematic', 'Historical', 'Political', 'Sexual', 'Business Aspects', 'State & Local', 'World', 'General', 'Other',
+                 'History'}  # a 'History' LEAF is the history of its parent topic ('Christianity > History', 'Law > History'); History as a genre: root only
+
+
+def fiction_ladder646(lad):
+    """F646: a fiction ladder - its root is no non-fiction root, and an audience root (Teen / Children) does not sit over a non-fiction shelf."""
+    n = [str(x or '').strip() for x in lad or [] if str(x or '').strip()]
+    if not n or n[0] in NF_ROOTS: return False
+    if n[0] in GENRE_TOP:
+        core = [x for x in n if x not in UMBRELLA_NODES and x not in GENRE_TOP]
+        return not (core and core[0] in NF_ROOTS)
+    return True
+
+
+def history_ok646(ladders):
+    """F646: 'History' is a genre only on a book Audible files under the History ROOT ('History > Europe', also under an audience root:
+    "Children's Audiobooks > History > Europe"); on fiction (old file tags, readers' votes) and as the leaf of another topic ('Computers &
+    Technology > History & Culture > History' on an internet-culture book) it stays no genre. Unknown ladders -> False (as before F646:
+    'History' was blocked everywhere)."""
+    if isinstance(ladders, dict): ladders = ladders.get('ladders')
+    for l_ in ladders or []:
+        if not isinstance(l_, list): continue
+        core = [x for x in (str(y or '').strip() for y in l_) if x and x not in UMBRELLA_NODES and x not in GENRE_TOP]
+        if core and core[0] == 'History': return True
+    return False
+
+
+def vague_leaf_parent646(core):
+    """F646: the parent genre of a vague non-fiction leaf (VAGUE_LEAF646), '' = none usable (a '&' shelf name), None = the leaf is not vague."""
+    if len(core) < 2 or core[-1] not in VAGUE_LEAF646: return None
+    p = canonical_genre(core[-2])
+    return p if p and ('&' not in p or genre_key(p) in _GENRE_SYN_KEYS or p in NF_MAIN646) else ''
+
+
 def single_step_genre(lad):
     """F423 (user 2026-12-03): the genre of a ladder whose ONLY real step is its leaf ('Comedy & Humor > Literature & Fiction > Satire' =
     Satire, 'Literature & Fiction > Genre Fiction > Sagas'), else None. Never a main / generic / audience genre, a theme, a topic or a
@@ -1217,7 +1365,7 @@ def genres_from_audible(ladders, cur=None, hc=None):
     (b) one with a single ladder goes when the other has 2+ (with its sub-category),
     (c) Science Fiction whose only sub-category is Cyberpunk goes on a LitRPG book."""
     spec, lad_main, mcount = [], [], {}
-    fiction_ = any(str((lad or [''])[0] or '').strip() not in NF_ROOTS for lad in ladders or [] if lad)  # F316
+    fiction_ = any(fiction_ladder646(lad) for lad in ladders or [] if lad)  # F316; F646: an audience root over a non-fiction shelf is no fiction
     lit_ = 'litrpg' in {genre_key(g) for g in cur or [] if isinstance(g, str)}
     # F474 (main-library dry run 2026-12-03, Mockingjay): Audible's children's shelf is no audience next to its Teen & Young Adult shelf -
     # the narrower audience (Young Adult) is the book's
@@ -1235,10 +1383,12 @@ def genres_from_audible(ladders, cur=None, hc=None):
         c0 = canonical_genre(core[0])
         main_here = c0 if c0 and genre_key(c0) in MAIN_GENRES else None
         if main_here: mcount[main_here] = mcount.get(main_here, 0) + 1
+        if (not fiction_ and n[0] in NF_MAIN646) or n[0] == 'Erotica': mcount[n[0]] = mcount.get(n[0], 0) + 1  # F646: History / Biographies & Memoirs / Erotica as main genre
         leaf_g = None
         if len(core) >= 2:
             ctx = GENRE_CTX.get((core[-2], core[-1]), '?')
             leaf_g = None if ctx is None else (ctx if ctx != '?' else canonical_genre(core[-1]))
+            if ctx == '?' and not fiction_ladder646(n) and (vp_ := vague_leaf_parent646(core)) is not None: leaf_g = vp_ or None  # F646: 'Philosophy > Eastern' = Philosophy
             # F316 (parallel review round 6): a TOPIC leaf is no genre ('World War II & Holocaust' on The Pale Horseman, 'Rabbits' on Loamhedge,
             # 'Music' on Snow Crash, 'Dating & Sex' on The Raven Boys): unmapped leaves under a topic node or a non-fiction root of a fiction book
             if ctx == '?' and ((core[-2] in TOPIC_PARENTS and genre_key(leaf_g or '') != 'mythology') or (n[0] in NF_ROOTS and fiction_)): leaf_g = None  # F337: only Mythology passes ('African', 'Arthurian' did)
@@ -1366,9 +1516,11 @@ def _rebuild_genres_core(cur, ladders, gmax=6, extra_drop=None, hc=None):
     # legacy series majority (F366). Covers F622 (a) (Children's next to a Teen & Young Adult root only). Without ladders nothing goes
     aud_x_ = audience_unnamed(ladders)
     if aud_x_: cur = [g for g in cur or [] if not (isinstance(g, str) and genre_key(canonical_genre(g) or g) in aud_x_)]
+    if ladders and not history_ok646(ladders):  # F646: 'History' only where Audible files the book under History (non-fiction)
+        cur = [g for g in cur or [] if not (isinstance(g, str) and genre_key(g) == 'history')]
     mains, spec, drop = genres_from_audible(ladders, cur, hc)
     # F358: a topic leaf of THIS book's ladders (F316) also goes from the existing genres ('Rabbits' on Loamhedge stayed, only moved back)
-    fic_ = any(str((l_ or [''])[0] or '').strip() not in NF_ROOTS for l_ in ladders or [] if l_)
+    fic_ = any(fiction_ladder646(l_) for l_ in ladders or [] if l_)  # F646: like genres_from_audible
     topic_ = set()
     for l_ in ladders or []:
         c_ = [str(x or '').strip() for x in l_ or [] if str(x or '').strip() and str(x or '').strip() not in UMBRELLA_NODES]
@@ -1470,6 +1622,21 @@ def modern_book(year):
     """F87: the book was first published in CLASSICS_CUTOFF or later - Audible's 'Classics' is no genre for it."""
     m = re.match(r'\s*(\d{4})', str(year or ''))
     return bool(m and int(m.group(1)) >= CLASSICS_CUTOFF)
+
+
+def classics_modern646(year, release=None, hc_year=None):
+    """F646 (corpus review 2026-12-11, user decision: Tolstoy's Resurrection 'Thriller; Psychological', Chekhov's Ivanov, Verne lost Classics
+    for the year of their NEW recording): F87 judged by the FIRST-PUBLICATION year only. year = the book's year, release = Audible's release
+    of its recording, hc_year = Hardcover's first release (cache). True = a modern book ('Classics' goes):
+    Hardcover knows the book -> its first release and the book's year are both 2000 or later; otherwise the book's year counts only when it
+    is EARLIER than the recording's release (then it is no audiobook release year) - a year that only repeats the release keeps Classics.
+    No release known (no Audible product) -> the year as before (F87)."""
+    # live library check 2026-12-11 (before deploy): Audible files many MODERN books under 'Literature & Fiction > Classics' (Circe, Foundryside,
+    # Mistborn, LitRPG - 61 library books) and their first edition often IS the audiobook - 'year = release' cannot tell a classic, so the
+    # release-year exception is off: Hardcover's first-release year decides when known, else the book's year (F87 as before)
+    if not modern_book(year): return False
+    if re.match(r'\s*\d{4}', str(hc_year or '')): return modern_book(hc_year)
+    return True
 
 
 HCFIX_PREFIX = 'hcfix|'  # F476: genre_series_drops entry of a book whose only Audible genre F464 replaced
@@ -1612,6 +1779,7 @@ def series_genre_fill(ctx, records):
             # Jade War) never comes from the series; and a book whose own Audible ladders name a fantasy sub-genre takes no further one from the
             # series ('Epic Fantasy' on 20 Urban Fantasy books - Monster Hunter, Alex Verus)
             if k in ('shortstories', 'anthologies', 'anthologiesshortstories'): continue
+            if k == 'history' and not history_ok646(lads_all.get(key_(r)) if isinstance(lads_all, dict) else None): continue  # F646
             if not single_step_ok(names[k], have): continue  # F470: the same shelves / topics as the book step (Sagas on Darkhand from its series)
             own_l_ = [l_ for l_ in (lads_all.get(key_(r)) or [] if isinstance(lads_all, dict) else []) if isinstance(l_, list) and l_
                       and 'Fantasy' in [str(x_).strip() for x_ in l_] and str(l_[-1]).strip() not in ('Zeitgenössische Fantasy',)]
@@ -1651,7 +1819,7 @@ def series_genre_fill(ctx, records):
     # user 2026-11-30 (F87): 'Classics' only on books first published before 2000 - also for books without Audible ladders; remembered in
     # the series drops so the book step does not add it back (never a book without any genre)
     for r in records:
-        if not isinstance(r.get('genres'), list) or (r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'}) or not modern_book(r.get('year')): continue
+        if not isinstance(r.get('genres'), list) or (r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'}) or not classics_modern646(r.get('year'), *((ctx.get('classics_years646') or {}).get(key_(r)) or (None, None))): continue  # F646
         new_ = [g for g in r['genres'] if not (isinstance(g, str) and genre_key(g) == 'classics')]
         if new_ and new_ != r['genres']: r['genres'] = new_
         if new_: sdrops.setdefault(key_(r), set()).add('classics')
@@ -1666,6 +1834,12 @@ def series_genre_fill(ctx, records):
     return changed
 
 
+# F646 (corpus review 2026-12-11: Sword of Destiny got 'Polish literature' from its library siblings via the series fill): '<origin>
+# literature' (Polish, British, Asian, Swedish ... - a file tag / old ABS match) says where a book comes from, not what it is - like the
+# '-' entries German / Japanese literature. Kinds stay: Classic, Juvenile, Erotic, Children's literature.
+ORIGIN_LIT646 = re.compile(r"(?i)^\s*(?!(?:classic|classical|juvenile|erotic|children)\b)[^\W\d_][\w-]*\s+literat(?:ure|ur)\s*$")
+
+
 def canonical_genre(g):
     """One name for a genre ('Humor' / 'comedy' -> 'Humorous', 'Action & Adventure' -> 'Adventure'); None = no genre ('adult', umbrella
     categories like 'Science Fiction & Fantasy', themes - see theme_tag)."""
@@ -1673,6 +1847,7 @@ def canonical_genre(g):
     if k in _THEME_KEYS: return None
     c = _GENRE_CANON.get(k)
     if c == '-': return None
+    if c is None and isinstance(g, str) and ORIGIN_LIT646.match(g): return None  # F646: origin names ('Polish literature') are no genres
     return c or _GENRE_SYN_KEYS.get(k) or g
 
 
@@ -1737,7 +1912,24 @@ def strip_series_format(name):
     n = re.sub(r'(?i)\s+light\s*novels?\s*$', '', n)
     n = RE_MARKET_EDITION643.sub('', n)  # F643: Audible.de's 'Gabriel Allon (German Edition)' = the series 'Gabriel Allon'
     n = strip_marketing_tail(n)  # F127: 'The Ten Realms: A Military Portal Fantasy LitRPG Series' -> 'The Ten Realms'
+    # F644 (corpus batch 2): shop marks of Audible's series names - a trademark sign ("Earth's Children®"), an open range Audible.de keeps
+    # after its series of a numbered run ('Bibi und Tina 101-' = the volumes from 101 on) and the German ' - Reihe' word tail ('Die Heavenly
+    # Bodies - Reihe'; a hyphenated 'Nightingales-Reihe' is the name). '(Abridged)' / '(gekürzt)' stay (F179: an edition)
+    n0_ = n
+    n = re.sub(r'\s*[®™]\s*', ' ', n)
+    n = re.sub(r'(?<=\D)\s+\d{1,4}\s*[-–]\s*$', '', n)
+    n = re.sub(r'(?i)\s+[-–]\s+reihe\s*$', '', n)
+    if len(re.sub(r'\W', '', n)) < 2: n = n0_
     return re.sub(r'\s{2,}', ' ', n).strip() or (name or '')
+
+
+def series_name_lang644(name, lang):
+    """F644: a series name without Audible.de's English translation in square brackets on a GERMAN book ('Weiße Nächte [White Nights]',
+    'Die Interstellare Bräute Programm [The Interstellar Brides Program]'; en_bracket642's checks) - a reading-order note ('[publication
+    order]') is no translation and stays."""
+    n = str(name or '')
+    if re.search(r'(?i)[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', n): return n
+    return en_bracket642(n, lang) or n
 
 
 def tidy_series_entries(ctx, records):
@@ -1755,7 +1947,7 @@ def tidy_series_entries(ctx, records):
     changed = 0
     for r in records:
         if r['tags'] & {'lock_series', 'lock_all', 'lock_metadata'}: continue
-        new = [dict(x, name=nm(x['name']), sequence=sq(x.get('sequence'))) for x in r['series']]
+        new = [dict(x, name=series_name_lang644(nm(x['name']), r.get('language')), sequence=sq(x.get('sequence'))) for x in r['series']]  # F644
         ded_ = {}  # F233 (parallel review round 3): 'X (Light Novel)' + 'X' became the same name twice - one entry per name (the numbered one)
         for x in new:
             k_ = x['name'].lower()
@@ -1840,6 +2032,8 @@ def normalize_genres(ctx, records):
     known_.discard('')
     props = []
     de_en_ = ctx.get('genre_de_en') or (lambda x_: x_)
+    _gl646 = ctx.get('genre_ladders') if isinstance(ctx.get('genre_ladders'), dict) else {}
+    _lads646 = lambda r_: (lambda v_: v_.get('ladders') if isinstance(v_, dict) else v_)(_gl646.get(f"{r_['lib']}_{r_['id']}"))  # F646
     for r in records:
         if not r['genres'] or 'lock_genres' in r['tags'] or 'lock_all' in r['tags']: continue
         en_de = str(r.get('language') or '').strip().lower() in ('english', 'german', 'eng', 'deu', 'ger', 'en', 'de')
@@ -1877,6 +2071,7 @@ def normalize_genres(ctx, records):
             if isinstance(g, str):
                 g = canonical_genre(g)
                 if g is None: continue
+                if genre_key(g) == 'history' and not history_ok646(_lads646(r)): continue  # F646: only on books Audible files under History
             k = genre_key(g) if isinstance(g, str) else ''
             if not k or k.isdigit() or k in seen or (en_de and not is_latin(g)): continue
             g_ = _GENRE_SYN_KEYS.get(k) or best.get(k, g.strip())
@@ -3002,11 +3197,89 @@ def wrong_languages(records, allowed):
     return sorted(out, key=lambda x: x['title'].lower())
 
 
-EDITOR_ROLE_RE = re.compile(r'\s+[-–—]\s+(?:editors?|edited by|herausgeb\w*|hrsg\.?)\s*$', re.I)
+EDITOR_ROLE_RE = re.compile(r'\s+[-–—]\s+(?:editors?|edited by|herausgeb\w*|hrsg\.?)' + _ROLE_TAIL645 + r'\s*$', re.I)  # F645: 'Editor Ph.D.'
 # 'Ellen Datlow - author/editor': an AUTHOR credit with a role note - never removed (audit 2026-11-28: the first version counted it as a
 # role and the library task dropped the editor of 'The Best Horror of the Year 4', leaving a contributor), only the note goes (new_rule_ok)
 # F434 (shadow test 2026-12-03): a book FOLDER writes '/' as '_' ('Ellen Datlow - author_editor') - the same note
-AUTHOR_NOTE_RE = re.compile(r'\s+[-–—]\s+authors?\s*(?:/|_|&|and|\s)\s*(?:editors?|illustrat\w*|translat\w*|narrat\w*)\s*$', re.I)
+# F645: 'Parthiv Shah - with' / 'Heather MD Millar - With' (Audible's 'by X with Y'): a co-writer - an author, only the note goes
+AUTHOR_NOTE_RE = re.compile(r'\s+[-–—]\s+(?:authors?\s*(?:/|_|&|and|\s)\s*(?:editors?|illustrat\w*|translat\w*|narrat\w*)|with)\s*$', re.I)
+
+
+def leading_editors(names):
+    """F645 (corpus test 2026-12-11, Tel Aviv Noir 'Assaf Gavron - editor, Etgar Keret - editor'; The Best American Short Stories ...):
+    the editor credits at the START of a credit list (before any other credit) are the edited volume's main credits - co-editors are
+    equal, the second is no 'role credit behind a real author' (Unfinished Tales: Tolkien first, 'Christopher Tolkien - editor' goes).
+    Returns the names without the role suffix, in order."""
+    out = []
+    for a in names or []:
+        if not isinstance(a, str) or not a.strip(): continue
+        if not EDITOR_ROLE_RE.search(a): break
+        out.append(role_base(a))
+    return list(dict.fromkeys(out))
+
+
+# F645 (corpus test 2026-12-11): 'N.N.' (nomen nescio, German shops: 55 of 20,000 books) / 'Unknown' is no author at all; 'Various' is no
+# person either - it goes when a real author remains (an anthology credited only to 'Various' keeps it)
+AUTHOR_NO_NAME = frozenset({'nn', 'unknown', 'unknownauthor', 'nomennescio'})
+AUTHOR_PLACEHOLDER = AUTHOR_NO_NAME | {'various', 'variousauthors', 'verschiedene', 'diverse', 'diverseautoren'}
+_NAME_PARTICLE645 = frozenset({'von', 'van', 'der', 'den', 'de', 'del', 'della', 'di', 'da', 'du', 'des', 'la', 'le', 'al', 'el', 'bin', 'ibn', 'y',
+                               'zu', 'ten', 'ter', 'dos', 'das', 'e', 'st', "d'"})
+_COMPANY645 = re.compile(r'(?i)(?:\b|-)(?:books|publishing|publishers?|publications?|press|studios?|media|audio|entertainment|productions?|llc|inc|ltd|'
+                         r'gmbh|verlag|courses|collection|educational|education|school|management|records|comics|academy|institute|edition|'
+                         r'editions|classics|international|magazine|group)\b')
+
+
+def person_like(name):
+    """F645: does the credit read like a person's name? 2-5 words, letters only (plus . ' -), no leading article (The / Die / Der / Das),
+    every word capitalised except name particles (von, de, al ...), no company word (Books, Verlag, Courses, Collection ...).
+    'The Great Courses', 'Greater Than a Tourist', 'DK [deep]', 'Spiel mit mir', 'Hörbuchzeit' are not; 'Wolfe Locke', 'Inadvisably
+    Compelled', 'Scare Street' are (a pen name looks like a person - the rules using this only act on NON-person-like names)."""
+    t = str(name or '').strip()
+    w = t.split()
+    if not 2 <= len(w) <= 5 or _COMPANY645.search(t): return False
+    if re.search(r"[^\w\s.'’\-]|\d|_", t): return False
+    if w[0] in ('The', 'Die', 'Der', 'Das', 'THE'): return False
+    return all(x[:1].isupper() or x.lower() in _NAME_PARTICLE645 for x in w)
+
+
+def caps_name_fix(name):
+    """F645: a person's name written in capitals -> normal case ('LUKAS FRISCHGRÜN' -> 'Lukas Frischgrün', 'SEAN O'NEILL' -> "Sean
+    O'Neill", 'SUSIE MCIVER' -> 'Susie McIver', 'V.C. CLINTON-BADDELEY' -> 'V.C. Clinton-Baddeley'). Only 2+ words with a word of 3+ letters,
+    all Latin letters upper case; one-word names (OSHO, FUNA) and initials / Roman numerals (MN, G.F., III) stay. None = no change."""
+    t = str(name or '').strip()
+    w = t.split()
+    if len(w) < 2 or t != t.upper() or not is_latin(t) or not any(sum(c.isalpha() for c in x) >= 3 for x in w): return None
+    if sum(c.isalpha() for c in t) < 4: return None
+
+    def seg(s):
+        if len(s) <= 2 or not s.isalpha(): return s  # 'O' of O'NEILL, initials
+        s = s[0] + s[1:].lower()
+        return 'Mc' + s[2].upper() + s[3:] if s.startswith('Mc') and len(s) > 3 else s
+
+    def word(x):
+        letters = re.sub(r'[^A-Za-z]', '', fold_accents(x))
+        if len(letters) <= 2 or '.' in x or re.fullmatch(r'[IVXL]+', letters): return x
+        return re.sub(r"[^\W\d_]+", lambda m: seg(m.group(0)), x)
+    out = ' '.join(word(x) for x in w)
+    return out if out != t else None
+
+
+def nonperson_credit(name, publisher=None, series_names=()):
+    """F645 (corpus test 2026-12-11: 'Carol Symes; The Great Courses', 'Neville Goddard; The Neville Collection', 'Stephen Floyd; Greater
+    Than a Tourist', 'K.F. Breene; von Morgen Verlag'): an author credit that is no person - (1) a placeholder ('N.N.', 'Various'),
+    (2) the book's PUBLISHER spelled the same and not person-like (a self-publisher's own name 'Wolfe Locke' stays), (3) the book's SERIES
+    name or its first words ('Greater Than a Tourist' on 'Greater Than a Tourist United States', 'Die drei !!!'), not person-like and of
+    2+ words ('Loriot' on the series 'Loriot' is Loriot).
+    The caller acts only when a real author remains."""
+    k = name_key(name)
+    if not k: return False
+    if k in AUTHOR_PLACEHOLDER: return True
+    if person_like(name): return False
+    if publisher and plain_key(name) == plain_key(publisher): return True
+    wk = lambda x: ' '.join(re.findall(r'\w+', fold_accents(str(x or '')).lower()))
+    w = wk(name)
+    # a ONE-word name is no proof here: a person's pen name is often his own series ('Loriot' + Evelyn Hamann, series 'Loriot')
+    return ' ' in w and any((s := wk(s_)) == w or s.startswith(w + ' ') for s_ in series_names or [] if s_)
 
 
 def new_rule_ok(ctx, r):
@@ -3045,7 +3318,9 @@ def remove_role_credits(ctx, records, known_roles=()):
             # import check 2026-11-29 ('Unfettered III': 'Shawn Speakman - editor' first, then 7 contributors - the editor went and the
             # anthology was credited to Lev Grossman): an editor named FIRST is the anthology's main credit - his name stays, first, without
             # the role suffix ('Unfinished Tales': J. R. R. Tolkien first, 'Christopher Tolkien - editor' second still goes)
-            keep = list(dict.fromkeys([role_base(r['authors'][0])] + keep)); drop = [a for a in drop if a != r['authors'][0]]
+            # F645: co-editors named first together (Tel Aviv Noir 'Assaf Gavron - editor, Etgar Keret - editor') all stay
+            lead_ = leading_editors(r['authors'])
+            keep = list(dict.fromkeys(lead_ + keep)); drop = [a for a in drop if role_base(a) not in lead_ or not EDITOR_ROLE_RE.search(a)]
         if keep == r['authors'] or not keep: continue  # never leave a book without author
         if abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'authors': [{'name': a} for a in keep]},
                       {'authors': [{'name': a} for a in r['authors']]}, 'role_credit_removed'):
