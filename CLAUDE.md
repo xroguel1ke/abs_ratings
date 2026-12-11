@@ -683,6 +683,33 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   when the pauses were read and repeat nothing or the file is no longer > 120 s longer. Library scan 2026-12-10 (2666 cached files): 12
   repeats, 4 explain the extra length (Book That Wouldn't Burn, Heaven's River, Shadow Scale, House of Sky and Breath); repeats with ~0
   extra (LitRPG re-used screens: Guardian Guild, Columbus Day, Awakener ...) and Cujo / Runebound Professor (opening again later) not flagged.
+  F639 (import check 2026-12-11, 169 new books): (1) new-book title: normalize_title_text drops [..] / (..), so '[Cormoran Strike 08] -
+  The Hallmarked Man' counted as Audible's 'The Hallmarked Man' and stayed - bracket_junk639: the current title carries bracketed text
+  Audible's title does not have ('[n]' / '(n)' = the same, F612) -> Audible's title (same_lbl still first). (2)+(3) the new-book fmt_ also
+  cuts title_edition_cut639: a trailing marketing parenthesis (RE_TITLE_PROMO639: '(Winner 2020 Pulitzer Prize for Fiction)', '(... Prize
+  Winner)', "(Oprah's Book Club)", '(... Pick)'; '(Rewrite)' / a series bracket stay) and Audible's ': A Signature Performance by <name>'
+  (A Christmas Carol). (4) RE_GENERIC_SUBTITLE also matches a book-club / pick note (CLUB_NOTE639) with an optional '(A Novel)': "Reese's
+  Book Club (A Novel)", 'A Read with Jenna Pick (A Novel)', 'A GMA Book Club Pick (A Novel)' (The Midnight Library) - cleared by the
+  'only says what kind of book it is' step (new books and, lib_ok_, existing ones). (5) own-series taglines: abs_series.tagline_words639
+  in series_tagline558 - the tagline's distinctive words sit in one of the book's series names ('A Maid Novel' on Molly the Maid) or the
+  name ends the tagline after at most two capitalised words ('A Matthew Shardlake Mystery' on Shardlake; not a plural name: 'A Texas
+  Reckoners Novel' on Reckoners stays, F558); a genre word ('A Fantasy Novel')
+  never. _same_series_name: '-ies' = '-y' ('Hercule Poirot Mysteries' = 'A Hercule Poirot Mystery': Poirot Investigates -> 'A Hercule
+  Poirot Collection', F558 keeps collections) and the series' reading-order note is no part of the name ('A Jack Ryan Novel, Book 21' on
+  '... (chronological order)' #22: own_label617 for new books, F570 other_number_label570 in the subtitle loop). Library check (all
+  subtitles): only the 7 import books + The Midnight Library ('A GMA Book Club Pick (A Novel)') change.
+  (6) genres: GENRE_MAP_DE + _GENRE_SYN 'Psychologie' -> Psychological, 'Literatur des Absurden' -> Absurdist, 'Großstadtleben' -> City
+  Life, 'Übernatürliches' -> Supernatural (the library's names; rebuild_genres writes them English, F626_CANON); Audible mood tags
+  ('Emotionally Gripping', 'Heartfelt' from ABS's own match on The Lion Women of Tehran ...) are '-' (no genre; MOOD639, also dropped in
+  rebuild_genres). (7) series number: an Audible range ('1-5') is kept when the book folder names the same range (folder_range639:
+  '01-05 - The Once and Future King') - like a pack word; the existing 'first volume of the range' replacement then writes it (same
+  recording only). (8) new-book title: brand_prefix_cut639 - Audible's '<Name> ' / '<Name>: ' / "<Name>'s " in front ('Tom Clancy Chain of
+  Command' by Marc Cameron) goes when <Name> is in BRAND_AUTHORS639 (Tom Clancy, Robert Ludlum, Clive Cussler, Vince Flynn) or an author
+  of the book's series in the library (SERIES_AUTHORS) and not one of the book's own authors (user: one title form per series, like 'Locked
+  On'). (9) author order 'Grant Blackwood, Tom Clancy' (Dead or Alive) / 'Mark Greaney, Tom Clancy': no code bug - the co-author step
+  wrote [Tom Clancy, co-author]; bookAuthors.createdAt and libraryItems.authorNamesFirstLast read 'Tom Clancy, ...'; an ABS read without
+  ORDER BY returns the link rows in index order. Not changed. Titles (1)(2)(3)(8) apply to NEW books only (key not in history /
+  NEW_PENDING); subtitles, genres and the range reach books already imported too. tests/test_f639_import_titles.py.
   F636 (user 2026-12-09, Hoid's Travails): a series you removed (user_drops.json 'series', per book) is never added again - helper
   without_user_dropped_series, applied right before the metadata write (the folder rule re-added 'Hoid's Travails' on The Fires of
   December from its folder name). A series the book still holds is not touched. tests/test_f636_user_dropped_series.py.

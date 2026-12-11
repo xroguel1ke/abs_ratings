@@ -358,6 +358,8 @@ GENRE_MAP_DE = {
     'religion & spiritualität': 'Religion & Spirituality', 'politik & sozialwissenschaften': 'Politics & Social Sciences',
     'wirtschaft & karriere': 'Business & Careers', 'ratgeber': 'Relationships, Parenting & Personal Development',
     'hörspiele': 'Radio & TV', 'kurzgeschichten': 'Short Stories', 'anthologien & kurzgeschichten': 'Anthologies & Short Stories',
+    # F639 (import check 2026-12-11): leaves that leaked as German genres (Der Trafikant, Käpt'n Blaubär, Eine Billion Dollar, Das Jesus-Video)
+    'psychologie': 'Psychological', 'literatur des absurden': 'Absurdist', 'großstadtleben': 'City Life', 'übernatürliches': 'Supernatural',
 }
 UNMAPPED_GENRES = set()
 
@@ -509,8 +511,65 @@ NEW_BOOK_DAYS = int(os.getenv('NEW_BOOK_DAYS', 30))  # 'new book' = never proces
 # library audit 2026-11-28: the rules added then (series label at the end of the title, cover of the accepted ASIN, role suffixes on narrators
 # and editors) change only recently added books - true = the whole library (the user's decision)
 NEW_RULES_LIBRARY = os.getenv('NEW_RULES_LIBRARY', 'true').lower() == 'true'  # user 2026-11-28: on for the whole library
+# F639 (import check 2026-12-11): a book-club / pick note says where the book was recommended, not what it is - "Reese's Book Club (A Novel)"
+# (Eleanor Oliphant Is Completely Fine), 'A Read with Jenna Pick (A Novel)' (The Lincoln Highway), "Oprah's Book Club", 'GMA Book Club Pick'
+CLUB_NOTE639 = (r"(?:an?\s+)?(?:[a-z]+['’]s\s+book\s+club(?:\s+(?:pick|selection))?"
+                r"|(?:good\s+morning\s+america|gma|today(?:\s+show)?|read\s+with\s+jenna)(?:\s+book\s+club)?\s+(?:pick|selection)"
+                r"|book\s+club\s+(?:pick|selection))")
 RE_GENERIC_SUBTITLE = re.compile(r'(?i)(?:an?\s+)?(?:novel|novella|thriller|novel of suspense|mystery novel|fantasy novel|science fiction novel)\.?'
-                                 r'|(?:ein\s+)?(?:roman|thriller|fantasy-?roman|kriminalroman)\.?')  # F477: German 'Roman' (Das Herz der Zwerge 2) = 'A Novel'
+                                 r'|(?:ein\s+)?(?:roman|thriller|fantasy-?roman|kriminalroman)\.?'  # F477: German 'Roman' (Das Herz der Zwerge 2) = 'A Novel'
+                                 rf'|{CLUB_NOTE639}(?:\s*[(\[]\s*(?:an?\s+)?novel\s*[)\]]|[,:]?\s+(?:an?\s+)?novel)?\.?'
+                                 rf'|(?:an?\s+)?novel\s*[(\[]\s*{CLUB_NOTE639}\s*[)\]]')
+# F639 (import check 2026-12-11): marketing in parentheses at the end of Audible's title - 'The Nickel Boys (Winner 2020 Pulitzer Prize for
+# Fiction)', "(Oprah's Book Club)", '(... Prize Winner)', '(A Read with Jenna Pick)'; a real bracket ('(Rewrite)') never matches
+RE_TITLE_PROMO639 = re.compile(r"(?i)\s*[(\[]\s*(?:winner\b[^()\[\]]*\b(?:prize|award|medal)\b[^()\[\]]*|[^()\[\]]*\b(?:prize|award|medal)[\s-]+winn(?:er|ing)\b[^()\[\]]*"
+                               r"|[^()\[\]]*\bbook\s+club\b[^()\[\]]*|[^()\[\]]*\bpick)\s*[)\]]\s*$")
+# F639: Audible's 'Signature Performance' editions carry it in the title - 'A Christmas Carol: A Signature Performance by Tim Curry'
+RE_SIGNATURE639 = re.compile(r'(?i)\s*[:\-–]\s*an?\s+signature\s+performance\s+by\s+[^:()\[\]]+$')
+
+
+def title_edition_cut639(t):
+    """F639: a title without Audible's trailing marketing parenthesis / 'Signature Performance' note (None-safe; at least 2 characters stay)."""
+    t0 = str(t or '')
+    x = RE_SIGNATURE639.sub('', RE_TITLE_PROMO639.sub('', t0)).strip()
+    return x if len(x) >= 2 else t0
+
+
+def bracket_junk639(cur, aud):
+    """F639 (import check 2026-12-11, '[Cormoran Strike 08] - The Hallmarked Man' = Audible 'The Hallmarked Man' after normalize_title_text,
+    which drops every [..] / (..)): the current title carries bracketed text (or a leading '[...] - ' label) Audible's title of the same
+    recording does not have - Audible's title is the clean one. A bracket in other bracket characters ('Enemy A[n]t' / 'A(n)t', F612) or
+    one Audible has too is no junk."""
+    if not cur or not aud or normalize_title_text(cur) != normalize_title_text(aud): return False
+    inner = lambda t: {re.sub(r'\W+', ' ', x.lower()).strip() for x in re.findall(r'[(\[]([^()\[\]]*)[)\]]', t or '')}
+    return bool(inner(cur) - inner(aud))
+
+
+# F639 (import check 2026-12-11, user): a franchise owner's name in front of a title written by another author ('Tom Clancy Chain of Command',
+# 'Tom Clancy: Power and Empire' by Marc Cameron; siblings 'Locked On', 'Command Authority') - no part of the title. Known names + the
+# other authors of the book's series in the library
+BRAND_AUTHORS639 = ('Tom Clancy', 'Robert Ludlum', 'Clive Cussler', 'Vince Flynn')
+
+
+def brand_prefix_cut639(t, book_authors, series_author_keys=()):
+    """F639: Audible's title without a leading '<Name> ' / '<Name>: ' / "<Name>'s " when <Name> is a franchise name (BRAND_AUTHORS639) or an
+    author of the book's series (series_author_keys = name_key's), and NOT one of the book's own authors. The rest must be a title of its
+    own (capitalised, >= 2 characters). None = no such prefix."""
+    from abs_series import name_key as _nk
+    own = {_nk(a) for a in book_authors or [] if a}
+    names = {_nk(b) for b in BRAND_AUTHORS639} | set(series_author_keys or ())
+    for n_ in (1, 2):  # a two- or three-word name ('Tom Clancy', 'J. R. Ward')
+        m = re.match(r"^((?:[A-Z][\w.-]*\s+){%d}[A-Z][\w-]*)(?:['’]s\s+|\s*:\s+|\s+)(?=[A-Z0-9\"'“‘])(.{2,})$" % n_, str(t or '').strip())
+        if m and (k := _nk(m.group(1))) and k not in own and k in names: return m.group(2).strip()
+    return None
+
+
+def folder_range639(item_data):
+    """F639 (import check 2026-12-11, '01-05 - The Once and Future King {Neville Jason}'): the book folder's range prefix 'NN-MM - ' as
+    'N-M' (lead zeros off), else None. A number chain without ' - ' after it ('11-22-63') is none."""
+    base = str((item_data or {}).get('relPath') or '').replace('\\', '/').rstrip('/').split('/')[-1]
+    m = re.match(r'^(\d{1,3})\s*[-–]\s*(\d{1,3})\s+-\s+\S', base)
+    return f"{int(m.group(1))}-{int(m.group(2))}" if m and int(m.group(1)) < int(m.group(2)) else None
 NEW_VOLUMES = []  # missing volumes that became available since the last report (run summary / notification)
 SOURCE_DOWN = {}  # source -> reason: failed canary check or tripped breaker (source_health.py); nothing is counted or written from it
 BREAKER = None
@@ -7339,7 +7398,9 @@ def own_label617(sub, folder_series, aud_series):
     m = re.match(r'(?i)^(.*?)[\s,:\-–]*\b(?:book|vol\.?|volume|band|teil|part)\s*(\d+(?:\.\d+)?)\s*$', lt)
     if not m or float(m.group(2)) not in nums: return False
     head = m.group(1).strip(' ,:-–')
-    return not head or any(_ssn(re.split(r'\s*:\s+', head)[0], o['name']) for o in own)
+    # F639 (import check 2026-12-11, 'A Jack Ryan Novel, Book 21' on 'A Jack Ryan Novel (chronological order)' #22 / '(publication order)' #21):
+    # the head is compared with the name without its reading-order note
+    return not head or any(_ssn(re.split(r'\s*:\s+', head)[0], o['name']) or _ssn(re.split(r'\s*:\s+', head)[0], base(o['name'])) for o in own)
 
 def identity_subtitle(sub, series, lang=None, aud_series=None):
     """F451 (shadow test 2026-12-03 P5): the identity switch (an ASIN you confirmed as ANOTHER book) took Audible's subtitle as it came -
@@ -8817,6 +8878,10 @@ def process_queue(work_queue, history, failed, recheck):
                         # A format label goes ('(Unabridged)', '(Light Novel)'); a missing subtitle comes from Audible.
                         # (user 2026-11-15: title + subtitle glued came from ABS's own match, not wanted - Audible's split like the glued_subtitle rule)
                         fmt_ = lambda x: re.sub(r'(?i)\s*\((?:unabridged|ungek(?:ü|ue)rzt|light novel|novel)\)\s*$', '', x or '').strip()
+                        # F639 (import check 2026-12-11): also a marketing parenthesis ('The Nickel Boys (Winner 2020 Pulitzer Prize for
+                        # Fiction)') and the edition note 'A Christmas Carol: A Signature Performance by Tim Curry'
+                        fmt0_ = fmt_
+                        fmt_ = lambda x: title_edition_cut639(fmt0_(x)) if x else fmt0_(x)
                         cur_ = fmt_(title)
                         from abs_series import series_label as _sl
                         ser_ = meta.get('series') or []
@@ -8827,7 +8892,16 @@ def process_queue(work_queue, history, failed, recheck):
                         aud_ser_ = ser_ + _aud_series_list(md_raw.get('series'))
                         aud_nb_ = audible_title_label_cut(fmt_(aud_title), aud_ser_, cur_)
                         if aud_nb_ != fmt_(aud_title): logging.info(f"        ✂️ Audible's title '{aud_title}' without its series label: '{aud_nb_}'")
-                        new_t = cur_ if same_lbl or normalize_title_text(aud_nb_) == normalize_title_text(cur_) or not new_book_title_ok(cur_, aud_nb_, folder_book_title(item_data)) else aud_nb_
+                        ser_ak_ = set().union(*[SERIES_AUTHORS.get((lib_id, str(x.get('name') or '').strip().lower()), set()) for x in ser_]) if ser_ else set()
+                        if bp_ := brand_prefix_cut639(aud_nb_, authors, ser_ak_):
+                            # F639 (import check 2026-12-11, user: one title form per series): 'Tom Clancy Chain of Command' by Marc Cameron ->
+                            # 'Chain of Command' like 'Locked On' / 'Command Authority' - the franchise owner's name is no part of the title
+                            logging.info(f"        ✂️ Audible's title '{aud_nb_}' without the franchise name in front: '{bp_}'")
+                            aud_nb_ = bp_
+                        # F639 (import check 2026-12-11): '[Cormoran Strike 08] - The Hallmarked Man' normalises to Audible's 'The Hallmarked Man'
+                        # (brackets dropped) - the bracketed junk made it 'the same title' and it stayed
+                        brj_ = not same_lbl and bracket_junk639(cur_, aud_nb_)
+                        new_t = cur_ if same_lbl or (normalize_title_text(aud_nb_) == normalize_title_text(cur_) and not brj_) or not new_book_title_ok(cur_, aud_nb_, folder_book_title(item_data)) else aud_nb_
                         kp_ = series_prefix_title(new_t, cur_, aud_ser_) if new_t != cur_ else None
                         cur_c_ = cur_
                         if not kp_ and new_t != cur_ and (cur_c_ := audible_title_label_cut(cur_, aud_ser_)) != cur_:
@@ -9596,7 +9670,10 @@ def process_queue(work_queue, history, failed, recheck):
                                 if part_txt := s_obj.get('part'):
                                     if m := re.search(r'(\d+(?:\.\d+)?)', str(part_txt)): s_seq = m.group(1)
                                 rng_ = re.match(r'\s*(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)\s*$', str(part_txt or ''))
-                                if s_seq is not None and rng_ and (is_boxset_title(title) or re.search(r"(?i)\b(?:pack|omnibus|collection|complete|bundle|books?\s+\d+\s*[-–&,]|box)\b", f"{title} {aud_data.get('title_raw') or ''} {aud_data.get('subtitle_raw') or ''}")):
+                                if s_seq is not None and rng_ and (is_boxset_title(title) or re.search(r"(?i)\b(?:pack|omnibus|collection|complete|bundle|books?\s+\d+\s*[-–&,]|box)\b", f"{title} {aud_data.get('title_raw') or ''} {aud_data.get('subtitle_raw') or ''}")
+                                                                   # F639 (import check 2026-12-11, 'Once and Future King' #1-5 = folder '01-05 - The Once and
+                                                                   # Future King'): the book folder names the same range - an omnibus without a pack word
+                                                                   or folder_range639(item_data) == f"{strip_lead0(rng_.group(1))}-{strip_lead0(rng_.group(2))}"):
                                     # user decision 2026-11-09: a pack / omnibus keeps Audible's own range as its number ('1-2' for Publisher's
                                     # Pack 1, '3-4' for Pack 2) - it says exactly which volumes the book holds
                                     s_seq = f"{rng_.group(1)}-{rng_.group(2)}"

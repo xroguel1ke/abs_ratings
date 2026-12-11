@@ -933,6 +933,9 @@ _GENRE_SYN = {
     'Mythology': ['Greek & Roman', 'Norse'],
     'Dramatized': ['Dramatizations', 'Audio Performances & Dramatizations'],
     'Ancient': ['Ancient World'],  # F628 (genres loop GC7: Anathem had both)
+    # F639 (import check 2026-12-11): audible.de leaf names GENRE_MAP_DE did not know (genres are English) - Der Trafikant 'Psychologie',
+    # Käpt'n Blaubär 'Literatur des Absurden', Eine Billion Dollar 'Großstadtleben', Das Jesus-Video 'Übernatürliches'; the library's names
+    'Psychological': ['Psychologie'], 'Absurdist': ['Literatur des Absurden'], 'City Life': ['Großstadtleben'], 'Supernatural': ['Übernatürliches'],
     '-': ['Exploration & Discoveries', 'adult', 'Amazon', 'Book Club', 'smut', 'Large type books', 'Unfinished', 'Science Fiction & Fantasy', 'Sci-Fi & Fantasy', 'Literature & Fiction',
           'Fiction', 'Novels', 'Literature', 'Fiction & Literature', 'Genre Fiction', 'Social & Life Skills', 'Growing Up & Facts of Life', 'Death & Dying',
           'Physical & Emotional Abuse', 'Difficult Situations', 'Family Life', 'Emotions & Feelings', 'Explore the World', 'Self Esteem & Self Image',
@@ -941,8 +944,13 @@ _GENRE_SYN = {
           'Literary History & Criticism', 'Writing & Publishing', 'Politics & Government', 'Roman',
           # genre loop 2026-11-16: origin / format / audience topics are no genres ('German literature' on Tad Williams)
           'Japanese literature', 'German literature', 'World Literature', 'Asian', 'African American', 'Indigenous', 'Japan', 'Novella', 'Web',
-          'Adaptations', 'Violence', 'History'],  # audit 2026-11-16: no fiction genres
+          'Adaptations', 'Violence', 'History',  # audit 2026-11-16: no fiction genres
+          # F639 (import check 2026-12-11, The Lion Women of Tehran 'Emotionally Gripping', 'Heartfelt' from ABS's own match): Audible's
+          # MOOD tags say how a book feels, not what it is - never a genre
+          'Emotionally Gripping', 'Heartfelt', 'Heartwarming', 'Thought-Provoking', 'Suspenseful', 'Inspiring', 'Uplifting', 'Feel-Good',
+          'Lighthearted', 'Light-Hearted', 'Gripping', 'Funny', 'Witty', 'Fast-Paced', 'Hopeful', 'Emotional', 'Bittersweet', 'Mind-Bending'],
 }
+MOOD639 = {genre_key(x) for x in _GENRE_SYN['-'][_GENRE_SYN['-'].index('Emotionally Gripping'):]}  # F639: the mood tags above
 # themes are no genres (user 2026-11-15: 'Dragons & Mythical Creatures' is a tag) -> an English tag
 _THEME_TAG = {
     'Dragons & Mythical Creatures': 'Dragons', 'Drachen & Fabelwesen': 'Dragons', 'Zeitreisen': 'Time Travel', 'Mit Videospiel-, Film- & Fernsehbezug': 'Tie-In', 'Mit Videospiel-': 'Tie-In',
@@ -984,6 +992,7 @@ GENRE_CTX = {  # (parent, leaf) -> genre; None = no genre ('Fantasy > Action & A
 GENRE_TOP = {'Teen & Young Adult': 'Young Adult', "Children's Audiobooks": "Children's Audiobooks",
              'Jugendliche & Heranwachsende': 'Young Adult', 'Kinder-Hörbücher': "Children's Audiobooks"}  # audience roots (F424: Audible.de's too)
 F626_CANON = {'roleplayinggames', 'sliceoflife'}  # F626: synonyms / spellings rebuild_genres writes in their canonical form
+F626_CANON |= {genre_key(x) for x in ('Psychologie', 'Literatur des Absurden', 'Großstadtleben', 'Übernatürliches')}  # F639: audible.de leaves in English
 
 
 def audience_unnamed(ladders):
@@ -1323,6 +1332,7 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
     for g in out:
         k = genre_key(canonical_genre(g) or g) if isinstance(g, str) else genre_key(g)  # F360: 'Sci-Fi' next to 'Science Fiction' is one genre
         if not k or k in seen or theme_tag(g): continue
+        if isinstance(g, str) and genre_key(g) in MOOD639: continue  # F639: an Audible mood tag ('Heartfelt') is no genre
         if isinstance(g, str) and genre_key(g) in F626_CANON: g = canonical_genre(g)  # F626: 'Role Playing Games' -> LitRPG, 'Slice of Life'
         seen.add(k); res.append(g)
     if {'epic', 'epicfantasy'} <= seen: res = [g for g in res if genre_key(g) != 'epic']
@@ -1923,8 +1933,12 @@ def _lbl_words(n):
 def _same_series_name(a, b):
     """a = the name in a label / title, b = the book's series name. 'The Murderbot Diaries' = 'Murderbot Diaries', 'Shadows and Crowns Series' = 'Shadows and Crowns', 'Gentleman Bastards' =
     'Gentleman Bastard' (article, generic word, a plural s). Never a part of a name: 'Legend of Drizzt: Dark Elf Trilogy' != 'Legend of Drizzt'."""
-    k = lambda x: re.sub(r's\b', '', series_key(fold_accents(x or '').replace('’', "'").replace("'", '')))
+    # F639 (import check 2026-12-11, Poirot Investigates '(Hercule Poirot Mysteries, Book 3)' on 'A Hercule Poirot Mystery' #3): a plural
+    # in '-ies' is the singular in '-y'; the series' reading-order note is no part of its name ('A Jack Ryan Novel, Book 21' names 'A Jack
+    # Ryan Novel (chronological order)' - a label never carries the note)
+    k = lambda x: re.sub(r's\b', '', re.sub(r'ies\b', 'y', series_key(fold_accents(x or '').replace('’', "'").replace("'", ''))))
     if bool(k(a)) and k(a) == k(b): return True
+    if (b_ := re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', b or '').strip()) != (b or '').strip() and bool(k(a)) and k(a) == k(b_): return True
     # the part of a two-part series name: 'Jobless Reincarnation' / 'Mushoku Tensei' of 'Mushoku Tensei: Jobless Reincarnation'
     parts = [x for x in re.split(r'\s*:\s+', b or '') if len(x.split()) >= 2]
     return len(parts) == 2 and any(k(a) == k(x) for x in parts)
@@ -2082,8 +2096,41 @@ def series_tagline558(sub, series):
         al.append(mw.group(1))
     if mp := re.match(r"^\s*(?:[A-Z][\w.]*\s+){0,3}[A-Z][\w.-]*['’]s\s+(.+?)\s*$", s): al.append(mp.group(1))
     if any(len(series_key(c)) >= 3 and (_same_series_name(c, nm) or _alias_name561(c, nm)) for c in al for nm in names): return True
-    return bool(m) and len(series_key(m.group(1))) >= 4 and any(
-        (mt := re.match(r'(?i)^(.+?)\s+of\s+(?:the\s+)?(.+)$', nm)) and series_key(mt.group(2)) == series_key(m.group(1)) for nm in names)
+    if bool(m) and len(series_key(m.group(1))) >= 4 and any(
+            (mt := re.match(r'(?i)^(.+?)\s+of\s+(?:the\s+)?(.+)$', nm)) and series_key(mt.group(2)) == series_key(m.group(1)) for nm in names): return True
+    return bool(m) and tagline_words639(m.group(1), names)
+
+
+_TAG639_STOP = {'the', 'a', 'an', 'of', 'and', 'series', 'saga', 'trilogy', 'cycle', 'novel', 'novels', 'book', 'books', 'chronicles', 'mystery',
+                'mysteries', 'thriller', 'thrillers', 'story', 'stories', 'tale', 'tales', 'adventure', 'adventures'}
+# genre words: 'A Fantasy Novel' / 'A Cozy Mystery' / 'A Psychological Thriller' name no series even when a series name holds the word
+_TAG639_GENRE = {'fantasy', 'litrpg', 'gamelit', 'progression', 'cultivation', 'xianxia', 'wuxia', 'isekai', 'dungeon', 'apocalyptic', 'apocalypse',
+                 'portal', 'sci', 'fi', 'scifi', 'science', 'fiction', 'space', 'opera', 'romance', 'romantic', 'cozy', 'cosy', 'crime', 'detective',
+                 'paranormal', 'urban', 'dark', 'epic', 'military', 'historical', 'psychological', 'supernatural', 'horror', 'comedy', 'comic',
+                 'humorous', 'suspense', 'legal', 'political', 'spy', 'christmas', 'holiday', 'short', 'small', 'town', 'love', 'murder', 'new',
+                 'first', 'final', 'last', 'complete', 'original', 'standalone', 'young', 'adult', 'novella', 'novellas', 'literary', 'gothic'}
+
+
+def tagline_words639(core, names):
+    """F639 (import check 2026-12-11): the words of an own-series tagline 'A/An <core> Novel|Mystery|...' and one of the book's series names
+    hold each other - 'A Maid Novel' on 'Molly the Maid' (core words in the name), 'A Matthew Shardlake Mystery' on 'Shardlake' (the name
+    at the end of the core after at most two capitalised words, a hero's first name; not a plural name - 'A Texas Reckoners Novel' stays). Only the distinctive words count (articles, 'novel', 'series' ...
+    left out); a core with a genre word ('A Cozy Fantasy Novel') is never a series label."""
+    w = lambda x: [y for y in re.sub(r"[^a-z0-9\s]", ' ', fold_accents(str(x or '').lower()).replace("'", '').replace('’', '').replace('&', ' and ')).split()
+                   if y not in _TAG639_STOP]
+    cw = w(core)
+    if not cw or any(y in _TAG639_GENRE or y.isdigit() for y in cw) or len(''.join(cw)) < 4: return False
+    caps = {y.lower() for y in re.findall(r"\b[A-Z][\w'’-]*", core or '')}
+    for nm in names:
+        nw = w(nm)
+        if not nw or len(''.join(nw)) < 4: continue
+        if set(cw) <= set(nw): return True
+        # the name at the END of the core after one or two capitalised words (a hero's first name: 'Matthew Shardlake' on Shardlake);
+        # a plural group name stays another series' tagline (F558: 'A Texas Reckoners Novel' on Reckoners), so does 'X Universe'
+        extra = cw[:len(cw) - len(nw)]
+        if len(cw) > len(nw) and cw[len(cw) - len(nw):] == nw and len(extra) <= 2 and not nw[-1].endswith('s') \
+                and all(y in {re.sub(r"['’]", '', c) for c in caps} for y in extra): return True
+    return False
 
 
 _GENRE567 = re.compile(r"(?i)^an?\s+(?:[\w'’-]+\s+){0,5}?(?:litrpg|gamelit|progression|cultivation|xianxia|wuxia|isekai|dungeon|apocalyptic|"
