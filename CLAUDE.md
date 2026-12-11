@@ -758,6 +758,34 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F649 (corpus batch 4, review of 300 never-seen imports review300_f1 / run f2 on the split fresh1, 27 clear errors; all categories): (B, NEW
+  books without any series) abs_series.noseries_label644 also takes 'Untouched Vol 4 of 6', 'Book 12 of the Nicholas Cruwys Naval Series'
+  (RE_NOSER_OF649), 'A Beauregard the Monster Hunter Collection' (RE_NOSER_A649: article + 2+ capitalised words + Collection / Series, no
+  'of' phrase - 'A History of the World Series' - and no genre tagline - 'A Historical Regency Romance Collection' stays, F644), a
+  series pitch after a dash ('Global Basics 101 – Deine Serie für modernes Wissen') and a label bracket at the END of a real subtitle ('... (HBR
+  20-Minute Manager Series)', '... (The Art & Business of Writing, Book 2)': only the bracket goes); a numbered label fills the empty series
+  field as F644 did. Own series (sub_new647 -> own_part_label649): '<FULL own
+  name> - <part name> <own N>' ('Die Krosann-Saga - Lehrjahre 1' - reverses F647's keep of that form) and '<own name or its part before ' - '>
+  Sammelband / Box Set / Bundle N' on a book whose own number is a range. tagline_label567: the FULL own name inside a short 'A ... Series'
+  tagline with the own number ('A DC Smith Investigation Series, Book 1' kept the label after ', Book 1' was cut). Not done: a bare name
+  ('Windsong Ridge Brides') or an unmarked bracket ('(Mental Performance)') - corpus survey: 346 such brackets, most no series. (C) titles:
+  paren_series640 takes the indefinite article ('(Ein Harry-Hole-Krimi 5)'), the own name's part before ' - ' and Audible.de's sub-numbers
+  ('(Bibi Blocksberg erzählt 5)' on #5.1-3); own_num_prefix649 '<own series> <own N>: <name>' for every series name ('The Agency 2: The
+  Body at the Tower'; '#N' / Book / Band; a franchise in front only when another own series starts with it: 'Star Wars: Jedi Quest #1: ...'
+  + 'Star Wars: Legends'), not 'Vol. N: <name>' (light-novel form, F560), not a kind word / tagline / 'Part N' as the rest, and not where a
+  library volume of the series carries the series name in front (series_prefix_siblings649: one title form per series); NEW books:
+  title_shop_cut644 cuts a caps kind prefix ('NORDSEEKRIMI – '; not before 'Band 1–5'), ' | <X> Series' tails and a translator credit
+  (': Translated by Julie Rose'); title_tagline647 also takes comedy / romcom / variation ('A Regency Romantic Comedy of Pride and
+  Prejudice', 'A Pride and Prejudice Variation'); title_series_bracket649: a series bracket at the end of a no-series title ('(The Sleep
+  Learning System)', '(The Biblical Roots Library)', "(Old Man's Adventure Book 2)" + series fill; packs / '2-in-1' and titles with an own
+  volume number stay). (D) RE_KIDS_AGE_EN649: 'Soccer Books For Kids 8-12', 'For Ages 8-12' (a shelf word needed: 'Fun Facts for Kids 8-12'
+  stays). (E) series_cleanup: a name written twice (doubled_name649) -> Audible's other series with the same number ('Food Heroes' #4),
+  else the name once. (F) nonperson_credit: '... Press / Publishing / Publications / Publishers' and 'The Team at X' / '(The) Editors of X'
+  / 'The Staff of X' (a co-author named 'X Press' would go too - none in library or corpus). (H) NF_SHELF648 += Essays, 'Memoirs, Diaries &
+  Correspondence' (Zweig's memoir gets Biographies & Memoirs; essay books keep their non-fiction leaves). (6, data only) hc_cache_entry
+  stores Hardcover's top-15 genre votes as 'gva' ([[name, count]]) on every fetch, kept on a vote-less answer for the same id - nothing
+  reads it (for a later 'Hardcover must support single cross-listing genres' measurement). Not done: #87 cross-listing (F648's reason).
+  tests/test_f649_batch4.py.
   F648 (corpus test 2026-12-11 batch 3, genres - reviews review300_h2 / _t4 cat. H + nits N): (1) a bare one-level NON-fiction main root
   ('History', 'Biographies & Memoirs', NF_MAIN646) joins the ladders of a book without fiction ladders only when the book confirms it
   (abs_series.bare_nf_main648: another ladder names History / Historical resp. a Biographies / Memoirs node, or - B&M only - the title /

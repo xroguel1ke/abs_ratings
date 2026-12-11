@@ -143,7 +143,7 @@ def shop_cut642(sub, lang=None):
     s = re.sub(r'\s+', ' ', str(sub or '')).strip()
     if not s: return sub
     if (e_ := en_bracket642(s, lang)) is not None: s = e_
-    junk = lambda p: bool(_KIND642.match(p) or _PITCH642.search(p) or RE_SUB_JUNK640.match(p) or RE_EDITION_ONLY642.match(p) or RE_KIDS_AGE644.match(p))
+    junk = lambda p: bool(_KIND642.match(p) or _PITCH642.search(p) or RE_SUB_JUNK640.match(p) or RE_EDITION_ONLY642.match(p) or RE_KIDS_AGE644.match(p) or RE_KIDS_AGE_EN649.match(p))
     if re.search(r'\s[|·]\s', s):
         parts = [p.strip() for p in re.split(r'\s+[|·]\s+', s) if p.strip()]
         s = '' if not parts or junk(parts[0]) else parts[0]
@@ -180,6 +180,12 @@ RE_BOXSET_BR644 = re.compile(r"(?i)\s*\(\s*(?:box\s*set|boxset|bundle)\s*\)\s*$"
 # F644: Audible.de's age line as a part of the subtitle ('Für Kinder ab 5 Jahren', 'Abenteuer-Hörbuch für Kinder ab 8 Jahren') and a line
 # that calls itself a 'Hörbuch für Kinder' ('Erlebe, wie ... Höllisch lustiges Hörbuch für Kinder ab 10 Jahren')
 RE_KIDS_AGE644 = re.compile(r"(?i)^\W*(?:[\w-]+\s+){0,2}?(?:[\w-]*h(?:ö|oe)rbuch\s+)?f(?:ü|ue)r\s+(?:kinder|jugendliche)\s+ab\s+\d+(?:\s+jahren?)?\W*$")
+# F649 (corpus batch 4, review300_f1 #193 'Soccer Books For Kids 8-12'): the English age line - a shelf word ('Books', 'Stories') + 'for
+# kids / children / boys / girls / teens (ages) N(-M)', or the age alone ('For Ages 8-12', 'Ages 4-8'). Topic words without a shelf word
+# ('Fun Facts for Kids 8-12') stay
+RE_KIDS_AGE_EN649 = re.compile(r"(?i)^\W*(?:(?:[\w'’-]+\s+){0,2}?(?:(?:picture|chapter|activity|bedtime|baby|board)\s+)?(?:books?|stories|story|novels?)\s+)?"
+                               r"for\s+(?:kids|children|boys|girls|teens|tweens|toddlers|young\s+readers)(?:\s+(?:ages?|aged))?\s+\d{1,2}\s*(?:(?:-|–|to)\s*\d{1,2}|\+|\s+and\s+up)?\W*$"
+                               r"|^\W*(?:for\s+)?(?:ages?|aged)\s+\d{1,2}\s*(?:(?:-|–|to)\s*\d{1,2}|\+|\s+and\s+up)?\W*$")
 RE_KIDS_LINE644 = re.compile(r"(?i)\bh(?:ö|oe)rbuch\s+f(?:ü|ue)r\s+(?:kinder|jugendliche)\b")
 RE_FANS_LINE644 = re.compile(r"(?i)^\W*(?:[\w'’-]+\s+){0,8}?(?:perfect\s+for\s+fans\s+of|for\s+fans\s+of|f(?:ü|ue)r\s+fans\s+von)\b")
 
@@ -189,7 +195,7 @@ def sub_ad644(sub):
     'thrilling' with a genre noun), a box-set count, or a fan pitch. Real subtitles (no article, no ad word) never match."""
     s = str(sub or '').strip()
     if not s: return False
-    if RE_BOXSET644.match(s) or RE_FANS_LINE644.match(s) or RE_KIDS_AGE644.match(s) or RE_KIDS_LINE644.search(s): return True
+    if RE_BOXSET644.match(s) or RE_FANS_LINE644.match(s) or RE_KIDS_AGE644.match(s) or RE_KIDS_LINE644.search(s) or RE_KIDS_AGE_EN649.match(s): return True
     if re.match(r'(?i)^(?:an?|the)\s', s) and (_AD_STRONG644.search(s) or _AD_WEAK644.search(s)): return True
     return False
 
@@ -204,23 +210,54 @@ RE_NOSER_BARE644 = re.compile(r"^\(?\s*(?!An?\s)(?:The\s+)?[A-Z0-9][\w'’.&!?-]
 
 
 def _noser_num_re644():
-    global RE_NOSER_NUM644
+    global RE_NOSER_NUM644, RE_NOSER_OF649
     if RE_NOSER_NUM644 is None:
         num = rf"(?:\d+(?:\.\d+)?|[IVXLC]+|{'|'.join(_WORD_NUM)})"
-        RE_NOSER_NUM644 = re.compile(rf"(?i)^\(?\s*(?P<name>(?-i:[A-Z0-9])[\w'’.&!?-]*(?:\s+[\w'’.&!?-]+){{0,7}}?)\s*,?\s+"
-                                     rf"(?P<word>book|volume|vol\.|band|teil|folge)\s+(?P<num>{num})"
+        num_re_ = re.compile(rf"(?i)^\(?\s*(?P<name>(?-i:[A-Z0-9])[\w'’.&!?-]*(?:\s+[\w'’.&!?-]+){{0,7}}?)\s*,?\s+"
+                                     rf"(?P<word>book|volume|vol\.?|band|teil|folge)\s+(?P<num>{num})(?:\s+of\s+(?:\d+|{'|'.join(_WORD_NUM)}))?"
                                      rf"(?:\s*,?\s+part\s+(?P<part>{num}))?\s*\)?(?:\s*:\s+(?P<rest>.+))?$")
+        # F649: 'Book 12 of the Nicholas Cruwys Naval Series' (the number in FRONT, 'of the' + a capitalised name). Parallel books (threads):
+        # RE_NOSER_OF649 is set BEFORE RE_NOSER_NUM644, so a thread that sees the number pattern built sees both (corpus run b4_tr: one
+        # book raised 'NoneType has no attribute match')
+        RE_NOSER_OF649 = re.compile(rf"(?i)^\(?\s*(?:book|volume|vol\.?)\s+(?P<num>{num})\s+(?:of|in)\s+(?:the\s+)?"
+                                    rf"(?P<name>(?-i:[A-Z0-9])[\w'’.&!?-]*(?:\s+[\w'’.&!?-]+){{0,7}}?)\s*\)?$")
+        RE_NOSER_NUM644 = num_re_
     return RE_NOSER_NUM644
 
 
-def noseries_label644(sub):
+RE_NOSER_OF649 = None  # built with RE_NOSER_NUM644
+# F649 (corpus batch 4, review300_f1 cat. B - books WITHOUT a series object on Audible): more label forms - 'A Beauregard the Monster Hunter
+# Collection' (an article + a capitalised name of 2+ words + Collection / Series), a series line after a dash ('Global Basics 101 – Deine
+# Serie für modernes Wissen'), and a label in brackets at the END of a real subtitle ('Craft a Clear Message ... (HBR 20-Minute Manager
+# Series)', '... Online (The Art & Business of Writing, Book 2)': only the bracket goes)
+RE_NOSER_A649 = re.compile(r"^An?\s+(?!(?i:history|story|guide|look|celebration|journey)\b)[A-Z][\w'’.&!?-]*(?:\s+(?:[A-Z0-9][\w'’.&!?-]*|the|and|&|in|on|for|to)){1,6}\s+(?:Collection|Series)$")  # no 'of' phrase: 'A History of the World Series' is a subtitle
+RE_SER_PITCH649 = re.compile(r"(?i)^(?:deine|die|eine|ihre|your|the|a)\s+(?:[\w-]+\s+)?(?:serie|reihe|buchreihe|h(?:ö|oe)rbuch(?:reihe|serie)|series)\s+"
+                             r"(?:f(?:ü|ue)r|zum|zur|(?:ü|ue)ber|for|about|on)\b")
+_NOSER_KIND649 = re.compile(r"(?i)^(?:the\s+)?(?:series|trilogy|saga|duology|collection|books?|set|sequence)$")
+
+
+def noseries_label644(sub, _br=True):
     """F644: for a book WITHOUT any series - the subtitle is a series / imprint label: returns (rest, name, number) with rest = what is
     left of the subtitle ('' when nothing), name / number = the label's series (number None for a bare label or a 'Part' split), else
-    None. The name must be capitalised; a numbered label needs a kind word or ', Book N' / 'Book N' after a name."""
+    None. The name must be capitalised; a numbered label needs a kind word or ', Book N' / 'Book N' after a name.
+    F649: also 'X Vol 4 of 6', 'Book N of the X Series', 'A X Collection', a series pitch after a dash and a label bracket at the end."""
     s = re.sub(r'\s+', ' ', str(sub or '')).strip()
     if not s: return None
     if RE_NOSER_BARE644.match(s): return '', None, None
+    if RE_NOSER_A649.match(s) and not _GENRE567.match(s): return '', None, None  # a genre tagline ('A Historical Regency Romance Collection') stays (F644)
+    if '(' not in (s_ := re.sub(r'^\((.*)\)$', r'\1', s)) and len(parts_ := re.split(r'\s+[-–|]\s+', s_)) > 1 and any(RE_SER_PITCH649.match(p_) for p_ in parts_[1:]): return '', None, None
     m = _noser_num_re644().match(s)
+    if not m and (mo_ := RE_NOSER_OF649.match(s)):
+        name, w = mo_.group('name').strip(' ,:;-–'), mo_.group('num')
+        if len(name) < 3 or not re.search(r'[^\W\d_]{2}', name) or _NOSER_KIND649.match(name): return None
+        n = _WORD_NUM.get(w.lower()) if w.lower() in _WORD_NUM else (_roman(w) if re.fullmatch(r'(?i)[ivxlc]+', w) else w)
+        return '', name, str(n)
+    if not m and _br and (mb_ := re.match(r'^(?P<h>.*[^\W_].*?)\s*(?P<b>\([^()]+\))$', s)) and mb_.group('h').count('(') == mb_.group('h').count(')') \
+            and len(re.sub(r'\W', '', mb_.group('h'))) >= 3 and (r_ := noseries_label644(mb_.group('b'), _br=False)) is not None and not r_[0]:
+        # only a volume word left ("Volume 6 (Best Women's Erotica Series)"): the label's series + that number, nothing left
+        if not r_[2] and (mv_ := re.fullmatch(r'(?i)(?:book|volume|vol\.?|band|teil)\s+(\d{1,3})', mb_.group('h').strip(' ,:;-–'))):
+            return '', r_[1] or mb_.group('b').strip('() '), mv_.group(1)
+        return mb_.group('h').strip(' ,:;-–'), r_[1], r_[2]
     if not m: return None
     name, rest = m.group('name').strip(' ,:;-–'), (m.group('rest') or '').strip()
     if len(name) < 3 or not re.search(r'[^\W\d_]{2}', name): return None
@@ -299,6 +336,29 @@ def own_variant_label647(sub, series):
         if not m.group('w') and nw and not set(nw) & set(sw) and 1 <= len(name.split()) <= 6 and not _PACK647.search(name) \
                 and all(p[:1].isupper() or p.lower() in ('und', 'and', '&', 'of', 'von', 'der', 'die', 'das', 'to', 'the', 'de', 'du', 'la', 'le')
                         for p in re.split(r'[\s,]+', name) if p): return True
+    return False
+
+
+def own_part_label649(sub, series):
+    """F649 (corpus batch 4, review300_f1 #28 'Die Krosann-Saga - Lehrjahre 1' on Die Krosann-Saga #1, #79 'Kloster, Mord und Dolce Vita -
+    Sammelband 2' on 'Kloster, Mord und Dolce Vita - Schwester Isabella ermittelt' #4-6): the subtitle is a label of an OWN series -
+    (a) the FULL own name + ' - ' + a part name of 1-3 words + the own number (the volume's place in the series; F647 kept such a sub-series
+    label, the series field holds the number), or (b) the own name (or its part before ' - ', 2+ words) + a pack word + a number on a book
+    whose own number is a RANGE (the series field says which volumes the pack holds). Another number / another series stays."""
+    s = re.sub(r'\s+', ' ', str(sub or '')).strip()
+    if not s or not series: return False
+    nk = lambda x: ''.join(_w647(re.sub(r'(?i)\s*[(\[][^()\[\]]*[)\]]\s*$', '', str(x or ''))))
+    m = re.match(r"^(?P<name>.+?)\s+[-–]\s+(?P<part>[^\W\d][\w'’-]*(?:\s+[^\W\d][\w'’-]*){0,2}),?\s+(?P<n>\d{1,3}(?:\.\d+)?)$", s)
+    if m and not _PACK647.search(m.group('part')) and len(nk(m.group('name'))) >= 5:
+        for x in series:
+            if isinstance(x, dict) and nk(x.get('name')) == nk(m.group('name')) and _own_number(m.group('n'), [x]): return True
+    m = re.match(r"(?i)^(?P<name>.+?)\s*[-–,:]?\s+(?:sammelband|box\s*set|boxset|bundle|omnibus|collection|gesamtausgabe|sammlung)\s+(?P<n>\d{1,3})$", s)
+    if m and len(nk(m.group('name'))) >= 5 and len(m.group('name').split()) >= 2:
+        for x in series:
+            q = str((x or {}).get('sequence') or '').strip() if isinstance(x, dict) else ''
+            if not re.fullmatch(r'\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?', q): continue
+            nm = str(x.get('name') or '')
+            if nk(m.group('name')) in {nk(nm), nk(re.split(r'\s+[-–]\s+', nm)[0])}: return True
     return False
 
 
@@ -1392,6 +1452,10 @@ VAGUE_LEAF646 = {'Eastern', 'Western', 'Theory', 'Social', 'Economic', 'Environm
 # Superheroes', 'Poststructuralism', 'What We See When We Read') - as a fiction ladder it made every other non-fiction leaf a 'topic' and
 # the book ended with root names only ('Politics & Social Sciences; Social Sciences'). Its leaf stays no genre ('-').
 NF_SHELF648 = {'Literary History & Criticism'}
+# F649 (corpus batch 4, review300_f1 #25 Zweig's memoir 'Die Welt von gestern': 'Biographies & Memoirs > Art & Literature > Authors' +
+# 'Literature & Fiction > Essays' ended as 'Essays' only - the Essays shelf counted as fiction, so Biographies & Memoirs was no main genre):
+# Audible's essay and memoir / letters shelves under Literature & Fiction are non-fiction too. Their leaves stay genres ('Essays').
+NF_SHELF648 |= {'Essays', 'Memoirs, Diaries & Correspondence'}
 # F648 (review h2 #119, 'A Children's History of India': 'Children's Audiobooks > Science & Technology > Mystery & Wonders' counted as
 # FICTION, so History was no main genre): the non-fiction shelves under Audible's audience roots that are no NF_ROOTS name
 AUDIENCE_NF648 = {'Biographies', 'Geography & Cultures', 'Science & Technology', 'Religions', 'History & Culture', 'Politics, Society & Current Events',
@@ -2068,6 +2132,19 @@ def strip_series_format(name):
     return re.sub(r'\s{2,}', ' ', n).strip() or (name or '')
 
 
+def doubled_name649(name):
+    """F649 (corpus batch 4, review300_f1 #192 'Alice Waters and the Trip to Delicious Alice Waters and the Trip to Delicious'): a series name
+    written twice ('X X', 'X - X', 'X: X') -> X, else None. X needs 3+ words or 10+ letters ('Walla Walla', 'New York New York' stay)."""
+    t = re.sub(r'\s+', ' ', str(name or '')).strip()
+    halves = [t.partition(sep)[::2] for sep in (' - ', ' – ', ': ') if sep in t]
+    w = t.split(' ')
+    if len(w) % 2 == 0: halves.append((' '.join(w[:len(w) // 2]), ' '.join(w[len(w) // 2:])))
+    for h, r in halves:
+        h = h.strip()
+        if h and h.lower() == r.strip().lower() and (len(h.split()) >= 3 or len(re.sub(r'\W', '', h)) >= 10): return h
+    return None
+
+
 def series_name_lang644(name, lang):
     """F644: a series name without Audible.de's English translation in square brackets on a GERMAN book ('Weiße Nächte [White Nights]',
     'Die Interstellare Bräute Programm [The Interstellar Brides Program]'; en_bracket642's checks) - a reading-order note ('[publication
@@ -2646,6 +2723,13 @@ def tagline_label567(sub, series):
     else: tag = n = o_ = None
     if tag and (own_ := _own_number(n, series)):
         if series_tagline558(tag, [own_]): return ''  # the tagline names the series of that number ('The Shannara Series, Book 1' on #11: no)
+        # F649 (corpus batch 4, review300_f1 #288 'A DC Smith Investigation Series, Book 1' on DC Smith #1 - the genre check kept 'A DC Smith
+        # Investigation Series'): the FULL own series name inside an 'A ... Series / Novel / Mystery' tagline with the own number = the own label
+        pk_ = lambda x: ' ' + ' '.join(_w647(re.sub(r'(?i)\s*[(\[][^()\[\]]*[)\]]\s*$', '', str(x or '')))) + ' '
+        # only a short tagline AROUND the name (no brackets / ':', at most 4 other words): 'A Practical Guide to ... (Positive Psychology Coaching
+        # Series, Book 8)' is a real subtitle + a bracket label - the bracket rules decide
+        if re.match(r'(?i)^(?:an?|ein|eine)\s', tag) and not re.search(r'[()\[\]:]', tag) and len(pk_(own_.get('name')).strip()) >= 4 \
+                and pk_(own_.get('name')) in pk_(tag) and len(pk_(tag).split()) - len(pk_(own_.get('name')).split()) <= 4: return ''
         if not _GENRE567.match(tag): return None
         return o_.strip() if _GENRE567.match(o_.strip()) else tag
     if (m := re.match(r'^(.*\S)\s*\(([^()]+)\)\s*$', (sub or '').strip())) and _GENRE567.match(m.group(2).strip()) \
@@ -3451,6 +3535,10 @@ def _corp_core647(x):
     return ''.join(w)
 
 
+_IMPRINT_END649 = re.compile(r'^\S.*\s(?i:press|publishing|publications?|publishers)\s*$')
+_STAFF649 = re.compile(r'(?i)^\s*(?:the\s+)?(?:team|staff|editors|editorial\s+(?:team|staff|board))\s+(?:at|of)\s+\S')
+
+
 def nonperson_credit(name, publisher=None, series_names=()):
     """F645 (corpus test 2026-12-11: 'Carol Symes; The Great Courses', 'Neville Goddard; The Neville Collection', 'Stephen Floyd; Greater
     Than a Tourist', 'K.F. Breene; von Morgen Verlag'): an author credit that is no person - (1) a placeholder ('N.N.', 'Various'),
@@ -3467,6 +3555,10 @@ def nonperson_credit(name, publisher=None, series_names=()):
     # without its company words ('Hypnosis & Subliminal' of 'Hypnosis & Subliminal LLC')
     if _CORP_END647.search(str(name)): return True
     if publisher and len(pc_ := _corp_core647(publisher)) >= 4 and _corp_core647(name) == pc_: return True
+    # F649 (corpus batch 4, review300_f1 #19 / #75: 'SparkTrail Press; Guy Wann', 'The Team at IMPACT; Marcus Sheridan' - the publisher is
+    # 'Independently Published' / another name, so the publisher compare does not fire): an imprint form at the end ('... Press', '...
+    # Publishing', '... Publications', '... Publishers'; 2+ words) and a staff credit ('The Team at X', '(The) Editors of X', 'The Staff of X')
+    if _IMPRINT_END649.search(str(name)) or _STAFF649.match(str(name)): return True
     wk = lambda x: ' '.join(re.findall(r'\w+', fold_accents(str(x or '')).lower()))
     w = wk(name)
     # a ONE-word name is no proof here: a person's pen name is often his own series ('Loriot' + Evelyn Hamann, series 'Loriot')
