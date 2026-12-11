@@ -722,6 +722,29 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   Gullivers Reisen - both cleared by hand, run f640-manual-20261211). (5) genres: GENRE_MAP_DE + _GENRE_SYN 'Historische Krimis' ->
   Historical Mystery, 'Für Hartgesottene' -> Hard-Boiled, 'Hörspiele & Dramatisierungen' / 'Dramatisierungen' -> Dramatized,
   'Mittelalter' -> Medieval, 'Action & Abenteuer' -> Adventure. Library check before the change: only the new imports match (2)-(3).
+  F642 (corpus test 2026-12-11, run t2: 20,000 Audible books replayed as new imports; titles / subtitles): (1) own-series labels in more
+  spellings (clean_series_label_subtitle, new books AND library): a bare range 'Tee? Kaffee? Mord! 4-6' on #4-6 (range_label577), the
+  tagline nouns standalone / romance / western / krimi with the FULL own name ('An Unlucky 13 Standalone', 'A Moo U Hockey Romance';
+  'A Hockey Romance' on Moonshot Hockey stays), an occasion word next to the full name ('A Stephanie Plum Holiday Novel', 'A Sigma Force
+  Short Story': tagline_words639 _OCCASION642), ' by <Name>' after an own tagline ('A Mitch Rapp Novel by Don Bentley'), own_label642
+  ('Ein Fall für Sebastian Bergman 6' / 'Ein Fall für Cormoran Strike', 'Dr. Siri ermittelt 5', 'Ein Nina-Portland-Thriller 1',
+  'Rabenschatten (3)', 'China Bayles Mysteries'); edition_free_series599 also tries the series name without Audible.de's English
+  translation / '[German Edition]' ('Weiße Nächte 2' on 'Weiße Nächte [White Nights]'). Library check (snapshot, all subtitles): only
+  Engineer's Odyssey 'An Apocalypse Parenting Standalone' changes. (2) NEW books only - abs_series.shop_cut642 in new_book_subtitle and
+  on a new book's existing subtitle: ' | ' / ' · ' keyword lines keep the first part ('' when it is a kind word or pitch: 'Roman |
+  Österreichischer Buchpreis 2022'), ' - ' parts that are a kind word / quoted blurb / prize / pitch go ('Familienchaos ahoi - Roman',
+  'Thriller - »Einfach unvergesslich.« Karin Slaughter'), edition notes ('(Second Edition)', ', 4th Edition', '20th Anniversary Edition',
+  'Deutsche Ausgabe') and, on a German book, Audible.de's English translation in [..] (en_bracket642: not a German bracket, not one with
+  numbers of its own). A line the old rules dropped whole stays dropped (uncut check first). (3) new-book title (title_edition_cut639,
+  now with the book language): an edition bracket ('(Second Edition)', '(10th Anniversary Edition)', '(German Edition)', '(Revised and
+  Expanded)'; '(Annotated)' stays) and the English translation bracket of a German title ('Hunters Entscheidung [Hunter's Decision]').
+  (4) own_prefix_title574: no cut when the rest is no volume name (rest_desc642: brackets left open, only genre words - 'Power of Five:
+  Reverse Harem Fantasy' -, a sentence - 'The Lost Stories: Based on true holiday events ...'). (5) a title written twice ('Between the
+  Lines: Between the Lines') -> once (dup642, title loop). (6) tools/plaus_rules.py (also imp3): genre taglines ('A Historical Regency
+  Romance Novel', 'A Novel of Abigail Adams') and English 'Roman' / 'pick' / 'prime' / 'prize' / 'autor' content are no shop line;
+  'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
+  '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
+  in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
   F636 (user 2026-12-09, Hoid's Travails): a series you removed (user_drops.json 'series', per book) is never added again - helper
   without_user_dropped_series, applied right before the metadata write (the folder rule re-added 'Hoid's Travails' on The Fires of
   December from its folder name). A series the book still holds is not touched. tests/test_f636_user_dropped_series.py.

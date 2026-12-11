@@ -347,13 +347,13 @@ GENRE_MAP_DE = {
     'krimis & thriller': 'Mystery, Thriller & Suspense', 'krimi & thriller': 'Mystery, Thriller & Suspense',
     'thriller': 'Thriller & Suspense', 'krimis': 'Mystery', 'krimi': 'Mystery', 'psychothriller': 'Psychological',
     'horror': 'Horror', 'paranormal': 'Paranormal', 'historisch': 'Historical', 'historische romane': 'Historical Fiction',
-    'literatur & belletristik': 'Literature & Fiction', 'belletristik': 'Literature & Fiction', 'romane': 'Literature & Fiction',
-    'klassiker': 'Classics', 'zeitgenössisch': 'Contemporary', 'zeitgenössische literatur': 'Contemporary',
-    'humor': 'Comedy & Humor', 'comedy & humor': 'Comedy & Humor', 'liebesromane': 'Romance', 'romantik': 'Romance', 'erotik': 'Erotica',
+    'literatur & belletristik': 'Literature & Fiction', 'belletristik': 'Genre Fiction', 'romane': 'Literature & Fiction',
+    'klassiker': 'Classics', 'zeitgenössisch': 'Contemporary', 'zeitgenössische literatur': 'Contemporary Fiction',
+    'humor': 'Humorous', 'comedy & humor': 'Comedy & Humor', 'liebesromane': 'Romance', 'romantik': 'Romance', 'erotik': 'Erotica',
     'kinderhörbücher': "Children's Audiobooks", 'kinder': "Children's Audiobooks", 'jugendhörbücher': 'Teen & Young Adult',
     'jugendliche & junge erwachsene': 'Teen & Young Adult',
     'polizei': 'Police Procedurals', 'spionage': 'Espionage', 'politik': 'Political', 'politik & spionage': 'Spies & Politics',  # F622 (Dreifach)
-    'biografien & erinnerungen': 'Biographies & Memoirs', 'biografien': 'Biographies & Memoirs', 'geschichte': 'History',
+    'biografien & erinnerungen': 'Biographies & Memoirs', 'biografien': 'Biographies', 'geschichte': 'History',
     'wissenschaft & technik': 'Science & Engineering', 'wissenschaft': 'Science', 'gesundheit & wellness': 'Health & Wellness',
     'religion & spiritualität': 'Religion & Spirituality', 'politik & sozialwissenschaften': 'Politics & Social Sciences',
     'wirtschaft & karriere': 'Business & Careers', 'ratgeber': 'Relationships, Parenting & Personal Development',
@@ -364,6 +364,161 @@ GENRE_MAP_DE = {
     'historische krimis': 'Historical Mystery', 'für hartgesottene': 'Hard-Boiled', 'hörspiele & dramatisierungen': 'Dramatized',
     'dramatisierungen': 'Dramatized', 'mittelalter': 'Medieval',
 }
+# F641 (corpus test 2026-12-11: 2430 of 20000 fresh imports - 12 % - kept a German genre such as 'Zeitgenössische Liebesromane',
+# 'Säuglinge & Kleinkinder', 'Informatik'): EVERY node name of audible.de's category tree (categories_de.json, 563 nodes, + the 4th-level
+# nodes seen in ladders) -> the name audible.com uses for the same node, so the ladder rules (GENRE_CTX, NF_ROOTS, UMBRELLA_NODES,
+# TOPIC_PARENTS, single_step_genre, the '-' block list) treat a .de book exactly like its .com twin. The library's / _GENRE_SYN names
+# win ('Zeitgenössische Fantasy' -> Urban Fantasy, 'Historische Krimis' -> Historical Mystery, F639 / F640); a .de node without a .com
+# twin gets a plain English name ('Regionalkrimis' -> Regional Mystery, 'Skandinavienkrimis' -> Nordic Noir). The same German name in
+# two places of the tree has ONE translation (the fiction / root meaning: 'Krieg & Militär' -> War & Military, 'Wissenschaft & Technik'
+# -> Science & Engineering, 'Sport & Freizeit' -> Sports & Outdoors). Names .de spells like .com ('Fantasy', 'Noir', 'Space Opera',
+# 'Religion', 'True Crime' ...) need no entry. Changed above: 'Humor' -> Humorous (was the umbrella 'Comedy & Humor': 'Fantasy > Humor'
+# lost its leaf), 'Belletristik' -> Genre Fiction (the .com slot: 'Genre Fiction > Urban' is no Urban Fantasy), 'Zeitgenössische
+# Literatur' -> Contemporary Fiction, 'Biografien' (a sub-node) -> Biographies. tests/test_f641_genre_map_de.py.
+GENRE_MAP_DE.update({k.lower(): v for k, v in {
+    'Beziehungen, Elternschaft & persönliche Entwicklung': 'Relationships, Parenting & Personal Development', 'Beziehungen': 'Relationships',
+    'Ehe & Langzeitbeziehungen': 'Marriage & Long-Term Partnerships', 'Eltern & erwachsene Kinder': 'Parents & Adult Children',
+    'Freundschaft': 'Friendship', 'Geschwister': 'Siblings', 'Koabhängigkeit': 'Codependency', 'Konfliktlösung': 'Conflict Resolution',
+    'Liebe, Partnersuche & Attraktivität': 'Love, Dating & Attraction', 'Missbrauch': 'Abuse',
+    'Scheidung & Trennung': 'Divorce & Separation', 'Elternschaft & Familienleben': 'Parenting & Families',
+    'Kinder im Schulalter': 'School-Age Children', 'Säuglinge & Kleinkinder': 'Infants & Toddlers', 'Co-Elternschaft': 'Co-Parenting',
+    'Fehlgeburt & Verlust eines Babys': 'Miscarriage & Baby Loss', 'Persönliche Entwicklung': 'Personal Development',
+    'Abhängigkeit & Genesung': 'Addiction & Recovery', 'Agressionsbewältigung': 'Anger Management', 'Emotionen & Gefühle': 'Emotions',
+    'Gedächtnistraining': 'Memory Improvement', 'Kommunikation & soziale Kompetenz': 'Communication & Social Skills',
+    'Kreativität': 'Creativity', 'Persönlicher Erfolg': 'Personal Success', 'Selbstwertgefühl': 'Self-Esteem',
+    'Stressmanagement': 'Stress Management', 'Trauer & Verlust': 'Grief & Loss', 'Traumdeutung': 'Dream Analysis',
+    'Zeitmanagement': 'Time Management', 'Bildung & Lernen': 'Education & Learning', 'Bildung': 'Education',
+    'Schreiben & Veröffentlichen': 'Writing & Publishing', 'Sprache, Vokabeln & Grammatik': 'Words, Language & Grammar',
+    'Sprachen lernen': 'Language Learning', 'Afrikanische Sprachen': 'African Languages', 'Arabisch': 'Arabic',
+    'Chinesisch': 'Chinese Languages', 'Deutsch als Fremdsprache': 'German', 'Dänisch': 'Danish', 'Englisch': 'English',
+    'Französisch': 'French', 'Griechisch': 'Greek', 'Hebräisch': 'Hebrew', 'Italienisch': 'Italian', 'Japanisch': 'Japanese',
+    'Koreanisch': 'Korean', 'Niederländisch': 'Dutch', 'Polnisch': 'Polish', 'Portugiesisch': 'Portuguese', 'Russisch': 'Russian',
+    'Serbokroatisch': 'Serbo-Croatian', 'Skandinavische Sprachen': 'Scandinavian Languages', 'Slawische Sprachen': 'Slavic Languages',
+    'Spanisch': 'Spanish', 'Südostasiatische Sprachen': 'Southeast Asian Languages', 'Türkisch': 'Turkish', 'Ungarisch': 'Hungarian',
+    'Studienführer & Prüfungsvorbereitung': 'Study Guides & Test Preparation',
+    'Abenteurer, Entdecker & Survival': 'Adventurers, Explorers & Survival', 'Akademiker & Spezialisten': 'Professionals & Academics',
+    'Köche': 'Culinary', 'Medizin': 'Medical', 'Philosophen': 'Philosophers', 'Recht & Gesetz': 'Law',
+    'Sozialwissenschaftler & Psychologen': 'Social Scientists & Psychologists',
+    'Umweltschützer & Naturforscher': 'Environmentalists & Naturalists', 'Wirtschaft': 'Business', 'Frauen': 'Women',
+    'Krieg & Militär': 'War & Military', 'Afghanistan- & Irakkrieg': 'Afghan & Iraq Wars',
+    'Amerikanischer Bürgerkrieg': 'American Civil War', 'Erster Weltkrieg': 'World War I', 'Vietnamkrieg': 'Vietnam War',
+    'Zweiter Weltkrieg': 'World War II', 'Kulturell & regional': 'Cultural & Regional', 'Kunst & Literatur': 'Art & Literature',
+    'Autoren': 'Authors', 'Journalisten, Redakteure & Verleger': 'Journalists, Editors & Publishers',
+    'Künstler, Architekten & Fotografen': 'Artists, Architects & Photographers', 'Modedesigner': 'Fashion Designers', 'LGBT': 'LGBTQ+',
+    'Menschen mit Behinderung': 'People with Disabilities', 'Politik & Aktivismus': 'Politics & Activism', 'Aktivisten': 'Activists',
+    'Herrschaftshäuser': 'Royalty', 'Präsidenten & Staatsoberhäupter': 'Presidents & Heads of State',
+    'Tagebücher & Korrespondenzen': 'Diaries & Correspondence', 'Entführungen & Vermisste Personen': 'Kidnapping & Missing Persons',
+    'Forensik': 'Forensics', 'Mord': 'Murder', 'Serienmörder': 'Serial Killers', 'Massenmord': 'Mass Murder',
+    'Organisiertes Verbrechen': 'Organized Crime', 'Raub & Diebstahl': 'Heists & Robberies', 'Sexualverbrechen': 'Sexual Crimes & Assault',
+    'Trickbetrüger, Hoaxes & Betrugsfälle': 'Con Artists, Hoaxes & Deceptions', 'Wirtschaftskriminalität': 'White-Collar Crime',
+    'Unterhaltung & Stars': 'Entertainment & Celebrities', 'Komiker': 'Comedians', 'Komponisten & Musiker': 'Composers & Musicians',
+    'Schauspieler': 'Actors', 'Biografien & Memoiren': 'Biographies & Memoirs', 'Schwarzer Humor': 'Dark Humor',
+    'Computer & Technologie': 'Computers & Technology', 'Geschichte & Kultur': 'History & Culture', 'Informatik': 'Computer Science',
+    'Inhaltserstellung & Soziale Medien': 'Content Creation & Social Media',
+    'Programmieren & Softwareentwicklung': 'Programming & Software Development', 'Sicherheit & Verschlüsselung': 'Security & Encryption',
+    'Sexpraktiken': 'Sex Instruction', 'Geld & Finanzen': 'Money & Finance', 'Banken & Bankwesen': 'Banks & Banking',
+    'Immobilien': 'Real Estate', 'Ökonomie': 'Economics', 'Wirtschaftliche Ungleichheit': 'Economic Inequality',
+    'Persönliche Finanzen': 'Personal Finance', 'Afrika': 'Africa', 'Antike': 'Ancient', 'Arktis & Antarktis': 'Arctic & Antarctica',
+    'Asien': 'Asia', 'Australien, Neuseeland & Ozeanien': 'Australia, New Zealand & Oceania', 'Deutschland': 'Germany', 'Europa': 'Europe',
+    'Frankreich': 'France', 'Griechenland': 'Greece', 'Großbritannien': 'Great Britain', 'Irland': 'Ireland', 'Italien': 'Italy',
+    'Österreich & Ungarn': 'Austria & Hungary', 'Skandinavien': 'Scandinavia',
+    'Biografien & Schilderungen': 'Biographies & Personal Narratives', 'Naher Osten': 'Middle East', 'Neuere': 'Modern',
+    'Nord-, Mittel- & Südamerika': 'Americas', 'Russland': 'Russia', 'Welt': 'World',
+    'Alternative & Komplementäre Medizin': 'Alternative & Complementary Medicine', 'Beauty, Pflege & Styling': 'Beauty, Grooming & Style',
+    'Fitness, Diät & Ernährung': 'Fitness, Diet & Nutrition', 'Diäten, Ernährung & gesunde Ernährung': 'Diets, Nutrition & Healthy Eating',
+    'Gymnastik & Fitness': 'Exercise & Fitness', 'Gesundheit von Kindern': "Children's Health",
+    'Hygiene & gesundes Leben': 'Hygiene & Healthy Living', 'Seelische & Geistige Gesundheit': 'Psychology & Mental Health',
+    'Sexuelle & reproduktive Gesundheit': 'Sexual & Reproductive Health', 'Sucht & Suchtprävention': 'Addiction & Recovery',
+    'Haushalt & Garten': 'Home & Garden', 'Gartenarbeit & Gartenbau': 'Gardening & Horticulture',
+    'Blumen & Zierpflanzen': 'Flowers & Ornamental Plants', 'Methoden': 'Techniques', 'Obst & Gemüse': 'Fruits & Vegetables',
+    'Haus & Heim': 'House & Home', 'Innenausstattung & Dekoration': 'Interior Design & Decorating',
+    'Nachhaltige & umweltfreundliche Lebensweise': 'Sustainable & Green Living', 'Putzen & Ordnen': 'Cleaning & Organizing',
+    'Wohndesign & Renovierung': 'Home Design & Renovation', 'Haustier- & Tierpflege': 'Pets & Animal Care', 'Hunde': 'Dogs',
+    'Katzen': 'Cats', 'Pferde': 'Horses', 'Vögel': 'Birds', 'Hobbys & Handwerk': 'Crafts & Hobbies', 'Lebensmittel & Wein': 'Food & Wine',
+    'Backen & Desserts': 'Baking & Desserts', 'Bekannte Köche & Restaurants': 'Celebrity Chefs & Restaurants', 'Gastronomie': 'Gastronomy',
+    'Kochen': 'Cooking', 'Wein & Getränke': 'Wine & Beverages', 'Nachhaltigkeit & Umweltbewusstsein': 'Sustainable & Green Living',
+    'Jugendliche & Heranwachsende': 'Teen & Young Adult', 'Politik, Gesellschaft & Zeitgeschehen': 'Politics, Society & Current Events',
+    'Kinder-Hörbücher': "Children's Audiobooks", 'Auf- & Heranwachsen': 'Growing Up & Facts of Life', 'Familienleben': 'Family Life',
+    'Gesundheit': 'Health', 'Schwierige Gespräche': 'Difficult Discussions', 'Soziale Kompetenz': 'Social & Life Skills',
+    'Bücher & Bibliotheken': 'Books & Libraries', 'Mathematik': 'Mathematics', 'Sozialwissenschaften': 'Social Sciences', 'Adel': 'Royalty',
+    'Soziale Aktivisten': 'Social Activists', 'Sport & Freizeit': 'Sports & Outdoors', 'Detektive & Spannung': 'Mystery & Suspense',
+    'Fahrzeuge & Transportwesen': 'Vehicles & Transportation', 'Feiertage & Festlichkeiten': 'Holidays & Celebrations',
+    'Chanukka': 'Hanukkah', 'Geburtstage': 'Birthdays', 'Ostern': 'Easter', 'Pessach': 'Passover', 'Valentinstag': "Valentine's Day",
+    'Weihnachten': 'Christmas', 'Entdeckungsreisen': 'Exploration & Discovery', 'Mittel- & Südamerika': 'Central & South America',
+    'Moderne': 'Modern', 'Nordamerika': 'North America', 'Ur- & Frühzeit': 'Prehistoric', 'Kulturen & Geografie': 'Geography & Cultures',
+    'Abenteurer & Entdecker': 'Adventurers & Explorers', 'Bräuche & Traditionen': 'Customs & Traditions',
+    'Die Welt entdecken': 'Explore the World', 'Ein- & Auswanderer': 'Emigrants & Immigrants', 'Naturgeographie': 'Physical Geography',
+    'Reisen': 'Travel', 'Geschichten über Spielzeug': 'Stories About Toys', 'Gruselgeschichten': 'Scary Stories',
+    'Gute-Nacht-Geschichten': 'Bedtime & Dreaming', 'Kinderreime & Gedichte': 'Poetry & Nursery Rhymes',
+    'Mit Videospiel-, Film- & Fernsehbezug': 'Movie, TV & Video Game Tie-Ins', 'Multikulturelle Geschichten': 'Multicultural Stories',
+    'Sammelbände & Kurzgeschichten': 'Anthologies & Short Stories', 'Tiere': 'Animals',
+    'Märchen & Mythen': 'Fairy Tales, Folk Tales & Myths', 'Adaptionen': 'Adaptations', 'Arthurianisch': 'Arthurian',
+    'Karibik & Lateinamerika': 'Caribbean & Latin American', 'Multikulturell': 'Multicultural', 'Nordisch': 'Norse',
+    'Sammlungen': 'Collections & Anthologies', 'Ureinwohner Amerikas': 'Native American',
+    'Musik & darstellende Künste': 'Music & Performing Arts', 'Darstellende Künste': 'Performing Arts', 'Musik': 'Music',
+    'Fantasy & Magie': 'Fantasy & Magic', 'Cosy Crime': 'Cozy', 'Hobbydetektive': 'Amateur Sleuths',
+    'Internationale Krimis': 'International Mystery & Crime', 'Privatdetektive': 'Private Investigators',
+    'Regionalkrimis': 'Regional Mystery', 'Skandinavienkrimis': 'Nordic Noir', 'Traditionelle Krimis': 'Traditional Detectives',
+    'Weibliche Detektive': 'Women Sleuths', 'Domestic Thriller': 'Domestic Thrillers', 'Historische Thriller': 'Historical Thriller',
+    'Justiz': 'Legal', 'Medizin & Forensik': 'Medical & Forensic', 'Technothriller': 'Technothrillers', 'Terrorismus': 'Terrorism',
+    'Kunst & Unterhaltung': 'Arts & Entertainment', 'Architektur': 'Architecture', 'Fotografie': 'Photography', 'Kunst': 'Art',
+    'Unterhaltung & Darstellende Künste': 'Entertainment & Performing Arts', 'Romanze': 'Romance', 'Genre-Fiction': 'Genre Fiction',
+    'Historische Liebesromane': 'Historical Romance', '20. Jahrhundert': '20th Century', 'Viktorianisch': 'Victorian',
+    'Liebeskomödie': 'Romantic Comedy', 'Western': 'Westerns', 'Zeitgenössische Liebesromane': 'Contemporary Romance',
+    'Abenteuer für Frauen': "Women's Adventure", 'Antike, Klassik & Mittelalter': 'Ancient, Classical & Medieval Literature',
+    'Abenteuer auf See': 'Sea Adventures', 'Alternative Geschichte': 'Alternate History', 'Briefromane': 'Epistolary',
+    'Feiertage': 'Holidays', 'Kleinstadt- & Landleben': 'Small Town & Rural', 'Magischer Realismus': 'Magical Realism',
+    'Romanbiografien': 'Biographical Fiction', 'Romanbiographien': 'Biographical Fiction', 'Saga': 'Sagas', 'Stadtleben': 'City Life',
+    'Vorstadt': 'Suburban', 'Erinnerungen, Tagebücher & Korrespondenzen': 'Memoirs, Diaries & Correspondence',
+    'Frauenliteratur': "Women's Fiction", 'Lyrik': 'Poetry', 'Schauspiel & Theater': 'Drama & Plays', 'Komödie': 'Comedy',
+    'Tragikomödie': 'Tragicomedy', 'Tragödie': 'Tragedy', 'Anthropologie': 'Anthropology', 'Archäologie': 'Archaeology',
+    'Philosophie': 'Philosophy', 'Politik & Regierungen': 'Politics & Government', 'Recht': 'Law',
+    'Aktivismus & soziale Gerechtigkeit': 'Activism & Social Justice', 'Armut & Obdachlosigkeit': 'Poverty & Homelessness',
+    'Bibliotheks- & Museumsforschung': 'Library & Museum Studies', 'Datenschutz & Überwachung': 'Privacy & Surveillance',
+    'Demografie': 'Specific Demographics', 'Ein- & Auswanderung': 'Emigration & Immigration', 'Gerontologie': 'Gerontology',
+    'Geschlechterforschung': 'Gender Studies', 'Gewalt in der Gesellschaft': 'Violence in Society', 'Humangeographie': 'Human Geography',
+    'Katastrophenhilfe': 'Disaster Relief', 'Kinderforschung': "Children's Studies", 'Kriminologie': 'Criminology',
+    'Medienwissenschaften': 'Media Studies', 'Philanthropie & Wohltätigkeit': 'Philanthropy & Charity', 'Popularkultur': 'Popular Culture',
+    'Rassismus & Diskriminierung': 'Racism & Discrimination', 'Zukunftsstudien': 'Future Studies', 'Soziologie': 'Sociology',
+    'Ehe & Familie': 'Marriage & Family', 'Großstadt': 'Urban Studies', 'Ländlicher Raum': 'Rural Studies',
+    'Soziale Klassen & wirtschaftliche Ungleichheit': 'Social Classes & Economic Inequality', 'Sozialtheorie': 'Social Theory',
+    'Tod & Sterben': 'Death & Dying', 'Reisen & Tourismus': 'Travel & Tourism', 'Abenteuerreisen': 'Adventure Travel',
+    'Australien & Ozeanien': 'Australia & Oceania', 'Geführte Touren': 'Guided Tours', 'Karibik': 'Caribbean',
+    'Reiseliteratur & Erläuterungen': 'Travel Writing & Commentary',
+    'Andere Religionen, Praktiken & heilige Texte': 'Other Religions, Practices & Sacred Texts', 'Atheismus': 'Atheism',
+    'Buddhismus': 'Buddhism', 'Christentum': 'Christianity', 'Hinduismus': 'Hinduism', 'Judentum': 'Judaism',
+    'Religiöse Studien': 'Religious Studies', 'Spiritualität': 'Spirituality', 'Fantasy-Romance': 'Fantasy Romance',
+    'Märchen': 'Fairy Tales', 'Paranormal & Urban Fantasy': 'Paranormal & Urban', 'Zeitgenössische Fantasy': 'Urban Fantasy',
+    'Schwerter & Magie': 'Sword & Sorcery', 'Superhelden': 'Superhero', 'Ferne Galaxien': 'Galactic Empire',
+    'Gentechnik': 'Genetic Engineering', 'Naturwissenschaften': 'Hard Science Fiction', 'Weltraumerkundung': 'Space Exploration',
+    'Sport': 'Sports', 'American Football': 'Football', 'Extremsport': 'Extreme Sports', 'Fußball': 'Soccer',
+    'In der freien Natur': 'Outdoors & Nature', 'Laufen & Joggen': 'Running & Jogging', 'Motorsport': 'Motor Sports',
+    'Pferdesport': 'Equestrian Sports', 'Radfahren': 'Cycling', 'Wassersport': 'Water Sports',
+    'Arbeitsplatz- & Organisationsverhalten': 'Workplace & Organizational Behavior', 'Erfolg im Beruf': 'Career Success',
+    'Frauen in der Wirtschaft': 'Women in Business', 'Geschäftsentwicklung & Unternehmertum': 'Business Development & Entrepreneurship',
+    'Marketing & Vertrieb': 'Marketing & Sales', 'Technik': 'Engineering',
+}.items()})
+# F641: German names that are also English / audible.com node names ('Western' = History > Europe > Western on .com): never translated
+# where the store is unknown (stored ladders, existing genres, Hardcover's tags) - only in Audible.de's own answer (map_genre)
+GENRE_MAP_DE_EN_SAME = frozenset({'humor', 'western', 'sport'})
+
+
+def de_genre_en(name):
+    """F641: a German audible.de genre / category name that reached a book OUTSIDE map_genre (genre_ladders.json written before the map
+    knew it, an existing genre from ABS's own audible.de match or a file tag, a Hardcover tag) -> English (GENRE_LANGUAGE=en).
+    Other names (English, unknown) unchanged."""
+    if GENRE_LANGUAGE != 'en' or not isinstance(name, str): return name
+    k = name.strip().lower()
+    return name if k in GENRE_MAP_DE_EN_SAME else GENRE_MAP_DE.get(k, name)
+
+
+def de_ladders_en(v):
+    """F641: a stored genre_ladders.json entry (list of ladders, or {'ladders': [...]}) with every name through de_genre_en - an entry
+    written before the map knew a .de node fed German names to the series task's rebuild_genres until the book's next book step."""
+    if isinstance(v, dict):
+        return {**v, 'ladders': de_ladders_en(v.get('ladders'))} if isinstance(v.get('ladders'), list) else v
+    if not isinstance(v, list): return v
+    return [[de_genre_en(n) for n in lad] if isinstance(lad, list) else lad for lad in v]
 UNMAPPED_GENRES = set()
 
 def _genre_rules():
@@ -536,10 +691,62 @@ RE_SIGNATURE639 = re.compile(r'(?i)\s*[:\-–]\s*an?\s+signature\s+performance\s
 RE_PUBLISHER_SERIES640 = re.compile(r"(?i)\b(?:comics?|graphic\s+novels?|manga|classics|(?:modern|everyman'?s)\s+library|(?:penguin|oxford|cambridge)\s+readers|bookworms|illustrated)\b")
 
 
-def title_edition_cut639(t):
-    """F639: a title without Audible's trailing marketing parenthesis / 'Signature Performance' note (None-safe; at least 2 characters stay)."""
+# F643 (corpus test 2026-12-11, 20,000 Audible books as new imports): Audible lists publisher / imprint lines WITHOUT a number as series -
+# 'The Great Courses: Professional', 'Compact Lernkrimis - Englisch', 'The Audible Dickens Collection' (Audible Studios), 'A Random House
+# Audiobook Original', "BBC Children's Classics". The F640 rule: a publisher line is no series of the audiobook
+_PUB_GENERIC643 = frozenset('the a an and of publishing publications publication publishers publisher press books book media audio audiobooks '
+                            'audiobook llc inc ltd limited gmbh co kg ag verlag verlags studios studio group house productions production records '
+                            'entertainment company corp corporation digital editions edition international'.split())
+
+
+def _words643(s):
+    return re.sub(r'[^a-z0-9]+', ' ', fold_accents(str(s or '')).lower()).split()
+
+
+def publisher_line643(name, sequence, publisher, authors=()):
+    """F643: an UNNUMBERED Audible series that is a publisher line: an imprint / format word (RE_PUBLISHER_SERIES640: "BBC Children's
+    Classics"), or the name starts with the book's publisher (after an article and at most one word: 'Greek Innovative Language Learning')
+    - the publisher's own words without corporate words ('The Great Courses', 'Compact' of 'Compact Verlag GmbH', 'Audible' of 'Audible
+    Studios'), 4+ letters. Not when a PERSON author carries a publisher word ('Davidsons Audiobooks: ...' of Samuel Davidson); an author
+    that IS the publisher (Captivating History, The Great Courses, Ryan Green / Ryan Green Publishing) is no person here. A numbered series
+    is never one ('Jan Tenner Classics' #10, 'KLHE finance' #3)."""
+    if not name or str(sequence or '').strip(): return False
+    if RE_PUBLISHER_SERIES640.search(name): return True
+    def core_(x):
+        w_ = _words643(x)
+        while w_ and w_[0] in ('the', 'a', 'an'): w_ = w_[1:]
+        while w_ and w_[-1] in _PUB_GENERIC643: w_ = w_[:-1]
+        return w_
+    pw = core_(publisher)
+    if not pw or pw[0] in _PUB_GENERIC643 or len(''.join(pw)) < 4: return False
+    for a_ in authors or ():
+        aw_ = core_(a_)
+        if set(aw_) & set(pw) and aw_ != pw: return False
+    sw = _words643(name)
+    while sw and sw[0] in ('the', 'a', 'an'): sw = sw[1:]
+    for lead in (0, 1):
+        t_ = sw[lead:lead + len(pw)]
+        if len(t_) == len(pw) and all(x == y or x == y + 's' for x, y in zip(t_, pw)): return True
+    return False
+
+
+# F642 (corpus test 2026-12-11, 20,000 Audible books as new imports): an edition note in brackets at the end of Audible's title - '(Second
+# Edition)', '(10th Anniversary Edition)', '[Classic Tales Edition]', '(German Edition)', '(Revised and Expanded)'; '(Annotated)' and other
+# brackets stay
+RE_TITLE_EDITION642 = re.compile(r"(?i)\s*[(\[]\s*(?:(?:[\w'’.&-]+\s+){0,4}(?:edition|ausgabe)"
+                                 r"|(?:revised|updated|expanded)(?:\s*(?:and|&|,)\s*(?:revised|updated|expanded))*)\s*[)\]]\s*$")
+
+
+def title_edition_cut639(t, lang=None):
+    """F639: a title without Audible's trailing marketing parenthesis / 'Signature Performance' note (None-safe; at least 2 characters stay).
+    F642: also an edition note in brackets (RE_TITLE_EDITION642) and, on a German book, Audible.de's English translation in square
+    brackets ('Hunters Entscheidung [Hunter's Decision]', abs_series.en_bracket642)."""
+    from abs_series import en_bracket642 as _eb642
     t0 = str(t or '')
     x = RE_SIGNATURE639.sub('', RE_TITLE_PROMO639.sub('', t0)).strip()
+    for _ in range(2):
+        if len(c_ := RE_TITLE_EDITION642.sub('', x).strip()) >= 2: x = c_
+        x = _eb642(x, lang) or x
     return x if len(x) >= 2 else t0
 
 
@@ -2923,12 +3130,29 @@ def own_prefix_title574(title, series):
         rest_ = re.sub(r'^([^:()]+):\s+\(([^()]+)\)$', r'\1 (\2)', rest)
         if len(normalize_title_text(rest)) < 3 or re.search(r'\d|:|\s[-–]\s', rest_) or _GENERIC574.fullmatch(rest.strip(' .!?')) \
                 or re.search(r"(?i)\b(?:vol\.?|volumes?|books?|parts?|band|teil|publisher'?s pack|pack|bundle|box(?:ed)?\s*set|omnibus|collection|"
-                             r"complete|anthology|series|edition|light novel)\b", rest) \
+                             r"complete|anthology|series|edition|light novel|sammelband|gesamtausgabe|sammlung)\b", rest) \
                 or RE_GENERIC_SUBTITLE.fullmatch(rest) or _GENRE567.match(rest) or _mks(rest) or _sbl(rest, series or []) or _st558(rest, series or []) \
-                or k(rest) in names:
+                or k(rest) in names or rest_desc642(rest):
             return None
         return rest
     return None
+
+
+_GENRE_W642 = frozenset({'reverse', 'harem', 'why', 'choose', 'fantasy', 'romance', 'romantasy', 'litrpg', 'gamelit', 'progression', 'cultivation', 'isekai',
+               'dark', 'paranormal', 'urban', 'epic', 'cozy', 'cosy', 'mystery', 'thriller', 'sci', 'fi', 'scifi', 'mm', 'mf', 'shifter', 'mafia',
+               'bully', 'billionaire', 'romcom', 'rom', 'com', 'steamy', 'spicy', 'adventure', 'horror', 'military', 'space', 'opera', 'dystopian',
+               'apocalyptic', 'post', 'and', 'a', 'an', 'novel', 'story', 'series', 'book', 'saga'})
+
+
+def rest_desc642(rest):
+    """F642 (corpus test 2026-12-11): the rest after the own series name is no volume name - brackets left open ('Ein LitRPG Abenteuer
+    [Mimic & Me' of a German title with its English translation), only genre words ('Power of Five: Reverse Harem Fantasy') or a sentence
+    ('The Lost Stories: Based on true holiday events that changed the course of history': 6+ words, 3+ of them lower case)."""
+    r = (rest or '').strip()
+    if r.count('(') != r.count(')') or r.count('[') != r.count(']'): return True
+    ws = re.findall(r"[\w'’-]+", r)
+    if ws and all(re.sub(r"['’]s$", '', w.lower()) in _GENRE_W642 for w in ws): return True
+    return len(ws) >= 6 and sum(1 for w in ws[1:] if w[:1].islower() and len(w) > 3) >= 3
 
 
 def aud_series_aliases592(lib_id, key, series, aud_sub):
@@ -3956,7 +4180,16 @@ def audible_result(p, asin, domain):
     # Convert to the 'meta_raw' shape the metadata sync already understands
     categories = []
     ladders = [l.get('ladder') or [] for l in (p.get('category_ladders') or [])]
-    if any(len(l) >= 2 for l in ladders): ladders = [l for l in ladders if len(l) >= 2]  # skip bare top-level categories
+    if any(len(l) >= 2 for l in ladders):
+        bare_ = [l for l in ladders if len(l) < 2]
+        ladders = [l for l in ladders if len(l) >= 2]  # skip bare top-level categories
+        # F643 (corpus test 2026-12-11: 45 of 282 new books kept only 'Audiobook'): a bare root that IS a main genre ('Romance' next to
+        # 'Literature & Fiction > Women's Fiction' / '> African American' / 'Genre Fiction > Holidays') stays when the other ladders give the
+        # book NO genre at all before the nothing-left fallback (a non-fiction book with real topic genres keeps them: a bare 'Comedy & Humor' root changes nothing there)
+        from abs_series import _rebuild_genres_core as _rg643, canonical_genre as _cg643, genre_key as _gk643, MAIN_GENRES as _mg643, PLACEHOLDER_GENRES643 as _ph643
+        if bare_ and all(_gk643(g_) in _ph643 for g_ in _rg643(['Audiobook'], [[map_genre(x.get('name'), domain) or '' for x in l_ if isinstance(x, dict)]
+                                                                               for l_ in ladders], 6, set()) if isinstance(g_, str)):
+            ladders += [l_ for l_ in bare_ if l_ and isinstance(l_[0], dict) and _gk643(_cg643(map_genre(l_[0].get('name'), domain) or '') or '') in _mg643]
     for lad in ladders:
         ladder = {'ladder': lad}
         # Only the finest level of each ladder ('Space Opera' instead of 'Science Fiction & Fantasy' > 'Science Fiction' > 'Space Opera')
@@ -6347,6 +6580,7 @@ def hc_fill_genres(cur, votes, gmax, lang=None, known=None, ladders=None):
     # from Hardcover - its top-voted one - and only when the book has none; 'Graphic Novel' counts the comic edition, not the audiobook
     main_ok = not any(_gk(x) in _MAIN for x in cur)
     for t in hc_voted_genres(votes):
+        t = de_genre_en(t)  # F641: a German tag ('Krimis & Thriller') -> English (GENRE_LANGUAGE=en), like Audible.de's categories
         if lang == 'English' and _FOREIGN_GENRE.search(t): continue  # 'Action & Abenteuer' on an English book (like the genre cleanup)
         g = _cg(t)
         if not g or _gk(g) in have or (_gk(g) == 'epic' and 'epicfantasy' in have) or _gk(g) == 'graphicnovel': continue
@@ -7379,7 +7613,7 @@ def _aud_series_list(aud_series):
     return [{'name': (x.get('name') or '').strip(), 'sequence': str(x.get('part') or '').strip()} for x in aud_series or []
             if isinstance(x, dict) and (x.get('name') or '').strip() and str(x.get('part') or '').strip()]
 
-def new_book_subtitle(sub, folder_series, aud_series, lang=None, title=None):
+def new_book_subtitle(sub, folder_series, aud_series, lang=None, title=None, _cut642=True):
     """F450 (shadow test 2026-12-03 P5): the subtitle a NEW book takes from Audible, judged with the folder series AND Audible's series of
     the verified recording. The label checks knew only the folder series: Mort / Hogfather in the folder series 'Death' got 'Discworld,
     Book 4' / '(Discworld Novel 26)', the German Harry Potter (folder 'Harry Potter (Rufus Beck)') 'Harry Potter 4', Casual Farming
@@ -7390,9 +7624,18 @@ def new_book_subtitle(sub, folder_series, aud_series, lang=None, title=None):
     Audible series. Also the own label in other words ('(Farmer Mage, Book 2)' on Battle Mage Farmer #2) and an omnibus range of the own
     entry ('The Titan Series, Book 1, 2' on Titan #1-2, the title names its parts) - not on a pack ("Legend of the Arch Magus: Publisher's
     Pack 3" keeps 'Legend of the Arch Magus, Book 5, 6' like the library, F80: the subtitle says which books it holds)."""
-    from abs_series import clean_series_label_subtitle as _csl, _same_series_name as _ssn
+    from abs_series import clean_series_label_subtitle as _csl, _same_series_name as _ssn, shop_cut642 as _sc642
     if not sub: return sub
-    fs = [dict(x) for x in folder_series or [] if isinstance(x, dict) and (x.get('name') or '').strip()]
+    # F642 (corpus test 2026-12-11): shop parts / edition notes / Audible.de's English translation go first ('Roman | Österreichischer
+    # Buchpreis 2022' -> '', 'Kommissarin Bernstein 2 [Inspector Bernstein, Book 2]' -> the own label, cleared below)
+    if _cut642 and (sc_ := _sc642(sub, lang)) != sub:
+        # the uncut line first: a label the cut would hide ('Buch 1 Der Trilogie ... [Book 1 of ...]') stays dropped
+        if not sc_ or not new_book_subtitle(sub, folder_series, aud_series, lang, title, _cut642=False): return ''
+        sub = sc_
+    # F643: the book's series under Audible's raw name ('... [German Edition]', from ABS's own match) is compared without the edition note
+    # like Audible's series (strip_series_format in audible_result) - else the label 'X, Book 2 [...]' was no longer recognised
+    from abs_series import strip_series_format as _ssf643
+    fs = [dict(x, name=_ssf643(x['name'])) for x in folder_series or [] if isinstance(x, dict) and (x.get('name') or '').strip()]
     aud = _aud_series_list(aud_series)
     pl = lambda s: ' ' + re.sub(r'^the\s+', '', re.sub(r'[\W_]+', ' ', fold_accents(s or '').lower()).strip()) + ' '
     num = lambda q: float(q) if re.fullmatch(r'\d+(?:\.\d+)?', str(q or '').strip()) else None
@@ -7414,6 +7657,9 @@ def new_book_subtitle(sub, folder_series, aud_series, lang=None, title=None):
     m = re.match(r'(?i)^(.+?),?\s+(?:books?|volumes?|vol\.)\s+(\d+)\s*(?:,|-|–|&|and)\s*(\d+)$', (s or '').strip())
     if m and not re.search(r'(?i)\b(?:pack|box(?:ed)?\s*set|collection|omnibus|bundle|books?\s*\d)', title or '') and any(_ssn(m.group(1), x['name']) and re.sub(r'\s+', '', str(x.get('sequence') or '')) == f"{int(m.group(2))}-{int(m.group(3))}" for x in ser): return ''
     if s and own_label617(s, fs, aud_series): return ''  # F617: the loop's verdict on such a subtitle, already on the first run
+    # F643: a bracket naming one of Audible's series of this product - also an unnumbered one the series step leaves out as a publisher
+    # line ('Wie man Geld verdient (Acquisition.com $100M Series)') - is a label, no part of the subtitle
+    if s and (c643_ := own_label_bracket589(s, [{'name': x.get('name')} for x in aud_series or [] if isinstance(x, dict) and x.get('name')])): s = c643_
     return s
 
 def own_label617(sub, folder_series, aud_series):
@@ -8925,7 +9171,8 @@ def process_queue(work_queue, history, failed, recheck):
                         # F639 (import check 2026-12-11): also a marketing parenthesis ('The Nickel Boys (Winner 2020 Pulitzer Prize for
                         # Fiction)') and the edition note 'A Christmas Carol: A Signature Performance by Tim Curry'
                         fmt0_ = fmt_
-                        fmt_ = lambda x: title_edition_cut639(fmt0_(x)) if x else fmt0_(x)
+                        # F642: an edition note in brackets, Audible.de's English translation of a German title
+                        fmt_ = lambda x: title_edition_cut639(fmt0_(x), meta.get('language') or lang) if x else fmt0_(x)
                         cur_ = fmt_(title)
                         from abs_series import series_label as _sl
                         ser_ = meta.get('series') or []
@@ -8998,6 +9245,13 @@ def process_queue(work_queue, history, failed, recheck):
                                 and not series_prefix_title(new_t or title, nb_s_, aud_ser_):  # F460: 'The Dark Tower I - The Gunslinger' holds it
                             abs_updates['subtitle'] = nb_s_
                             log_updates.append(f"Subtitle: '' -> '{nb_s_}' (new book)")
+                        # F642 (corpus test 2026-12-11): a new book's subtitle from the file tag / ABS's match gets the same shop cut as
+                        # Audible's ('Roman | Österreichischer Buchpreis 2022', 'X (Second Edition)', '... [English translation]')
+                        from abs_series import shop_cut642 as _sc642
+                        if meta.get('subtitle') and not ({'lock_subtitle', 'lock_title'} & set(tags)) \
+                                and (sc642_ := _sc642(meta['subtitle'], meta.get('language') or lang)) != meta['subtitle']:
+                            abs_updates['subtitle'] = sc642_
+                            log_updates.append(f"Subtitle: '{meta['subtitle']}' -> '{sc642_}' (shop line / edition note, new book)")
                     elif aud_title and aud_title != title and same_recording(abs_dur, meta.get('narrators'), aud_data) and (
                             re.sub(r'(?i)\s*\((?:unabridged|ungek(?:ü|ue)rzt)\)\s*$', '', title) == aud_title
                             # import check 2026-11-28 ('Invent Audiobook', Audible 'Invent'): the word 'Audiobook' / 'Hörbuch' from the file name
@@ -9213,6 +9467,12 @@ def process_queue(work_queue, history, failed, recheck):
                             if not cur_s_ or _sbl(cur_s_, ser_now) or not _csl579(cur_s_, ser_now, meta.get('language') or lang) \
                                     or normalize_title_text(cur_s_) == normalize_title_text(tg579[1]):
                                 new_t, tag_s = tg579
+                        # F642 (corpus test 2026-12-11): the title written twice ('Between the Lines: Between the Lines', Audible's own
+                        # 'Rovi - The Ember Eyed Tiger Book 2: Rovi - The Ember Eyed Tiger Book 2') -> once
+                        dup642 = None
+                        if lib_ok_ and new_t and (m642 := re.fullmatch(r'(.{3,}?)\s*:\s+(.+)', new_t)) and normalize_title_text(m642.group(1)) \
+                                and normalize_title_text(m642.group(1)) == normalize_title_text(m642.group(2)):
+                            new_t = dup642 = m642.group(1).strip()
                         # 2026-11-28 (Audible's own title 'Shaman's Crossing, Book One of the Soldier Son Trilogy'): the book's OWN series label
                         # at the end of the title goes, the series field holds it - only for recently added books (the library stays as it is)
                         # F560 (user 2026-12-06): a zero-padded own volume number ('Ishura, Vol. 05', 'Shield Hero Volume 08') -> 'Vol. 5'
@@ -9295,7 +9555,7 @@ def process_queue(work_queue, history, failed, recheck):
                             abs_updates.pop('title', None); log_updates[:] = [x for x in log_updates if not x.startswith('Title:')]
                         elif new_t and new_t != cur_t:
                             abs_updates['title'] = new_t
-                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'the volume name was the subtitle' if t601 else 'split like the series' if sp605 else 'the series spelling' if c606 else 'broken quotes' if q604 else 'the own series name in front' if pre574 else 'the label form of the series' if lt597 else 'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'edition marker' if ed580 else 'format label'})")
+                            log_updates.append(f"Title: '{cur_t}' -> '{new_t}' ({'the volume name was the subtitle' if t601 else 'split like the series' if sp605 else 'the series spelling' if c606 else 'broken quotes' if q604 else 'the own series name in front' if pre574 else 'the label form of the series' if lt597 else 'tagline to the subtitle' if tag_s else 'own series label' if lbl_t else 'the volume name of the label title' if vol_t else 'zero-padded number' if pad_t else 'edition marker' if ed580 else 'the title twice' if dup642 else 'format label'})")
                             old_s_ = abs_updates.get('subtitle', meta.get('subtitle')) or ''
                             if tag_s and 'lock_subtitle' not in tags and old_s_ != tag_s:
                                 abs_updates['subtitle'] = tag_s
@@ -9808,6 +10068,8 @@ def process_queue(work_queue, history, failed, recheck):
                                             existing['sequence'] = s_seq
                                         else:
                                             logging.info(f"        ℹ️ Series '{canon}': ABS #{existing['sequence']} vs Audible #{s_seq} (ABS kept)")
+                                elif not base_list and publisher_line643(s_name, s_seq, (md_raw.get('publisher') or {}).get('name') or meta.get('publisher'), authors):
+                                    ignored.append(f"{s_name} (publisher line)")  # F643
                                 elif not base_list and not non_latin_script(canon):
                                     if why: logging.info(f"        🔗 Series '{s_name}' -> '{canon}' ({'alias list' if why == 'alias' else 'existing ABS series'})")
                                     new_list.append({"name": canon, "sequence": s_seq})
@@ -11390,7 +11652,7 @@ def main():
     NEW_PENDING.update(rw_json(NEW_PENDING_FILE) or [])
     PENDING_MANUAL.update(k for k in (rw_json(PENDING_MANUAL_FILE) or []) if isinstance(k, str))  # F519
     GENRE_SERIES_DROPS.update(rw_json(GENRE_SERIES_DROPS_FILE) or {})
-    GENRE_LADDERS.update(rw_json(GENRE_LADDERS_FILE) or {})
+    GENRE_LADDERS.update({k_: de_ladders_en(v_) for k_, v_ in (rw_json(GENRE_LADDERS_FILE) or {}).items()})  # F641: older German names
     if SERIES_ALIASES or SERIES_INDEX:
         logging.info(f"Series aliases: {sum(len(v) for v in SERIES_ALIASES.values())} | Known series: {sum(len(v) for v in SERIES_INDEX.values())}")
     RESULTS.update(rw_json(RESULTS_FILE)); OVERRIDES.update(rw_json(OVERRIDES_FILE))
@@ -11491,7 +11753,7 @@ def main():
                 'decisions_file': os.path.join(SCRIPT_DIR, 'merge_decisions.json'), 'merges_file': os.path.join(SCRIPT_DIR, 'merges.json'),
                 'review_file': os.path.join(SCRIPT_DIR, 'merge_review.json'), 'shared_desc_file': SHARED_DESC_FILE, 'summary_index': SUMMARY_INDEX,
                 'author_links': {n: sorted(a) for n, a in AUTHOR_LINKS.items()},
-                'remove_role_credits': REMOVE_ROLE_CREDITS, 'new_rules_library': NEW_RULES_LIBRARY, 'new_book_days': NEW_BOOK_DAYS, 'genre_cleanup': GENRE_CLEANUP, 'audible_genres': AUD_GENRES, 'genre_drops': GENRE_DROPS, 'genre_series_drops': GENRE_SERIES_DROPS, 'user_genre_drops': {k_: v_.get('genres') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('genres')}, 'user_tag_drops': {k_: v_.get('tags') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('tags')}, 'genre_ladders': GENRE_LADDERS, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3),
+                'remove_role_credits': REMOVE_ROLE_CREDITS, 'new_rules_library': NEW_RULES_LIBRARY, 'new_book_days': NEW_BOOK_DAYS, 'genre_cleanup': GENRE_CLEANUP, 'audible_genres': AUD_GENRES, 'genre_drops': GENRE_DROPS, 'genre_series_drops': GENRE_SERIES_DROPS, 'user_genre_drops': {k_: v_.get('genres') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('genres')}, 'user_tag_drops': {k_: v_.get('tags') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('tags')}, 'genre_ladders': GENRE_LADDERS, 'genre_de_en': de_genre_en, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3),
                 'genre_hc': {**{k_: v_['gv'] for k_, v_ in HC_CACHE.items() if isinstance(v_, dict) and v_.get('gv')}, **GENRE_HC}, 'genre_max': GENRE_MAX, 'book_languages': list(BOOK_LANGUAGES), 'remove_empty_authors': REMOVE_EMPTY_AUTHORS, 'role_names': sorted(ROLE_NAMES), 'journal': journal_change,
                 'audible_series_names': set(SERIES_ASINS),
                 'new_book_days': NEW_BOOK_DAYS,

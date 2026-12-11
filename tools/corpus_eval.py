@@ -90,10 +90,19 @@ def corpus_checks(b, prod):
     return out
 
 
+def known_genres(corpus):
+    """F643: every step name of the English (.com) Audible ladders in the corpus - real category names, never a 'rare' junk genre.
+    Audible.de's German names are not included: an untranslated German genre stays a finding."""
+    return {x.get('name') for v in (corpus or {}).values() if v.get('store') == 'com'
+            for l in ((v.get('product') or {}).get('category_ladders') or []) for x in l.get('ladder') or [] if x.get('name')}
+
+
 def evaluate(books, corpus, lib_genres):
+    kg = known_genres(corpus)
     for key, b in books.items():
         a = b['after']; prod = (corpus.get(b['asin']) or {}).get('product') if corpus else None
-        f = PL.check(a['title'] or '', a['subtitle'], a['authors'], [tuple(s) for s in a['series']], a['genres'], a['publishedYear'], lib_genres=lib_genres)
+        f = PL.check(a['title'] or '', a['subtitle'], a['authors'], [tuple(s) for s in a['series']], a['genres'], a['publishedYear'], lib_genres=lib_genres,
+                     known_genres=kg)
         f += corpus_checks(b, prod)
         b['findings'] = [[r, p, s] for r, s, p in f]
         b['store'] = (corpus.get(b['asin']) or {}).get('store') if corpus else None

@@ -103,6 +103,62 @@ def sub_junk640(sub):
     return bool(parts) and all(RE_SUB_JUNK640.match(p) for p in parts)
 
 
+# F642 (corpus test 2026-12-11, 20,000 Audible books replayed as new imports): shop parts of a subtitle - the kind of book alone in a
+# multi-part line ('Roman | Österreichischer Buchpreis 2022', 'Thriller - »Einfach unvergesslich.« Karin Slaughter'), quoted blurbs,
+# prizes / bestseller notes, fan / screen / hype pitches ('Für Fans von ...', 'Der Dark-Romance-Hype endlich auf Deutsch', 'Jetzt auf
+# Amazon Prime Video!', '+ BONUS: ...'), edition notes ('2nd Edition', '(Revised and Expanded)', 'Deutsche Ausgabe') and Audible.de's
+# English translation in brackets ('Kommissarin Bernstein 2 [Inspector Bernstein, Book 2]')
+_KIND642 = re.compile(r"(?i)^\s*\(?\s*(?:(?:ein|eine|der|die|das|an?)\s+)?(?:[\w-]+\s+){0,2}?[\w-]*(?:roman|romane|thriller|krimi|kriminalroman|"
+                      r"novelle|novel|erz(?:ä|ae)hlung|h(?:ö|oe)rspiel|kom(?:ö|oe)die)\s*[.!)]?\s*$")
+_PITCH642 = re.compile(r"(?i)^\s*[»„“\"]|[«“\"]\s*[(–-]?\s*(?-i:[A-ZÄÖÜ][\w.]+(?:\s+[A-ZÄÖÜ][\w.]+){0,3})\)?\s*$|\b(?:buchpreis|booker|pulitzer|prize|preistr(?:ä|ae)ger\w*|bestseller\w*|longlist|shortlist|ausgezeichnet|"
+                       r"gewinner(?:in)?|award|nominiert|f(?:ü|ue)r\s+fans\s+von|for\s+fans\s+of|tiktok\w*|booktok\w*|[\w-]*hype|endlich\s+auf\s+deutsch|"
+                       r"verfilm\w*|kinofilm|im\s+kino|prime\s+video|netflix|jetzt\s+auf|auftakt\s+der|neuausgabe|vom\s+autor|von\s+der\s+autorin|"
+                       r"liest\s+sich\s+wie|guilty\s+pleasure|perfect\s+(?:christmas\s+)?gift|perfekte\s+geschenk)\b|^\s*\+?\s*bonus\s*:")
+_ED_WORD642 = (r"(?:\d+(?:st|nd|rd|th|\.)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|twentieth|[\w-]+\s+anniversary|revised|"
+               r"updated|expanded|new|complete|definitive|special|deluxe|collector'?s|classic\s+tales|\d{4}|deutsche|german|english|"
+               r"(?:ü|ue)berarbeitete|erweiterte|aktualisierte|neue)")
+_ED_RUN642 = rf"(?:the\s+)?(?:{_ED_WORD642}[\s,&]*(?:(?:and|und)\s+)?)+(?:edition|ausgabe|auflage)"
+RE_EDITION_ONLY642 = re.compile(rf"(?i)^\W*{_ED_RUN642}\W*$")
+RE_EDITION_TAIL642 = re.compile(rf"(?i)(?:\s*[,:(]\s*|\s+[-–]\s+|\s+(?=\d+(?:st|nd|rd|th)\s))\(?\s*{_ED_RUN642}\s*\)?\s*$"
+                                r"|\s*\(\s*(?:revised|updated|expanded)(?:\s*(?:and|&|,)\s*(?:revised|updated|expanded))*\s*\)\s*$")
+_DE_FUNC642 = re.compile(r"(?i)\b(?:der|die|das|und|ein|eine|einer|mit|f(?:ü|ue)r|von|zu|zum|zur|im|ist|nicht|auf|den|dem|des|wie|band|teil|folge)\b|[äöüß]")
+
+
+def en_bracket642(text, lang):
+    """F642: Audible.de's English translation in square brackets at the end ('Hunters Entscheidung [Hunter's Decision]', 'Die letzten
+    Menschen 1 [The Last People, Book 1]') of a GERMAN book -> the text without it, else None. Not when the bracket is German (umlaut /
+    German function word: '[Kopfhörer-Hörspiel]') or carries a number the text lacks ('[Originaltonaufnahmen 1949/1952]', '[9-in-1]')."""
+    if not str(lang or '').lower().startswith(('german', 'deutsch', 'ger', 'de')): return None
+    m = re.match(r'^(.*\S)\s*\[([^\[\]]+)\]\s*$', str(text or '').strip())
+    if not m or not re.search(r'[A-Za-z]{2}', m.group(2)) or _DE_FUNC642.search(m.group(2)) \
+            or not set(re.findall(r'\d+', m.group(2))) <= set(re.findall(r'\d+', m.group(1))) or len(m.group(1).strip()) < 2 \
+            or m.group(1).count('[') != m.group(1).count(']'): return None
+    return m.group(1).strip()
+
+
+def shop_cut642(sub, lang=None):
+    """F642: the subtitle without shop parts (see above) - '' when nothing of the book is left. Parts are split at ' | ' / ' · ' (Amazon /
+    Audible.de keyword lines: only the first part is the subtitle; a kind word or pitch as first part makes it all shop text) and at
+    ' - ' (only the kind / pitch parts go: 'Familienchaos ahoi - Roman' -> 'Familienchaos ahoi'). A plain subtitle comes back unchanged."""
+    s = re.sub(r'\s+', ' ', str(sub or '')).strip()
+    if not s: return sub
+    if (e_ := en_bracket642(s, lang)) is not None: s = e_
+    junk = lambda p: bool(_KIND642.match(p) or _PITCH642.search(p) or RE_SUB_JUNK640.match(p) or RE_EDITION_ONLY642.match(p))
+    if re.search(r'\s[|·]\s', s):
+        parts = [p.strip() for p in re.split(r'\s+[|·]\s+', s) if p.strip()]
+        s = '' if not parts or junk(parts[0]) else parts[0]
+    if s and re.search(r'\s[-–]\s', s):
+        # a dash inside a quote ('»Reacher – Staffel 3«') is no separator
+        q_ = re.sub(r'[»„“"][^»«„“”"]*[«“”"]', lambda m: m.group(0).replace(' – ', ' \x00 ').replace(' - ', ' \x01 '), s)
+        parts = [p.strip().replace(' \x00 ', ' – ').replace(' \x01 ', ' - ') for p in re.split(r'\s+[-–]\s+', q_) if p.strip()]
+        keep = [p for p in parts if not junk(p)]
+        if len(keep) < len(parts): s = ' - '.join(keep)
+    s = re.sub(r'\s*\(\s*(?:roman|novel)\s*\)\s*$', '', s, flags=re.I).strip()
+    if s and RE_EDITION_ONLY642.match(s): s = ''
+    if s and (c_ := RE_EDITION_TAIL642.sub('', s).strip(' ,:-–')) and len(c_) >= 3: s = c_
+    return s if s != re.sub(r'\s+', ' ', str(sub or '')).strip() else sub
+
+
 # (review: anchored, 'große' / 'lang erwartete' needed - 'Das neue Abenteuer von Pettersson und Findus' is a real subtitle; 'Deutsche Ausgabe'
 # alone is no reason - 'Die Rückkehr des Königs. Deutsche Ausgabe')
 RE_DE_MARKETING = re.compile(r"(?i)\bspiegel-?bestseller|^\s*(?:das|der|die)\s+(?:große|grosse|lang erwartete)\s+(?:neue\s+)?\S*(?:abenteuer|roman|thriller|bestseller)\b")
@@ -1263,6 +1319,39 @@ def light_novel_rule(genres):
 
 
 def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
+    """See _rebuild_genres_core. F643: plus the 'nothing left' fallback (keep_dropped_genre643)."""
+    res = _rebuild_genres_core(cur, ladders, gmax, extra_drop, hc)
+    if not [g for g in res or [] if not (isinstance(g, str) and genre_key(g) in PLACEHOLDER_GENRES643)]:
+        fb_ = keep_dropped_genre643(ladders, extra_drop)
+        if fb_: return [fb_]
+    return res
+
+
+def keep_dropped_genre643(ladders, extra_drop=None):
+    """F643 (corpus test 2026-12-11: ~150 .com + ~74 .de new books ended with only 'Audiobook'): every Audible genre of the book was dropped
+    by the existing rules (Women's Fiction never alone, '-' entries Family Life / Friendship / Holidays / 'Words, Language & Grammar').
+    Then the best dropped one stays: the most specific ladder leaf that is a genre name (canonical_genre), else the nearest real genre
+    above a leaf, else a generic one ('Contemporary'), else - last resort - the block-listed leaf itself. Never a theme (a tag), an
+    umbrella node, a placeholder or a genre removed on purpose (extra_drop: F87 Classics, your drops). None = nothing usable."""
+    drop_ = {str(x).lower() for x in extra_drop or ()}
+    lads_ = sorted(([str(x or '').strip() for x in l_ or [] if str(x or '').strip()] for l_ in ladders or [] if l_), key=len, reverse=True)
+    ok_ = lambda g: bool(g) and genre_key(g) not in drop_ and genre_key(g) not in PLACEHOLDER_GENRES643 and not theme_tag(g) \
+        and g not in UMBRELLA_NODES and genre_key(g) not in MOOD639
+    tiers = ([], [], [], [])
+    for l_ in lads_:
+        if not l_: continue
+        leaf = l_[-1]
+        ctx_ = GENRE_CTX.get((l_[-2], leaf), "?") if len(l_) >= 2 else "?"
+        c_ = None if ctx_ is None else (ctx_ if ctx_ != "?" else canonical_genre(leaf))  # in context: "Genre Fiction > Urban" is no Urban Fantasy (F423)
+        if c_ and ok_(c_): tiers[2 if genre_key(c_) in GENERIC_GENRES else 0].append(c_)
+        for up_ in reversed(l_[:-1]):
+            cu_ = canonical_genre(up_)
+            if cu_ and ok_(cu_) and genre_key(cu_) not in GENERIC_GENRES: tiers[1].append(cu_); break
+        if c_ is None and ctx_ is not None and ok_(leaf): tiers[3].append(leaf)
+    return next((t_[0] for t_ in tiers if t_), None)
+
+
+def _rebuild_genres_core(cur, ladders, gmax=6, extra_drop=None, hc=None):
     """The book's genres from a VERIFIED Audible product: Audible's main genres (others go - 'Science Fiction' on a fantasy book came
     from old data), Audible's specific genres with context, then the existing specific genres (LitRPG, Dark Fantasy, Light Novel ... from
     earlier sources, the series fill or Hardcover). Generic ones (Adventure, Epic ...) only when Audible itself gives them. Themes are
@@ -1369,6 +1458,9 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None):
         rest_ = [g for g in res if genre_key(g) not in prot_][:max(0, gmax - len(prot_))]
         return [g for g in res if g in rest_ or genre_key(g) in prot_][:gmax]
     return res[:gmax]
+
+
+PLACEHOLDER_GENRES643 = {'audiobook', 'audiobooks', 'general', 'unknown', 'horbuch', 'hoerbuch'}  # F643: never a series genre
 
 
 CLASSICS_CUTOFF = 2000  # user 2026-11-30: 'Classics' only for books first published before this year (Audible files Noobtown, Ravager ... under it)
@@ -1488,12 +1580,14 @@ def series_genre_fill(ctx, records):
         has_main = bool(have & MAIN_GENRES)
         # a book with no real genre at all ('Literature & Fiction' only: Audible has nothing better) takes them from ONE other volume too
         need = 1 if not any(isinstance(g, str) and canonical_genre(g) == g for g in r['genres']) else max(2, (len(sib) + 1) // 2)
+        # F643 (corpus test 2026-12-11): a placeholder ('Audiobook' of siblings Audible gave no genre - Great Expectations, Capri 2.5) is no
+        # series genre; the genre cleanup removed it again in the next run (ping-pong)
         add = []
         for k, n in cnt.most_common():
             if len(r['genres']) + len(add) >= gmax: break
             # F422 (user 2026-12-03): LitRPG / Light Novel also from ONE other volume when Hardcover's readers vote it once for this book
             hint1_ = k in HINT_KEYS and n >= 1 and str(hv_.get(HINT_KEYS[k]) or 0).isdigit() and int(hv_.get(HINT_KEYS[k]) or 0) >= 1
-            if (n < need and not hint1_) or k in have or k in blocked or k in GENERIC_GENRES or theme_tag(names[k]): continue
+            if (n < need and not hint1_) or k in have or k in blocked or k in GENERIC_GENRES or k in PLACEHOLDER_GENRES643 or theme_tag(names[k]): continue
             if canonical_genre(names[k]) is None or genre_key(canonical_genre(names[k])) != k: continue  # only clean genres
             if k in ('fantasy', 'sciencefiction') and have & {'fantasy', 'sciencefiction'}: continue  # never Fantasy <-> Science Fiction
             # F366 (parallel review round 18): an AUDIENCE is no series majority - 'Young Adult' from old file tags of Wayfarers 2/3 went to
@@ -1532,6 +1626,8 @@ def series_genre_fill(ctx, records):
         if not add: return False
         new_ = r['genres'] + add
         if need == 1: new_ = [g for g in new_ if not (isinstance(g, str) and canonical_genre(g) is None)]  # umbrella goes once real genres are there
+        # F643 (Capri 2.5: 'Audiobook' + the series' Romance): a placeholder goes once real genres are there (the genre cleanup runs before this step)
+        new_ = [g for g in new_ if not (isinstance(g, str) and genre_key(g) in PLACEHOLDER_GENRES643)] or new_
         if {'epic', 'epicfantasy'} <= {genre_key(g) for g in new_ if isinstance(g, str)}: new_ = [g for g in new_ if not (isinstance(g, str) and genre_key(g) == 'epic')]
         r['genres'] = new_
         return True
@@ -1628,11 +1724,18 @@ def covered_by_series(name, seq, series):
                                                        and num(x.get('sequence')) == num(seq) for x in series or [])
 
 
+# F643 (corpus test 2026-12-11, 20,000 Audible books): Audible.de names ~200 series of German editions '<name> (German Edition)' /
+# '[German Edition]' / '( German edition )' (and once '(Danish Edition)') - a shop note of the edition, no part of the name: no library
+# series carries it, German editions of English series share the series name there (Harry Potter, Night Angel, Fractalverse)
+RE_MARKET_EDITION643 = re.compile(r"(?i)\s*[(\[]\s*(?:german|deutsche|english|danish|dutch|french|spanish|italian|swedish|norwegian|polish)\s+edition\s*[)\]]")
+
+
 def strip_series_format(name):
     """'Spice and Wolf (Light Novel)' / 'How a Realist Hero Rebuilt the Kingdom Light Novel' / 'The Sword of Shannara (Unabridged)' ->
     the name without the format label (user 2026-11-15: '(Light Novel)' out of series names too)."""
     n = re.sub(r'(?i)\s*\((?:light\s*novels?|unabridged|ungek(?:ü|ue)rzt)\)', '', name or '')  # F179: '(Abridged)' is an edition (VARIANT_MARKERS) - it stays
     n = re.sub(r'(?i)\s+light\s*novels?\s*$', '', n)
+    n = RE_MARKET_EDITION643.sub('', n)  # F643: Audible.de's 'Gabriel Allon (German Edition)' = the series 'Gabriel Allon'
     n = strip_marketing_tail(n)  # F127: 'The Ten Realms: A Military Portal Fantasy LitRPG Series' -> 'The Ten Realms'
     return re.sub(r'\s{2,}', ' ', n).strip() or (name or '')
 
@@ -1736,6 +1839,7 @@ def normalize_genres(ctx, records):
         | {genre_key(x) for x in UMBRELLA_NODES}  # genre names known without the library (Audible's categories, synonyms, themes)
     known_.discard('')
     props = []
+    de_en_ = ctx.get('genre_de_en') or (lambda x_: x_)
     for r in records:
         if not r['genres'] or 'lock_genres' in r['tags'] or 'lock_all' in r['tags']: continue
         en_de = str(r.get('language') or '').strip().lower() in ('english', 'german', 'eng', 'deu', 'ger', 'en', 'de')
@@ -1758,6 +1862,9 @@ def normalize_genres(ctx, records):
                 junk_ = lambda y: str(y).strip().lower() in ('audiobook', 'audiobooks', 'general', 'unknown', 'books', 'ebook', 'ebooks', 'hörbuch', 'hörbücher', 'audiobb')
                 parts_ += cs_ if len(cs_) > 1 and genre_key(x) not in known_ and all(y and (cnt.get(y, 0) >= 1 or genre_key(y) in known_ or junk_(y)) for y in cs_) else [x]
         en_ = str(r.get('language') or '').strip().lower() in ('english', 'eng', 'en')
+        # F641: a German audible.de name already on the book (ABS's own audible.de match, a file tag, an older run) -> English like
+        # map_genre does for Audible's answer (GENRE_LANGUAGE=en; ctx 'genre_de_en' = abs_ratings.de_genre_en, else unchanged)
+        parts_ = [de_en_(g) if isinstance(g, str) else g for g in parts_]
         r['_themes'] = {t for t in (tag_theme(g) for g in parts_ if isinstance(g, str)) if t}  # -> tags (manage_tags); F425: not 'Magic'
         for g in parts_:
             if isinstance(g, str) and g.strip().lower() in ('audiobook', 'audiobooks', 'hörbuch', 'hörbücher', 'general', 'unknown', 'books', 'genre',
@@ -2047,10 +2154,17 @@ def edition_free_series599(series):
     """F599: the book's series + each name without its narrator tail (same number) - for the label / tagline checks only."""
     add = []
     for x in series or []:
-        if isinstance(x, dict) and x.get('name') and (b := _NARR_TAIL599.sub('', str(x['name'])).strip()) != str(x['name']).strip() \
-                and len(series_key(b)) >= 3 and not any(isinstance(y, dict) and str(y.get('name') or '').strip() == b for y in series):
-            add.append(dict(x, name=b))
+        if not isinstance(x, dict) or not x.get('name'): continue
+        # F642 (corpus test 2026-12-11): also without Audible.de's English translation / an edition note in brackets ('Weiße Nächte [White
+        # Nights]', 'Rocky Mountain-Liebe [Rocky Mountain Love]', 'Nuclear Dawn [German Edition]': the label 'Weiße Nächte 2' is the own one)
+        for b in (_NARR_TAIL599.sub('', str(x['name'])).strip(), _ED_BR642.sub('', str(x['name'])).strip(), en_bracket642(x['name'], 'german') or ''):
+            if b and b != str(x['name']).strip() and len(series_key(b)) >= 3 \
+                    and not any(isinstance(y, dict) and str(y.get('name') or '').strip() == b for y in list(series) + add):
+                add.append(dict(x, name=b))
     return list(series) + add if add else series
+
+
+_ED_BR642 = re.compile(r"(?i)\s*[(\[]\s*(?:german|deutsche|english)\s+(?:edition|ausgabe)\s*[)\]]\s*$")
 
 
 def series_base600(name):
@@ -2078,6 +2192,7 @@ def fix_quotes604(t):
 
 
 _SER_TAG558 = re.compile(r"(?i)^\s*(?:an?|ein|eine|the)\s+(.+?)(?:\s+|-)(?:novels?|novellas?|books?|stor(?:y|ies)|tales?|memoirs?|mystery|"
+                         r"standalones?|romances?|westerns?|krimis?|"  # F642: 'An Unlucky 13 Standalone', 'A Moo U Hockey Romance'
                          r"thriller|roman|novelle|geschichte|abenteuer|adventures?|fables?)\s*$")  # F567: 'An Amina al-Sirafi Adventure'; F583: 'A Discworld Fable'
 
 
@@ -2086,6 +2201,9 @@ def series_tagline558(sub, series):
     Novel', 'A Mistborn Novel' on The Mistborn Saga, 'Ein Scheibenwelt-Roman', 'Drenai Series', 'Green Bone' on The Green Bone Saga,
     'A Memoir by Lady Trent' on Memoirs by Lady Trent). Genre taglines ('An Apocalypse LitRPG', 'A LitRPG Adventure') name no series: stay."""
     s = (sub or '').strip()
+    # F642 (corpus test 2026-12-11): ' by <Name>' after an own-series tagline ('A Mitch Rapp Novel by Don Bentley' - the continuation's
+    # author) is no part of it; 'A Memoir by Lady Trent' (the name IS the series) is checked as before
+    if (mb := re.match(r"^((?i:an?|ein|eine)\s.+?)\s+(?i:by|von)\s+(?:[A-Z][\w.'’-]*\s+){0,3}[A-Z][\w.'’-]+$", s)) and series_tagline558(mb.group(1), series): return True
     # "Ranger's Apprentice (chronological order)": the reading-order note is no part of the name
     names = [re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(x.get('name') or '')).strip() for x in series or [] if isinstance(x, dict) and x.get('name')]
     names += [b for nm in names if (b := series_base600(nm))]  # F600: 'A First Law Novel' on First Law World
@@ -2116,7 +2234,8 @@ def series_tagline558(sub, series):
     if any(len(series_key(c)) >= 3 and (_same_series_name(c, nm) or _alias_name561(c, nm)) for c in al for nm in names): return True
     if bool(m) and len(series_key(m.group(1))) >= 4 and any(
             (mt := re.match(r'(?i)^(.+?)\s+of\s+(?:the\s+)?(.+)$', nm)) and series_key(mt.group(2)) == series_key(m.group(1)) for nm in names): return True
-    return bool(m) and tagline_words639(m.group(1), names)
+    # F642: the new nouns (standalone, romance, western, krimi) need the FULL own name above - 'A Hockey Romance' on Moonshot Hockey is a genre
+    return bool(m) and not re.search(r'(?i)(?:\s|-)(?:standalones?|romances?|westerns?|krimis?)\s*$', s) and tagline_words639(m.group(1), names)
 
 
 _TAG639_STOP = {'the', 'a', 'an', 'of', 'and', 'series', 'saga', 'trilogy', 'cycle', 'novel', 'novels', 'book', 'books', 'chronicles', 'mystery',
@@ -2127,6 +2246,7 @@ _TAG639_GENRE = {'fantasy', 'litrpg', 'gamelit', 'progression', 'cultivation', '
                  'paranormal', 'urban', 'dark', 'epic', 'military', 'historical', 'psychological', 'supernatural', 'horror', 'comedy', 'comic',
                  'humorous', 'suspense', 'legal', 'political', 'spy', 'christmas', 'holiday', 'short', 'small', 'town', 'love', 'murder', 'new',
                  'first', 'final', 'last', 'complete', 'original', 'standalone', 'young', 'adult', 'novella', 'novellas', 'literary', 'gothic'}
+_OCCASION642 = {'holiday', 'christmas', 'short', 'halloween', 'valentine', 'valentines', 'thanksgiving', 'easter', 'novella', 'prequel', 'bonus'}
 
 
 def tagline_words639(core, names):
@@ -2137,6 +2257,10 @@ def tagline_words639(core, names):
     w = lambda x: [y for y in re.sub(r"[^a-z0-9\s]", ' ', fold_accents(str(x or '').lower()).replace("'", '').replace('’', '').replace('&', ' and ')).split()
                    if y not in _TAG639_STOP]
     cw = w(core)
+    # F642 (corpus test 2026-12-11): an occasion / length word next to the FULL own name - 'A Stephanie Plum Holiday Novel' on Stephanie
+    # Plum, 'A Sigma Force Short Story', 'A Martina Monroe Christmas Thriller' (the whole rest must be the name: 'A Christmas Novel' stays)
+    if (cw2 := [y for y in cw if y not in _OCCASION642]) != cw and cw2 and not any(y in _TAG639_GENRE or y.isdigit() for y in cw2) \
+            and len(''.join(cw2)) >= 4 and any(cw2 == w(nm) for nm in names): return True
     if not cw or any(y in _TAG639_GENRE or y.isdigit() for y in cw) or len(''.join(cw)) < 4: return False
     caps = {y.lower() for y in re.findall(r"\b[A-Z][\w'’-]*", core or '')}
     for nm in names:
@@ -2292,12 +2416,38 @@ def range_label577(sub, series):
     (packs / omnibus volumes). Another range, a single series number ('Book 3, 4' on Discworld #3) or another series' name: no."""
     t = _label_text(sub)
     m = re.match(rf'^(?:(.+?)[,:]?\s+)?{_LBL_WORD}\s+(\d+(?:\.\d+)?)\s*(?:-|–|,|&|\band\b|\bto\b)\s*(\d+(?:\.\d+)?)$', t, re.I)
+    # F642 (corpus test 2026-12-11): Audible.de's bare '<series> N-M' ('Tee? Kaffee? Mord! 4-6', 'Die ISombies 1-6') - the name is required
+    m = m or re.match(r'^(.+?)[,:]?\s+(\d+)\s*[-–]\s*(\d+)$', t)
     if not m: return False
     name, a, b = m.group(1), float(m.group(2)), float(m.group(3))
     for x in series or []:
         q = re.fullmatch(r'\s*(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)\s*', str(x.get('sequence') or '')) if isinstance(x, dict) else None
         if q and (float(q.group(1)), float(q.group(2))) == (a, b) \
                 and (name is None or _same_series_name(name, x.get('name')) or _alias_name561(name, x.get('name'))): return True
+    return False
+
+
+def own_label642(sub, series):
+    """F642 (corpus test 2026-12-11, Audible.de): more spellings of the book's OWN series label - 'Ein Fall für Sebastian Bergman 6' / 'Ein
+    Fall für Cormoran Strike' (case formula, own number or none), 'Dr. Siri ermittelt 5', an own-series tagline + the own number ('Ein
+    Nina-Portland-Thriller 1', 'Ein Winter-und-Parkov-Thriller 3') and the number in brackets ('Rabenschatten (3)'). The name must be the
+    own series' and a number the own number ('Die schnelle Hilfe 1' on #15 stays)."""
+    t = re.sub(r'\s+', ' ', str(sub or '')).strip()
+    if not t: return False
+    own_name = lambda n: len(series_key(n)) >= 3 and any(_same_series_name(n, x.get('name')) or _alias_name561(n, x.get('name'))
+                                                          for x in series or [] if isinstance(x, dict) and x.get('name'))
+    if m := re.match(r'(?i)^(?:ein(?:\s+neuer)?|der)\s+fall\s+f(?:ü|ue)r\s+(.+?)(?:\s+(\d+(?:\.\d+)?))?$', t):
+        return own_name(m.group(1)) and (m.group(2) is None or bool(_own_number(m.group(2), series, m.group(1))))
+    if m := re.match(r'(?i)^(.+?)\s+ermittel[nt](?:\s+(\d+(?:\.\d+)?))?$', t):
+        return own_name(m.group(1)) and (m.group(2) is None or bool(_own_number(m.group(2), series, m.group(1))))
+    if (m := re.match(r'^(.+?),?\s+(\d+(?:\.\d+)?)$', t)) and _SER_TAG558.match(m.group(1)) \
+            and re.match(r'(?i)^(?:an?|ein|eine)\s', m.group(1)) and not re.search(r'(?i)\b(?:books?|volumes?|vol\.|band|teil|part|folge)\W*$', m.group(1)) and _own_number(m.group(2), series):
+        return series_tagline558(m.group(1), series)
+    if m := re.match(r'^(.+?)\s*\((\d+(?:\.\d+)?)\)$', t):
+        return bool(series_label(_label_text(f"{m.group(1)} {m.group(2)}"), series))
+    # the own name + a plural kind word, no article ('China Bayles Mysteries' on China Bayles)
+    if m := re.match(r'(?i)^(.+?)\s+(?:mysteries|novels|thrillers|romane|krimis)$', t):
+        return own_name(m.group(1))
     return False
 
 
@@ -2372,6 +2522,7 @@ def clean_series_label_subtitle(sub, series, lang=None):
     if _subtitle_label(sub, series): return ''
     if range_label577(sub, series): return ''  # F577: 'Legend of the Arch Magus, Book 11-12' on #11-12
     if own_range_label608(sub, series): return ''  # F608: 'Die Chroniken von Waldsee Trilogie 1-3' on the series without a number
+    if own_label642(sub, series): return ''  # F642: 'Ein Fall für Sebastian Bergman 6', 'Ein Nina-Portland-Thriller 1', 'Rabenschatten (3)'
     # F463 (shadow test 2026-12-03 P6): a dangling separator ('Das Geheimnis der großen Schwerter 2 -', Audible.de) is no part of the label
     if (st_ := re.sub(r'[\s\-–:,;/]+$', '', sub)) != sub and st_ and clean_series_label_subtitle(st_, series, lang) == '': return ''
     # F463: own labels joined by ', ' ('Chainfire Trilogy, Part 3, Sword of Truth, Book 11' when BOTH series are the book's), and an own
