@@ -758,6 +758,33 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F658 (corpus batch 13, review of 300 never-seen imports review300_g10 / run g10b on the split fresh10, 4 clear errors - all German - + ~17
+  outside the sample; NEW books only unless noted): (C) title_series_tail(new650): '<own series> <own N>: <rest>' where the rest IS the own
+  series name keeps the rest ('Was perfekt war 1: Was perfekt war' -> 'Was perfekt war'; only the bare '<series> N' head - 'X: Volume 1: X'
+  keeps its label title, library check); '<own series>, <sub-series>, Folge N: <title>' ('Bibi Blocksberg, Elea Eluanda, Folge 162: ...'),
+  a bare 'Folge N: <title>' with the own number, '<own series>: <A/Ein tagline>: Buch N – <title>', and '(N)' = the PART of an own decimal
+  number ('Das Reich der Grasländer (1)' on #2.1). radio_split658: Audible.de's split radio-play title (lower-case 'und ' / 'and ' + a 1-4
+  word brand subtitle: 'und die singende Schlange' + 'Die drei ???') -> '<brand> <title>', no subtitle, the brand as unnumbered series when
+  there is none. kdp_krimi657 also without the caps bracket (two genre tails: 'SYLTKRIMI Hünengrab – Küstenkrimi: Nordseekrimi');
+  own_vol_bracket653 also on a NUMBERED own series with the same number ('(Good Grief Series) (Volume 2)' on #2). (D) shop_cut642: a German
+  blurb line as the whole subtitle (RE_BLURB658: '[adjectives:] Der (neue) Roman der Autorin / des Autors von »X«', 'Vom Autor von »X«') and
+  a German prize line (RE_AWARD_LINE658: 'Longlist Deutscher Buchpreis 2026', 'Nominiert für den Deutschen Jugendliteraturpreis 2019',
+  'Ausgezeichnet mit dem ...-Preis 2026'). (B) new_book_subtitle: a year bracket after the own label ('Hanni und Nanni Klassiker 2 (1972)'),
+  '<own series> (N)' with N = the whole part of the own decimal number, a nested label bracket ('(Eden Black Archäologie-Thriller (Buch 2))'
+  -> the tagline before it stays, F643), '<own series> Mega Collections / Box Set / Bundle ...' (a single 'Collection' needs a qualifier:
+  'The Cosmere Collection' on Arcanum Unbounded stays - library check). (E/M) seq_garbled658 / series_fix658: Audible's sequence that is no
+  number ('Pummeleinhorns Abenteuer 16', 'Staffel III') -> the number Audible's subtitle label '<series>, Band N' names (a sequence with
+  digits must end with it), a pack word without digits ('America Falls Box Set', 'Bundle', 'Collection') -> unnumbered; used in the series
+  step (F653 block) and in the new-book label checks, so the label subtitle goes too. vol_word_series658: a series named '<Band> der
+  Gesammelten / Sämtlichen Werke' -> '<Author>s Gesammelte Werke' (one author; Karl May, 7 books in the corpus). radio_series658: a book
+  without series whose Audible series are only UNNUMBERED radio-play names ('Benjamin Blümchen, Band Hörspiel zur TV-Serie', 'PJ MASKS. Das
+  Original Hörspiel zur TV-Serie' - dropped as 'other edition') -> the title '<name>, Folge N: <title>' / the subtitle '<name> N(-M)' names
+  series + number. No series anywhere: nosers_title_label658 ('Lydia of Sparrow Creek Book 10 of the Sparrow Creek Saga' -> title + series),
+  noseries_label644 '<A ... Mystery Novel> - Book N (<Name>)' -> Name #N (KILLER SECRET); a label series named only 'Box Set' is not made.
+  (N, library too) comedy_memoir658 in rebuild_genres: 'Comedy & Humor > Performing Arts' next to a 'Biographies & Memoirs' ladder and no
+  other fiction ladder is read as 'Arts & Entertainment > Performing Arts' (comedian memoirs got 'Performing Arts' only; measured first as
+  'never fiction': romance / short-story books lost Romance - so scoped). Library check (snapshot + 20261116e, old vs new code, scratchpad
+  b13/libdiff13.py incl. rebuild_genres on the library products): 0 changes. tests/test_f658_batch13.py.
   F657 (corpus batch 12, review of 300 never-seen imports review300_g9 / run g9b on the split fresh9, 5 clear errors + 2 F656 regressions
   + outside-sample cases): (H, F656 regressions) nf_majority656 (abs_ratings.audible_result passes Audible's summary, the language and the
   subtitle now) never drops the fiction ladder when (a) the summary calls the book a novel (abs_series.novel_summary657: English 'a / an /

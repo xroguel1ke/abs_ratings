@@ -169,6 +169,17 @@ RE_PRESS_QUOTE655 = re.compile(r"\s+['‘\"“»„](?=[A-Z])(?:[^'‘’\"“�
                                r"\s*[-–—]?\s*(?:THE\s+)?[A-Z][A-Z&.'’-]{2,}(?:\s+[A-Z][A-Z&.'’-]+){0,3}\s*$")
 
 
+# F658 (corpus batch 13, review300_g10 #57 'Mitreißend, spannend und berührend: Der Roman der Autorin von »Die Postkarte«'): a German blurb
+# line as the WHOLE subtitle - an optional adjective list + 'Der (neue) Roman der Autorin / des Autors von »<another book>«' / 'Vom Autor
+# von »…«' / 'Der neue Roman der »…«-Autorin'; and a German prize line as the whole subtitle ('Longlist Deutscher Buchpreis 2026', B0H6FXHP7X)
+RE_BLURB658 = re.compile(r"(?i)^(?:[\wäöüß-]+(?:\s*,\s*[\wäöüß-]+){0,4}(?:\s+(?:und|&)\s+[\wäöüß-]+)?\s*[:–-]\s*)?(?:(?:der|ein|das)\s+(?:neue\s+|gro(?:ß|ss)e\s+|erste\s+)?"
+                         r"[\wäöüß-]*roman\s+(?:der|des|vom|von\s+der|von\s+dem)\s+(?:(?:bestseller|erfolgs|spiegel-bestseller)-?)?(?:autorin|autors?|schriftstellerin|schriftstellers)"
+                         r"|vo[mn]\s+(?:der\s+)?(?:bestseller-?)?(?:autor|autorin))\s+(?:von\s+|des\s+|der\s+)?[»«„“\"][^»«„“”\"]{2,80}[«»“”\"]\s*\.?$"
+                         r"|^(?:der|ein)\s+(?:neue\s+)?[\wäöüß-]*roman\s+(?:der|des)\s+[»«„“\"][^»«„“”\"]{2,80}[«»“”\"]-(?:autorin|autors?)\s*\.?$")
+RE_AWARD_LINE658 = re.compile(r"(?i)^\W*(?:(?:auf\s+der\s+)?(?:long|short)-?list(?:e)?|gewinner(?:in)?|nominiert(?:\s+f(?:ü|ue)r)?|preistr(?:ä|ae)ger(?:in)?|"
+                              r"ausgezeichnet\s+mit)\s+(?:de[snmr]\s+)?(?:[\wäöüß-]+\s+){0,3}?[\wäöüß-]*(?:buchpreis|literaturpreis|preis)(?:es|s)?\s*(?:(?:19|20)\d\d)?\W*$")
+
+
 def shop_cut642(sub, lang=None):
     """F642: the subtitle without shop parts (see above) - '' when nothing of the book is left. Parts are split at ' | ' / ' · ' (Amazon /
     Audible.de keyword lines: only the first part is the subtitle; a kind word or pitch as first part makes it all shop text) and at
@@ -201,6 +212,7 @@ def shop_cut642(sub, lang=None):
     if s and RE_EDITION_ONLY642.match(s): s = ''
     if s and (c_ := RE_EDITION_TAIL642.sub('', s).strip(' ,:-–')) and len(c_) >= 3: s = c_
     if s and (c_ := RE_PRESS_QUOTE655.sub('', s).strip(' ,:-–')) != s and len(c_.split()) >= 2: s = c_  # F655
+    if s and (RE_BLURB658.match(s) or RE_AWARD_LINE658.match(s)): s = ''  # F658
     return s if s != re.sub(r'\s+', ' ', str(sub or '')).strip() else sub
 
 
@@ -343,6 +355,11 @@ def noseries_label644(sub, _br=True):
     F650: '<Name> N', '<Name> #N', ' - <Name> Serie' (_noser650)."""
     s = re.sub(r'\s+', ' ', str(sub or '')).strip()
     if not s: return None
+    # F658 (corpus batch 13, review300_g10 outside the sample, KILLER SECRET: 'A Whisper Island Mystery Novel - Book 3 (Whisper Island
+    # Mysteries)'): the series tagline + 'Book N' + the series name in brackets -> that series + N
+    if (mk_ := re.fullmatch(r"(?i:an?)\s+(?:[A-Z][\w'’&-]*\s+){1,5}(?i:novel|mystery|thriller|romance|story)\s*[-–:,]\s*(?i:book)\s+(?P<n>\d{1,3})\s*"
+                            r"\((?P<name>[A-Z][^()]{2,60}?)\)", s)) and not _NOSER_KIND649.match(mk_.group('name')) and not desc_series650(mk_.group('name')):
+        return '', mk_.group('name').strip(), mk_.group('n')
     if RE_NOSER_BARE644.match(s):
         # F657 (review300_g9 #50 'Book One of the Red Storm Series' was read as a bare label): the 'Book N of the X' form names a number
         if (mo_ := _noser_num_re644() and RE_NOSER_OF649.match(s)) and not _NOSER_KIND649.match(mo_.group('name').strip(' ,:;-–')) \
@@ -2200,12 +2217,28 @@ def novel_shelf657(fic, nf, subtitle=None):
         and all(t_[0] in _TOPIC_ROOTS657 for t_ in nf)
 
 
+def comedy_memoir658(ladders):
+    """F658 (corpus batch 13, review300_g10 #20 Roseanne Barr / #98 Ralphie May, g9 #196 / #267: comedian memoirs ended as 'Performing Arts'
+    only): the stand-up shelf 'Comedy & Humor > Performing Arts' counts as a FICTION ladder and made 'Biographies & Memoirs > ...' a topic.
+    When the book has a 'Biographies & Memoirs' ladder and no other fiction ladder, that shelf is read as the non-fiction shelf 'Arts &
+    Entertainment > Performing Arts' (same leaf) behind the others. A romance / short-story / fantasy book with the shelf keeps the old
+    reading (measured: 'Snowed in with My Fake Date Boss' lost Romance when the shelf was non-fiction everywhere). Ladders as given otherwise."""
+    if not ladders: return ladders
+    pa_ = lambda l_: [str(x or '').strip() for x in l_ or [] if str(x or '').strip()] == ['Comedy & Humor', 'Performing Arts']
+    pas = [l_ for l_ in ladders if pa_(l_)]
+    rest = [l_ for l_ in ladders if l_ and not pa_(l_)]
+    if len(pas) != 1 or not any(str(l_[0] or '').strip() == 'Biographies & Memoirs' for l_ in rest) or any(fiction_ladder646(l_) for l_ in rest):
+        return ladders
+    return rest + [['Arts & Entertainment', 'Performing Arts']]
+
+
 def _rebuild_genres_core(cur, ladders, gmax=6, extra_drop=None, hc=None):
     """The book's genres from a VERIFIED Audible product: Audible's main genres (others go - 'Science Fiction' on a fantasy book came
     from old data), Audible's specific genres with context, then the existing specific genres (LitRPG, Dark Fantasy, Light Novel ... from
     earlier sources, the series fill or Hardcover). Generic ones (Adventure, Epic ...) only when Audible itself gives them. Themes are
     no genres. Idempotent: rebuild_genres(rebuild_genres(x)) == rebuild_genres(x) (no ping-pong with the series task)."""
     ladders = memoir_majority650(ladders)  # F650
+    ladders = comedy_memoir658(ladders)  # F658
     # F421: LitRPG / Light Novel from Hardcover's votes ('gv' keeps them) join first - a LitRPG book then judges Audible's 'Science Fiction >
     # Cyberpunk' as the stand-in it is; a genre you removed (extra_drop) never comes back
     hint_ = [g for g in genre_hints(hc=hc, ladders=ladders, cur=cur)
