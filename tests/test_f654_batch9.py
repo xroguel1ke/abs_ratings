@@ -43,8 +43,8 @@ def test_mojibake():
 
 def test_own_number_bracket():
     assert A.own_num_bracket654('Die Reise des Wächters (Buch 1)', ser('Die Reise des Wächters', '1')) == 'Die Reise des Wächters'
-    assert A.own_num_bracket654('Der letzte Paladin (Buch 4)', ser('Der letzte Paladin', '4')) == 'Der letzte Paladin'
-    assert A.own_num_bracket654('Manifesting Money Hypnosis (Book 5)', ser('Manifesting Money Hypnosis', '5')) == 'Manifesting Money Hypnosis'
+    assert A.own_num_bracket654('Der letzte Paladin (Buch 4)', ser('Der letzte Paladin', '4')) == 'Der letzte Paladin 4'  # F655: '<series> N' for N > 1
+    assert A.own_num_bracket654('Manifesting Money Hypnosis (Book 5)', ser('Manifesting Money Hypnosis', '5')) == 'Manifesting Money Hypnosis 5'
     assert A.own_num_bracket654('Der letzte Paladin (Buch 4)', ser('Der letzte Paladin', '3')) is None  # another number
     assert A.own_num_bracket654('LIFE INSURANCE FOR BEGINNERS (Book 1)', []) is None  # no series
     assert A.own_num_bracket654('Sunset (Part 2 of 2)', ser('Sunset', '2')) is None

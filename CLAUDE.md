@@ -758,6 +758,34 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F655 (corpus batch 10, review of 300 never-seen imports review300_g7 / run g7b on the split fresh7, 7 clear errors + 3 outside the
+  sample): (B, #102 title replaced by the tagline) '<series tagline> (<own series> [-,] Serie / Reihe / Series / Saga N)' with the own number
+  (abs_series.tag_serlabel655, RE_SERBR655) -> '' in own_label650's bracket path and in new_book_subtitle before the label cut ('Eine
+  militärische Zombie-Survival-Thriller-Serie (Die Totengräber - Serie 1)'; also 'Der Selbstmordkönig' #2) - only a head that itself ends in
+  Serie / Reihe / Series / Saga (a book tagline 'Ein Yorkshire-Krimi (Die Tom-Raven-Reihe 2)' and 'A LitRPG Adventure (Defiance of the
+  Fall, Book 5)' stay, library convention); series_name_title601 never promotes a tagline / kind line (RE_TAGHEAD654, _genre_series651,
+  RE_TAGREST655) to the title (library: those subtitles were never _real_subtitle, 0 changes). (K, F654 '(Buch N)' cut) own_num_bracket654:
+  when only the own series' name is left, volume 1 keeps the bare name and a later volume gets '<series> N' ('Geist im System (Buch 2)' ->
+  'Geist im System 2'; library form: 193 volumes > 1 titled '<series> N' - The Primal Hunter 2, Defiance of the Fall 5, Melody of Mana 4 -
+  vs 3 bare ones; 'Vol. N' is the light-novel publishers' own title form) so two volumes never share a title; also '(Teil N)', and the own
+  series' name after ' – ' / ': ' before the bracket goes ('Elfenkrone – Die Elfenkrone-Reihe (Teil 1)' -> 'Elfenkrone', 'Aquilon: Der
+  Wassermagier (Buch 1)' -> 'Aquilon'; not when the whole head is the series name: 'Absolute Mastery: From Servant to Sovereign (BOOK 1)').
+  own_vol_mid655: '<own series> (Volume / Book / Buch N): <genre tagline>' (RE_TAGREST655) -> '<series> N' (#1 bare) + the tagline as the
+  EMPTY subtitle ('Ever Dark Academy (Volume 6): An M/M Vampire Romance'). (C) own_bracket651 (e) '(<own series> <one word> <own N>)'
+  ('(Kat und Lock ermitteln 2)'); a NEW book's subtitle that only repeats the newly cut title goes ('Agricola: Invader' + 'Invader');
+  RE_GENRE_TAIL655 in title_tail653: '. / - [Eine] <genre words>-Serie / -Reihe / Series / Saga' at the end ('Krieg der Clans. LitRPG-Serie',
+  11 in the corpus, Magic Dome Books). (D) RE_ED_WORD654 combines any of annotated / illustrated / unabridged / ungekürzt / revised /
+  updated / expanded with ',' / 'and' / '&' / 'und' ('(Annotated and illustrated)', '[Updated and Annotated]', 21 in the corpus). (J)
+  shop_cut642: RE_PRESS_QUOTE655 a press quote glued to the end of a subtitle (quoted sentence + source in CAPITALS: "... 'Wooldridge is like
+  the teacher you wish you'd had' GUARDIAN"; a short quoted name or a subtitle that is only the quote stays). (B/M, #294) _own_label650 (d):
+  'Buch N der <rest>' whose rest names the WHOLE own series word by word (punctuation folded: 'Buch 2 Der Trilogie, Apokalypse USA' on
+  Audible's "Der Trilogie,Apokalypse USA'" #2); the garbled series name itself stays (source data). (L) caps_title654: a small word after a
+  hyphen stays lower case ('Coming-of-Age'); min_words=2 for an all-caps subtitle next to a title the new-book path just cased ('Rage
+  Center: Second Wave' + 'The New Strain'). Not done: 'Die Wohlgesinnten (Folge 1): Gratisdownload' (free-sample label, no series, one
+  book). Library check (snapshot + 20261116e, old vs new code, scratchpad b10/libdiff10.py): 0 applied changes - own_vol_mid655 /
+  own_num_bracket654 fire on library titles only in the NEW-book path ('1% Lifesteal (Volume 3): ...' / '[Traveling] Merchant Crab (Book 2)'
+  of the old snapshot), the label rule (d) on 'Book 3 of A Song of Ice and Fire' / 'Book 2 of Glass Kanin' (old snapshot, already removed by
+  the loop in 20261116e) only in the new-book / identity subtitle checks. tests/test_f655_batch10.py.
   F654 (corpus batch 9, review of 300 never-seen imports review300_g6 / run g6b on the split fresh6, 9 clear errors + 1 lost title outside
   the sample): (title lost, older F574 path, NEW books) "The New Father: A Dad's Guide to the First Year (New Father Series)" on the
   UNNUMBERED 'New Father' became "A Dad's Guide to the First Year": own_title_series652 also takes the bracket '<series> Series' / 'The

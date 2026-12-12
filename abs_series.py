@@ -162,6 +162,13 @@ def _fold651(x):
     return ' '.join(re.findall(r'\w+', fold_accents(str(x or '')).lower()))
 
 
+# F655 (corpus batch 10, review300_g7 #196 "The Art of Thinking Strategically in a Complex World 'Wooldridge is like the teacher you wish
+# you'd had' GUARDIAN"): a press quote glued to the END of the subtitle - a quoted sentence (3+ words) and the source in CAPITALS after it.
+# A subtitle that is itself a quotation (no capital source after it) stays
+RE_PRESS_QUOTE655 = re.compile(r"\s+['‘\"“»„](?=[A-Z])(?:[^'‘’\"“”«»]|(?<=\w)['’](?=\w)){8,200}?\s[^'‘’\"“”«»]{2,}?[.!?]?['’\"”«“]"
+                               r"\s*[-–—]?\s*(?:THE\s+)?[A-Z][A-Z&.'’-]{2,}(?:\s+[A-Z][A-Z&.'’-]+){0,3}\s*$")
+
+
 def shop_cut642(sub, lang=None):
     """F642: the subtitle without shop parts (see above) - '' when nothing of the book is left. Parts are split at ' | ' / ' · ' (Amazon /
     Audible.de keyword lines: only the first part is the subtitle; a kind word or pitch as first part makes it all shop text) and at
@@ -193,6 +200,7 @@ def shop_cut642(sub, lang=None):
     if s and sub_ad644(s): s = ''  # F644: the whole line is ad copy, a box-set count or a fan pitch
     if s and RE_EDITION_ONLY642.match(s): s = ''
     if s and (c_ := RE_EDITION_TAIL642.sub('', s).strip(' ,:-–')) and len(c_) >= 3: s = c_
+    if s and (c_ := RE_PRESS_QUOTE655.sub('', s).strip(' ,:-–')) != s and len(c_.split()) >= 2: s = c_  # F655
     return s if s != re.sub(r'\s+', ' ', str(sub or '')).strip() else sub
 
 
@@ -467,8 +475,21 @@ def _seq650(q):
 
 
 RE_SERTAIL654 = re.compile(r"(?i)^(?P<h>.+?)\s*(?::|\s[-–]\s)\s*(?P<s>[^:]+?)\s*-?\s*(?:serie|reihe|series|saga)\s+0*(?P<n>\d{1,4}(?:\.\d+)?)$")
+RE_SERBR655 = re.compile(r"(?i)^(?P<s>[^:()]+?)\s*[-–,]?\s*(?:serie|reihe|series|saga)\s+0*(?P<n>\d{1,4}(?:\.\d+)?)$")
 RE_TAGHEAD654 = re.compile(r"(?i)^(?:an?|eine?|the)?\s*(?:[\w'’&-]+\s+){0,6}[\w'’-]*(?:serie|series|reihe|saga|thriller|roman|romance|fantasy|krimi|abenteuer|"
                            r"adventure|mystery|litrpg)$")
+
+
+def tag_serlabel655(sub, series):
+    """F655: '<genre tagline of the SERIES> (<own series> [-,] Serie / Reihe / Series / Saga N)' with the own number (see own_label650) ->
+    True. Only a head that describes the series ('Eine militärische Zombie-Survival-Thriller-Serie'); a book tagline ('Ein Yorkshire-Krimi
+    (Die Tom-Raven-Reihe 2)', 'Historischer Liebesroman mit einem Hauch Fantasy (Grace-Reihe 2)') stays like the library's taglines."""
+    s = re.sub(r'\s+', ' ', str(sub or '').replace('\xa0', ' ')).strip()
+    own = [x for x in series or [] if isinstance(x, dict) and str(x.get('name') or '').strip() and _seq650(x.get('sequence'))]
+    if not own or not (mb := re.match(r'^(?P<h>.*[^\W_].*?)\s*\((?P<b>[^()]+)\)$', s)) or not RE_TAGHEAD654.match(h := mb.group('h').strip(' ,:;-–')) \
+            or not re.search(r'(?i)(?:serie|series|reihe|saga)$', h): return False
+    m5 = RE_SERBR655.match(mb.group('b').strip())
+    return bool(m5) and any(_seq650(m5.group('n')) == _seq650(x['sequence']) and _same_series_name(m5.group('s').strip(' ,-–'), str(x['name'])) for x in own)
 
 
 def own_label650(sub, series, title=None):
@@ -493,6 +514,10 @@ def own_label650(sub, series, title=None):
                                                                          or _own_label650(mb.group('b').strip(), own, pk_)):
         h = mb.group('h').strip(' ,:;-–')
         if not h or (_PACK647.search(h) and len(h.split()) <= 5) or _own_label650(h, own, pk_): return ''
+        # F655 (corpus batch 10, review300_g7 #102 'Eine militärische Zombie-Survival-Thriller-Serie (Die Totengräber - Serie 1)'): the
+        # bracket form of the F654 label '<own series> [-,] Serie / Reihe / Series / Saga N' with the own number - a genre tagline head goes
+        # with it like in the ':' form ('A LitRPG Adventure (Defiance of the Fall, Book 5)' keeps its tagline: no Serie-word label)
+        if tag_serlabel655(s, own): return ''
         return h if len(re.sub(r'\W', '', h)) >= 3 else ''
     return None
 
@@ -566,6 +591,11 @@ def _own_label650(s, own, pack=False):
         # (d) 'Band N der ... Reihe um <own name words>'
         if (m := _NUMLBL650.match(s)) and _seq650(m.group('n')) == q and _SERWORD650.search(m.group('r')) \
                 and (wn_ := words(nm)) and len(wn_[-1]) >= 4 and wn_[-1] in words(m.group('r')):  # the name's last word (the person / place)
+            return True
+        # F655 (corpus batch 10, review300_g7 #294 'Buch 2 Der Trilogie, Apokalypse USA' on Audible's garbled "Der Trilogie,Apokalypse
+        # USA'" #2): the rest names the WHOLE own series, compared word by word (punctuation folded) - a short last word ('USA') is fine then
+        if (m := _NUMLBL650.match(s)) and _seq650(m.group('n')) == q and (wn_ := words(nm)) and len(''.join(wn_)) >= 6 \
+                and words(re.sub(r'(?i)^(?:der|die|das|the)\s+', '', m.group('r'))) == wn_:
             return True
         # F651 (corpus batch 6, review300_g3 #107 "Anne Rule's Crime Files, #2" on "Ann Rule's Crime Files" #2): the own label with ONE
         # word misspelt by one letter (same word count, 2+ words, the word 4+ letters) - anchored on the own number
