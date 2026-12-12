@@ -758,6 +758,52 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F660A (corpus batch 15 part A - titles / subtitles; reviews review300_g12 / g13 / g14 = 900 never-seen imports, code e70ea5f; part B =
+  series labels / credits / genres separately). (1) ONE bilingual blurb check (abs_series.blurb660a / blurb_cut660a, in shop_cut642 for the
+  whole line, for each ' | ' / ' - ' part and once more after a tail cut; '│' U+2502 is a ' | ' separator, a first ' | ' part all in lower
+  case (4+ words, no digit) is a keyword line): a press quote in any quote style + a credit in normal case as the whole line / part (RE_QUOTE_CREDIT660A:
+  '»Ein unvergessliches Buch!« Cólm Toibín', '‘The Best I’ve Ever Read’ – Andy McNab', '»…« Mike Altwicker, WDR4', "… - 'The most honest
+  …' Josh Widdicombe"; the quote 4+ words, with an end mark or the credit in brackets; a CAPITALS credit is a work - "'To be or not to
+  be …' HAMLET" stays, F655; '"A Christmas Carol" Continues' and a quote + more text stay), RE_BLURB660A
+  ('The highly acclaimed sequel to …', 'Fall in love with this …', 'The start of an … series', 'From The CWA … Winning Author', 'the
+  shocking 5th novel in the … series', '… perfect for fans of', 'Für Minecraft-Fans …', 'Bridgerton-Fans werden …', 'Die … Reihe … geht
+  weiter!', 'Nobelpreis für Literatur 2023', 'Der charmanteste … Roman 2024', 'Erstmals auf Deutsch', 'Neu übersetzt von X', 'Mit einer
+  Einführung von X', 'With an introduction by X', 'Nach einer Figurenwelt von X'), RE_FROM_NAME660A ('<article> <adjectives> novel / read /
+  series from <Name>' only with an ad adjective, ', author of <title>' or the book's author as the name - 'A True Story from Nazi Germany'
+  stays), award parts (RE_AWARD_PART660A 'Non-Fiction Book of the Year 2025, An Post Irish Book Awards', 'Shortlisted for the HWA Gold
+  Crown'); only the TAIL / head goes when a real subtitle stands with it (RE_AWARD_CAPS660A '… SHORTLISTED FOR THE IRISH BOOK AWARDS 2025',
+  'as Seen on BookTok' / 'Featured on …', '… vom Autor der »X«' / 'from the author of X' (a short pitch in front goes with it: 'Wie Cosy
+  Crime auf Urlaub', 'Roman - Das große Epos'), '. Überarbeitete und erweiterte Neuausgabe', 'Radio 4 Book of the Week, ', an edition head
+  'Twenty-Fifth Anniversary Edition: '); _ED_WORD642 + '20th-Anniversary', 'Centenary', 'Fully Dramatized Audio'. new_book_subtitle:
+  blurb_head660a - the FRONT of a ' - ' / ', ' / space ad tail line is judged alone like the first ' | ' part (F653; g12 #203 / #206 lost
+  'England's 2003 Rugby World Cup Win, As Told By The Team' / 'My Life with Tourette’s'), not when the front names a series ('Lesson One of
+  the Scholomance - A TikTok sensation …'). shop_cut642(authors=) from new_book_subtitle. (2) brand_title660a (NEW books, first title
+  stage): Audible's title is the AUTHOR (only on a book with a series: #55 'Otfried Preussler' + 'Hotzeplotz, Folge 3' -> 'Hotzeplotz 3';
+  'Andy Rooney' + '60 Years of …' stays), a series name with a number >= 2 ('Der Aufstieg des Verschlingers' #4 + 'Das Herz des Drachens:
+  Ein LitRPG-Abenteuer' -> 'Das Herz des Drachens', 'Löwenzahn' #17 + '…, Episode 17', 'Mass Effect' #2 + 'Ascension') or '<Name>
+  Biographies' without any series (#287 'Sterling Biographies' + 'Eleanor Roosevelt'; 'Japanese Classics', '… Collection' are titles) ->
+  the subtitle is the title (also when the file tag holds it), the subtitle field empty. Never a credit / tagline / article line, a
+  collection / season / novelization kind ('Prose and Poetry', 'Complete Radio Series Two', 'The Official Movie Novelization'), a list (2+
+  ', ' / ' - '), > 70 chars, a bracket / 'Buch N' in it, a label ('<1-2 words> <own number>': 'Lektion 3', 'Step Four'; #115 'Todgeweiht 4'
+  is part B), a volume 1; the subtitle's ' | ' keyword parts go first ('Das Schiff | Wissenschaftlich fundierte …').
+  series_num_title652 never promotes a credit line (RE_CREDIT_SUB660A, 3837367487 'Nach einer Figurenwelt von Janosch'). (3) garbled_title660a
+  (NEW books, second title stage): '(Band 1-3) - <series again>' tails (#129 'Zwischen Knödel und KTU - deftige Krimis aus der Pfalz: Paula
+  Stern ermittelt (Band 1-3) - Paula Stern ermittelt' -> 'Zwischen Knödel und KTU'), '<name>. <series>. Das Hörspiel - Staffel 2, Band 6',
+  '<name> - <series> N: <series>: <name> - <more>' (Maze Runner). title_tail660a (title_tail653, NEW-book Audible title): 'X 1: X 1: Y' ->
+  'X 1: Y', ': Das Hörbuch zum Film' / 'Das Original-Hörspiel zur TV-Serie' rests, ': Eine Hörbuchserie von X', ' - Das Hörbuch', '.
+  Hörspielklassiker', ': The Omnibus Edition' (F580 left 'Royal Blooded 1-3: The'), a bracket of 2+ genre words ('(Historical Regency
+  Romance)'). (4)+(5) loose series names (_toks660a: words without articles / edition / radio-play / kind words, possessive 's'):
+  own_prefix660a '<series> N - X' / 'N. X' / '#N:' / ', Book N:' with the own number, one word more on either side ('Pride High, Book 1: Red'
+  on 'Pride', '… ermittelt 1:' on '… ermittelt Neuausgabe'), '. ' also on the unnumbered series; F649's rest checks, fiction only (F649b),
+  not where siblings keep it, never an edition / volume-word rest ('Jubiläumsedition', 'Staffel'); own_bracket660a '(<X> N)' / '(<X> #N)' /
+  '(<X>, Bd. N)' - same words + own number ('(Hectors Abenteuer 2)' on Hector, '(Der kleine Rabe Socke - Hörspiele zur TV Serie 3)', nested
+  '(Jack Widow: (German Translations) 3)'), one word more ('(Jack Reilly 3)'), the PARENT series with any number ('(Ulldart 9)' on 'Ulldart.
+  Zeit des Neuen' #3, '(Wide Land 1)' on 'Wide Land: Season One'), '<genre>-Trilogie, Bd. N' with the own number, or 1-3 words naming no
+  series with the own number of a numbered series ('Neid (Opcop-Gruppe 3)' on Europol #3, '(S-Squad 3)'); a bare '(Book 3)' / '(Series 4)'
+  stays F654's / a season. Corpus (all 16 splits vs own base runs of 13eaffc, scratchpad b15a): see the batch report. Library: all new rules
+  run only for NEW books (recent_ / new_book / new-book subtitle path); libdiff (snapshot + 20261116e) shows only blurb lines the new-book
+  subtitle step would now drop ('The second book in the Sunday Times bestselling Drowning Empire series', 'Shortlisted for the Hugo Award …',
+  "The sequel to 'The Book of the New Sun'"); tools/lib_check.py unchanged. tests/test_f660a_batch15.py.
   F659 (corpus batch 14, review of 300 never-seen imports review300_g11 / run g11b on the split fresh11, 4 clear errors + ~16 outside the
   sample; plus the user's first run over the 'Non-Fiction Audiobooks' library, 73 books, review scratchpad nf/review_nf.md): (B, NEW books)
   label659: a series label whose NAME differs from the own series only by kind words is the own label - a genre-tag bracket after it
@@ -804,6 +850,47 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   conservative only: the other-recording cover gate holds 76 books (70 in 20261116e) whose ASIN's runtime is > 10 min off, the folder-author
   guard keeps Casual Farming 1-3 in folder order; no library book has an unconfirmed product or a second ASIN in the ISBN field with one.
   tests/test_f659_batch14.py.
+  F660B (corpus batch 15 part B, reviews review300_g12 / g13 / g14 - 900 never-seen imports, runs g12b / g13b / g14b; series labels,
+  series numbers, credits, genres; NEW books unless noted): label660 (new_book_subtitle, after label659 - returns the rest of the subtitle,
+  '' = only the own label; names compared by name_eq660: letters only, key659, or the same words with ONE word of 4+ letters differing by a
+  1-2 letter ending): a box-set label next to the own RANGE ('Steamborn Box Set Series, Book 3' on 'Steamborn Series' #7-9, 'A Dark Lakes
+  Collection, Book 1' on #1-3), the two ': ' parts of the series name swapped ('Carcharodons: Warhammer 40,000'), an alias bracket of the
+  series name ('Aufgetaut, Band 4 (Unfrozen)'), two numbers = the own two-number / range sequence ('Die Hebamme von Berlin, Band 3 und 4' on
+  #3-4, '... Gute-Nacht-Geschichten 9 & 10', 'Der Muffin-Club 1 & 2' on '1&2'), a typo / plural / punctuation variant + the own number
+  ('Laura und die Portugal-Mord 7', 'PERRY RHODAN NEO: Hörbuch-Paket 8', '(D) Hate 2' on 'D(H)ate'), a label bracket with a bracket in the
+  name ('Dark Romance (Pain(t) It Black, Book 2)' -> 'Dark Romance'), '<short name>, Staffel S, Episode N' ('H2O, Staffel 3, Episode 26' on
+  'H2O - Plötzlich Meerjungfrau!' #26), a kind tagline + 'Buch N' with the own number ('Ein Fantasy-LitRPG-Roman, Buch 6'); a kind sentence
+  before the own label goes with it ('Ein Ackerman-Thriller. Die HÜTER-Reihe 1'). A PRE-FILLED subtitle (file tag) that IS Audible's line
+  goes when new_book_subtitle drops it whole ('Hanni und Nanni Klassiker 7 (1974)', 'The Women's Murder Club' on 7th Heaven). sub_new647:
+  when the TITLE is the own series name, a '<words> N' subtitle sharing no word with it is the real title, no F647 Audible.de label
+  ('Freiherr Walewski - Der Letzte seines Stamms' + 'Todgeweiht 4' kept; a volume word + N - 'Lektion 3', 'Book 1' - still goes; the
+  title swap is not done here). Series numbers: junk_seq660 (series step F653 block) - Audible's sequence that starts with neither a digit,
+  a roman numeral nor a volume word, or is a count ('z', 'default g5roup name', 'Minifälle', "Collector's Box 1", 'Pummeleinhorns Abenteuer
+  6', '20 Hörspiele') -> the series stays without number ('Staffel I', 'Box Band 2', '9 & 10' stay); the series step's '<series name> N' scan
+  of Audible's title + subtitle takes no number from a subtitle that starts with a count ('Short Stories for Seniors' + '30 Feel-Good True
+  Stories ...' -> no #30); F651's bare 'Band N' makes no series from a sentence title (5+ words, 2+ lower-case words of 4+ letters: 'Fünf Freunde jagen den
+  rätselhaften Einbrecher' + 'Band 59' keeps its title, no series); vol_title660: '<volume title> Volume <roman>' under a 'Main: Sub' title is
+  no no-series label ('Waterloo: The Campaign of 1815' + 'From Elba to Ligny and Quatre Bras Volume I': subtitle kept, no series). Credits
+  (ROLE_CREDIT_RE, every book): 'intro', 'foreward', 'dramati[sz]...', 'Regie...' ('— Other Regieassistenz') and a dash glued to the role
+  ('Pia Jüngert -Übersetzer'); a NEW book whose ONLY author (here and on Audible) is a role credit keeps the person ('Ada Limon - editor
+  introduction', 'Gertrude Bell - translator', 'Sebastian Lockwood - adaptation'; an anthology with several role credits - The Vampire
+  Archives - keeps the older rules). Genres (audible_result ladders, every book): kids_adult660 - ONE children's ladder next to 4+ adult
+  'Literature & Fiction' ladders and nothing else, no child word -> left out ('Ulysses'; F659's kids_xlist659 reads only non-fiction
+  majorities); fic_rescue660 - 2+ and MORE fiction than non-fiction ladders, no audience root, no memoir ladder, and the ladders alone give only
+  non-fiction / topic genres -> the fiction ladders + 'Literature & Fiction > Literary Fiction' ('Maja & Natascha' 'Parenting & Families', 'Der kleine Garten am
+  Meer', 'Arapaho Revenge' 'History; Americas', 'The Reading List' 'United States' -> 'Literary Fiction'). Not done: the bare 'Biographies & Memoirs' root as
+  genre of every non-fiction book (review300_g14 #23 / #50 / #116 / #268) - measured on fresh12-14: 30-33 books per set, incl. 'Laundromat
+  Millionaire', 'American Bulk', 'Zero Waste Home', and test_f648 keeps 'Stop Drinking Now: A Practical Guide' without it on purpose (a bare
+  root alone is often a cross-listing; the corpus has no summaries to confirm a memoir); a label of a DROPPED second Audible series ('Out of the Box, Book
+  3' on Sienna Nealon #13 + Out of the Box #3) - the same shape as F373's 'Shadow of Terra, Book 2' / 'Forgotten Realms: Transitions, Book 2'
+  that the tests keep on purpose (the only mention of the sub-series); a translated series name ('Odyssee im Weltraum, 1' on 'Space
+  Odyssey'); 'Froschkuss' (1 fiction : 1 non-fiction ladder); the horse-owner guide (2 adult ladders, like F659's 'Septembersturm');
+  #99 'Possessing Her' vs the label 'Vampirates, Book 6' (the replay never takes Audible's subtitle for that book - source); German compound
+  kind subtitles ('Psychothriller', 'Nordseekrimi') - _KIND642 already matches them, the single-line cut is part A's.
+  Library check (snapshot + 20261116e, old vs new code, scratchpad b15b/libdiff15.py: every label / subtitle / series rule on the library
+  values and Audible products, role credits, audible_result ladders + rebuild_genres; libchk2.py: author fixes, category tags; tools/lib_check.py):
+  0 changes (label660 matches 763 library subtitles, all already dropped by the older rules; no junk sequence in the library).
+  tests/test_f660b_batch15.py.
   F658 (corpus batch 13, review of 300 never-seen imports review300_g10 / run g10b on the split fresh10, 4 clear errors - all German - + ~17
   outside the sample; NEW books only unless noted): (C) title_series_tail(new650): '<own series> <own N>: <rest>' where the rest IS the own
   series name keeps the rest ('Was perfekt war 1: Was perfekt war' -> 'Was perfekt war'; only the bare '<series> N' head - 'X: Volume 1: X'

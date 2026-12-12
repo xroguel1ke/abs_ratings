@@ -290,13 +290,14 @@ def main():
     ap.add_argument('--fill-misses', default='', help='run dir of tools/corpus_run.sh: fetch the Audible requests the replay missed (then stop)')
     ap.add_argument('--name', default='', help='--select-only: write corpus_<name>.json instead of corpus_<split>.json')
     ap.add_argument('--exclude', nargs='*', default=[], help='--select-only: corpus files (relative to --out or absolute) whose books are never picked')
+    ap.add_argument('--sort', default='BestSellers', help="products_sort_by for the category pages (e.g. -ReleaseDate): another order reaches books past Audible's page limit; own state_<sort>.json, same pool")
     a = ap.parse_args()
     if a.interval < 0.6: sys.exit('--interval must be >= 0.6 s')
     if (a.name or a.exclude or a.split == 'any') and not a.select_only: sys.exit('--name / --exclude / --split any only with --select-only')
     if a.name and not re.fullmatch(r'[A-Za-z0-9_]+', a.name): sys.exit('--name: letters, digits, _ only')
     if a.name in ('train', 'holdout') and (a.exclude or a.split == 'any'): sys.exit(f'--name {a.name} would overwrite the {a.name} corpus')
     os.makedirs(a.out, exist_ok=True)
-    sp, pp = os.path.join(a.out, 'state.json'), os.path.join(a.out, 'pool.jsonl')
+    sp, pp = os.path.join(a.out, 'state.json' if a.sort == 'BestSellers' else 'state_' + re.sub(r'\W', '_', a.sort) + '.json'), os.path.join(a.out, 'pool.jsonl')
     state = json.load(open(sp, encoding='utf-8')) if os.path.exists(sp) else {'requests': 0, 'leaves': {}, 'leaf_order': {}, 'train_frac': a.train_frac}
     if abs(state.get('train_frac', a.train_frac) - a.train_frac) > 1e-9: sys.exit(f"--train-frac differs from this corpus ({state['train_frac']}) - the sets would overlap")
     pool = [json.loads(l) for l in open(pp, encoding='utf-8')] if os.path.exists(pp) else []
@@ -334,7 +335,7 @@ def main():
             if not todo: stop = 'targets reached (or every leaf exhausted)'; break
             _, store, lid = min(todo)
             li = state['leaves'][store][lid]; page = (max(li['pages']) + 1) if li['pages'] else 1
-            prm = {'category_id': lid, 'num_results': 50, 'page': page, 'products_sort_by': 'BestSellers', **product_params()}
+            prm = {'category_id': lid, 'num_results': 50, 'page': page, 'products_sort_by': a.sort, **product_params()}
             r = net.get(HOSTS[store], '/1.0/catalog/products', prm)
             prods = None
             if r is not None and r.status_code == 200:
