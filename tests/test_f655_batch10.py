@@ -87,7 +87,7 @@ def test_caps():
     assert c('MY MOTHER-IN-LAW AND ME', 'English') == 'My Mother-in-Law and Me'
     assert c('THE NEW STRAIN', 'English', min_words=2) == 'The New Strain'
     assert c('NEW STRAIN', 'English') is None and c('NEW STRAIN', 'English', min_words=2) == 'New Strain'
-    assert 'caps655_ and nb_s_' in SRC
+    assert 'min_words=2 if caps655_ else 3' in SRC  # F656: 3+ words also under a normal title
 
 
 def test_guards():

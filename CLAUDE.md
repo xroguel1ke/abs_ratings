@@ -758,6 +758,44 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F656 (corpus batch 11, review of 300 never-seen imports review300_g8 / run g8b on the split fresh8, 7 clear errors + 4 outside the
+  sample): (B, NEW books) abs_series.own_label656 in new_book_subtitle and on a new book's existing (file-tag) subtitle: the subtitle is only the own label (a) under ANY of Audible's series
+  names of the product, also an UNNUMBERED one, or its part after ': ' / ' - ' ('Eifel-Krimi - Ein Fall für Siggi Baumeister 20' on
+  'Eifel-Krimi: Ein Fall für Siggi Baumeister' + 'Siggi-Baumeister-Krimi' #20; a numbered series' name only with ITS number), (b) with a
+  plural label word and the own RANGE ('LEGO Ninjago - Folgen 241-242' on #241-242; 'Folgen 13, 14, 15' on #5 and 'Ring of Fire, Book 25'
+  on #33 stay), (c) '<own series>: <1-6 words>, <own N>' ('Cirque du Freak: The Saga of Darren, 9'), (d) '<imprint> / <own label>' where
+  the imprint names an author or ends in Library / Collection / Classics / Edition / Series ('Edgar Rice Burroughs Authorized Library /
+  Barsoom Saga 3'). Not on a book in TWO numbered series (F373 library convention: 'Forgotten Realms: The Sellswords, Book 3' on Legend of
+  Drizzt + Sellswords stays). (C, NEW books, title loop) dup_head656: the first 2-5 words written twice + ': <rest>' -> the head + the rest
+  as the EMPTY subtitle ("The Cross The Cross: God's Way of Salvation"; one word - 'Bora Bora: ...' - never); pipe_title656 in
+  title_tail653: a ' | ' keyword title keeps its first segment (3+ words / 8+ letters or 2 words / 12+ letters, not a shelf / age line:
+  'Abenteuergeschichten für Kinder ab 5 Jahren | Goldi & Hubi ...' and 'Ancient Time | What Roman ...' stay), a bare 'Vol N' at its end gets
+  ', Vol N' ("Truths Behind History's Greatest Myths Vol 1 | 2nd Edition | ..." -> "..., Vol 1"); own_prefix_rest656: '<own series ('&' =
+  'and')>: <volume name>: <subtitle>' on a book with ONE series -> the name + the subtitle (4+ words or a genre tagline, no number; an edition
+  line is dropped) ("Fortson's Lost Cities & Forgotten Civilizations: Cahokia: The Lost Mound City of North America" -> 'Cahokia', 'The Land
+  of Stories: The Wishing Spell: Booktrack Edition' -> 'The Wishing Spell'; 'Star Wars: The High Republic: Seeds of Starlight', '...: Volume
+  4', '...: Albion Book 1' stay); nosers_vol_bracket656 (book WITHOUT any series): '(Book N <Name>)' -> series <Name> #N ('The Surprise
+  Wedding in Cape May (Book 3 Shipwreck Cove Mystery)'), a bare '(Volume N)' / '(Book N)' on a plain title -> F651's form '<title> N' + series
+  ('Seriously Silly Jokes for Kids 3'; ':' / ' - ' / '--' titles stay); series_num_name656: a title that is only the own series' name, volume
+  > 1 and Audible's subtitle only 'Book N' with that number -> '<series> N' (F655's choice: 'The Healer's Way 16', 'The Hunter's Code 14' / 16
+  instead of the shared_title_number ', Vol. N'; without the label the name is the real title - 'The Magic Faraway Tree' #2 stays). (L) the
+  title loop cases a NEW English title that is in capitals only after a cut ('THE FIX IS IN: A Frank Xavier Thriller Novella (...)' -> 'The
+  Fix Is In'; caps_title654 now capitalises the last word too); Audible's all-caps subtitle of a new book is cased under a normal title as
+  well (3+ words: 'Botched Executions' + '10 Executions That Went Horribly Wrong'). (D) RE_EDITION_TAIL642: '(Unabridged)' / '(Annotated)' /
+  '(Illustrated)' / '(Ungekürzt)' at the end of a new book's subtitle. (H, product ladders, abs_ratings.audible_result) abs_series.
+  nf_majority656: 3+ DIFFERENT non-fiction ladders from 2+ roots and ONE fiction ladder -> the fiction ladder goes (#83 'The Monk Who Sold
+  His Ferrari': 'Poetry' -> Meditation; Personal Success; Stress Management; also 'Erotica > Sex Instruction' on sex-advice books, 'Short
+  Stories' / 'Drama' on Herodotus / Nietzsche); the old reading stays for an audience root, a genre shelf (SF & Fantasy, Mystery / Thriller,
+  Romance), Historical / Biographical Fiction (F650) and a fiction ladder whose words or a novel / romance / mystery / thriller word the
+  title / subtitle names ('True Scary Cryptid Encounter Horror Stories', 'The Dream Haunters: A Metaphysical Mystery of Magick'); 2+ Poetry
+  ladders drop ONE genre-shelf ladder (#56 Rumi: no 'Mystery; Private Investigators'). (F/G) credit_names656: a 6+ digit contributor id at
+  the end of an author / narrator name goes (Audible's product in _unescape647, ABS names in the narrator loop / a new author step; 'Kim
+  Stanley Robinson 84594072'; 'Agent 47' stays), narrator_canonical never picks such a spelling; '<A> & <B> an <X> Production' -> A; B.
+  Library check (snapshot + 20261116e, old vs new code, scratchpad b11/libdiff11.py incl. audible_result ladders + rebuild_genres on the
+  library products of aud_products_20261115): 0 applied changes - no library product / author / narrator has an id or production credit, no
+  library product meets the ladder rules (0 with one fiction + 2+ non-fiction ladders), no caps title changes; own_label656 /
+  own_prefix_rest656 / the ' | ' cut fire on library values only in the NEW-book paths (and identity_subtitle: 'Forgotten Realms: The
+  Sellswords' stays by the two-series guard). tests/test_f656_batch11.py.
   F655 (corpus batch 10, review of 300 never-seen imports review300_g7 / run g7b on the split fresh7, 7 clear errors + 3 outside the
   sample): (B, #102 title replaced by the tagline) '<series tagline> (<own series> [-,] Serie / Reihe / Series / Saga N)' with the own number
   (abs_series.tag_serlabel655, RE_SERBR655) -> '' in own_label650's bracket path and in new_book_subtitle before the label cut ('Eine

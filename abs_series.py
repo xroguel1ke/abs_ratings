@@ -120,7 +120,7 @@ _ED_WORD642 = (r"(?:\d+(?:st|nd|rd|th|\.)|first|second|third|fourth|fifth|sixth|
 _ED_RUN642 = rf"(?:the\s+)?(?:{_ED_WORD642}[\s,&]*(?:(?:and|und)\s+)?)+(?:edition|ausgabe|auflage)"
 RE_EDITION_ONLY642 = re.compile(rf"(?i)^\W*{_ED_RUN642}\W*$")
 RE_EDITION_TAIL642 = re.compile(rf"(?i)(?:\s*[,:(]\s*|\s+[-–/]\s+|\s+(?=\d+(?:st|nd|rd|th)\s))\(?\s*{_ED_RUN642}\s*\)?\s*$"
-                                r"|\s*\(\s*(?:revised|updated|expanded)(?:\s*(?:and|&|,)\s*(?:revised|updated|expanded))*\s*\)\s*$")
+                                r"|\s*\(\s*(?:revised|updated|expanded|unabridged|ungek(?:ü|ue)rzt|annotated|illustrated)(?:\s*(?:and|&|,)\s*(?:revised|updated|expanded|unabridged|ungek(?:ü|ue)rzt|annotated|illustrated))*\s*\)\s*$")  # F656: also "(Unabridged)" / "(Annotated)" at the end of a subtitle
 _DE_FUNC642 = re.compile(r"(?i)\b(?:der|die|das|und|ein|eine|einer|mit|f(?:ü|ue)r|von|zu|zum|zur|im|ist|nicht|auf|den|dem|des|wie|band|teil|folge)\b|[äöüß]")
 
 
@@ -520,6 +520,61 @@ def own_label650(sub, series, title=None):
         if tag_serlabel655(s, own): return ''
         return h if len(re.sub(r'\W', '', h)) >= 3 else ''
     return None
+
+
+# F656 (corpus batch 11, review300_g8): a NEW book's subtitle that is only a label of the book's own volume, in forms the F647-F655 label
+# checks do not know. (a) #205 '<ANY of Audible's series names of the product> [label word] <own number>' - also the name of an UNNUMBERED
+# Audible series ('Eifel-Krimi - Ein Fall für Siggi Baumeister 20' on 'Eifel-Krimi: Ein Fall für Siggi Baumeister' + 'Siggi-Baumeister-Krimi'
+# #20; compared word by word, punctuation folded), its part after ': ' / ' - ' too; a NUMBERED series' name only with its own number (another
+# number = a sub-series label, F373). (b) #207 the plural label word + the own RANGE ('LEGO Ninjago - Folgen 241-242' on #241-242; 'Folgen
+# 13, 14, 15' on #5 stays). (c) '<own series>: <1-6 words>, <own number>' ('Cirque du Freak: The Saga of Darren, 9' on Cirque du Freak #9).
+# (d) an imprint line before ' / ' + such a label ('Edgar Rice Burroughs Authorized Library / Barsoom Saga 3' on Barsoom #3): the imprint part
+# names an author of the book or ends in Library / Collection / Classics / Edition / Series, no digit.
+_LBL656 = r"(?:books?|buch|b(?:ü|ue)cher|band|b(?:ä|ae)nde|teil|teile|folgen?|episoden?|episodes?|volumes?|vol\.?|part|parts|nr\.?|no\.?|#)"
+RE_LBL656 = re.compile(rf"(?i)^(?P<h>.*?[^\W\d_].*?)[\s,:\-–]*(?:\b{_LBL656}\s*)?0*(?P<n>\d{{1,4}}(?:\.\d+)?(?:\s*[-–]\s*\d{{1,4}}(?:\.\d+)?)?)$")
+
+
+def own_label656(sub, series, aud_series=None, authors=None):
+    """F656: True when the whole subtitle is such an own label (see above). series = the book's own series (name + sequence), aud_series =
+    every series Audible lists for the product (name + part / sequence, numbered or not)."""
+    s = re.sub(r'\s+', ' ', str(sub or '').replace('\xa0', ' ')).strip()
+    own = [x for x in series or [] if isinstance(x, dict) and str(x.get('name') or '').strip() and _seq650(x.get('sequence'))]
+    if not s or not own: return False
+    core = lambda n: re.sub(r'\s*[(\[][^()\[\]]*[)\]]\s*$', '', str(n or '').replace('\xa0', ' ')).strip()
+    # a book in TWO numbered series keeps a label of one of them (F373 / library: 'Forgotten Realms: The Sellswords, Book 3' on Legend of
+    # Drizzt + 'Forgotten Realms - Sellswords')
+    if len({''.join(w for w in _w647(core(x['name'])) if w not in _GEN647) for x in own}) > 1: return False
+    own_q = {_seq650(x['sequence']) for x in own}
+    names = []  # (word key, the series' own number or '' = unnumbered)
+    for x in list(own) + [y for y in aud_series or [] if isinstance(y, dict)]:
+        nm = core(x.get('name'))
+        q = _seq650(x.get('sequence') if x.get('sequence') not in (None, '') else x.get('part'))
+        for v in {nm} | {p.strip() for p in re.split(r'\s*:\s+|\s+[-–]\s+', nm, maxsplit=1)[1:]}:
+            if len(''.join(_w647(v))) >= 5 and len(v.split()) >= 1: names.append((_w647(v), q))
+
+    def lbl(t):
+        m = RE_LBL656.match(t.strip())
+        if not m or (q := _seq650(m.group('n'))) not in own_q: return False
+        hw = _w647(m.group('h'))
+        hg = [w for w in hw if w not in _GEN647]
+        for w, nq in names:
+            if nq and nq != q: continue  # a numbered series' name with ANOTHER number: a sub-series label (F373)
+            if hw == w or (hg and len(''.join(hg)) >= 5 and hg == [y for y in w if y not in _GEN647]): return True
+        return False
+    if lbl(s): return True
+    # (c) '<own series>: <a few words>, <own number>'
+    if (m := re.match(r"^(?P<a>[^:]{3,}?)\s*:\s+(?P<r>[^:\d]{3,60}?)\s*,?\s+0*(?P<n>\d{1,4})$", s)) and _seq650(m.group('n')) in own_q \
+            and len(m.group('r').split()) <= 6 and any(_w647(m.group('a')) == _w647(core(x['name'])) and _seq650(x['sequence']) == _seq650(m.group('n'))
+                                                         for x in own) and len(''.join(_w647(m.group('a')))) >= 5:
+        return True
+    # (d) '<imprint line> / <own label>'
+    parts = [p.strip() for p in re.split(r'\s+/\s+', s)]
+    if len(parts) == 2 and (lbl(parts[1]) or own_variant_label647(parts[1], own)) and not re.search(r'\d', parts[0]) and len(parts[0].split()) <= 7:
+        pk = f" {' '.join(_w647(parts[0]))} "
+        if re.search(r'(?i)\b(?:library|collection|classics|edition|series)$', parts[0]) \
+                or any(len(_w647(a)) >= 2 and f" {' '.join(_w647(a))} " in pk for a in authors or [] if isinstance(a, str)):
+            return True
+    return False
 
 
 # F650 (corpus batch 5, review300_g2 #296 'Viktorianische Mystery-Krimireihe, Band 2' filled the series 'Viktorianische Mystery-Krimireihe' #2):
@@ -2027,6 +2082,37 @@ def memoir_majority650(ladders):
     if len(bm) >= 2 and len(fic) == 1 and 'Literature & Fiction' not in [str(x or '').strip() for x in fic[0]] \
             and str(fic[0][0] or '').strip() not in GENRE_TOP:
         return [l_ for l_ in ladders if not (l_ and fiction_ladder646(l_))]
+    return ladders
+
+
+_AUD_ROOTS656 = frozenset({"Children's Audiobooks", 'Teen & Young Adult'})
+
+
+def nf_majority656(ladders, text=''):
+    """F656 (corpus batch 11, review300_g8 #83 'The Monk Who Sold His Ferrari': Meditation x2, Personal Success, Stress Management + ONE
+    'Literature & Fiction > Poetry' ended as 'Poetry' only - one fiction ladder made every non-fiction ladder a topic): memoir_majority650 for
+    any non-fiction majority - 3+ DIFFERENT non-fiction ladders from 2+ roots and a SINGLE fiction ladder -> that fiction ladder is a
+    cross-listing and is left out ('Erotica > Sex Instruction' on sex-advice books, 'Literature & Fiction > Short Stories / Drama' on Herodotus
+    / Nietzsche). The old reading stays for an audience root ('Children's Audiobooks', 'Teen & Young Adult'), a genre shelf (Science Fiction
+    & Fantasy, Mystery / Thriller, Romance: 'An Liebe führt kein Weg vorbei' #3 is a romance novel whatever KDP's other shelves say), a
+    historical / biographical novel (F650: 'A Time for Swords' #1 + History / Crafts / Travel shelves) and a fiction ladder whose words or a
+    novel / romance / mystery / thriller word the title / subtitle (text) names ('True Scary Cryptid Encounter Horror Stories', 'The Dream
+    Haunters: A Metaphysical Mystery of Magick'). (#56 Rumi poems: 2+ Poetry ladders and ONE genre-shelf ladder - 'Mystery, Thriller &
+    Suspense > Mystery > Private Investigators' - that shelf ladder goes.) Applied where the product's ladders are read (abs_ratings.
+    audible_result). The ladders as given otherwise."""
+    lads = [l_ for l_ in ladders or [] if l_]
+    fic = [l_ for l_ in lads if fiction_ladder646(l_)]
+    nf = {tuple(str(x or '').strip() for x in l_) for l_ in lads if not fiction_ladder646(l_)}
+    nodes_ = lambda l_: [x for x in (str(y or '').strip() for y in l_) if x and x not in UMBRELLA_NODES and x != 'Literature & Fiction']
+    named_ = lambda l_: any(re.search(rf"(?i)\b{re.escape(x)}\b", str(text or '')) for x in nodes_(l_)) \
+        or re.search(r"(?i)\b(?:novel|novella|romance|mystery|thriller|krimi|roman|liebesroman)\b", str(text or '')) is not None
+    if len(fic) == 1 and len(nf) >= 3 and len({l_[0] for l_ in nf}) >= 2 and str(fic[0][0] or '').strip() not in _AUD_ROOTS656 | _FIC_SHELF651 \
+            and not {'Historical Fiction', 'Biographical Fiction'} & set(nodes_(fic[0])) and not named_(fic[0]):
+        return [l_ for l_ in ladders if not (l_ and fiction_ladder646(l_))]
+    shelf = [l_ for l_ in lads if str(l_[0] or '').strip() in _FIC_SHELF651]
+    if len(shelf) == 1 and sum(1 for l_ in lads if 'Poetry' in [str(x or '').strip() for x in l_]) >= 2 \
+            and not any(re.search(rf"(?i)\b{re.escape(x)}\b", str(text or '')) for x in nodes_(shelf[0])):
+        return [l_ for l_ in ladders if l_ is not shelf[0]]
     return ladders
 
 
