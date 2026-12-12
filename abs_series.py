@@ -1434,7 +1434,8 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
     for key, spellings in count.items():
         for sp in spellings:
             bare = CREDIT_PREFIX_RE.sub('', sp).strip()
-            bare = HONORIFIC659_RE.sub('', bare).strip()  # F659
+            # F659b (regress merge batches 10/11 'Dr Tom Smith'): NOT here - this is the library-wide author rename; dropping 'Dr' from
+            # existing library authors is a library change that needs the user's OK. HONORIFIC659_RE stays for a later new-book-only use.
             if bare != sp and len(bare.split()) >= 2 and not kept_apart(decisions, 'author', '', sp, bare):
                 fixes[sp] = bare
     for key, spellings in count.items():

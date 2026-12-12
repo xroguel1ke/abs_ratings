@@ -112,7 +112,9 @@ def test_authors():
     recs = [{'authors': ['Dr. Elen Feuerriegel'], 'series': [], 'title': 'A', 'narrators': [], 'tags': set()},
             {'authors': ['Dr Paul Goldsmith'], 'series': [], 'title': 'B', 'narrators': [], 'tags': set()},
             {'authors': ['Dr. Seuss'], 'series': [], 'title': 'C', 'narrators': [], 'tags': set()}]
-    assert S.find_author_fixes(recs)[0] == {'Dr. Elen Feuerriegel': 'Elen Feuerriegel', 'Dr Paul Goldsmith': 'Paul Goldsmith'}
+    # F659b: no library-wide 'Dr' rename (existing library authors need the user's OK; regress merge batches 10/11 'Dr Tom Smith')
+    assert S.find_author_fixes(recs)[0] == {}
+    assert S.HONORIFIC659_RE.sub('', 'Dr Paul Goldsmith') == 'Paul Goldsmith' and S.HONORIFIC659_RE.sub('', 'Dr. Seuss') == 'Dr. Seuss'
     assert A.publisher_credit('The Great Courses', 'The Teaching Company') and not A.publisher_credit('Carol Symes', 'The Great Courses')
     item = {'relPath': 'Neil deGrasse Tyson/Origins, Revised and Updated {JD Jackson}'}
     assert A.folder_lead659(item, ['Neil deGrasse Tyson', 'Donald Goldsmith'])
