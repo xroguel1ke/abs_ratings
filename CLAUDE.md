@@ -758,6 +758,35 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F652 (corpus batch 7, review of 300 never-seen imports review300_g4 / run g4b on the split fresh4, 10 clear errors + the F651 regression
+  'Leadership Alchemy'): (regression, NEW books) an UNNUMBERED own series named in Audible's title bracket ('Leadership Alchemy: Essential
+  Truths ... (The Leadership Alchemy Series)' by Leadership Alchemy Publishing): own_title_series652 keeps that series (no F643 publisher line
+  - the title starts with its name and closes with it) and unnum_prefix_split652 keeps the name: no F574 / F582 prefix cut, '<name>' +
+  '<rest>' as the EMPTY subtitle (the whole title stays when a subtitle exists). (C, NEW books) series_num_title652: the title is exactly
+  the own series + the own number ('Warhammer 40.000: Sabbat Worlds Crusade 1', 'Michael Vey 7', 'The 39 Clues, Book 7') and the subtitle
+  is a volume name -> the name is the title, the subtitle goes; fiction ladders only (F649), not where the series' library volumes keep
+  the bare label (label_title_siblings, SAO), not the light-novel 'Vol. N' form (F560: Overlord, Ishura), not a subtitle with an article,
+  digit, 2+ commas, kind / pack word. title_tail652 (end of title_shop_cut644): DOS code-page letters between letters ('Folkl¢rico' ->
+  'Folklórico'; ¡ ¢ £ ¤ = í ó ú ñ), a ':' at the end ('Seeing The Unseen Realm:'), a ' - <1-4 capitalised words that all stand in the
+  title>' tail ('Bunny McGarrys letzte Runde - Bunny McGarry'). RE_TAGLINE647: 'Suspense', a comma between the tagline words and the
+  article-less '<words> Cozy Mystery / Romantic Suspense' ('Chocolate Crinkle Cookie Murder: Paranormal Cozy Mystery'). (B) own_label650:
+  'Band N der <adjective> <genre compound> [mit ...]' with the own number (_genre_line652: 'Band 3 der epischen Drachen-Romantasy mit
+  magischem Academy-Setting'); shop_cut642: a bare pack count before ' | ' ('7 Books', '2 in 1 Buch') is no subtitle. _MARKETING (every
+  book; library check 0): 'winner' not in the possessive ("Build Your Winner's Circle ..."), 'Netflix' only as a screen note ('Netflix-Original',
+  'Netflix series / film / Verfilmung', 'on / now / auf / bei Netflix'; 'Warum Netflix so erfolgreich ist' stays). en_bracket652 (via
+  en_bracket642 on a NON-German book): the English translation in square brackets after a title in another language ('Danza!: ... El
+  Ballet Folklórico de México [Dance!: ... the Folkloric Ballet of Mexico]': 2+ Spanish / French / German function words before it, none
+  in it, a capitalised name in both, no new number). (F) ROLE_CREDIT_RE also reads the role in
+  brackets at the end ('Zoe Heller (Foreword By)'; 'Lintao (LT) Lu' stays) and mixed-case degrees after it ('- introduction MEd LPC');
+  AUTHOR_PLACEHOLDER: a bare role word ('translator', 'editor', 'illustrator'); nonperson_credit: the publisher's audio label ('Crystal
+  Lake Audio' on Crystal Lake Publishing, like narr_label651); NEW books: EXACTLY the name of an UNNUMBERED Audible series of the product
+  (3+ words) also WITH an author page ('Matt & Tom Oldfield; Ultimate Football Heroes') - only when a real author remains. Library check
+  (snapshot + 20261116e, old vs new code, scratchpad b7/libdiff7.py incl. Audible's product authors / subtitles / titles): 0 changes; the
+  new-book-only rules match only library books of series that keep the label form (SAO, Jake's Magical Market: label_title_siblings).
+  Not done: the genre_series / rebuild_genres 'Classics' replacement (#215 / #245: rebuild_genres itself puts Classics in place of the
+  non-fiction leaf - the book step does the same for a real pre-2000 year; changing it moves every library classic), '[gekürzt]' /
+  '(gekürzt)' in series names (F179 keeps the abridged edition in the series name), publisher lines
+  ('Pixi Hören', '(Quick Start Your Business)', ': An AFK Book', '(Rhymeworks)': list items). tests/test_f652_batch7.py.
   F651 (corpus batch 6, review of 300 never-seen imports review300_g3 / run g3b on the split fresh3, 20 clear errors): (C, NEW books, title
   loop, own_bracket651 before title_series_tail) the own series in a title bracket of another form: the own label with the own number in a
   MIDDLE bracket + ': <rest>' ('Loremeister (Aufstieg eines Straßendiebs Buch 1): Eine Progression-Fantasy Abenteuer Serie' -> 'Loremeister';

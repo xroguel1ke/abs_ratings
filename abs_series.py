@@ -128,12 +128,30 @@ def en_bracket642(text, lang):
     """F642: Audible.de's English translation in square brackets at the end ('Hunters Entscheidung [Hunter's Decision]', 'Die letzten
     Menschen 1 [The Last People, Book 1]') of a GERMAN book -> the text without it, else None. Not when the bracket is German (umlaut /
     German function word: '[Kopfhörer-Hörspiel]') or carries a number the text lacks ('[Originaltonaufnahmen 1949/1952]', '[9-in-1]')."""
-    if not str(lang or '').lower().startswith(('german', 'deutsch', 'ger', 'de')): return None
+    if not str(lang or '').lower().startswith(('german', 'deutsch', 'ger', 'de')): return en_bracket652(text)
     m = re.match(r'^(.*\S)\s*\[([^\[\]]+)\]\s*$', str(text or '').strip())
     if not m or not re.search(r'[A-Za-z]{2}', m.group(2)) or _DE_FUNC642.search(m.group(2)) \
             or not set(re.findall(r'\d+', m.group(2))) <= set(re.findall(r'\d+', m.group(1))) or len(m.group(1).strip()) < 2 \
             or m.group(1).count('[') != m.group(1).count(']'): return None
     return m.group(1).strip()
+
+
+# F652 (corpus batch 7, review300_g4 #133 'Danza!: Amalia Hernández and El Ballet Folklórico de México [Dance!: Amalia Hernández and the
+# Folkloric Ballet of Mexico]', a Spanish title on .com tagged English): function words of another language than English
+_NONEN_FUNC652 = re.compile(r"(?i)\b(?:el|la|los|las|del|de|y|en|le|les|du|et|der|das|und|della)\b")
+
+
+def en_bracket652(text):
+    """F652: on a NON-German book, the English translation in square brackets at the end of a title in another language -> the title
+    without it, else None: the part before it has 2+ Spanish / French / German / Italian function words, the bracket none of them
+    but an English one (case-insensitive), a capitalised name of 4+ letters stands in both, and the bracket has no number the title lacks."""
+    m = re.match(r'^(.*\S)\s*\[([^\[\]]+)\]\s*$', str(text or '').strip())
+    if not m or m.group(1).count('[') != m.group(1).count(']') or len(m.group(1).strip()) < 3: return None
+    h, b = m.group(1), m.group(2)
+    if len(_NONEN_FUNC652.findall(h)) < 2 or _NONEN_FUNC652.search(b) or not re.search(r'(?i)\b(?:the|of|and|a|an)\b', b) \
+            or not set(re.findall(r'\d+', b)) <= set(re.findall(r'\d+', h)): return None
+    caps = lambda x: {w for w in re.findall(r'[^\W\d_]{4,}', x) if w[:1].isupper()}
+    return h.strip() if caps(h) & caps(b) else None
 
 
 # F651: a line that ends on a function word was cut off ('... von', '... of the')
@@ -154,7 +172,9 @@ def shop_cut642(sub, lang=None):
     junk = lambda p: bool(_KIND642.match(p) or _PITCH642.search(p) or RE_SUB_JUNK640.match(p) or RE_EDITION_ONLY642.match(p) or RE_KIDS_AGE644.match(p) or RE_KIDS_AGE_EN649.match(p))
     if re.search(r'\s[|·]\s', s):
         parts = [p.strip() for p in re.split(r'\s+[|·]\s+', s) if p.strip()]
-        s = '' if not parts or junk(parts[0]) else parts[0]
+        # F652 (corpus batch 7, review300_g4 outside the sample: '7 Books | ...', '2 in 1 Buch | ...'): a bare pack count as the first part
+        # is no subtitle either
+        s = '' if not parts or junk(parts[0]) or re.fullmatch(r'(?i)\W*\d{1,3}\s*(?:-?\s*in\s*-?\s*1\s*)?(?:books?|b(?:ü|ue)cher|buch|b(?:ä|ae)nde|teile|folgen)\W*', parts[0]) else parts[0]
     if s and re.search(r'\s[-–]\s', s):
         # a dash inside a quote ('»Reacher – Staffel 3«') is no separator
         q_ = re.sub(r'[»„“"][^»«„“”"]*[«“”"]', lambda m: m.group(0).replace(' – ', ' \x00 ').replace(' - ', ' \x01 '), s)
@@ -491,6 +511,16 @@ def _genre_series651(r):
     return all(x in _GENRE_W651 for x in parts) and all(x[:1].islower() or x.lower() in _GENRE_W651 for x in w[:-1])
 
 
+# F652 (corpus batch 7, review300_g4: 'Band 3 der epischen Drachen-Romantasy mit magischem Academy-Setting' on 'Dragons of Elements' #3):
+# lower-case adjective(s) + a (compound) genre word, then at most a short 'mit / im / voller ...' tail - no name of another series
+RE_GENRE_LINE652 = re.compile(r"^(?:[a-zäöüß][\w-]*\s+){1,2}(?:[A-ZÄÖÜ][\w]*-)*(?:Romantasy|Fantasy|Romance|Thriller|Krimi|Saga|LitRPG|Dystopie|Science-Fiction)"
+                              r"(?:\s+(?:mit|im|in|um|voller|aus)\s+[^:()\[\]|]{3,60})?$")
+
+
+def _genre_line652(r):
+    return bool(RE_GENRE_LINE652.match(re.sub(r'\s+', ' ', str(r or '')).strip(' .!')))
+
+
 def _typo651(a, b):
     """F651: the names differ in exactly one word by one letter (insert / delete / replace); 2+ words, that word 4+ letters."""
     core = lambda n: re.sub(r'\s*[(\[][^()\[\]]*[)\]]\s*$', '', str(n or '').replace('\xa0', ' ')).strip()
@@ -531,7 +561,7 @@ def _own_label650(s, own, pack=False):
             return True
         # F651 (review300_g3 outside the sample, 'Band 1 der erfolgreichen LitRPG-Fantasy-Serie' on 'Deadworld Isekai (German)' #1): 'Band N
         # der <adjective> <genre words>-Serie' with the own number and NO name - only genre words, nothing that could name another series
-        if (m := _NUMLBL650.match(s)) and _seq650(m.group('n')) == q and _genre_series651(m.group('r')):
+        if (m := _NUMLBL650.match(s)) and _seq650(m.group('n')) == q and (_genre_series651(m.group('r')) or _genre_line652(m.group('r'))):
             return True
     # (c) a kind word after the label
     if (s2 := _KINDTAIL650.sub('', s).strip()) != s and len(s2) >= 3:
@@ -646,9 +676,11 @@ def _n(x): return str(int(x)) if float(x).is_integer() else str(x)
 _ROLE_WORD645 = (r'(?:series\s+)?(?:other|illustrat\w*|illustrations?|translat\w*|edited|editor|editors|introductions?|foreword|afterword|preface|'
                  r'contributor|adapt\w*|cover\s+\w+|director|essays?|prologue|epilogue|übersetz\w*|übertragen\w*|herausgeb\w*|hrsg\.?|zeichn\w*|'
                  r'illustriert\w*|vorwort|nachwort|einleitung|bearbeit\w*)')
-_ROLE_TAIL645 = r'(?:\s+by)?(?:\s+(?-i:[A-Z]{2,5}|(?:[A-Z][a-z]{0,2}\.){1,3}|Ph\.?D\.?|Psy\.?D\.?|Jr\.?|Sr\.?|\(Ret\.?\)))*'
-ROLE_CREDIT_RE = re.compile(r'\s+[-–—]\s+(?:\S.*?\s+[-–—]\s+)?(' + _ROLE_WORD645 + r'(?:(?:\s*(?:and|&|/|,)\s*|\s+)' + _ROLE_WORD645 + r')*)'
-                            + _ROLE_TAIL645 + r'\s*$', re.I)
+# F652 (corpus batch 7, review300_g4: 'Emily Dickinson - introduction MEd LPC'): mixed-case degrees too (MEd, MSc, MPhil ...)
+_ROLE_TAIL645 = r'(?:\s+by)?(?:\s+(?-i:[A-Z]{2,5}|(?:[A-Z][a-z]{0,2}\.){1,3}|Ph\.?D\.?|Psy\.?D\.?|Jr\.?|Sr\.?|\(Ret\.?\)|MEd|MSc|BSc|MPhil|DPhil|EdD|MDiv|DMin|ThD))*'
+# F652 (corpus batch 7, review300_g4 #267 'Zoe Heller (Foreword By)'): the role in brackets at the end, like NARR_ROLE650 for narrators
+ROLE_CREDIT_RE = re.compile(r'(?:\s+[-–—]\s+(?:\S.*?\s+[-–—]\s+)?(' + _ROLE_WORD645 + r'(?:(?:\s*(?:and|&|/|,)\s*|\s+)' + _ROLE_WORD645 + r')*)'
+                            + _ROLE_TAIL645 + r'|\s*\(\s*' + _ROLE_WORD645 + r'(?:\s*(?:and|&|/|,)\s*' + _ROLE_WORD645 + r')*(?:\s+by)?\s*\))\s*$', re.I)
 
 
 CREDIT_PREFIX_RE = re.compile(r'^\s*(?:(?:written|read|narrated)\s+)?by\s*:\s*|^\s*(?:von|author|autor(?:in)?)\s*:\s*', re.I)
@@ -2796,7 +2828,11 @@ def _subtitle_label(t, series):
     return False
 
 
-_MARKETING = re.compile(r"(?i)\b(?:best-?sell\w*|award|winner|audies|netflix|prime original|now a major|sensation|instant (?:sunday|new york)|"
+# F652 (corpus batch 7, review300_g4: 'Keine Regeln - Warum Netflix so erfolgreich ist', "Build Your Winner's Circle for Ultimate Success"
+# dropped as ad copy): 'winner' not in the possessive, 'Netflix' only as a screen-adaptation note ('Netflix-Original', 'Netflix series /
+# film', 'on / now / auf / bei Netflix')
+_MARKETING = re.compile(r"(?i)\b(?:best-?sell\w*|award|winner(?!['’]s)|audies|netflix(?=\s*-|\s+(?:series|serie|original|film|movie|show|hit|"
+                        r"adaptation|verfilmung))|(?<=on\s)netflix|(?<=now\s)netflix|(?<=auf\s)netflix|(?<=bei\s)netflix|prime original|now a major|sensation|instant (?:sunday|new york)|"
                         r"sunday times|new york times|meets the|prepare for|gripping|groundbreaking|charming|heart-warming|riotous|"
                         r"explosive new|new novel in the)\b")  # loop 2026-11-30 (F80): Iron Gold 'The explosive new novel in the Red Rising series'
 
@@ -3729,7 +3765,8 @@ def leading_editors(names):
 # person either - it goes when a real author remains (an anthology credited only to 'Various' keeps it)
 AUTHOR_NO_NAME = frozenset({'nn', 'unknown', 'unknownauthor', 'nomennescio',
                             'originalradiobroadcast', 'oldtimeradio'})  # F647: Radio Spirits' credit lines ('Burns & Allen': the only author)
-AUTHOR_PLACEHOLDER = AUTHOR_NO_NAME | {'various', 'variousauthors', 'verschiedene', 'diverse', 'diverseautoren'}
+AUTHOR_PLACEHOLDER = AUTHOR_NO_NAME | {'various', 'variousauthors', 'verschiedene', 'diverse', 'diverseautoren',
+                                       'translator', 'translators', 'editor', 'editors', 'illustrator'}  # F652: a bare role word (Beowulf 'translator')
 _NAME_PARTICLE645 = frozenset({'von', 'van', 'der', 'den', 'de', 'del', 'della', 'di', 'da', 'du', 'des', 'la', 'le', 'al', 'el', 'bin', 'ibn', 'y',
                                'zu', 'ten', 'ter', 'dos', 'das', 'e', 'st', "d'"})
 _COMPANY645 = re.compile(r'(?i)(?:\b|-)(?:books|publishing|publishers?|publications?|press|studios?|media|audio|entertainment|productions?|llc|inc|ltd|'
@@ -3806,6 +3843,10 @@ def nonperson_credit(name, publisher=None, series_names=(), noasin=()):
     # author page (no ASIN) - a series name that looks like a person ('Warrior Cats') is no author either; 2+ words like below
     if noasin and name_key(name) in {name_key(x) for x in noasin} and ' ' in str(name).strip() \
             and any(plain_key(name) == plain_key(s_) for s_ in series_names or [] if s_): return True
+    # F652 (corpus batch 7, review300_g4: 'Crystal Lake Audio' on Crystal Lake Publishing): the publisher's audio label (its leading words +
+    # Audio / Audiobooks / Studios) - names nobody, like narr_label651 for narrators
+    if publisher and (m652 := re.fullmatch(r'(?i)\s*(.+?)\s+(?:audio|audiobooks?|audio\s+books|studios?)\s*', str(name))) \
+            and len(plain_key(m652.group(1))) >= 4 and plain_key(publisher).startswith(plain_key(m652.group(1))): return True
     if person_like(name): return False
     if publisher and plain_key(name) == plain_key(publisher): return True
     # F647 (corpus batch 3: 'Artful Doodlers Ltd.', 'DK Verlag' of 'Dorling Kindersley Verlag'): a company form at the end, or the publisher
