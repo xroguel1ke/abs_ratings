@@ -456,7 +456,7 @@ def own_part_label649(sub, series):
 # Welt Aufleveln #1-3): only the bracket goes, a pack line before it ('Epic LitRPG Boxset') with it.
 _KINDTAIL650 = re.compile(r"(?i)\s*[.,]\s*(?:(?:ein|eine|an?)\s+)?(?:roman|krimi|kriminalroman|thriller|novel|novelle|erz(?:ä|ae)hlung)\s*\.?\s*$")
 _SERWORD650 = re.compile(r"(?i)(?:reihe|serie|series|saga|trilogie|trilogy|zyklus|chroniken|chronicles)\b")
-_NUMLBL650 = re.compile(r"(?i)^(?:band|buch|teil|folge|book|volume|vol\.)\s+0*(?P<n>\d{1,4}(?:\.\d+)?)\s+(?:der|des|aus\s+der|of|in)\s+(?:the\s+)?(?P<r>.{6,100})$")
+_NUMLBL650 = re.compile(r"(?i)^(?:band|buch|teil|folge|book|volume|vol\.)\s+0*(?P<n>\d{1,4}(?:\.\d+)?)\s+(?:der|des|einer|eines|aus\s+der|of|in)\s+(?:the\s+)?(?P<r>.{6,100})$")
 
 
 def _seq650(q):
@@ -675,11 +675,12 @@ def _n(x): return str(int(x)) if float(x).is_integer() else str(x)
 # roles (director, essay, prologue, epilogue, Einleitung). The degree tokens are case-sensitive (capitalised abbreviations only).
 _ROLE_WORD645 = (r'(?:series\s+)?(?:other|illustrat\w*|illustrations?|translat\w*|edited|editor|editors|introductions?|foreword|afterword|preface|'
                  r'contributor|adapt\w*|cover\s+\w+|director|essays?|prologue|epilogue|übersetz\w*|übertragen\w*|herausgeb\w*|hrsg\.?|zeichn\w*|'
-                 r'illustriert\w*|vorwort|nachwort|einleitung|bearbeit\w*)')
+                 r'illustriert\w*|vorwort|nachwort|einleitung|einf(?:ü|ue)hrung|bearbeit\w*)')  # F653: 'Einführung'
 # F652 (corpus batch 7, review300_g4: 'Emily Dickinson - introduction MEd LPC'): mixed-case degrees too (MEd, MSc, MPhil ...)
 _ROLE_TAIL645 = r'(?:\s+by)?(?:\s+(?-i:[A-Z]{2,5}|(?:[A-Z][a-z]{0,2}\.){1,3}|Ph\.?D\.?|Psy\.?D\.?|Jr\.?|Sr\.?|\(Ret\.?\)|MEd|MSc|BSc|MPhil|DPhil|EdD|MDiv|DMin|ThD))*'
 # F652 (corpus batch 7, review300_g4 #267 'Zoe Heller (Foreword By)'): the role in brackets at the end, like NARR_ROLE650 for narrators
-ROLE_CREDIT_RE = re.compile(r'(?:\s+[-–—]\s+(?:\S.*?\s+[-–—]\s+)?(' + _ROLE_WORD645 + r'(?:(?:\s*(?:and|&|/|,)\s*|\s+)' + _ROLE_WORD645 + r')*)'
+# F653 (review300_g5: 'Yuri Rasovsky - adaptation from translation'): 'from' joins two roles too
+ROLE_CREDIT_RE = re.compile(r'(?:\s+[-–—]\s+(?:\S.*?\s+[-–—]\s+)?(' + _ROLE_WORD645 + r'(?:(?:\s*(?:and|&|/|,)\s*|\s+from\s+|\s+)' + _ROLE_WORD645 + r')*)'
                             + _ROLE_TAIL645 + r'|\s*\(\s*' + _ROLE_WORD645 + r'(?:\s*(?:and|&|/|,)\s*' + _ROLE_WORD645 + r')*(?:\s+by)?\s*\))\s*$', re.I)
 
 
@@ -2388,7 +2389,8 @@ def covered_by_series(name, seq, series):
 # F643 (corpus test 2026-12-11, 20,000 Audible books): Audible.de names ~200 series of German editions '<name> (German Edition)' /
 # '[German Edition]' / '( German edition )' (and once '(Danish Edition)') - a shop note of the edition, no part of the name: no library
 # series carries it, German editions of English series share the series name there (Harry Potter, Night Angel, Fractalverse)
-RE_MARKET_EDITION643 = re.compile(r"(?i)\s*[(\[]\s*(?:german|deutsche|english|danish|dutch|french|spanish|italian|swedish|norwegian|polish)\s+edition\s*[)\]]")
+RE_MARKET_EDITION643 = re.compile(r"(?i)\s*[(\[]\s*(?:german|deutsche|english|danish|dutch|french|spanish|italian|swedish|norwegian|polish)\s+edition\s*[)\]]"
+                                  r"|\s*\(\s*german\s*\)\s*$")  # F653 (review300_g5 #255 'A Study in Drowning (German)'): the bare language note at the end
 
 
 def strip_series_format(name):
@@ -2833,8 +2835,10 @@ def _subtitle_label(t, series):
 # film', 'on / now / auf / bei Netflix')
 _MARKETING = re.compile(r"(?i)\b(?:best-?sell\w*|award|winner(?!['’]s)|audies|netflix(?=\s*-|\s+(?:series|serie|original|film|movie|show|hit|"
                         r"adaptation|verfilmung))|(?<=on\s)netflix|(?<=now\s)netflix|(?<=auf\s)netflix|(?<=bei\s)netflix|prime original|now a major|sensation|instant (?:sunday|new york)|"
-                        r"sunday times|new york times|meets the|prepare for|gripping|groundbreaking|charming|heart-warming|riotous|"
-                        r"explosive new|new novel in the)\b")  # loop 2026-11-30 (F80): Iron Gold 'The explosive new novel in the Red Rising series'
+                        r"sunday times|new york times|meets the|prepare for|gripping|charming|heart-warming|riotous|"
+                        r"explosive new|new novel in the)\b|^\W*(?:(?:the|an?)\s+)?groundbreaking\b")
+# F653 (corpus batch 8, review300_g5 'The Swans of Harlem': '... Their Reclamation of a Groundbreaking History'): 'groundbreaking' is ad copy
+# only as the line's opening word ('The groundbreaking new novel ...'), not inside a real subtitle  # loop 2026-11-30 (F80): Iron Gold 'The explosive new novel in the Red Rising series'
 
 _EDITION = re.compile(r"(?i)^\W*(?:(?:collector'?s|deluxe|special|anniversary|illustrated|5x8|library|limited|signed|hardcover|paperback)\s*)+"
                       r"(?:edition)?(?:\s+hardcover)?\W*$|^\W*graphic novel\W*$|\[(?:paperback|hardcover|kindle)[^\]]*\]")
@@ -3763,7 +3767,7 @@ def leading_editors(names):
 
 # F645 (corpus test 2026-12-11): 'N.N.' (nomen nescio, German shops: 55 of 20,000 books) / 'Unknown' is no author at all; 'Various' is no
 # person either - it goes when a real author remains (an anthology credited only to 'Various' keeps it)
-AUTHOR_NO_NAME = frozenset({'nn', 'unknown', 'unknownauthor', 'nomennescio',
+AUTHOR_NO_NAME = frozenset({'nn', 'unknown', 'unknownauthor', 'nomennescio', 'notspecified',  # F653: 'not specified' (Collins)
                             'originalradiobroadcast', 'oldtimeradio'})  # F647: Radio Spirits' credit lines ('Burns & Allen': the only author)
 AUTHOR_PLACEHOLDER = AUTHOR_NO_NAME | {'various', 'variousauthors', 'verschiedene', 'diverse', 'diverseautoren',
                                        'translator', 'translators', 'editor', 'editors', 'illustrator'}  # F652: a bare role word (Beowulf 'translator')
@@ -3861,6 +3865,15 @@ def nonperson_credit(name, publisher=None, series_names=(), noasin=()):
     w = wk(name)
     # a ONE-word name is no proof here: a person's pen name is often his own series ('Loriot' + Evelyn Hamann, series 'Loriot')
     return ' ' in w and any((s := wk(s_)) == w or s.startswith(w + ' ') for s_ in series_names or [] if s_)
+
+
+# F653 (corpus batch 8, review300_g5): brand / label credits that look like a name ('Who HQ', 'Audible Sleep', 'Disney Press') and a
+# '<X> Studios' credit ('Ully Arndt Studios') - real_author_filter drops them only when another credit that is no such brand remains
+BRAND_CREDIT653 = frozenset({'whohq', 'audiblesleep', 'disneypress', 'mumblemedia'})
+
+
+def brand_credit653(name):
+    return bool(name) and (name_key(name) in BRAND_CREDIT653 or bool(re.search(r'\s[Ss]tudios\s*$', str(name).strip())))
 
 
 def new_rule_ok(ctx, r):

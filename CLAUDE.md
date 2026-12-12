@@ -758,6 +758,35 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F653 (corpus batch 8, review of 300 never-seen imports review300_g5 / run g5b on the split fresh5, 10 clear errors + 1 lost title outside
+  the sample): (title lost, older F574 path) 'Raw: Die Komplette Reihe [Raw: The Complete Series]' on the UNNUMBERED 'Raw (German Edition)'
+  became 'Die Komplette Reihe': pack_only653 / RE_PACK_ONLY653 (a text that is only a pack word: 'Die komplette Reihe', 'The Complete
+  Series', 'Gesamtausgabe', 'Box Set', 'Omnibus', 'Sammelband') is never the rest of own_prefix_title574 (so F582 neither) nor of
+  unnum_prefix_split652 - the title keeps the name. (B, NEW books) new_book_subtitle: a ' | ' line whose uncut form failed only on an ad
+  word (_MARKETING) of a dropped part keeps its first part when that part passes alone and is no kind line, genre-only line, word chain
+  ('Überall. Unsichtbar. Tödlich'), pitch ('...!', 'Endlich: ...') or < 3 letters ('Zeilen aus Sturm und Stille | Der #1 New York
+  Times-Bestseller auf Deutsch' -> the first part; 'Roman nach einer wahren Geschichte | ...' stays dropped; a '. Kriminalroman' after the
+  last sentence goes); on an
+  'English'-tagged book a 6+-word subtitle in another language stays when the title has no English word ('Mente Inquebrantable' / 'El
+  método estoico ...'; 'La révolte' on Mockingjay still goes); sub_junk653: the START of Audible's own UNNUMBERED series name before ' - '
+  / ': ' ('Compact SilverLine' on 'Compact SilverLine - Französisch'), '<author> Classics', a short '... Hörbuchedition' line; the log
+  line no longer calls every drop 'a series label'. _MARKETING (every book): 'groundbreaking' only as the line's opening word ('... a
+  Groundbreaking History' stays). _NUMLBL650: 'Buch / Band N einer ...' ('Buch 4 einer magischen Progression-Fantasy-Serie' with the own
+  number). seq_fmt653: a format word after Audible's series number ('2, Dramatized Adaptation', GraphicAudio) is the number - aud_part,
+  new_book_subtitle's folder series and the NEW book's series field ('Generations #2'). (C, NEW books, title_edition_cut639 ->
+  title_tail653) an edition bracket of only edition words of any length ('(The Original Unabridged and Complete Edition)'), an audio-line
+  tail after '.' / ':' ('. Hörbuchklassiker'), a trailing bracket that repeats the part before ': ' exactly and no digit goes (the volume
+  name after ':' stays: 'Fortson's Signs ...: The All Seeing Eye'; only a '... Legends' brand goes with it: 'Rogue Squadron: Star Wars Legends
+  (Rogue Squadron)' -> 'Rogue Squadron'), the library-sort article at the end of a 2+-word title without another comma
+  ('Black Water, The' -> 'The Black Water', 'Der/Die/Das' too); own_vol_bracket653: '(<own UNNUMBERED series>) (Volume N)' at the end ->
+  both brackets go (F651 (d) takes the series bracket), N fills the series number, the name before ':' stays (keep652: 'Dreamstate: A
+  Conspiracy Theory', The Dreamstate Trilogy #2). (F) AUTHOR_NO_NAME 'not specified' (next to it the publisher's own name goes too:
+  'not specified; Collins' on Collins -> no author); ROLE_CREDIT_RE 'Einführung' and 'from' between two
+  roles ('- adaptation from translation'); real_author_filter, after the nonperson pass: brand_credit653 (BRAND_CREDIT653 'Who HQ',
+  'Audible Sleep', 'Disney Press', 'Mumble Media'; '<X> Studios') goes only when a credit that is no brand remains. (M) strip_series_format: a bare '(German)' at the end ('A
+  Study in Drowning (German)'). Library check (snapshot + 20261116e, old vs new code, scratchpad b8/libdiff8.py incl. Audible's product
+  authors / subtitles / titles): 0 changes (one new-book-only subtitle value differs on a library book that already has its subtitle).
+  Not done: genre-tagline / SEO subtitles (style nits), franchise lines without a series. tests/test_f653_batch8.py.
   F652 (corpus batch 7, review of 300 never-seen imports review300_g4 / run g4b on the split fresh4, 10 clear errors + the F651 regression
   'Leadership Alchemy'): (regression, NEW books) an UNNUMBERED own series named in Audible's title bracket ('Leadership Alchemy: Essential
   Truths ... (The Leadership Alchemy Series)' by Leadership Alchemy Publishing): own_title_series652 keeps that series (no F643 publisher line
