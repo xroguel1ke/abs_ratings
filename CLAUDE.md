@@ -758,6 +758,40 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F651 (corpus batch 6, review of 300 never-seen imports review300_g3 / run g3b on the split fresh3, 20 clear errors): (C, NEW books, title
+  loop, own_bracket651 before title_series_tail) the own series in a title bracket of another form: the own label with the own number in a
+  MIDDLE bracket + ': <rest>' ('Loremeister (Aufstieg eines Straßendiebs Buch 1): Eine Progression-Fantasy Abenteuer Serie' -> 'Loremeister';
+  a series / keyword tagline rest goes, another rest stays after ': '), a bracket at the end that starts with the own series' full name +
+  ': ' / ' - ' ('Pages of Dust: The Complete Tales of Terror (Pages of Dust: The Nightmare Collection)' -> the own prefix goes too unless
+  series_prefix_siblings649), '(<other name> Book N)' with the OWN number after '<own series>: ' ('The Witches of Scotland Romance Series:
+  The Enchanted Cup (The Gathering of the Seven Book 9)'; F574 then cuts the prefix) and '(<own series> [Series])' on a series WITHOUT a
+  number. own_label_split650 also takes '<own series> (5 in 1): <ad copy>' (the pack bracket stays in the title) and drops a rest Audible cut
+  off ('... Deep ... Night'). title_shop_cut644 (new-book title): an imprint tail after a full stop ('Blutgeboren. Warhammer Chronicles': 1-3
+  capitalised words + Chronicles / Classics / Collection / Library / Reihe / Serie / Series / Edition; not after an abbreviation) and an
+  umbrella prefix '<Name>, a <words> series: ' ('Once Upon a Contract, a spicy fairytale series: Prince of the Deep'). voltag651 (via
+  title_tagline647, new books): '<own series> Vol. N - <genre line>' (no article, ends in Stories / Tales / Romance ...; not 'Light Novel')
+  -> the label title + the line in the EMPTY subtitle. A book WITHOUT any series: the whole title '<Name> #N' (hash_title651) and a bare
+  'Book N' / 'Volume N' subtitle (bare_volume651; the subtitle goes) fill the series ('Strategist from Nowhere' #1, 'Terror Time' #2) and
+  the title takes the label-title form '<Name> N' (the bare name makes the series 'named like the book' - series_cleanup removes it; it sees the new title via _title_item651; an
+  all-caps or digit title only loses the subtitle). title_series_tail(new650): the ': <own series>' tail stays after a pack-word head ('EMP
+  Survival Box Set: Seven Cows, Ugly and Gaunt'). (B, NEW-book subtitles) shop_cut642: a part written twice ('Ein Fall für Hercule Poirot -
+  Ein Fall für Hercule Poirot') is one, after a shop cut a part that stops on a function word ('... Romantasy von') or starts a dropped part
+  goes; own_label650: the own label with one word misspelt by one letter and the own number ("Anne Rule's Crime Files, #2" on "Ann Rule's
+  Crime Files" #2, _typo651) and 'Band N der <adjective> <genre>-Serie' with the own number and no name (_genre_series651: 'Band 1 der
+  erfolgreichen LitRPG-Fantasy-Serie'; 'Band 1 der Harry-Potter-Serie' stays); no series anywhere: 'A <Brand> Title' (RE_NOSER_TITLE651,
+  'A FranklinCovey Title'). (F, new books) nonperson_credit(noasin): EXACTLY the own series name (2+ words) credited without an Audible
+  author page ('Erin Hunter; Warrior Cats', 'Dark Maine', 'Unser Sandmännchen'); the role-credit step drops such F645 non-person credits
+  too (it ran first and blocked the F645 removal: 'The Staff of The Intercept'). (G) narr_label651 (narr_list_fix (h) + Audible's list,
+  lib_ok_): the publisher's audio label as narrator ('Harper Audio' on HarperCollins, 'Airman Audio') names nobody - dropped like
+  'uncredited', also when it is the only one; narr_role650 strips a 'featuring-' prefix. (H) nf_publisher651 (audible_result, every
+  book): a publisher that names itself non-fiction ('argon Sachhörbuch' / Sachbuch / Nonfiction) - its SINGLE fiction ladder on a genre
+  shelf (SF & Fantasy, Mystery & Thriller, Romance) next to a non-fiction ladder is a cross-listing ('Alien Earths': Science Fiction ->
+  Science). Library check (snapshot + 20261116e, old vs new code, scratchpad b6/libdiff.py + gharness.py): genres 0 / 3619; titles,
+  series, authors, narrators 0; the new-book-only subtitle rules match 2 library subtitles ('Memoir by Lady Trent, Book 2', 'Book of the
+  Ancestor, Book 3') that new_book_subtitle already clears. Not done: publisher lines / brackets without a number (#97 'New Studies in
+  Archaeology', #130 'Uni-Auditorium', #213 / #220 '(Deutsche Soldaten-Biografien)': no safe shape), the 'Literary Fiction' last resort on
+  a non-fiction classic (#78 Sun Tzu: Audible's data has no safe signal - leaving out the 'Classics' leaf cost 8 fiction classics their
+  only genre in fresh3). tests/test_f651_batch6.py.
   F650 (corpus batch 5, review of 300 never-seen imports review300_g2 / run g2b on the split fresh2, 29 clear errors): (B, own series)
   abs_series.own_label650 (via sub_new647: Audible's and the file tag's subtitle of a NEW book) also reads the own label with the own number
   INSIDE the name ('Perry Rhodan Silber Edition 26. Der 5. Zyklus. Die Meister der Insel' on '... Edition. Der 5. Zyklus. Die Meister der

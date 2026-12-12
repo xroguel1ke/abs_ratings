@@ -100,7 +100,7 @@ def test_caps_names():
 def test_import_path_wiring():
     # the per-book step filters Audible's author list (new books / NEW_RULES_LIBRARY only), the series co-author guard exempts such
     # credits, an empty list after the filter makes no 'other authors' review entry, capitals only on new books
-    assert 'aud_auth = real_author_filter(aud_auth, np_pub_, np_ser_)' in SRC
+    assert 'aud_auth = real_author_filter(aud_auth, np_pub_, np_ser_' in SRC  # F651: + na651_
     assert "name_key(a_) not in np_keys_" in SRC
     assert "if 'authors' not in abs_updates and aud_auth and not match_author(authors" in SRC
     assert 'caps_name_fix(n_) or n_' in SRC and 'if new_book and lib_ok_:' in SRC

@@ -136,6 +136,14 @@ def en_bracket642(text, lang):
     return m.group(1).strip()
 
 
+# F651: a line that ends on a function word was cut off ('... von', '... of the')
+RE_CUTOFF651 = re.compile(r"(?i)\s(?:von|vom|der|die|das|des|dem|den|und|mit|f(?:ü|ue)r|zu|zum|zur|ein|eine|einer|im|in|of|the|by|and|with|for|to|a|an|from)\s*$")
+
+
+def _fold651(x):
+    return ' '.join(re.findall(r'\w+', fold_accents(str(x or '')).lower()))
+
+
 def shop_cut642(sub, lang=None):
     """F642: the subtitle without shop parts (see above) - '' when nothing of the book is left. Parts are split at ' | ' / ' · ' (Amazon /
     Audible.de keyword lines: only the first part is the subtitle; a kind word or pitch as first part makes it all shop text) and at
@@ -152,7 +160,14 @@ def shop_cut642(sub, lang=None):
         q_ = re.sub(r'[»„“"][^»«„“”"]*[«“”"]', lambda m: m.group(0).replace(' – ', ' \x00 ').replace(' - ', ' \x01 '), s)
         parts = [p.strip().replace(' \x00 ', ' – ').replace(' \x01 ', ' - ') for p in re.split(r'\s+[-–]\s+', q_) if p.strip()]
         keep = [p for p in parts if not junk(p)]
-        if len(keep) < len(parts): s = ' - '.join(keep)
+        # F651 (corpus batch 6, review300_g3 #148 / #195): a part written twice ('Ein Fall für Hercule Poirot - Ein Fall für Hercule
+        # Poirot') is one part; after a shop cut, a kept part that stops on a function word ('Die Fortsetzung der epischen ... von' - Audible
+        # cut its own copy off) or that only starts a dropped part is no subtitle either
+        dd_ = [p for i_, p in enumerate(keep) if not any(_fold651(p) == _fold651(q_) for q_ in keep[:i_])]
+        if len(keep) < len(parts):
+            dd_ = [p for p in dd_ if not RE_CUTOFF651.search(p) and not any(len(_fold651(p)) >= 12 and _fold651(q_).startswith(_fold651(p) + ' ')
+                                                                             for q_ in parts if q_ not in keep)]
+        if len(dd_) < len(parts): s = ' - '.join(dd_)
     s = re.sub(r'\s*\(\s*(?:roman|novel)\s*\)\s*$', '', s, flags=re.I).strip()
     if s and len(c_ := RE_BOXSET_BR644.sub('', s).strip()) >= 3: s = c_  # F644: "Blake Franklin's Early Cases (Box Set)" -> the name
     if s and sub_ad644(s): s = ''  # F644: the whole line is ad copy, a box-set count or a fan pitch
@@ -253,6 +268,19 @@ RE_NOSER_HASH650 = re.compile(r"^(?P<name>[A-Z][^#\d:()\[\]]{3,90}?)\s*#\s?0*(?P
 RE_NOSER_DASH650 = re.compile(r"^(?P<h>.*[^\W_].*?)\s+[-–]\s+(?P<l>[A-ZÄÖÜ][^-–:()\[\]\d]{2,60}?\s(?:Serie|Series|Reihe))$")
 
 
+# F651 (corpus batch 6, review300_g3 #94 'A FranklinCovey Title', #180 'Book 2' on 'Terror Time' - books WITHOUT any series): a publisher's
+# imprint line '<A/An> <Brand> Title' (1-3 capitalised words; 'A Novel' has none) and a bare volume label without a name (the caller may
+# take the title as the series name)
+RE_NOSER_TITLE651 = re.compile(r"^An?\s+(?:[A-Z][\w&.'’-]*\s+){1,3}Title$")
+RE_NOSER_BOOKN651 = re.compile(r"(?i)^(?:book|band|buch|teil|volume|vol\.?)\s+0*([1-9]\d?)$")
+
+
+def bare_volume651(sub):
+    """F651: the number of a bare 'Book N' / 'Band N' / 'Volume N' subtitle (no name), else None."""
+    m = RE_NOSER_BOOKN651.match(re.sub(r'\s+', ' ', str(sub or '')).strip())
+    return str(int(m.group(1))) if m else None
+
+
 def _noser650(s):
     """F650: (rest, name, number) of the forms (a)-(c) above, else None."""
     low_ = lambda nm: [w for w in nm.split()[1:] if not w[:1].isupper() and not re.fullmatch(rf'(?i){_NOSER_PART650}', w)]
@@ -276,6 +304,7 @@ def noseries_label644(sub, _br=True):
     s = re.sub(r'\s+', ' ', str(sub or '')).strip()
     if not s: return None
     if RE_NOSER_BARE644.match(s): return '', None, None
+    if RE_NOSER_TITLE651.match(s): return '', None, None  # F651: 'A FranklinCovey Title' - the publisher's line, no subtitle
     if RE_NOSER_A649.match(s) and not _GENRE567.match(s): return '', None, None  # a genre tagline ('A Historical Regency Romance Collection') stays (F644)
     if '(' not in (s_ := re.sub(r'^\((.*)\)$', r'\1', s)) and len(parts_ := re.split(r'\s+[-–|]\s+', s_)) > 1 and any(RE_SER_PITCH649.match(p_) for p_ in parts_[1:]): return '', None, None
     m = _noser_num_re644().match(s)
@@ -447,6 +476,35 @@ def desc_series650(name):
     return bool(RE_DESC_SERIES650.match(re.sub(r'\s+', ' ', str(name or '')).strip()))
 
 
+_GENRE_W651 = frozenset({'litrpg', 'gamelit', 'fantasy', 'romantasy', 'krimi', 'thriller', 'romance', 'mystery', 'horror', 'scifi', 'sci', 'fi', 'science',
+                          'fiction', 'abenteuer', 'adventure', 'dark', 'epic', 'urban', 'cozy', 'cosy', 'progression', 'cultivation', 'isekai', 'liebes',
+                          'roman', 'romane', 'portal', 'dungeon', 'system', 'apocalypse', 'endzeit', 'dystopie', 'space', 'opera', 'military', 'western',
+                          'serie', 'reihe', 'saga', 'series', 'trilogie', 'trilogy', 'buchreihe', 'romanreihe', 'krimireihe', 'thrillerreihe'})
+
+
+def _genre_series651(r):
+    """F651: 'erfolgreichen LitRPG-Fantasy-Serie' - lower-case adjectives + a compound of genre words that ends in Serie / Reihe / Saga."""
+    w = str(r or '').strip(' .!').split()
+    if not w or len(w) > 4: return False
+    parts = [x for x in re.split(r'-', w[-1].lower()) if x]
+    if not parts or not re.search(r'(?:serie|reihe|saga|series|trilogie|trilogy)$', parts[-1]): return False
+    return all(x in _GENRE_W651 for x in parts) and all(x[:1].islower() or x.lower() in _GENRE_W651 for x in w[:-1])
+
+
+def _typo651(a, b):
+    """F651: the names differ in exactly one word by one letter (insert / delete / replace); 2+ words, that word 4+ letters."""
+    core = lambda n: re.sub(r'\s*[(\[][^()\[\]]*[)\]]\s*$', '', str(n or '').replace('\xa0', ' ')).strip()
+    x, y = _w647(core(a)), _w647(core(b))
+    if len(x) != len(y) or len(x) < 2: return False
+    d = [(p, q) for p, q in zip(x, y) if p != q]
+    if len(d) != 1 or min(len(d[0][0]), len(d[0][1])) < 3 or max(len(d[0][0]), len(d[0][1])) < 4: return False
+    p, q = d[0]
+    if len(p) == len(q): return sum(c1 != c2 for c1, c2 in zip(p, q)) == 1
+    if abs(len(p) - len(q)) != 1: return False
+    lo, hi = (p, q) if len(p) < len(q) else (q, p)
+    return any(hi[:i] + hi[i + 1:] == lo for i in range(len(hi)))
+
+
 def _own_label650(s, own, pack=False):
     words = lambda x: [y for y in _w647(x) if y not in _GEN647]
     core = lambda n: re.sub(r'\s*[(\[][^()\[\]]*[)\]]\s*$', '', str(n or '').replace('\xa0', ' ')).strip()
@@ -465,6 +523,15 @@ def _own_label650(s, own, pack=False):
         # (d) 'Band N der ... Reihe um <own name words>'
         if (m := _NUMLBL650.match(s)) and _seq650(m.group('n')) == q and _SERWORD650.search(m.group('r')) \
                 and (wn_ := words(nm)) and len(wn_[-1]) >= 4 and wn_[-1] in words(m.group('r')):  # the name's last word (the person / place)
+            return True
+        # F651 (corpus batch 6, review300_g3 #107 "Anne Rule's Crime Files, #2" on "Ann Rule's Crime Files" #2): the own label with ONE
+        # word misspelt by one letter (same word count, 2+ words, the word 4+ letters) - anchored on the own number
+        if '-' not in q and (m := re.match(rf"^(?P<name>[^\W\d][^:()\[\]#]*?)\s*,?\s+(?:#\s*|{_LBL647}\s+)0*(?P<n>\d{{1,4}}(?:\.\d+)?)$", s)) \
+                and _seq650(m.group('n')) == q and _typo651(m.group('name'), nm):
+            return True
+        # F651 (review300_g3 outside the sample, 'Band 1 der erfolgreichen LitRPG-Fantasy-Serie' on 'Deadworld Isekai (German)' #1): 'Band N
+        # der <adjective> <genre words>-Serie' with the own number and NO name - only genre words, nothing that could name another series
+        if (m := _NUMLBL650.match(s)) and _seq650(m.group('n')) == q and _genre_series651(m.group('r')):
             return True
     # (c) a kind word after the label
     if (s2 := _KINDTAIL650.sub('', s).strip()) != s and len(s2) >= 3:
@@ -1338,10 +1405,23 @@ NARR_ROLE650 = re.compile(r"(?i)(?:\s+[-–—]\s*|\s*\(\s*)(?:contributor|intro
                           r"translator|editor|host|vorwort|nachwort|einleitung|(?:ü|ue)bersetz(?:er|ung|erin))\s*\)?\s*$")
 
 
+# F651 (corpus batch 6, review300_g3 outside the sample: 'featuring-Jacob Morgan', 'featuring-Shane East'): a 'featuring' prefix glued on
+NARR_FEAT651 = re.compile(r"(?i)^\s*(?:featuring|feat\.|ft\.)\s*[-–:]\s*(?=[^\W\d_])|^\s*featuring\s+(?=[A-ZÄÖÜ])")
+
+
+def narr_label651(name, publisher):
+    """F651 (corpus batch 6, review300_g3 #3 'Harper Audio' on a HarperCollins book): the narrator is the publisher's audio label - '<word>
+    Audio / Audiobooks / Studios / Hörbuch(verlag) / Hörbücher' whose word starts the publisher's name ('Harper' of 'HarperCollins'). Names
+    nobody (dropped like 'uncredited'). Without a publisher nothing is judged."""
+    m = re.fullmatch(r"(?i)\s*([^\W\d_][\w'’&.-]*)\s+(?:audio|audiobooks?|audio\s+books|studios?|h(?:ö|oe)rbuch(?:verlag)?|h(?:ö|oe)rb(?:ü|ue)cher)\s*", str(name or ''))
+    if not m or not publisher or len(m.group(1)) < 3: return False
+    return plain_key(publisher).startswith(plain_key(m.group(1)))
+
+
 def narr_role650(name):
     """F650: a narrator name without such a role (the name unchanged when it has none or nothing would be left)."""
     s = str(name or '')
-    c = NARR_ROLE650.sub('', s).strip()
+    c = NARR_FEAT651.sub('', NARR_ROLE650.sub('', s)).strip()  # F651: 'featuring-' in front
     if c == s.strip() or len(re.sub(r'\W', '', c)) < 2 or (c.count('(') != c.count(')')): return name
     return c
 
@@ -1837,6 +1917,25 @@ def keep_dropped_genre643(ladders, extra_drop=None):
         # F423: stays without)
         if str(l_[0]).strip() == 'Literature & Fiction' and ctx_ is not None and ok_('Literary Fiction'): tiers[4].append('Literary Fiction')
     return next((t_[0] for t_ in tiers if t_), None)
+
+
+_FIC_SHELF651 = frozenset({'Science Fiction & Fantasy', 'Mystery, Thriller & Suspense', 'Romance'})  # not Comedy & Humor / Erotica: they hold non-fiction too
+
+
+def nf_publisher651(ladders, publisher):
+    """F651 (corpus batch 6, review300_g3 #189 Kaltenegger 'Alien Earths', publisher 'argon Sachhörbuch': 'Science & Engineering > Science' +
+    'Science Fiction & Fantasy > Science Fiction > Space Exploration' ended as 'Science Fiction'): the publisher names itself a NON-FICTION
+    imprint ('Sachbuch' / 'Sachhörbuch' / 'Nonfiction') - its book's SINGLE fiction ladder on a genre shelf next to a non-fiction ladder is
+    a cross-listing (the mirror of memoir_majority650; a 'Literature & Fiction' ladder and an audience root keep the old reading). The
+    ladders as given otherwise."""
+    pub = publisher.get('name') if isinstance(publisher, dict) else publisher
+    if not ladders or not re.search(r'(?i)sach(?:h(?:ö|oe)r)?(?:buch|b(?:ü|ue)cher)|\bnon-?fiction\b', str(pub or '')): return ladders
+    lads = [l_ for l_ in ladders if l_]
+    fic = [l_ for l_ in lads if fiction_ladder646(l_)]
+    if len(fic) == 1 and len(lads) > len(fic) and 'Literature & Fiction' not in [str(x or '').strip() for x in fic[0]] \
+            and str(fic[0][0] or '').strip() in _FIC_SHELF651:
+        return [l_ for l_ in ladders if not (l_ and fiction_ladder646(l_))]
+    return ladders
 
 
 def memoir_majority650(ladders):
@@ -3692,7 +3791,7 @@ _STAFF649 = re.compile(r'(?i)^\s*(?:the\s+)?(?:team|staff|editors|editorial\s+(?
 # F650 (corpus batch 5, review300_g2 #246 'Judy Corcoran; Julie A. Ross; MA'): an academic degree listed as an author of its own
 _DEGREE650 = re.compile(r"(?:M\.?\s?A|M\.?\s?S|M\.?\s?D|Ph\.?\s?D|Psy\.?\s?D|M\.?\s?B\.?\s?A|B\.?\s?A|B\.?\s?S|R\.?\s?N|M\.?\s?Ed|Ed\.?\s?D|D\.?\s?O|DDS|DVM|J\.?\s?D|"
                         r"MSW|LCSW|LMFT|LPC|M\.?\s?Sc|B\.?\s?Sc|M\.?\s?Phil|D\.?\s?Phil|MPH|CPA|RD|LD|NP|PA-C)\.?")
-def nonperson_credit(name, publisher=None, series_names=()):
+def nonperson_credit(name, publisher=None, series_names=(), noasin=()):
     """F645 (corpus test 2026-12-11: 'Carol Symes; The Great Courses', 'Neville Goddard; The Neville Collection', 'Stephen Floyd; Greater
     Than a Tourist', 'K.F. Breene; von Morgen Verlag'): an author credit that is no person - (1) a placeholder ('N.N.', 'Various'),
     (2) the book's PUBLISHER spelled the same and not person-like (a self-publisher's own name 'Wolfe Locke' stays), (3) the book's SERIES
@@ -3703,6 +3802,10 @@ def nonperson_credit(name, publisher=None, series_names=()):
     if not k: return False
     if k in AUTHOR_PLACEHOLDER: return True
     if _DEGREE650.fullmatch(str(name).strip()): return True  # F650: 'MA', 'PhD' alone
+    # F651 (corpus batch 6, review300_g3 #58 'Erin Hunter; Warrior Cats'): EXACTLY the book's own series name, credited without an Audible
+    # author page (no ASIN) - a series name that looks like a person ('Warrior Cats') is no author either; 2+ words like below
+    if noasin and name_key(name) in {name_key(x) for x in noasin} and ' ' in str(name).strip() \
+            and any(plain_key(name) == plain_key(s_) for s_ in series_names or [] if s_): return True
     if person_like(name): return False
     if publisher and plain_key(name) == plain_key(publisher): return True
     # F647 (corpus batch 3: 'Artful Doodlers Ltd.', 'DK Verlag' of 'Dorling Kindersley Verlag'): a company form at the end, or the publisher
