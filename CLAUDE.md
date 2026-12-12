@@ -758,6 +758,38 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F657 (corpus batch 12, review of 300 never-seen imports review300_g9 / run g9b on the split fresh9, 5 clear errors + 2 F656 regressions
+  + outside-sample cases): (H, F656 regressions) nf_majority656 (abs_ratings.audible_result passes Audible's summary, the language and the
+  subtitle now) never drops the fiction ladder when (a) the summary calls the book a novel (abs_series.novel_summary657: English 'a / an /
+  this (<= 3 words) novel(la)' - 'Spring is a deeply moving novel'; 'Eco's first novel' is about another book; German '-roman' / 'Roman' /
+  'Erzählung' / 'Novelle', German books only), (b) the fiction ladder is a 'Genre Fiction > <kind>' novel shelf on a book WITHOUT a subtitle
+  whose non-fiction ladders are only topic roots History / Religion & Spirituality / Politics & Social Sciences (novel_shelf657: 'Ein neues
+  Blau' 'Belletristik > Saga' + History x2 + Judentum; the reviewer's 'every Belletristik / Literary Fiction / Sagas shelf' was measured: it
+  would bring back 'Literary Fiction' on ~30 self-help / memoir books F656 fixed - 'Master the Art of Critical Thinking', 'Hatemonger', 'The
+  Eden Express: A Memoir of Insanity'); a BARE root ladder ('Biographies & Memoirs' alone) and the LGBTQ+ catch-all shelf are no non-fiction
+  votes. (H, #133 / #139) LGBTQ+ is a THEME root (abs_series.THEME_ROOTS657): 'LGBTQ+ > Biographies & Memoirs / LGBTQ+ Studies / Parenting &
+  Families / History' are non-fiction ladders in fiction_ladder646 ('Dating Guide for Gay Men' and Hilton Als' autobiography ended as
+  'Parenting & Families' only, memoirs as a bare 'Biographies & Memoirs' - every other non-fiction leaf was a 'topic'); 'LGBTQ+ > Literature
+  & Fiction / Romance / Mystery ... / SF & Fantasy' stay fiction; theme_last657 puts the 'LGBTQ+ > Parenting & Families' catch-all ladder
+  behind the others (its leaf only fills free places). (C, NEW books) title_series_tail(new650) reads KDP label tails (vol_tail657: 'Vol N'
+  without the dot, ' of M' after the own number, 'Book N <Name> Series' -> 'Book N of <Name> Series': 'Their Wicked Secrets: Untouched Vol
+  5 of 6', "The Dirty Birds' Book Club: Book 3 The Carrington Series") and the own series without Audible.de's '(German Edition)' ('The
+  Lost Squad: Band 3 - Invasion' -> 'Invasion'); kdp_krimi657: '<OWN SERIES IN CAPS> <title>: <genre>krimi (<CAPS GENRE>)' -> the title
+  ('SYLTKRIMI Grablicht: Nordseekrimi (KÜSTENKRIMI)' -> 'Grablicht'; all three parts needed); RE_AWARD_TAIL657 in title_tail653: ':
+  SHORTLISTED / WINNER / LONGLISTED ... AWARD / PRIZE / BOOK OF THE YEAR [year]' at the end of a title goes. (B, NEW books) own_label656:
+  the whole-number part of an own DECIMAL number ('Die Zwerge Saga 1' on #1.2), the full own name + a short extra part with the exact own
+  number ('Carl Mørck, Sonderdezernat Q - Band 2', 'Robin Hood 4, Folge 45' - a season number only before ', Folge', 'Dragons - Auf zu
+  neuen Ufern 31' on 'Dragons. Das Original-Hörspiel zur Serie' #31, the radio-play tail of a series name is no part of it); 'X: Sub-series,
+  Book N' (':') stays (F373). (B/M, books without any series) noseries_label644: 'Book One of the Red Storm Series' / 'Book 5 in the
+  Durham Secrets series' name their series + number (before: a bare label) -> the series field; noseries_name657: a bare '<2-6 capitalised
+  words> Series' subtitle -> that UNNUMBERED series ('Clean Sweep Cozy Mystery Series'; not a kind / imprint line: 'Cozy Mystery Series',
+  'EMP Apocalyptic Fiction Series', 'New Classics Series'). (M, NEW books) seq_named657: Audible's sequence '<N>, <another series of the
+  product with number N that contains this series' name>' ('Warhammer 40,000' #'2, Black Legion: Warhammer 40,000') -> that series + N
+  ('Black Legion: Warhammer 40,000' #2; the bare leading number would have made three different books 'Warhammer 40,000 #2'); '1, The
+  Stolen Heir' on The Folk of the Air stays without a number. (L) a 2-word title in capitals is cased when Audible's subtitle is in
+  capitals too (3+ words: 'TWO FACE' + 'RAPE OF CASSANDRA'). Library check (snapshot + 20261116e, old vs new code, scratchpad
+  b12/libdiff12.py incl. audible_result ladders + rebuild_genres on the library products of aud_products_20261115 and the new functions):
+  0 changes - the library products have only 'LGBTQ+ > Literature & Fiction' ladders and no nf_majority case. tests/test_f657_batch12.py.
   F656 (corpus batch 11, review of 300 never-seen imports review300_g8 / run g8b on the split fresh8, 7 clear errors + 4 outside the
   sample): (B, NEW books) abs_series.own_label656 in new_book_subtitle and on a new book's existing (file-tag) subtitle: the subtitle is only the own label (a) under ANY of Audible's series
   names of the product, also an UNNUMBERED one, or its part after ': ' / ' - ' ('Eifel-Krimi - Ein Fall für Siggi Baumeister 20' on

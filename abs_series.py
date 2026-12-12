@@ -323,6 +323,18 @@ def _noser650(s):
     return None
 
 
+def noseries_name657(sub):
+    """F657: the unnumbered series name of a bare '<Name> Series' subtitle ('Clean Sweep Cozy Mystery Series' -> 'Clean Sweep Cozy Mystery'):
+    2-6 words, every word capitalised, no article in front, no kind line ('Cozy Mystery Series', desc_series650, 'EMP Apocalyptic Fiction
+    Series') or imprint line ('New Classics Series'), no digit; else None."""
+    s = re.sub(r'\s+', ' ', str(sub or '')).strip()
+    m = re.fullmatch(r"(?P<n>(?:[A-Z][\w'’&.-]*\s+){1,5}[A-Z][\w'’&.-]*)\s+Series", s)
+    if not m or re.match(r'(?i)(?:an?|the)\s', s) or re.search(r'\d', s) or desc_series650(s) or desc_series650(m.group('n')) \
+            or _NOSER_KIND649.match(m.group('n')) or len(re.sub(r'\W', '', m.group('n'))) < 6 \
+            or re.search(r'(?i)\b(?:fiction|nonfiction|non-fiction|classics|library|press|editions?|publishing)$', m.group('n')): return None  # a kind / imprint line
+    return m.group('n')
+
+
 def noseries_label644(sub, _br=True):
     """F644: for a book WITHOUT any series - the subtitle is a series / imprint label: returns (rest, name, number) with rest = what is
     left of the subtitle ('' when nothing), name / number = the label's series (number None for a bare label or a 'Part' split), else
@@ -331,7 +343,13 @@ def noseries_label644(sub, _br=True):
     F650: '<Name> N', '<Name> #N', ' - <Name> Serie' (_noser650)."""
     s = re.sub(r'\s+', ' ', str(sub or '')).strip()
     if not s: return None
-    if RE_NOSER_BARE644.match(s): return '', None, None
+    if RE_NOSER_BARE644.match(s):
+        # F657 (review300_g9 #50 'Book One of the Red Storm Series' was read as a bare label): the 'Book N of the X' form names a number
+        if (mo_ := _noser_num_re644() and RE_NOSER_OF649.match(s)) and not _NOSER_KIND649.match(mo_.group('name').strip(' ,:;-–')) \
+                and len(mo_.group('name').strip()) >= 3:
+            w = mo_.group('num')
+            return '', re.sub(r'(?i)\s+series$', '', mo_.group('name').strip(' ,:;-–')), str(_WORD_NUM.get(w.lower()) if w.lower() in _WORD_NUM else (_roman(w) if re.fullmatch(r'(?i)[ivxlc]+', w) else w))
+        return '', None, None
     if RE_NOSER_TITLE651.match(s): return '', None, None  # F651: 'A FranklinCovey Title' - the publisher's line, no subtitle
     if RE_NOSER_A649.match(s) and not _GENRE567.match(s): return '', None, None  # a genre tagline ('A Historical Regency Romance Collection') stays (F644)
     if '(' not in (s_ := re.sub(r'^\((.*)\)$', r'\1', s)) and len(parts_ := re.split(r'\s+[-–|]\s+', s_)) > 1 and any(RE_SER_PITCH649.match(p_) for p_ in parts_[1:]): return '', None, None
@@ -545,21 +563,39 @@ def own_label656(sub, series, aud_series=None, authors=None):
     # Drizzt + 'Forgotten Realms - Sellswords')
     if len({''.join(w for w in _w647(core(x['name'])) if w not in _GEN647) for x in own}) > 1: return False
     own_q = {_seq650(x['sequence']) for x in own}
+    # F657 (corpus batch 12, review300_g9 #285 'Die Zwerge Saga 1' on Audible's 'Die Zwerge Saga' #1.2 = saga 1, part 2): the whole-number part
+    # of an own DECIMAL number is the label's number too (only for the series with that decimal number)
+    whole_ = {q_.split('.')[0]: q_ for q_ in own_q if re.fullmatch(r'\d+\.\d+', q_)}
     names = []  # (word key, the series' own number or '' = unnumbered)
     for x in list(own) + [y for y in aud_series or [] if isinstance(y, dict)]:
         nm = core(x.get('name'))
+        # F657: Audible.de's radio-play tail in a series name ('Dragons. Das Original-Hörspiel zur Serie') is no part of the name
+        nm = re.sub(r'(?i)\s*[.:,–-]?\s*(?:das\s+)?original[-\s]*h(?:ö|oe)rspiel(?:\s+zu[mr]\s+(?:tv-)?(?:serie|film|kinofilm))?\s*$', '', nm).strip() or nm
         q = _seq650(x.get('sequence') if x.get('sequence') not in (None, '') else x.get('part'))
         for v in {nm} | {p.strip() for p in re.split(r'\s*:\s+|\s+[-–]\s+', nm, maxsplit=1)[1:]}:
             if len(''.join(_w647(v))) >= 5 and len(v.split()) >= 1: names.append((_w647(v), q))
 
     def lbl(t):
         m = RE_LBL656.match(t.strip())
-        if not m or (q := _seq650(m.group('n'))) not in own_q: return False
+        if not m: return False
+        q = _seq650(m.group('n'))
+        if q not in own_q and q not in whole_: return False
         hw = _w647(m.group('h'))
         hg = [w for w in hw if w not in _GEN647]
         for w, nq in names:
-            if nq and nq != q: continue  # a numbered series' name with ANOTHER number: a sub-series label (F373)
+            if nq and nq != q and whole_.get(q) != nq: continue  # a numbered series' name with ANOTHER number: a sub-series label (F373)
             if hw == w or (hg and len(''.join(hg)) >= 5 and hg == [y for y in w if y not in _GEN647]): return True
+        # F657 (review300_g9 outside the sample): the OWN number after the full own name + a short extra part - an alias / imprint ('Carl
+        # Mørck, Sonderdezernat Q - Band 2' on Carl Mørck #2), a season number before ', Folge' ('Robin Hood 4, Folge 45' on #45), a
+        # sub-series name with the own (running) number ('Dragons - Auf zu neuen Ufern 31' on #31). Only the exact own number (no whole part),
+        # the name of a numbered series only with that number.
+        if q in own_q and (mx := re.match(r'^(?P<a>.+?)(?:\s*,\s+|\s+[-–]\s+|\s*:\s+|\s+)(?P<x>[^,:\d]{3,40}|\d{1,2})\s*[,:]?\s*$', m.group('h').strip())):
+            ak, xw = _w647(mx.group('a')), mx.group('x').strip()
+            sep_ = m.group('h')[len(mx.group('a')):].lstrip()[:1]
+            if xw.isdigit() and not re.search(rf"(?i),\s*{_LBL656}\s*0*{re.escape(m.group('n'))}$", t.strip()): return False  # 'Robin Hood 4, Folge 45' only
+            if not xw.isdigit() and (sep_ not in (',', '-', '–') or len(xw.split()) > 4): return False  # 'X: Sub-series, Book N' stays (F373)
+            for w, nq in names:
+                if (not nq or nq == q) and ak == w and len(''.join(w)) >= 5: return True
         return False
     if lbl(s): return True
     # (c) '<own series>: <a few words>, <own number>'
@@ -1791,6 +1827,13 @@ NF_SHELF648 = {'Literary History & Criticism'}
 # 'Literature & Fiction > Essays' ended as 'Essays' only - the Essays shelf counted as fiction, so Biographies & Memoirs was no main genre):
 # Audible's essay and memoir / letters shelves under Literature & Fiction are non-fiction too. Their leaves stay genres ('Essays').
 NF_SHELF648 |= {'Essays', 'Memoirs, Diaries & Correspondence'}
+# F657 (corpus batch 12, review300_g9 #133 'Dating Guide for Gay Men', #139 Hilton Als 'I Don't Remember: An Autobiography'): Audible's
+# LGBTQ+ root (Audible.de 'LGBT', mapped) is a THEME root over fiction AND non-fiction shelves - 'LGBTQ+ > Parenting & Families' /
+# '> Biographies & Memoirs' / '> LGBTQ+ Studies' counted as a FICTION ladder and made every other non-fiction ladder a 'topic' (both books
+# ended as 'Parenting & Families' only, '1200+ Affirmations for Gay Men' as 'Biographies & Memoirs; Short Stories'). Its non-fiction
+# shelves are non-fiction ladders now; 'LGBTQ+ > Literature & Fiction / Romance / Mystery ... / Science Fiction & Fantasy' stay fiction.
+THEME_ROOTS657 = frozenset({'LGBTQ+'})
+THEME_NF657 = frozenset({'Biographies & Memoirs', 'LGBTQ+ Studies', 'Parenting & Families', 'History'})
 # F648 (review h2 #119, 'A Children's History of India': 'Children's Audiobooks > Science & Technology > Mystery & Wonders' counted as
 # FICTION, so History was no main genre): the non-fiction shelves under Audible's audience roots that are no NF_ROOTS name
 AUDIENCE_NF648 = {'Biographies', 'Geography & Cultures', 'Science & Technology', 'Religions', 'History & Culture', 'Politics, Society & Current Events',
@@ -1802,6 +1845,7 @@ def fiction_ladder646(lad):
     n = [str(x or '').strip() for x in lad or [] if str(x or '').strip()]
     if not n or n[0] in NF_ROOTS: return False
     if len(n) >= 2 and n[0] == 'Literature & Fiction' and n[1] in NF_SHELF648: return False  # F648: literary criticism is non-fiction
+    if len(n) >= 2 and n[0] in THEME_ROOTS657 and (n[1] in NF_ROOTS or n[1] in THEME_NF657): return False  # F657: 'LGBTQ+ > Parenting & Families'
     if n[0] in GENRE_TOP:
         core = [x for x in n if x not in UMBRELLA_NODES and x not in GENRE_TOP]
         return not (core and (core[0] in NF_ROOTS or core[0] in AUDIENCE_NF648))  # F648: the audience roots' own non-fiction shelves
@@ -2088,7 +2132,20 @@ def memoir_majority650(ladders):
 _AUD_ROOTS656 = frozenset({"Children's Audiobooks", 'Teen & Young Adult'})
 
 
-def nf_majority656(ladders, text=''):
+_NOVEL_SUM657 = {'en': re.compile(r"(?i)\b(?:a|an|this)\s+(?:[\w'’-]+\s+){0,3}?novel(?:la)?s?\b"),
+                  'de': re.compile(r"(?i)\b(?:\w+roman|roman|romane|erz(?:ä|ae)hlung(?:en)?|novelle)\b")}
+_TOPIC_ROOTS657 = frozenset({'History', 'Religion & Spirituality', 'Politics & Social Sciences'})
+
+
+def novel_summary657(summary, lang=''):
+    """F657: Audible's summary calls the book a novel - English 'a / an / this (<= 3 words) novel / novella' ('Spring is a deeply moving
+    novel'; 'Eco's first novel', 'another important novel' are about OTHER books), German 'Roman' / '-roman' / 'Erzählung' / 'Novelle'
+    (German books only: 'Roman Empire')."""
+    k = 'de' if str(lang or '').lower().startswith(('german', 'deutsch', 'de')) else 'en'
+    return bool(_NOVEL_SUM657[k].search(re.sub(r'<[^>]+>', ' ', str(summary or ''))))
+
+
+def nf_majority656(ladders, text='', summary='', lang='', subtitle=None):
     """F656 (corpus batch 11, review300_g8 #83 'The Monk Who Sold His Ferrari': Meditation x2, Personal Success, Stress Management + ONE
     'Literature & Fiction > Poetry' ended as 'Poetry' only - one fiction ladder made every non-fiction ladder a topic): memoir_majority650 for
     any non-fiction majority - 3+ DIFFERENT non-fiction ladders from 2+ roots and a SINGLE fiction ladder -> that fiction ladder is a
@@ -2102,18 +2159,45 @@ def nf_majority656(ladders, text=''):
     audible_result). The ladders as given otherwise."""
     lads = [l_ for l_ in ladders or [] if l_]
     fic = [l_ for l_ in lads if fiction_ladder646(l_)]
-    nf = {tuple(str(x or '').strip() for x in l_) for l_ in lads if not fiction_ladder646(l_)}
+    # F657 (review300_g9 F656 check, Knausgaard's novel 'Spring' lost 'Literary Fiction'): a BARE root ladder ('Biographies & Memoirs' alone,
+    # no shelf under it) is no non-fiction vote
+    # F657: the LGBTQ+ catch-all shelf ('LGBTQ+ > Parenting & Families', see theme_last657) is no vote either ('David Sedaris: Live at
+    # Carnegie Hall' kept its 'Comedy & Humor > Performing Arts')
+    nf = {t_ for t_ in (tuple(x for x in (str(y or '').strip() for y in l_) if x) for l_ in lads if not fiction_ladder646(l_)) if len(t_) >= 2
+          and not (t_[0] in THEME_ROOTS657 and t_[1] == 'Parenting & Families')}
     nodes_ = lambda l_: [x for x in (str(y or '').strip() for y in l_) if x and x not in UMBRELLA_NODES and x != 'Literature & Fiction']
     named_ = lambda l_: any(re.search(rf"(?i)\b{re.escape(x)}\b", str(text or '')) for x in nodes_(l_)) \
         or re.search(r"(?i)\b(?:novel|novella|romance|mystery|thriller|krimi|roman|liebesroman)\b", str(text or '')) is not None
     if len(fic) == 1 and len(nf) >= 3 and len({l_[0] for l_ in nf}) >= 2 and str(fic[0][0] or '').strip() not in _AUD_ROOTS656 | _FIC_SHELF651 \
-            and not {'Historical Fiction', 'Biographical Fiction'} & set(nodes_(fic[0])) and not named_(fic[0]):
+            and not {'Historical Fiction', 'Biographical Fiction'} & set(nodes_(fic[0])) and not named_(fic[0]) \
+            and not novel_summary657(summary, lang) and not novel_shelf657(fic[0], nf, subtitle):
         return [l_ for l_ in ladders if not (l_ and fiction_ladder646(l_))]
     shelf = [l_ for l_ in lads if str(l_[0] or '').strip() in _FIC_SHELF651]
     if len(shelf) == 1 and sum(1 for l_ in lads if 'Poetry' in [str(x or '').strip() for x in l_]) >= 2 \
             and not any(re.search(rf"(?i)\b{re.escape(x)}\b", str(text or '')) for x in nodes_(shelf[0])):
         return [l_ for l_ in ladders if l_ is not shelf[0]]
     return ladders
+
+
+def theme_last657(ladders):
+    """F657: the theme root's 'LGBTQ+ > Parenting & Families' ladder (Audible's catch-all for LGBTQ+ self-help: dating guides,
+    affirmations, detransition guides) goes behind the book's other ladders, so their leaves only fill free places ('Dating Guide for Gay Men': Self-Esteem; Love,
+    Dating & Attraction first). Order only; nothing is dropped."""
+    if not ladders: return ladders
+    th_ = lambda l_: len(l_ or []) >= 2 and str(l_[0] or '').strip() in THEME_ROOTS657 and str(l_[1] or '').strip() == 'Parenting & Families'
+    return [l_ for l_ in ladders if not th_(l_)] + [l_ for l_ in ladders if th_(l_)]
+
+
+def novel_shelf657(fic, nf, subtitle=None):
+    """F657 (review300_g9 F656 check, Tom Saller's novel 'Ein neues Blau': 'Literatur & Belletristik > Belletristik > Saga' + History >
+    Military, History > Neuere, Religion > Judentum ended as 'History; Military; Judaism'): a novel shelf ('Genre Fiction > <kind>') on a book
+    WITHOUT a subtitle whose non-fiction ladders are only topic roots (History, Religion & Spirituality, Politics & Social Sciences - the
+    setting / theme of a historical novel) is the book's genre. Self-help / memoirs with a stray Literary Fiction shelf ('Master the Art of
+    Critical Thinking', 'Hatemonger', 'The Eden Express: A Memoir of Insanity') have a subtitle or other non-fiction roots and lose it as before.
+    subtitle None = unknown (no protection)."""
+    nodes = [str(x or '').strip() for x in fic or []]
+    return subtitle is not None and not str(subtitle).strip() and 'Genre Fiction' in nodes and bool(nf) \
+        and all(t_[0] in _TOPIC_ROOTS657 for t_ in nf)
 
 
 def _rebuild_genres_core(cur, ladders, gmax=6, extra_drop=None, hc=None):
