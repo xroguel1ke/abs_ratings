@@ -38,7 +38,7 @@ def test_title_shop_tails():
     assert c('Apollo 8: The Thrilling Story of the First Mission to the Moon', 'English') == 'Apollo 8: The Thrilling Story of the First Mission to the Moon'
     assert c('Behind the Gates: Series Box Set', 'English') == 'Behind the Gates: Series Box Set'
     assert c('Die drei ??? Kids - Das Hörspiel', 'German') == 'Die drei ??? Kids - Das Hörspiel'
-    assert c('Pride and Prejudice (Annotated)', 'English') == 'Pride and Prejudice (Annotated)'
+    assert c('Pride and Prejudice (Annotated)', 'English') == 'Pride and Prejudice'  # F654: a bracket of one edition word goes (was kept up to F653)
     assert c('Catch-22', 'English') == 'Catch-22'
 
 

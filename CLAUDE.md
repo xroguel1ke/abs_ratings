@@ -758,6 +758,36 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F654 (corpus batch 9, review of 300 never-seen imports review300_g6 / run g6b on the split fresh6, 9 clear errors + 1 lost title outside
+  the sample): (title lost, older F574 path, NEW books) "The New Father: A Dad's Guide to the First Year (New Father Series)" on the
+  UNNUMBERED 'New Father' became "A Dad's Guide to the First Year": own_title_series652 also takes the bracket '<series> Series' / 'The
+  <series> [Series]' and a head with 'The'; unnum_desc_rest654 (RE_DESC_REST654: the rest is a subtitle shape 'A/An/The [1-2 words] Guide /
+  Handbook / Companion / Treasury / Introduction / Primer / Manual / Workbook to/of/for/on ...') sends the title to unnum_prefix_split652 too
+  -> '<name>' + '<rest>' as the EMPTY subtitle ('Wings of Fire' + 'A Guide to the Dragon World', 'The Land of Stories' + 'A Treasury of
+  Classic Fairy Tales'); every other unnumbered prefix cut stays (F574: 'The Sleeping World: ...', 'Star Wars: ...', 'Guts & Glory: ...').
+  (C, NEW-book titles) mojibake654 at the start of title_tail652: UTF-8 read as Latin-1 / cp1252 ('fÃ¼r AnfÃ¤nger', 'Donâ€™t') is decoded
+  back when the whole text re-decodes cleanly ('SÃO PAULO' stays); the F652 code-page map no longer fires after 'Ã' / 'Â' (it made
+  'AnfÃñnger'); own_num_bracket654: a bare '(Book / Buch / Band N)' at the end with the OWN number goes, also when the series name is
+  left ('Die Reise des Wächters (Buch 1)' -> 'Die Reise des Wächters'; title_series_tail's older forms first: 'His Dark Materials: X (Book
+  1)'; two such volumes in one library get F597's ', Vol. N' form); title_tail653: RE_ED_WORD654 a bracket of only edition adjectives
+  ('(Annotated)', '(Illustrated)', '(Revised and Updated)', also after ' : ' - reverses F642 / F644's keep of '(Annotated)') and
+  RE_HOERSPIEL_MID654 the radio-play label bracket in the MIDDLE before ', ' / ': ' / ' - ' ('Die Werkel-Ferkel (Das Original-Hörspiel zur
+  TV-Serie), Folge 2' -> 'Die Werkel-Ferkel, Folge 2'); RE_TAGLINE_BR654 (title_tagline647): ': (<2-8 capitalised words + kind noun>)' goes
+  to the empty subtitle ('Shifter Wolves of Pleasant Valley: (Paranormal Small Town Shifter Romance)'); caps_title654 (new-book path, after
+  Audible's title): an ENGLISH title of 3+ words without any lower-case letter -> title case (acronym list _ACRONYMS654, vowel-less 2-5
+  letter words, Roman numerals II-XX, 'U.S.' forms and words with digits stay; small words lower case inside; 'LinkedIn' & co.
+  _MIXED654); 1-2 word titles ('CATCH-22', 'META') and German titles never. (B) own_label650: '<head>: <own series> -Serie / Reihe / Series
+  N' with the own number (RE_SERTAIL654) -> '' when the head is a genre tagline (RE_TAGHEAD654) or names the series, else the head ('Eine
+  militärische Zombie-Survival-Thriller-Serie: Die Totengräber -Serie 4' -> ''). (G / F) narrators: a name with Audible's ';' inside is split
+  ('Will Damron; Tim Campbell' next to 'Tim Campbell'), narr_list_fix (i) and real_author_filter drop a repeated name (dedup_names654, first
+  place kept); ROLE_CREDIT_RE 'creator' ('Jennifer Beals - creator'); AUTHOR_NO_NAME 'div.' (like 'N.N.': no author when it is the only
+  credit); nonperson_credit: '<words> Series / Reihe' without an Audible author page ('Spencer 100 Quotes Series' - only when a real author
+  remains; as the only credit it stays). (M) RE_MARKET_EDITION643: Audible's typo '(German Editon)' and an unbracketed ' German Edition' at the
+  end of a series name. Not done: 'Lama The Fourteenth Dalai' (no safe general rule for a garbled name order). Library check (snapshot +
+  20261116e, old vs new code, scratchpad b9/libdiff9.py): 0 applied changes - the new title rules fire on library titles only in
+  NEW-book-only paths ('(Unabridged)' brackets the loop already cuts, His Dark Materials '(Book N)' = the older cut's result, 'Iron Gold''s
+  ad subtitle in the new-book subtitle check); Audible's product author list of 'Die unendliche Geschichte' ('Michael Ende' twice) is
+  deduplicated (ABS has him once). tests/test_f654_batch9.py.
   F653 (corpus batch 8, review of 300 never-seen imports review300_g5 / run g5b on the split fresh5, 10 clear errors + 1 lost title outside
   the sample): (title lost, older F574 path) 'Raw: Die Komplette Reihe [Raw: The Complete Series]' on the UNNUMBERED 'Raw (German Edition)'
   became 'Die Komplette Reihe': pack_only653 / RE_PACK_ONLY653 (a text that is only a pack word: 'Die komplette Reihe', 'The Complete

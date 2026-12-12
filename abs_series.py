@@ -466,6 +466,11 @@ def _seq650(q):
     return '-'.join(f"{float(x):g}" for x in p)
 
 
+RE_SERTAIL654 = re.compile(r"(?i)^(?P<h>.+?)\s*(?::|\s[-–]\s)\s*(?P<s>[^:]+?)\s*-?\s*(?:serie|reihe|series|saga)\s+0*(?P<n>\d{1,4}(?:\.\d+)?)$")
+RE_TAGHEAD654 = re.compile(r"(?i)^(?:an?|eine?|the)?\s*(?:[\w'’&-]+\s+){0,6}[\w'’-]*(?:serie|series|reihe|saga|thriller|roman|romance|fantasy|krimi|abenteuer|"
+                           r"adventure|mystery|litrpg)$")
+
+
 def own_label650(sub, series, title=None):
     """F650: the rest of the subtitle when it is (or ends with, in brackets) such an own-series label - '' when nothing is left - else None."""
     s = re.sub(r'\s+', ' ', str(sub or '').replace('\xa0', ' ')).strip()
@@ -475,6 +480,14 @@ def own_label650(sub, series, title=None):
     # 'Legend of the Arch Magus, Books 9-10'; 'Die Wunderfrauen - Hörbuch-Bundle' + 'Wunderfrauen-Trilogie, Band 1 - 3' too)
     pk_ = bool(re.search(r"(?i)\b(?:pack|box(?:ed)?\s*set|boxset|collection|omnibus|bundle|sammelband|gesamtausgabe|books?\s*\d)", str(title or '')))
     if _own_label650(s, own, pk_): return ''
+    # F654 (corpus batch 9, review300_g6 #73 'Eine militärische Zombie-Survival-Thriller-Serie: Die Totengräber -Serie 4' on Die Totengräber #4):
+    # '<head>: <own series> -Serie / Reihe N' with the own number - a genre tagline head goes with it, another head stays
+    if (m4 := RE_SERTAIL654.match(s)) and any(_seq650(m4.group('n')) == _seq650(x['sequence']) and _same_series_name(m4.group('s').strip(' -–'), str(x['name']))
+                                              for x in own):
+        h = m4.group('h').strip(' ,:;-–')
+        hk = f" {' '.join(_w647(h))} "
+        return '' if not h or RE_TAGHEAD654.match(h) or len(re.sub(r'\W', '', h)) < 3 \
+            or any(f" {' '.join(_w647(x['name']))} " in hk for x in own if _w647(x['name'])) else h  # a head naming the series is ad copy
     mb = re.match(r'^(?P<h>.*[^\W_].*?)\s*\((?P<b>[^()]+)\)$', s)
     if mb and mb.group('h').count('(') == mb.group('h').count(')') and (own_variant_label647(mb.group('b'), own) or own_part_label649(mb.group('b'), own)
                                                                          or _own_label650(mb.group('b').strip(), own, pk_)):
@@ -674,7 +687,7 @@ def _n(x): return str(int(x)) if float(x).is_integer() else str(x)
 # - foreword by', 'Franck Gombert - adapted by'), two roles ('editor and translator', 'translator editor'), 'series editor' and a few more
 # roles (director, essay, prologue, epilogue, Einleitung). The degree tokens are case-sensitive (capitalised abbreviations only).
 _ROLE_WORD645 = (r'(?:series\s+)?(?:other|illustrat\w*|illustrations?|translat\w*|edited|editor|editors|introductions?|foreword|afterword|preface|'
-                 r'contributor|adapt\w*|cover\s+\w+|director|essays?|prologue|epilogue|übersetz\w*|übertragen\w*|herausgeb\w*|hrsg\.?|zeichn\w*|'
+                 r'contributor|creator|adapt\w*|cover\s+\w+|director|essays?|prologue|epilogue|übersetz\w*|übertragen\w*|herausgeb\w*|hrsg\.?|zeichn\w*|'
                  r'illustriert\w*|vorwort|nachwort|einleitung|einf(?:ü|ue)hrung|bearbeit\w*)')  # F653: 'Einführung'
 # F652 (corpus batch 7, review300_g4: 'Emily Dickinson - introduction MEd LPC'): mixed-case degrees too (MEd, MSc, MPhil ...)
 _ROLE_TAIL645 = r'(?:\s+by)?(?:\s+(?-i:[A-Z]{2,5}|(?:[A-Z][a-z]{0,2}\.){1,3}|Ph\.?D\.?|Psy\.?D\.?|Jr\.?|Sr\.?|\(Ret\.?\)|MEd|MSc|BSc|MPhil|DPhil|EdD|MDiv|DMin|ThD))*'
@@ -2389,8 +2402,11 @@ def covered_by_series(name, seq, series):
 # F643 (corpus test 2026-12-11, 20,000 Audible books): Audible.de names ~200 series of German editions '<name> (German Edition)' /
 # '[German Edition]' / '( German edition )' (and once '(Danish Edition)') - a shop note of the edition, no part of the name: no library
 # series carries it, German editions of English series share the series name there (Harry Potter, Night Angel, Fractalverse)
-RE_MARKET_EDITION643 = re.compile(r"(?i)\s*[(\[]\s*(?:german|deutsche|english|danish|dutch|french|spanish|italian|swedish|norwegian|polish)\s+edition\s*[)\]]"
-                                  r"|\s*\(\s*german\s*\)\s*$")  # F653 (review300_g5 #255 'A Study in Drowning (German)'): the bare language note at the end
+RE_MARKET_EDITION643 = re.compile(r"(?i)\s*[(\[]\s*(?:german|deutsche|english|danish|dutch|french|spanish|italian|swedish|norwegian|polish)\s+editi?on\s*[)\]]"
+                                  r"|\s*\(\s*german\s*\)\s*$"
+                                  # F654 (review300_g6 #221 'Villains & Virtues (German Editon)', B0B6WQJ66R '... Reiter[The Four Horsemen] German
+                                  # Edition'): Audible's typo 'Editon' and the unbracketed 'German Edition' at the end
+                                  r"|(?<=\S)\s*(?<![\w-])german\s+editi?on\s*$")  # F653 (review300_g5 #255 'A Study in Drowning (German)'): the bare language note at the end
 
 
 def strip_series_format(name):
@@ -3767,7 +3783,8 @@ def leading_editors(names):
 
 # F645 (corpus test 2026-12-11): 'N.N.' (nomen nescio, German shops: 55 of 20,000 books) / 'Unknown' is no author at all; 'Various' is no
 # person either - it goes when a real author remains (an anthology credited only to 'Various' keeps it)
-AUTHOR_NO_NAME = frozenset({'nn', 'unknown', 'unknownauthor', 'nomennescio', 'notspecified',  # F653: 'not specified' (Collins)
+AUTHOR_NO_NAME = frozenset({'nn', 'div', 'unknown',  # F654: 'div.' (divers, German shops) like 'N.N.'
+                            'unknownauthor', 'nomennescio', 'notspecified',  # F653: 'not specified' (Collins)
                             'originalradiobroadcast', 'oldtimeradio'})  # F647: Radio Spirits' credit lines ('Burns & Allen': the only author)
 AUTHOR_PLACEHOLDER = AUTHOR_NO_NAME | {'various', 'variousauthors', 'verschiedene', 'diverse', 'diverseautoren',
                                        'translator', 'translators', 'editor', 'editors', 'illustrator'}  # F652: a bare role word (Beowulf 'translator')
@@ -3851,6 +3868,9 @@ def nonperson_credit(name, publisher=None, series_names=(), noasin=()):
     # Audio / Audiobooks / Studios) - names nobody, like narr_label651 for narrators
     if publisher and (m652 := re.fullmatch(r'(?i)\s*(.+?)\s+(?:audio|audiobooks?|audio\s+books|studios?)\s*', str(name))) \
             and len(plain_key(m652.group(1))) >= 4 and plain_key(publisher).startswith(plain_key(m652.group(1))): return True
+    # F654 (corpus batch 9, review300_g6 #248 'Spencer 100 Quotes Series'): a credit named '<words> Series' without an Audible author page is
+    # a series / brand line, no person (it goes only when a real author remains - as the only credit it stays)
+    if noasin and name_key(name) in {name_key(x) for x in noasin} and re.fullmatch(r"(?i)\S.*\s(?:series|reihe)\s*", str(name)): return True
     if person_like(name): return False
     if publisher and plain_key(name) == plain_key(publisher): return True
     # F647 (corpus batch 3: 'Artful Doodlers Ltd.', 'DK Verlag' of 'Dorling Kindersley Verlag'): a company form at the end, or the publisher

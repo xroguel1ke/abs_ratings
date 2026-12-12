@@ -94,7 +94,7 @@ def test_title_edition_and_translation_cut():
     assert c("Hunters Entscheidung [Hunter's Decision]", 'English') == "Hunters Entscheidung [Hunter's Decision]"
     assert c('Mimic & Ich: Ein LitRPG Abenteuer [Mimic & Me: A LitRPG Adventure]', 'German') == 'Mimic & Ich: Ein LitRPG Abenteuer'
     for t in ('Was ist Materie? [Originaltonaufnahmen 1949/1952]', 'Die drei ??? und das versunkene Schiff [Kopfhörer-Hörspiel]',
-              'Dunkle Psychologie Komplettset [9-in-1]', 'The Complete Plays of Aeschylus (Annotated)', 'A Tale of Two Cities [Tantor]',
+              'Dunkle Psychologie Komplettset [9-in-1]', 'A Tale of Two Cities [Tantor]',
               'Defiance (Rewrite)', 'We Are Legion (We Are Bob)'):
         assert c(t, 'German' if '[' in t and 'Tantor' not in t else 'English') == t
     assert 'title_edition_cut639(fmt0_(x), meta.get' in SRC
