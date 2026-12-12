@@ -130,7 +130,7 @@ def test_f557_guard_one_word_head():
 def test_wiring_last_step_and_locks():
     i_lock = SRC.index("                    if 'lock_title' not in tags:\n                        cur_t = abs_updates.get('title', title) or ''")
     i_pad = SRC.index('pad_t = unpad_title_number(new_t, ser_now) if lib_ok_ and new_t else new_t')
-    i_tail = SRC.index('lbl_t = title_series_tail(new_t, ser_now, aud_title) if lib_ok_ and new_t else None')
+    i_tail = SRC.index('lbl_t = title_series_tail(new_t, ser_now, aud_title, new650=recent_) if lib_ok_ and new_t else None')  # F650
     i_vol = SRC.index('and (vol_t := label_title_volume(new_t, ser_now, aud_title, ')
     i_csl = SRC.index("new_s = _csl(cur_s, abs_updates.get('series') or meta.get('series') or [], meta.get('language') or lang)")
     assert i_lock < i_pad < i_tail < i_vol < i_csl  # F559 / F560 in the lock_title block of the last title step

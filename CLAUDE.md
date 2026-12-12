@@ -758,6 +758,42 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F650 (corpus batch 5, review of 300 never-seen imports review300_g2 / run g2b on the split fresh2, 29 clear errors): (B, own series)
+  abs_series.own_label650 (via sub_new647: Audible's and the file tag's subtitle of a NEW book) also reads the own label with the own number
+  INSIDE the name ('Perry Rhodan Silber Edition 26. Der 5. Zyklus. Die Meister der Insel' on '... Edition. Der 5. Zyklus. Die Meister der
+  Insel' #26), a spaced range ('Perry Rhodan, Band 2960 - 2969'; NOT on a pack title - F80 keeps 'Wunderfrauen-Trilogie, Band 1 - 3' on
+  'Die Wunderfrauen - Hörbuch-Bundle' like the library's Arch Magus packs), a kind word after it ('Die Origin-Trilogie Band 3. Roman'),
+  'Band N der ... Reihe um <own name's last word>' ('... Krimi-Reihe um Kommissar Oppenheimer' on 'Ein Fall für Kommissar Oppenheimer' #9)
+  and such a label in a bracket at the end ('Epic LitRPG Boxset (Die Welt aufleveln Boxset 1)': with a pack line before it all goes).
+  (B, NEW books without any series) noseries_label644 -> _noser650: '<Name> N' alone (Audible.de's series slot, also with its English
+  '[... N]'; 1-6 words, N 1-99, no age / measure word before N: 'Erotische Kurzgeschichten ab 18', 'After 50', 'Formula 1', 'Staffel 1'),
+  '<Name> #N' (2+ words, not 'Bestseller #1') - both fill the empty series field - and ' - <Name> Serie' at the end of a real subtitle (only
+  the line goes). desc_series650: a label 'name' that only describes the series ('Viktorianische Mystery-Krimireihe', 'Cozy Mystery
+  Series') fills nothing. (C) titles: rest_not_name650 guards the own-series cuts in FRONT (title_series_tail's front patterns,
+  own_num_prefix649): more than 12 words, a comma list, 'Aus der Welt von / from the world of', LitRPG / GameLit / Isekai / progression
+  fantasy -> no cut; own_label_split650 then keeps '<series> <N>' as the title and moves the rest to the EMPTY subtitle ('Manifesting Money
+  Hypnosis 4' + the ad copy, 'Zoe & Glico 1' + 'Aus der Welt von ...'). The F647 tagline move also runs when Audible's subtitle is only a
+  label the new-book path drops ('Spark the Flames: A Romantasy' + 'Secret of the Syphon, Book 1'; Romantasy is a kind word now), and takes
+  an article-less KDP tagline followed by the own series in brackets ('No Hard Contact: MM Rugby Sports Romance (Pacific Rugby Hearts)').
+  title_series_tail(new650=recent_), NEW books only (library 5 titles would change, e.g. 'Homeland: Legend of Drizzt', 'Shifting Tides:
+  Painting the Mists' - not applied): the own series' FULL name as a ': ' tail of 3+ words ("Prime Shot: Patricia Fisher: Ship's
+  Detective"; not when the head is the series' bracket alias: 'Captured in Marriage: Gebunden an den Fae [Captured in Marriage]') and in
+  a bracket without number at the end. title_shop_cut644: '. Eine <words> Serie / Reihe', '. Nach einer Idee von <name>' (' - Auris' of
+  #155 stays: no rule knows a parent series), 'Revised Edition' after '? ' too. (E) strip_series_format: 'ARCHIVED / DELETED / DUPLICATE /
+  DO NOT USE' in front, '®' / '™' before ':' leaves no space. (F) nonperson_credit: a degree alone ('MA', 'PhD', 'M.D.') is no author (only
+  when a real author remains). (G) narrators: narr_role650 strips '-Contributor' / '(introduction)' / '(foreword)' (Audible's list and, with
+  lib_ok_, the book's list); NARR_NONPERSON647 += 'div.' / 'Diverse' / 'Verschiedene' (+ ' Sprecher'); narrator_canonical never picks a
+  spelling with words glued together ('GillMills' of 'Gill Mills'; letters-only parts of 3+: 'J.R.R.', 'DeVito', 'Zettelmeier-Jürga' stay
+  a matter of the count). (H) memoir_majority650 (_rebuild_genres_core): 2+ Biographies & Memoirs ladders + ONE fiction ladder on a genre
+  shelf (not Literature & Fiction - 'Becoming Benedict Arnold' is a novel - and not an audience root) -> the fiction ladder is a
+  cross-listing ('Aschennutte': Thriller -> Biographies & Memoirs ...); keep_dropped_genre643's last resort: a 'Literature & Fiction'
+  ladder that gave nothing else gives 'Literary Fiction' (#134 'Belletristik > Freundschaft', 'Literature & Fiction > Classics' with
+  Classics dropped on purpose; not 'Genre Fiction > Urban', F423). Library check (snapshot +
+  20261116e, old vs new code per rule, scratchpad b5/libdiff.py + gharness.py): 0 changes in every rule the library runs (genres 0 / 3619,
+  titles, series names, authors, narrators); the new-book-only subtitle rule would match 61 library subtitles - all 61 get the same result
+  from clean_series_label_subtitle (the library rule) - and the new-book title tails 5 titles (above). Not done: #36 / #239 bare
+  brackets / lines without a number, #19 / #220 / #240 keyword brackets, #80 Part number, #89 '<series>: <name> Book N: <tail>'.
+  tests/test_f650_batch5.py.
   F649 (corpus batch 4, review of 300 never-seen imports review300_f1 / run f2 on the split fresh1, 27 clear errors; all categories): (B, NEW
   books without any series) abs_series.noseries_label644 also takes 'Untouched Vol 4 of 6', 'Book 12 of the Nicholas Cruwys Naval Series'
   (RE_NOSER_OF649), 'A Beauregard the Monster Hunter Collection' (RE_NOSER_A649: article + 2+ capitalised words + Collection / Series, no

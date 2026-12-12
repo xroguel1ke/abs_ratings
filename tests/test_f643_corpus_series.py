@@ -161,7 +161,7 @@ def test_keep_dropped_genre_when_nothing_left():
     assert S.rebuild_genres(['Audiobook'], [['Literature & Fiction', 'Genre Fiction', 'Family Life']], 6, set()) == ['Family Life']  # block list: last resort
     assert S.rebuild_genres(['Audiobook'], [['Literature & Fiction', 'Genre Fiction', 'Urban']], 6, set()) == ['Audiobook']  # F423 context: no Urban Fantasy
     # a genre removed on purpose never comes back (F87: Classics on a modern book)
-    assert S.rebuild_genres(['Audiobook'], [['Literature & Fiction', 'Classics']], 6, {'classics'}) == ['Audiobook']
+    assert S.rebuild_genres(['Audiobook'], [['Literature & Fiction', 'Classics']], 6, {'classics'}) == ['Literary Fiction']  # F650: the root's genre, never Classics
     # books with a real genre are unchanged
     assert S.rebuild_genres(['Audiobook'], [['Science Fiction & Fantasy', 'Fantasy', 'Epic'], ['Literature & Fiction', "Women's Fiction"]], 6, set()) \
         == S._rebuild_genres_core(['Audiobook'], [['Science Fiction & Fantasy', 'Fantasy', 'Epic'], ['Literature & Fiction', "Women's Fiction"]], 6, set())
