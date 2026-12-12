@@ -758,6 +758,52 @@ Data folder (`DATA_DIR`, container `/config` = `/mnt/user/appdata/audiobookshelf
   'subtitle names the series' needs no 2+ other content words; volume words in the series' own form ('Bibi Blocksberg, Folge 2: ...',
   '<series>, Vol. 9' on #9, 'Volume 2 of 2'), Audible's split / pack / date brackets and brackets of the series name are fine; an author
   in the title only in folder / tag forms ('Author - Title', 'Title (Author)'). tests/test_f642_corpus_titles.py.
+  F659 (corpus batch 14, review of 300 never-seen imports review300_g11 / run g11b on the split fresh11, 4 clear errors + ~16 outside the
+  sample; plus the user's first run over the 'Non-Fiction Audiobooks' library, 73 books, review scratchpad nf/review_nf.md): (B, NEW books)
+  label659: a series label whose NAME differs from the own series only by kind words is the own label - a genre-tag bracket after it
+  ('Deepest Dungeon, Book 1 (LitRPG)', RE_TAG_BRACKET659), a leading article / trailing 'Series / Saga / Thriller / Mystery / Novel / Files /
+  Case' (key659: 'In Darkness Series, Book 3' on 'In Darkness', 'A DC Ruth Hunter Murder Case Book 2' on '... Murder Files'), the own series
+  again in a bracket ('A Jonathan Hunt Thriller, Book 8 (Jonathan Hunt Thriller Series)'), 'Vol N of M', the part after ': ' of the series
+  name ('Guardians Book 4' on 'Wrecked: Guardians'); Audible's EMPTY sequence takes the label's number (label_num659, series step F653 block:
+  'In Darkness' #3); '<own series> [English label bracket with the own number]' ('Die Allianz [The Alliance, Book 4]'). (C, NEW books)
+  title_label659 / folge659 at the END of title_series_tail(new650) - only after every older rule declined: '<X> (<X> N)' when X IS the series
+  name ('The Verdant Cage (The Verdant Cage 1)'), ': <label659 label>' / '(<label659 label>)' with title_form (no 'Vol. N', no plain '<series>,
+  Book N' - library check: 'Casual Farming: Sowing Season, Book 1', 'Theft of Decks 3: Theft of Decks, Book 3', 'Forge of Destiny: Volume 2',
+  'Reborn as a Space Mercenary: ... Vol. 6' stay), a bare ': Book N' with the own number after a 2+ word head that is no series name ('Girl
+  out of Time: Book 3'); Audible.de's radio-play sub-series forms ('Bibi Blocksberg, Bibi erzählt, Folge 13: X' on 'Bibi Blocksberg erzählt -
+  Kurzhörspiel' #13.1-3, 'Benjamin Blümchen, Benjamin Minis, Folge 1: X', '<head>: X (Folge 8)' with the own number). title_tail653:
+  RE_DE_EDITION659 ('... DIE OFFIZIELLE DEUTSCHE AUSGABE – ein NETFLIX-Original', '(Hörbuch)'). (E, NEW books) series_name_fix659: 'The Die
+  Allianz' -> 'Die Allianz', a name cut after an article / preposition -> the label's full name ('Die Besessenheit des [Fae's Captive]' +
+  'Die Besessenheit des Fee 1' -> 'Die Besessenheit des Fee'), an internal id ('BK_EWUK_000022') -> no series. (D) shop_cut642: RE_BLURB659
+  ('Der mitreißende Roman der Musiker Jan Müller (Tocotronic) und Rasmus Engler') and RE_BESTSELLER_TAIL659 ('Eine ... Liebesgeschichte in der
+  Provence – der große Sommerbestseller'). (H) kids_xlist659 (audible_result): a children's FICTION shelf as the only fiction ladder next to
+  3+ adult non-fiction ladders from 2+ roots (2 were not enough: the horse-school novel 'Septembersturm'; parenting / relationships / education roots do not count: children's books are cross-listed
+  there - 'Wenn die Wut brüllt') and no child word in title / subtitle is left out ('Dog Training Book Bundle for Pack Leaders'); comedian
+  memoirs: a bare 'Biographies & Memoirs' root next to the stand-up shelf as the only fiction ladder stays (audible_result) and 'Comedy & Humor >
+  Biographies & Memoirs' is read as that root (comedy_memoir658: 'Sidesplitter', 'Lucky Loser'). (L) find_author_fixes: a CamelCase pen name
+  wins over its flattened case twin ('TheFirstDefier' over 'Thefirstdefier'; 'deGrasse' / 'DeGrasse' unchanged), HONORIFIC659_RE drops 'Dr' /
+  'Dr.' in front of a 2+ word name ('Dr. Nadine Burke Harris'; 'Dr. Seuss' stays). NON-FICTION RUN (more conservative, library):
+  unconfirmed659: a matched product that names neither an author nor a narrator of the book (none at all: #40 'The World Is on Fire', certainty
+  35) only FILLS cover / description / genres, never replaces them; other_rec659: the cover of another recording (runtime > EDITION_FILL_MIN
+  off and not same_recording_loose: #45 'What If? 10th Anniversary', Nexus 24 min) only fills an empty cover (the audio-ISBN fallback already
+  needed +-2 min); a DIFFERENT ASIN in the ISBN field is kept and goes to the review list as ASIN candidate when the product is unconfirmed
+  (#40 'B0F7FJ8XLW' was deleted); folder_lead659: the author order never moves the book's author folder name off first place (#34 Origins);
+  publisher_credit: 'The Great Courses' / 'The Teaching Company' are no person (#16, when a real author remains); manage_tags: a tag that is a
+  category name of ANY book's ladders goes when it has 2+ words ('Machine Theory & Artificial Intelligence', 'Public Policy'), a one-word one
+  ('Animals', 'Linguistics') only with another copied category of the book in the same pass; hc_acceptable: an English title-search hit of a
+  matching author whose main title (before ': ') is exactly ours (no ': ' in ours, no '/' bundle after it) scores 0.9 (#53 'Nature's Last
+  Dance'; the hand-checked Hardcover batches 49-51 replayed offline: unchanged - German hits like 'So dunkel der Wald: Thriller' would be new,
+  left out); 'A Very Short Introduction' (RE_VSI_SUB659) as subtitle of a book without any series -> unnumbered series 'Very Short
+  Introductions' (#41, #66; Hardcover's VSI number fills it later), the subtitle stays; publisher_collection659 (VSI, Penguin / Oxford classics,
+  or 100+ numbers wide with < 1/10 held) has no gaps in the library report / missing volumes (~740 VSI 'gaps') and is no series for
+  series_genre_fill (the corpus gave VSI 'Cosmology' 'Philosophy' from the collection's majority); the subtitle log says
+  'the subtitle repeats the title' (#4). Not done: #11 'History' lost (F646 keeps History only under Audible's History root - by design), a sibling
+  edition search for #45 (only the cover gate). Library check (snapshot + 20261116e, old vs new code, scratchpad b14/libdiff14.py +
+  libchk2.py: audible_result ladders + rebuild_genres on the library products, find_author_fixes, manage_tags, report gaps; tools/lib_check.py):
+  library paths 0 title / subtitle / series / author / genre changes; 1 tag ('Women's Fiction' on The Return of the King, old snapshot only);
+  conservative only: the other-recording cover gate holds 76 books (70 in 20261116e) whose ASIN's runtime is > 10 min off, the folder-author
+  guard keeps Casual Farming 1-3 in folder order; no library book has an unconfirmed product or a second ASIN in the ISBN field with one.
+  tests/test_f659_batch14.py.
   F658 (corpus batch 13, review of 300 never-seen imports review300_g10 / run g10b on the split fresh10, 4 clear errors - all German - + ~17
   outside the sample; NEW books only unless noted): (C) title_series_tail(new650): '<own series> <own N>: <rest>' where the rest IS the own
   series name keeps the rest ('Was perfekt war 1: Was perfekt war' -> 'Was perfekt war'; only the bare '<series> N' head - 'X: Volume 1: X'

@@ -178,6 +178,14 @@ RE_BLURB658 = re.compile(r"(?i)^(?:[\wäöüß-]+(?:\s*,\s*[\wäöüß-]+){0,4}(
                          r"|^(?:der|ein)\s+(?:neue\s+)?[\wäöüß-]*roman\s+(?:der|des)\s+[»«„“\"][^»«„“”\"]{2,80}[«»“”\"]-(?:autorin|autors?)\s*\.?$")
 RE_AWARD_LINE658 = re.compile(r"(?i)^\W*(?:(?:auf\s+der\s+)?(?:long|short)-?list(?:e)?|gewinner(?:in)?|nominiert(?:\s+f(?:ü|ue)r)?|preistr(?:ä|ae)ger(?:in)?|"
                               r"ausgezeichnet\s+mit)\s+(?:de[snmr]\s+)?(?:[\wäöüß-]+\s+){0,3}?[\wäöüß-]*(?:buchpreis|literaturpreis|preis)(?:es|s)?\s*(?:(?:19|20)\d\d)?\W*$")
+# F659 (corpus batch 14, review300_g11 outside the sample): more German blurb lines as the WHOLE subtitle - 'Der mitreißende Roman der
+# Musiker Jan Müller (Tocotronic) und Rasmus Engler' (the novel OF the book's own people: musicians, actors, presenters ...) and a line
+# that ends as its own advert 'Eine bewegende und berührende Liebesgeschichte in der Provence – der große Sommerbestseller'
+RE_BLURB659 = re.compile(r"(?i)^(?:der|ein)\s+(?:[\wäöüß-]+\s+){0,2}?[\wäöüß-]*roman\s+(?:der|des|von)\s+(?:(?:bekannten|beiden|erfolgreichen)\s+)?"
+                         r"(?:musiker(?:in|innen)?|s(?:ä|ae)nger(?:in|innen)?|schauspieler(?:in|innen)?|moderator(?:in|en|innen)?|comedians?|kabarettist(?:in|en)?|"
+                         r"journalist(?:in|en)?|rapper(?:in)?|youtuber(?:in)?|podcaster(?:in)?)\s+[A-ZÄÖÜ].{2,100}$")
+RE_BESTSELLER_TAIL659 = re.compile(r"(?i)^(?:eine?|der|die|das)\s.{10,120}?\s[-–]\s+(?:der|die|das)\s+(?:gro(?:ß|ss)e\s+|neue\s+|internationale\s+)?"
+                                   r"(?:sommer-?|jahres-?|spiegel-?|nummer-?1-?)?bestseller(?:\s+(?:aus|von)\s+.{2,40})?\s*$")
 
 
 def shop_cut642(sub, lang=None):
@@ -213,6 +221,7 @@ def shop_cut642(sub, lang=None):
     if s and (c_ := RE_EDITION_TAIL642.sub('', s).strip(' ,:-–')) and len(c_) >= 3: s = c_
     if s and (c_ := RE_PRESS_QUOTE655.sub('', s).strip(' ,:-–')) != s and len(c_.split()) >= 2: s = c_  # F655
     if s and (RE_BLURB658.match(s) or RE_AWARD_LINE658.match(s)): s = ''  # F658
+    if s and (RE_BLURB659.match(s) or RE_BESTSELLER_TAIL659.search(s)): s = ''  # F659
     return s if s != re.sub(r'\s+', ' ', str(sub or '')).strip() else sub
 
 
@@ -803,6 +812,20 @@ def parse_seq(seq):
     return float(m.group()) if m else None
 
 
+# F659 (Non-Fiction run 2026-12-12: the library report listed ~740 'missing' volumes of 'Very Short Introductions' 52-87, 89, ... 739-756):
+# a publisher's numbered collection is no series you complete - its gaps are not reported. By name (Very Short Introductions, the Penguin /
+# Oxford classics lines, Great Courses) or by numbers: 100+ numbers wide and the library holds less than a tenth of them
+RE_PUB_COLLECTION659 = re.compile(r"(?i)^\s*(?:very\s+short\s+introductions?|oxford\s+very\s+short\s+introductions?|penguin\s+(?:modern\s+)?classics|"
+                                  r"penguin\s+great\s+ideas|oxford\s+world'?s\s+classics|the\s+great\s+courses|great\s+courses|"
+                                  r"for\s+dummies|a\s+very\s+short\s+introduction)\s*$")
+
+
+def publisher_collection659(name, nums=()):
+    if RE_PUB_COLLECTION659.match(str(name or '')): return True
+    ns = sorted({int(n) for n in nums or () if n is not None})
+    return len(ns) >= 2 and ns[-1] - ns[0] >= 100 and len(ns) * 10 < ns[-1] - ns[0] + 1
+
+
 def fmt_seqs(nums):
     """[1,2,3,5,6,7] -> '1-3, 5-7'"""
     nums = sorted(set(nums))
@@ -836,6 +859,9 @@ ROLE_CREDIT_RE = re.compile(r'(?:\s+[-–—]\s+(?:\S.*?\s+[-–—]\s+)?(' + _R
 
 
 CREDIT_PREFIX_RE = re.compile(r'^\s*(?:(?:written|read|narrated)\s+)?by\s*:\s*|^\s*(?:von|author|autor(?:in)?)\s*:\s*', re.I)
+# F659 (Non-Fiction run 2026-12-12 #12 'Dr Paul Goldsmith', #16 'Dr. Elen Feuerriegel'; review300_g11 #41 'Dr. Nadine Burke Harris'): the doctor
+# title in front of a full name is no part of it (2+ words must remain: 'Dr. Seuss' stays)
+HONORIFIC659_RE = re.compile(r'^\s*Dr\.?\s+(?=[A-Z]\S*\s+\S)')
 
 def is_role_credit(name): return bool(name and ROLE_CREDIT_RE.search(name))
 
@@ -1408,12 +1434,17 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
     for key, spellings in count.items():
         for sp in spellings:
             bare = CREDIT_PREFIX_RE.sub('', sp).strip()
+            bare = HONORIFIC659_RE.sub('', bare).strip()  # F659
             if bare != sp and len(bare.split()) >= 2 and not kept_apart(decisions, 'author', '', sp, bare):
                 fixes[sp] = bare
     for key, spellings in count.items():
         if len(spellings) < 2: continue
         # the spelling WITH accents wins over the accent-less one ('Gablé' over 'Gable': the accent is information), then the most used one
-        canon = sorted(spellings.items(), key=lambda x: (0 if fold_accents(x[0]) != x[0] else 1, -x[1], x[0]))[0][0]
+        # F659 (review300_g11 #50, 'TheFirstDefier' -> 'Thefirstdefier'): a CamelCase pen name wins over its flattened case-only twin
+        # ('Thefirstdefier' = the same word with the inner capitals lost) - the capitals are information like accents
+        flat_ = lambda sp: not re.search(r'[a-z][A-Z]', sp) and any(o_ != sp and o_.lower() == sp.lower() and re.search(r'[a-z][A-Z]', o_) and sum(c.isupper() for c in o_) > sum(c.isupper() for c in sp)
+                               for o_ in spellings)
+        canon = sorted(spellings.items(), key=lambda x: (0 if fold_accents(x[0]) != x[0] else 1, 1 if flat_(x[0]) else 0, -x[1], x[0]))[0][0]
         for sp in spellings:
             if sp != canon and sp not in fixes and not kept_apart(decisions, 'author', '', sp, canon):
                 fixes[sp] = canon
@@ -2196,6 +2227,27 @@ def nf_majority656(ladders, text='', summary='', lang='', subtitle=None):
     return ladders
 
 
+# F659 (corpus batch 14, review300_g11 #181 'Dog Training Book Bundle for Pack Leaders': "Children's Audiobooks > Animals & Nature > Animals >
+# Dogs" first, then three ADULT non-fiction ladders - Home & Garden > Pets & Animal Care, Science > Animals, Outdoors & Nature - ended as
+# 'Children's Audiobooks' only): the children's FICTION shelf as the book's only fiction ladder made every adult ladder a topic. With 3+ adult
+# non-fiction ladders and no child word in title / subtitle the children's shelf is a cross-listing and is left out. Real children's books
+# name their audience ('Baseball IQ for Kids and Teens') or have one adult ladder at most ('Earth in Flames').
+RE_KID_WORDS659 = re.compile(r"(?i)\b(?:kids?|children'?s?|child|kinder[n]?|kinderbuch|jugend\w*|teens?|teenager[s]?|toddlers?|bab(?:y|ies)|preschool\w*|"
+                             r"kindergarten|bedtime|picture\s+books?|ages?\s+\d|ab\s+\d+\s+jahren?|grades?\s+\d|boys?|girls?|m(?:ä|ae)dchen|jungen)\b")
+
+_KIDS_XLIST659 = frozenset({'Relationships, Parenting & Personal Development', 'Parenting & Families', 'Education & Learning'})
+
+def kids_xlist659(ladders, text=''):
+    lads = [l_ for l_ in ladders or [] if l_]
+    fic = [l_ for l_ in lads if fiction_ladder646(l_)]
+    if len(fic) != 1 or GENRE_TOP.get(str(fic[0][0] or '').strip()) != "Children's Audiobooks": return ladders
+    # the parenting / relationships shelf is where children's books are cross-listed ('Wenn die Wut brüllt': Kinder im Schulalter, Beziehungen)
+    nf = [l_ for l_ in lads if not fiction_ladder646(l_) and len([x for x in l_ if str(x or '').strip()]) >= 2 and str(l_[0] or '').strip() not in GENRE_TOP
+          and str(l_[0] or '').strip() not in _KIDS_XLIST659]
+    if len(nf) < 3 or len({str(l_[0]).strip() for l_ in nf}) < 2 or RE_KID_WORDS659.search(str(text or '')): return ladders
+    return [l_ for l_ in ladders if l_ is not fic[0]]
+
+
 def theme_last657(ladders):
     """F657: the theme root's 'LGBTQ+ > Parenting & Families' ladder (Audible's catch-all for LGBTQ+ self-help: dating guides,
     affirmations, detransition guides) goes behind the book's other ladders, so their leaves only fill free places ('Dating Guide for Gay Men': Self-Esteem; Love,
@@ -2225,10 +2277,15 @@ def comedy_memoir658(ladders):
     reading (measured: 'Snowed in with My Fake Date Boss' lost Romance when the shelf was non-fiction everywhere). Ladders as given otherwise."""
     if not ladders: return ladders
     pa_ = lambda l_: [str(x or '').strip() for x in l_ or [] if str(x or '').strip()] == ['Comedy & Humor', 'Performing Arts']
+    orig_ = ladders
+    # F659 (review300_g11 F658 check, 'Lucky Loser'): Audible's 'Comedy & Humor > Biographies & Memoirs' shelf next to the stand-up shelf is the
+    # memoir ladder (read as the bare root); a bare root ladder (audible_result keeps it next to the stand-up shelf, F659) counts as well
+    cbm_ = lambda l_: [str(x or '').strip() for x in l_ or [] if str(x or '').strip()] == ['Comedy & Humor', 'Biographies & Memoirs']
+    if sum(1 for l_ in ladders if pa_(l_)) == 1 and any(cbm_(l_) for l_ in ladders): ladders = [['Biographies & Memoirs'] if cbm_(l_) else l_ for l_ in ladders]
     pas = [l_ for l_ in ladders if pa_(l_)]
     rest = [l_ for l_ in ladders if l_ and not pa_(l_)]
     if len(pas) != 1 or not any(str(l_[0] or '').strip() == 'Biographies & Memoirs' for l_ in rest) or any(fiction_ladder646(l_) for l_ in rest):
-        return ladders
+        return orig_
     return rest + [['Arts & Entertainment', 'Performing Arts']]
 
 
@@ -2382,10 +2439,12 @@ def series_genre_fill(ctx, records):
     from collections import Counter
     abs_update, dry = ctx['abs_update'], ctx['dry_run']
     gmax = int(ctx.get('genre_max') or 6)
+    # F659: a publisher's collection ('Very Short Introductions': Cosmology, Ecology ... got 'Philosophy' from the collection's majority) is no
+    # series whose volumes share genres
     by_series = defaultdict(list)
     for r in records:
         for x in r['series']:
-            if x.get('name'): by_series[(r['lib'], series_key(x['name']))].append(r)
+            if x.get('name') and not RE_PUB_COLLECTION659.match(str(x['name'])): by_series[(r['lib'], series_key(x['name']))].append(r)
     changed, orig = 0, {id(r): list(r['genres']) if isinstance(r.get('genres'), list) else None for r in records}
     lads_all = ctx.get('genre_ladders') or {}
     drops = ctx.get('genre_drops') if isinstance(ctx.get('genre_drops'), dict) else None
@@ -2905,6 +2964,11 @@ def manage_tags(ctx, records):
         for lad in ((v_.get('ladders') if isinstance(v_, dict) else v_) or []):
             lad_names.setdefault(k_, set()).update(genre_key(n if isinstance(n, str) else (n or {}).get('name') or '') for n in lad or [] if n)
     known.discard('')
+    # F659 (Non-Fiction run 2026-12-12: 'Machine Theory & Artificial Intelligence', 'Astronomy & Space Science', 'Public Policy', 'Earth
+    # Sciences', 'Linguistics', 'Animals' stayed as tags - names of Audible's category ladders, but not of THIS book's current ladders): a
+    # tag that is a category name of ANY book's ladders goes when it has 2+ words (an Audible category name, no tag of yours), a one-word
+    # one ('Animals', 'Linguistics') only together with another copied category of the same book in the same pass
+    glob_lad659 = set().union(*lad_names.values()) - {''} if lad_names else set()
     tdrops = {k: {str(x).lower() for x in v} for k, v in (ctx.get('user_tag_drops') or {}).items() if v}  # F351: tags you removed
     changed = 0
     for r in records:
@@ -2917,6 +2981,11 @@ def manage_tags(ctx, records):
                 # a theme copied into the tags stays a theme tag (F351: not one you removed; F425: 'Magic' goes)
                 if (tt := tag_theme(t)) and tt not in new and tt.lower() not in tdrops.get(f"{r['lib']}_{r['id']}", ()): new.append(tt)
             else: new.append(t)  # the user's own tag
+        # F659: Audible category names of other books' ladders (see glob_lad659)
+        cat659_ = [t for t in new if t in cur and not t.startswith('lock_') and t not in managed and genre_key(t) in glob_lad659 and not tag_theme(t)]
+        copied659_ = any(t not in new and (genre_key(t) in known or genre_key(t) in lad_names.get(f"{r['lib']}_{r['id']}", ())) for t in cur)
+        drop659_ = [t for t in cat659_ if len(re.findall(r'[^\W\d_]+', t)) >= 2 or copied659_ or any(len(re.findall(r'[^\W\d_]+', x)) >= 2 for x in cat659_)]
+        new = [t for t in new if t not in drop659_]
         new = list(dict.fromkeys(new))  # once each ('Dragons' from the book step and from a theme genre)
         for tt in sorted(r.get('_themes') or ()):
             if tt not in new and tt not in NO_THEME_TAGS and tt.lower() not in tdrops.get(f"{r['lib']}_{r['id']}", ()): new.append(tt)  # F351, F425
@@ -4240,7 +4309,7 @@ def build_report(ctx, records, merges, rejected, extra):
         nums = sorted({int(n) for n in (parse_seq(q) for _, q in entries) if n is not None and float(n).is_integer()}
                       | {x for _, q in entries if (m_ := re.fullmatch(r'\s*(\d+)\s*-\s*(\d+)\s*', str(q or ''))) and int(m_.group(1)) < int(m_.group(2)) <= int(m_.group(1)) + 20
                          for x in range(int(m_.group(1)), int(m_.group(2)) + 1)})  # F311: packs '1-2', '3-4' are no gaps
-        if len(nums) >= 2:
+        if len(nums) >= 2 and not publisher_collection659(name, nums):  # F659: no gaps of a publisher's collection (VSI)
             missing = [x for x in range(nums[0], nums[-1] + 1) if x not in nums]
             if missing: gaps.append({'series': name, 'have': fmt_seqs(nums), 'missing': fmt_seqs(missing)})
         for r, q in entries:
