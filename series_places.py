@@ -10,7 +10,7 @@ _CORE = {'the', 'trilogy', 'series', 'saga', 'novels', 'books', 'cycle', 'duolog
 _VOLT = re.compile(r'(?i)^(\S.{2,60}?)\s*[,:]?\s+(?:volume|vol\.?|band)\s*0*(\d{1,2})$')
 _OMNI = re.compile(r'(?i)\bomnibus\b|\b(?:second|third|fourth|fifth) volume of (?:the|his|her) (?:author.s )?(?:definitive|collected|complete)')
 RE_INT = re.compile(r'[1-9]\d*')
-OWN_SERIES2410 = False  # True: a sub-series also goes behind a series you set by hand (29 Drizzt audiobooks, 2026-11-30). False: such a book, its other edition and the whole sub-series it belongs to stay as they are
+OWN_SERIES2410 = True  # True (owner, 2026-12-26): a sub-series also goes behind a series you set by hand (29 Drizzt audiobooks, 2026-11-30); that series and its number stay. False: such a book, its other edition and the whole sub-series it belongs to stay as they are
 DAY2410, LATER2410 = 40, 8  # books of the stock in 24 hours, all rules of series_proofs1610 together (the brake stops at 40); the last 8 are kept for the pairs a new book moves (F2411)
 
 
@@ -57,9 +57,9 @@ def labels(r):
     return out
 
 
-def label_of(sub, added):
-    """The subtitle is only the label of the sub-series that stands in the series field now ('Forgotten Realms: The Sellswords, Book 1' beside 'The Sellswords' #1). added: (name, number)"""
-    l = label2381(re.sub(r'\bBook (I{1,3})$', lambda m: f'Book {len(m[1])}', str(sub or '').strip())); return bool(l) and number(l[1]) == added[1] and (alike(last(l[0])[1], added[0]) or alike(l[0], added[0]))
+def label_of(sub, added, main=''):
+    """main: the book's number in the main series ('Light of Terra, Book 4' beside 'Light of Terra' #1 and The Duchy of Terra #4). The subtitle is only the label of the sub-series that stands in the series field now ('Forgotten Realms: The Sellswords, Book 1' beside 'The Sellswords' #1). added: (name, number)"""
+    l = part2643(re.sub(r'\bBook (I{1,3})$', lambda m: f'Book {len(m[1])}', str(sub or '').strip())); return bool(l) and number(l[1]) in (added[1], main or added[1]) and (alike(last(l[0])[1], added[0]) or alike(l[0], added[0]))
 
 
 def fits(t, own):
@@ -84,6 +84,44 @@ def units2410(more, rows):
     for k, x in more.items():
         u = {j for i in (k, *x.get('with', ())) if i in rows for j in one[rows[i]['w']]}; near = [y for y in out if y & u]; out = [y for y in out if not y & u] + [u.union(*near)]
     at = lambda k: next(((n.lower(), float(q)) for n, q in more[k]['ser'] if n not in more[k]['sub'] and re.fullmatch(r'\d+(?:\.\d+)?', q)), ('~', 0.0)); return [sorted(u) for u in sorted(out, key=lambda u: (min(map(at, u)), min(u)))]
+
+
+def stands2649(meta):
+    """F2649: the sub-series the subtitle names stands in the series field (written in an earlier run that kept the subtitle, or by hand)."""
+    ser = [(str(x.get('name') or ''), number(x.get('sequence'))) for x in (meta or {}).get('series') or [] if isinstance(x, dict)]
+    return any(label_of((meta or {}).get('subtitle'), y, z[1]) for y in ser for z in ser if z is not y)
+
+
+def part2643(t):
+    """label2381, and 'Part n' behind a name that says it is a series ('Chainfire Trilogy, Part 1', not 'The Half-Elf Demigod Part II')."""
+    m = re.match(r'(?i)^(\S[^:;()]{2,80}\b(?:trilogy|duology|quartet|saga|cycle|series)),? part (\d{1,2})$', str(t or '').strip()); return (m[1], m[2]) if m else label2381(str(t or '').strip())
+
+
+def labelled2643(works, both, got, who, same, key, fixed):
+    """F2643 (owner, 2026-12-26): a sub-series only the subtitles name goes into the series field, the subtitle becomes empty: 'Chainfire Trilogy, Part 1' at Sword of Truth #9, 'The Last Chronicles of Thomas Covenant, Book 3' at #9, 'Shadow of Terra, Book 1' at
+    The Duchy of Terra #7. Two volumes of one author at least say it ('The Sundering' of six authors and 'Book of Dust' have one here: they stay as they are). Audible's own number in that series counts ('Light of Terra, Book 4' is #1 of it, the 4 is the main
+    series'); without one the subtitle's. 'A Jack Ryan Novel, Book 18' is no series. The volumes whose subtitle is silent ('The Runes of the Earth') come along by Audible's list of their series. -> {work: (main, its number, sub-series, number)}"""
+    groups = collections.defaultdict(dict)
+    for w, s in both.items():
+        main = [(n, q) for n, q in s if RE_INT.fullmatch(q) and not fixed(n)]
+        if w in got or len(s) != 1 or not main: continue
+        n, q = main[0]
+        for r in works[w]:
+            for x, p in [*labels(r), *([l] if (l := part2643(r['sub'])) else [])]:
+                if last(x)[0]: continue  # 'Legend of Drizzt: Homecoming, Book 1': F2410 has that, with Hardcover's name of the sub-series
+                p = number(p); a = {number(b) for y, b in (r['a'] or {}).get('ser', ()) if alike(y, x)} - {''}
+                if len(a) == 1: p = next(iter(a))
+                if RE_INT.fullmatch(p or '') and core(x) and not alike(x, n) and not {'novel', 'roman', 'thriller', 'mystery'} & set(_W(x)) and not (same(x, n) and set(_W(core(x))) <= set(_W(core(n)))): groups[(key(n), core(x).rstrip('s'))].setdefault(w, (n, q, x, p))
+    out = {}
+    for (k, c), v in groups.items():
+        kin = set.intersection(*(who(w) for w in v)); nums = [x[3] for x in v.values()]; name = next(iter(sorted(x[2] for x in v.values())))
+        if len(v) < 2 or not kin or len(set(nums)) != len(nums): continue
+        for w, s in both.items():
+            if w in v or w in got or len(s) != 1 or key(s[0][0]) != k or not who(w) & kin: continue
+            a = {number(b) for r in works[w] for y, b in (r['a'] or {}).get('ser', ()) if alike(y, name)} - {''}
+            if len(a) == 1 and RE_INT.fullmatch(p := next(iter(a))) and p not in nums: v[w] = (*s[0], name, p); nums.append(p)
+        if any(q != p for _, q, _, p in v.values()): out.update(v)
+    return out
 
 
 def plan2410(rows, same, key, fixed, dropped=lambda k, n: False):
@@ -131,6 +169,8 @@ def plan2410(rows, same, key, fixed, dropped=lambda k, n: False):
             for a, p in sorted(hc[w], key=lambda y: (caps(y[0]), y)) if RE_INT.fullmatch(q) and any(b == q and same(h, n) for h, b in hc[w]) else ():
                 l = lines.get((key(n), core(a).rstrip('s')), set())
                 if RE_INT.fullmatch(p) and len(l) > 1 and {x - y for x, y in l} == {int(q) - int(p)} and not any(alike(a, x) for x, _ in s): got[w] = [(n, q, a, p)]
+    said_ = labelled2643(works, both, got, who, same, key, fixed)
+    for w, x in said_.items(): got[w] = [x]; lines[(key(x[0]), core(x[2]).rstrip('s'))].add((int(x[1]), int(x[3])))
     # every sub-series of 'New Era Online' has the main series' own numbers: 'Life Reset' is only its other name ('Eisenhorn: Warhammer 40,000, Book 2'); 'The Dark Elf Trilogy' 1-3 counts beside 'Neverwinter' 1-4 = 23-26
     apart = {m for (m, _), l in lines.items() if any(a != b for a, b in l)}; got = {w: x for w, v in got.items() if (x := [y for y in v if key(y[0]) in apart])}
     names = collections.defaultdict(collections.Counter); have = lambda c, w, mine: next((n for n, x in sorted((n, x) for x, s in ours.items() for n, _ in s) if core(n).rstrip('s') == c and bool(who(x) & who(w)) == mine), None); kept = {core(n).rstrip('s'): n for n in sorted((n for r in rows for n in r.get('named') or ()), key=caps, reverse=True)}
@@ -142,7 +182,7 @@ def plan2410(rows, same, key, fixed, dropped=lambda k, n: False):
         if w in mine or (key(n), c) in shut and c not in kept: continue
         if len({y for y, u in got.items() for a, _, z_, _ in u if core(z_).rstrip('s') == c and key(a) == key(n)}) < 2 and not have(c, w, True) and c not in kept or len(ours[w]) > 2: continue  # a sub-series of one book is none
         if key(name) == key(have(c, w, False) or ''): name = f'{n}: {last(name)[1]}'  # another author's series has this very name ('Homecoming'): Audiobookshelf would make one of them
-        put(w, lambda s, n=n, name=name, p=p: [*[y for y in s if same(y[0], n) or key(y[0]) == key(n)], (name, p), *[y for y in s if not (same(y[0], n) or key(y[0]) == key(n))]] if any(key(y[0]) == key(n) for y in s) and not any(alike(y[0], name) for y in s) else s, f"'{name}' #{p} beside '{n}' #{q}: Audible and Hardcover have both", [name])
+        put(w, lambda s, n=n, name=name, p=p: [*[y for y in s if same(y[0], n) or key(y[0]) == key(n)], (name, p), *[y for y in s if not (same(y[0], n) or key(y[0]) == key(n))]] if any(key(y[0]) == key(n) for y in s) and not any(alike(y[0], name) for y in s) else s, f"'{name}' #{p} beside '{n}' #{q}: {'the subtitle names it' if w in said_ else 'Audible and Hardcover have both'}", [name])
 
     # F2411
     want = {}

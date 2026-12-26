@@ -470,13 +470,16 @@ def run(A, E, ebooks, audio, dry, st, only=None):
                 e['noau'] = x['noau']; names = E.author_list732(m.get('authorName')); au = [n for n in names if A.name_key(n) not in x['noau']]
                 if au and au != names: up['authors'] = [{'name': n} for n in au]
             only_sub = x.get('sub') and all(y in x['ser'] for y in ser)  # F2410: the series you set by hand stay as they are, the sub-series goes behind them
-            if x.get('sub') and 'series' in up and any(y[0] in x['sub'] and P24.label_of(m.get('subtitle'), y) for y in x['ser']): up['subtitle'] = ''
+            if x.get('sub') and any(y[0] in x['sub'] and (not up or 'series' in up) and P24.label_of(m.get('subtitle'), y, next((q for n, q in x['ser'] if n not in x['sub']), '')) for y in x['ser']): up['subtitle'] = ''
             if 'subtitle' in up and MF.held_(A, Q, k, it, 'subtitle'): up.pop('subtitle')
             if 'series' in up and E.left_alone915(k) and not only_sub or any(MF.held_(A, Q, k, it, f) for f in up): new.pop(k, None); continue  # your value
             if up:
                 f_ = E.full(it['id']); em = f_['media']['metadata']; tags = f_['media'].get('tags')
                 if em.get('title') != m.get('title') or 'series' in up and sorted((s.get('name'), plain(E.num, s.get('sequence'))) for s in em.get('series') or []) != sorted(ser): continue  # changed since the listing
-                if 'subtitle' in up and (tag := A.file_tag_subtitle(f_)) and E.fold(tag) == E.fold(em.get('subtitle')): up.pop('subtitle')  # as audio_rules.write
+                if 'subtitle' in up and (tag := A.file_tag_subtitle(f_)) and E.fold(tag) == E.fold(em.get('subtitle')) and not A.embed_clears_subtitle(k, f_, em.get('asin')):  # F2643 (owner): it goes although the file has it as tag; when a scan has put it back it stays (F973: no write in every run)
+                    j_ = A.journal_last(k, 'subtitle') or {}
+                    if j_.get('source') == SOURCE and not j_.get('new') and E.fold(j_.get('old')) == E.fold(tag): up.pop('subtitle')
+                if not up: new[k] = {**(STATE.get(k) or {}), **e}; continue
                 if any(MF.held_(A, Q, k, it, f, tags) or A.listing_value(f, v) in A._UNDONE_VAL.get((k, f), ()) for f, v in up.items()): new.pop(k, None); continue
                 if not (dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), up, em, SOURCE)): continue
                 mine_ = 'series' in up and not new_(k); done.update([k] if mine_ else []); e.update({'at': B._now().isoformat(timespec='seconds')} if mine_ and k in of else {}); st['series_proofs'] = st.get('series_proofs', 0) + 1; logging.info(f"   📚 '{em.get('title')}': {', '.join(sorted(up))} corrected ({'; '.join(x['why'])})")

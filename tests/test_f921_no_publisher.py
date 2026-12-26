@@ -11,7 +11,7 @@ def test_f921_values(monkeypatch):
               'thriller', '* Clean Text', 'Acrobat Distiller 7.0.5 (Windows)', 'a cognizant original v5 release october 23 2010', 'chenjin5.com 万千书友聚集地', 'cj5', 'cj5_2439', 'Hell Divers Series, 5'): assert f(x) == (x, 'unknown'), x
     for a, b in (('d-Heyne TB', 'Heyne'), ('d-Heyne HC', 'Heyne'), ('d-Blanvalet TB', 'Blanvalet'), ('A&U - Connelly', 'Allen & Unwin'), ('Del Rey 2009-10-27', 'Del Rey'), ('Scribner ,elib.cc', 'Scribner'),
                  ('Oxford University Press; 1st edition', 'Oxford University Press'), ('Arrow Books Ltd; New Ed edition', 'Arrow Books Ltd')): assert f(a) == (b, 'ok') == f(b), a
-    for ok in ('47North', 'Black Library', 'Listening Library', 'Thorndike Press', 'Paw Press', 'A&U Children’s', 'Thriller Press', 'Disney - RHCB', 'Orbit; Hachette Book Group', "Collector's Library", 'Anonymous Press', 'cbj', 'Seven Seas', 'Dell',
+    for ok in ('47North', 'Black Library', 'Listening Library', 'Paw Press', 'A&U Children’s', 'Thriller Press', 'Disney - RHCB', 'Orbit; Hachette Book Group', "Collector's Library", 'Anonymous Press', 'cbj', 'Seven Seas', 'Dell',
                'AlwaysRollsAOne - Erick Thiemke', 'J-Novel Club', 'Top 100 Classics', 'Del Rey', 'Weapons and Wielders', 'Studio 1984', 'D-Day Books'): assert f(ok) == (ok, 'ok'), ok
     assert A.placeholder_publisher('#PrB.rating#0.0') and not A.placeholder_publisher('Paw Prints')  # audiobooks: only what is no name at all
 

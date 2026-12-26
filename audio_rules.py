@@ -121,6 +121,15 @@ def no_reader2578(A, key, item, names, authors, md, aud=(), dur=None):
     return out
 
 
+def readers2579(A, key, item, names, md):
+    """F2579: may these names be the readers here? The ONE question of every step that writes the field by itself ('Catriona' 2026-12-26: F2578 took 'Robert Lous Stevensob' away, seven minutes later file_narrator873 wrote him back from the file's name).
+    `abs_update` asks it for all of them. md: the book as it will be ({authors, asin, publishedYear ...}). -> the names that may stand"""
+    au = [a.get('name') if isinstance(a, dict) else a for a in (md or {}).get('authors') or []] or [a.strip() for a in str((md or {}).get('authorName') or '').split(',') if a.strip()]
+    try: o = no_reader2578(A, key, item, names, au, md, ((A.SOURCE_STATE.get(key) or {}).get('aud') or {}).get('narrators_raw')) if au and names else []
+    except Exception as e: A.logging.debug(f"F2579 {key}: {type(e).__name__}: {e}"); return list(names or [])
+    return [n for n in names or [] if n not in o]
+
+
 def hc2578(A, key, md):
     """Who did what in the kept answer of Hardcover for this book."""
     E = __import__('ebook_meta'); E.A = A; r = __import__('kept_answers').record(E, key, md or {}); return (r or {}).get('contributions') or []

@@ -1271,7 +1271,7 @@ def look(rows, listed, state=None, audio=False, dry=False, only=(), skip=lambda 
         s['i'][it['id']] = [sig(it) + ('' if known else UNREAD), md5(data)]; _S['new'] += 1; _S['seen'].add(it['id'])
     if not only and len(rows) > 50:  # what is gone, and letterings nobody has asked for in 60 days
         for k in [k for k, e in s['x'].items() if now // 86400 - (e.get('t') or 0) > 60 and k not in {v[1] for v in s['i'].values()}]: s['x'].pop(k); _S['gone'].add(k); _S['new'] += 1
-    if n: logging.info(f"   🖼️ Lettering on the covers: {n} looked at, {_S['read']} read, {len(out)} bad, {len(todo) - n} more wait ({time.monotonic() - t0:.0f} s)")
+    if n: logging.info(f"   🖼️ Lettering on the covers: {n} looked at, {_S['read']} of them read for the first time, {len(out)} bad, {len(todo) - n} more wait ({time.monotonic() - t0:.0f} s)")
     _S['read'] = 0; save(dry)
     return out
 

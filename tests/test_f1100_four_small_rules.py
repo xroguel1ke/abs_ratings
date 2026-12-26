@@ -121,7 +121,7 @@ def test_f1103_review_unknown_library_keeps_history(monkeypatch):
 
 
 def test_f1103_the_series_name_is_no_genre(monkeypatch):
-    assert norm(monkeypatch, ['Star Wars Canon', 'Space Opera'], False, series=['Star Wars']) == ['Space Opera'] == norm(monkeypatch, ['Star Wars Legends Series', 'Space Opera'], False, series=['Star Wars Legends'])
+    assert norm(monkeypatch, ['Star Wars Canon', 'Space Opera'], False, series=['Star Wars']) == ['Science Fiction', 'Space Opera'] == norm(monkeypatch, ['Star Wars Legends Series', 'Space Opera'], False, series=['Star Wars Legends'])  # F2639: Star Wars is Science Fiction first
     f = S.series_as_genre1103
     assert not f('Fantasy', ['Fantasy']) and not f('Space Opera', ['Space Opera']) and not f('Star Wars Canon', ['Dune']) and not f('Series', ['Series']) and not f("Children's Books", ["Children's"]) and not f('Fantasy Books', ['Fantasy'])
 

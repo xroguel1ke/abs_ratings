@@ -43,7 +43,7 @@ def test_f2573_two_witnesses(monkeypatch):
 
 
 def test_f2574_one_person_twice(monkeypatch):
-    f = A.one_person2574; assert f(['Francois Voltaire', 'Voltaire']) == ['Voltaire'] == f(['Voltaire', 'Francois Voltaire']) and f(['Diana Cooper', 'Cooper', 'Voltaire']) == ['Diana Cooper', 'Voltaire'] and f(['Francois Voltaire']) == ['Francois Voltaire'] and f(['Voltaire']) == ['Voltaire'] and f(['Terry Pratchett', 'Neil Gaiman']) == ['Terry Pratchett', 'Neil Gaiman'] and f(['Robin Hobb', 'Megan Lindholm', 'Homer']) == ['Robin Hobb', 'Megan Lindholm', 'Homer']
+    f = A.one_person2574; assert f(['Francois Voltaire', 'Voltaire']) == ['Voltaire'] == f(['Voltaire', 'Francois Voltaire']) and f(['Diana Cooper', 'Cooper', 'Voltaire']) == ['Diana Cooper', 'Voltaire'] and f(['Francois Voltaire']) == ['Voltaire'] and f(['Voltaire']) == ['Voltaire'] and f(['Terry Pratchett', 'Neil Gaiman']) == ['Terry Pratchett', 'Neil Gaiman'] and f(['Robin Hobb', 'Megan Lindholm', 'Homer']) == ['Robin Hobb', 'Megan Lindholm', 'Homer']
     sent = wire(monkeypatch); assert A.abs_update('x', 'l_x', 'Candide', {'authors': [{'name': 'Francois Voltaire'}, {'name': 'Voltaire'}]}, {'title': 'Candide', 'authors': [{'name': 'Voltaire'}]}, 'ebook_fields733') is True and not sent
 
 
@@ -104,3 +104,39 @@ def test_f2578_a_first_import(monkeypatch, dry, new, authors, narr, folder, want
         if 'narrators' in (u or {}): now[0] = list(u['narrators'])
         return r
     monkeypatch.setattr(A, 'abs_update', up); P.book(monkeypatch, [authors], [narr], f'{authors}/Catriona {{{folder}}}', 'Catriona', new=new, dry=dry); assert now[0] == want
+
+
+@pytest.mark.parametrize('source', ['file_narrator873', 'first_people1430', 'proven_edition1250', 'main_fields924', 'folder_narrator'])
+def test_f2579_one_question_for_every_writer(monkeypatch, source):
+    """'Catriona' in run 20261226-223230: audio_rules1570 took the misspelt author away at 22:33, file_narrator873 wrote him back at 22:40."""
+    import audio_rules as R, author_sources as AS, spoken_narrators as SN
+    monkeypatch.setattr(AS, 'births2447', lambda: {}); monkeypatch.setattr(SN, 'read', lambda a: {}); monkeypatch.setattr(SN, 'SET', {}); monkeypatch.setattr(R, 'hc2578', lambda *a: []); monkeypatch.setattr(A, 'READ1471', {}); monkeypatch.setattr(A, 'SOURCE_STATE', {})
+    md = {'title': 'Catriona', 'authors': [{'name': 'Robert Louis Stevenson'}], 'narrators': [], 'series': []}; bad = 'Robert Lous Stevensob'
+    sent = wire(monkeypatch); assert A.abs_update('x', 'l_x', 'Catriona', {'narrators': [bad]}, md, source) and not sent
+    A.abs_update('x', 'l_x', 'Catriona', {'narrators': [bad, 'Frederick Davidson']}, md, source); assert sent[-1]['narrators'] == ['Frederick Davidson']
+    A.abs_update('x', 'l_x', 'Catriona', {'narrators': [bad]}, md, 'manual'); assert sent[-1]['narrators'] == [bad]   # what you type stays
+    A.abs_update('x', 'l_x', 'Coraline', {'narrators': ['Neil Gaiman']}, {**md, 'authors': [{'name': 'Neil Gaiman'}]}, source); assert sent[-1]['narrators'] == ['Neil Gaiman']
+
+
+def test_f2579_both_steps_twice(monkeypatch):
+    import audio_rules as R, author_sources as AS, ebook_meta as E, spoken_narrators as SN
+    monkeypatch.setattr(AS, 'births2447', lambda: {}); monkeypatch.setattr(SN, 'read', lambda a: {}); monkeypatch.setattr(SN, 'SET', {}); monkeypatch.setattr(R, 'hc2578', lambda *a: []); monkeypatch.setattr(A, 'READ1471', {}); monkeypatch.setattr(A, 'SOURCE_STATE', {}); monkeypatch.setattr(E, 'A', A)
+    def book(i, author, narr, name):
+        f = f'{author}/{name} {{{narr}}}'; return {'id': i, 'relPath': f, 'path': '/b/' + f, 'media': {'metadata': {'title': name, 'authors': [{'name': author}], 'authorName': author, 'narrators': [narr], 'series': []}, 'tags': [], 'audioFiles': [{'metadata': {'filename': f'{name} {{{narr}}}.m4b'}}]}}
+    its = [book('x', 'Robert Louis Stevenson', 'Robert Lous Stevensob', 'Catriona'), book('y', 'Robert Louis Stevenson', 'Frederick Davidson', 'Kidnapped')]; its[1]['media']['metadata']['narrators'] = []
+    monkeypatch.setattr(E, 'full', lambda i: next(z for z in its if z['id'] == i)); log = []
+    def put(it, k, up, src, what): it['media']['metadata'].update(up); log.append((it['id'], src))
+    for _ in range(2):
+        for it in its:
+            if it['id'] == 'x' and (r := R.narrators(R.Book(A, 'l', it, it['media']['metadata'], []))): put(it, 'l_x', r[0], 'audio_rules1570', '')
+        E.file_narrators873([('l', z) for z in its], put)
+    assert log == [('x', 'audio_rules1570'), ('y', 'file_narrator873')] and its[0]['media']['metadata']['narrators'] == [] and its[1]['media']['metadata']['narrators'] == ['Frederick Davidson']
+
+
+def test_f2579_the_line_names_the_running_step(monkeypatch):
+    import pulse as PU
+    monkeypatch.setattr(PU, '_S', {**PU._S, 'at': 'Empty entries', 'since': 0.0, 'loops': [], 'step': '', 'step_since': 0.0}); assert 'Empty entries: still at work' in PU.line(5.0)
+    monkeypatch.setitem(PU.STEPS, ('test_f2570_names_and_lines', 'test_f2579_the_line_names_the_running_step'), 'Series'); assert PU.line(9.0) == '   ⏳ Series: still at work (0:00 min)' and PU.line(79.0) == '   ⏳ Series: still at work (1:10 min)'
+    import importlib
+    for m, f in PU.STEPS:
+        if not m.startswith('test_'): assert callable(getattr(importlib.import_module(m), f)), (m, f)

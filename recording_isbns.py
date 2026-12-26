@@ -75,7 +75,13 @@ def other(i13, m):
 
 # F2456 (live sample 2, 2026-12-26: 'War of the Noobs' with the number of 'Digging for the Truth' by Josh Bernstein, written over a good one): Hardcover's editions WITHOUT a publisher are typed in by hand; of 289 such numbers here Open Library knew
 # 107, two of them as another author's other book. Open Library is asked before one is taken (50 numbers per request), and once for each in the stock; the answer is kept for good, 'not known' for AGAIN.
-OWNERS = 'isbn_owners2456.json'  # number -> [title, [authors], when]
+OWNERS = 'isbn_owners2456.json'  # number -> [title, [authors], when, publisher (since F2634)]
+# F2634 (live sample 3): the number of an edition nobody reads as this e-book. Large print and cassettes (Thorndike, Large Print Press, Books on Tape), the book club's own print (0-7394), another language ('Atonement' with a Chinese number, 'Tigana' with a
+# Polish one; German numbers: ebook_meta.other_market830) - not where an English house abroad printed it -, and a retelling or a study guide of the book ('Classic Starts: The Wind in the Willows').
+RE_LARGE = re.compile(r'978(?:07366|07862|14104|159413|07394)')
+RE_ABROAD = re.compile(r'978(?:2|4|7|80|83|84|85|86|87|88|90|91|94)|9791')
+RE_ENGLISH_ABROAD = re.compile(r'(?i)magic dome|\bbrill\b|elsevier|springer|kluwer|benjamins|amsterdam university')
+RE_RETOLD = re.compile(r"(?i)\bclassic starts\b|\bgreat illustrated classics\b|\boxford bookworms\b|\bpenguin readers\b|\bsparknotes\b|\bcliffs ?notes\b|\byork notes\b|\bstudy guide\b")
 _OWN = {'path': None, 'd': {}}
 
 
@@ -84,7 +90,7 @@ def no_house(e): return not str(((e or {}).get('publisher') or {}).get('name') o
 
 def owners(A):
     p = os.path.join(A.SCRIPT_DIR, OWNERS)
-    if _OWN['path'] != p: _OWN.update(path=p, d={k: v for k, v in (A.rw_json(p) or {}).items() if isinstance(v, list) and len(v) == 3})
+    if _OWN['path'] != p: _OWN.update(path=p, d={k: v for k, v in (A.rw_json(p) or {}).items() if isinstance(v, list) and len(v) in (3, 4)})
     return _OWN['d']
 
 
@@ -102,7 +108,7 @@ def ask_owners(A, E, numbers, most=8):
         except ValueError: got = None
         if not isinstance(got, dict): ok = False; break
         for n in part:
-            b = got.get(f'ISBN:{n}') or {}; new[n] = [str(b.get('title') or ''), [str(a.get('name') or '') for a in b.get('authors') or [] if isinstance(a, dict)], int(time.time())]
+            b = got.get(f'ISBN:{n}') or {}; new[n] = [str(b.get('title') or ''), [str(a.get('name') or '') for a in b.get('authors') or [] if isinstance(a, dict)], int(time.time()), str(next((p.get('name') for p in b.get('publishers') or [] if isinstance(p, dict) and p.get('name')), ''))]; new[n][0] += f": {b['subtitle']}" if b.get('subtitle') and RE_RETOLD.search(str(b['subtitle'])) and not RE_RETOLD.search(new[n][0]) else ''
     if new:
         d = owners(A); d.update(new)
         if not A.DRY_RUN: A.rw_json(_OWN['path'], d)
@@ -113,12 +119,17 @@ def stranger(A, E, i13, m):
     """F2456: whose number it is when Open Library names another book by other people, or ''. One name (three letters and more) in common, or a title that fits, and it stays."""
     v = owners(A).get(i13 or ''); m = m or {}
     if not v or not v[0] or not v[1] or not m.get('title'): return ''
-    ours = [a.get('name') if isinstance(a, dict) else a for a in m.get('authors') or ()] or str(m.get('authorName') or '').split(','); w = lambda names: {x for n in names for x in E.fold(str(n or '')).split() if len(x) > 2 and x.isascii()}  # a name in another script cannot be compared
-    if not w(ours) or not w(v[1]) or w(ours) & w(v[1]) or not E.other_title761(v[0], m['title']): return ''
+    ours = [a.get('name') if isinstance(a, dict) else a for a in m.get('authors') or ()] or str(m.get('authorName') or '').split(','); w = lambda names: {x for n in names for x in E.fold(str(n or '')).split() if len(x) > 2 and x.isascii()}  # a name in another script cannot be compared; the same first name is no common name ('Mark Arrows', 'Mark Lawrence')
+    first = lambda names: {y[0] for n in names if len(y := E.fold(str(n or '')).split()) > 1}
+    one = lambda names: {re.sub(r'\W', '', E.fold(str(n or ''))) for n in names}  # 'KamikazePotato', 'pirate aba'
+    if not w(ours) or not w(v[1]) or (w(ours) & w(v[1])) - (first(v[1]) & first(ours)) or one(ours) & one(v[1]) or not all(re.search('[A-Za-z]', str(x)) for x in v[1]) or not E.other_title761(v[0], m['title']): return ''
+    # F2634: asked for every number now, so a wrong card of Open Library counts, too: its 'author' is our publisher ('Treadle' by Random House Worlds), or our book's own kept edition is the e-book of a named house or has the number from another house than that card ('Endymion', 'Assorted Coloring Books')
+    pub = w([m.get('publisher')]) - {'books', 'press', 'publishing', 'group', 'the', 'and', 'house'}
+    if pub & w(v[1]) or any(e.get('reading_format_id') == 4 and not no_house(e) and e.get('title') and not E.other_title761(e['title'], m['title']) for _, e in numbers(A, E).get(i13, ())) or len(v) > 3 and v[3] and same_house(A, E, i13, m, v[3]) is False: return ''
     return f"'{v[0]}' by {v[1][0]}"
 
 
-_PAGES = {'own': {}, 'read': {}}  # F2532: number -> [the book whose file prints it as its own]; book -> the numbers its file names
+_PAGES = {'own': {}, 'read': {}, 'kinds': {}, 'np': {}}  # kinds: book -> {number: {how the page calls it}}, np: book -> [houses the page names] (review of F2636); F2532: number -> [the book whose file prints it as its own]; book -> the numbers its file names
 
 
 def book2532(E, m): m = m or {}; a = m.get('authors'); return E.fold(m.get("title")), E.fold((a[0].get('name') if isinstance(a[0], dict) else a[0]) if a else str(m.get('authorName') or '').split(',')[0])
@@ -127,7 +138,7 @@ def book2532(E, m): m = m or {}; a = m.get('authors'); return E.fold(m.get("titl
 def pages(A, E, ebooks, content):
     """F2532 ('The General of Izril' had the number that the file of 'The Witch of Webs' prints): what the files themselves say about the numbers, once per run. A number is a file's own when the page calls it the e-book's or it is the only one
     without a word, the file holds one book, and the number does not belong to another language area."""
-    own, read = {}, {}
+    own, read, kinds, np = {}, {}, {}, {}
     for l_, it in ebooks:
         e = content.get(f"{l_}_{it['id']}") or {}; m = (it.get('media') or {}).get('metadata') or {}
         if e.get('v') not in ('right', 'unclear') or 'nv' not in e: continue
@@ -135,8 +146,12 @@ def pages(A, E, ebooks, content):
         mine = {i for i, q in n if q == 'e'} or {i for i, q in n if q == ''}
         if len({i for i, q in n if q in ('e', 'p', '')} - {None}) > 4 and len(mine) == 1 and (rec_ := {i for i, q in n if q == 'r'} & {i for i, q in n if q == ''}) - mine - {i for i, q in n if q == 'p'} and not rec_ & mine:
             continue   # F2534: 'Firefight' lists the numbers of the whole series, one of them as an e-book's: that of 'Calamity'; the file's record names another printed one. Review: 16 more books print as many, one for each format ('Six of Crows', 'Der Schwarm'): those keep theirs
+        if not e.get('many'):
+            for i, q in n:
+                if i: kinds.setdefault(b, {}).setdefault(i, set()).add(q)
+            np.setdefault(b, []).extend(h for _, h in e.get('np') or ())
         if len(mine) == 1 and not e.get('many') and not E.other_market830(i := mine.pop(), m.get('language')): own.setdefault(i, []).append((b, m.get('title'), A.map_language(m.get('language')) or '', (i, 'r') in n))
-    _PAGES.update(own=own, read=read)
+    _PAGES.update(own=own, read=read, kinds=kinds, np=np)
 
 
 def not_a_recording(E, e, m):
@@ -144,6 +159,24 @@ def not_a_recording(E, e, m):
     because of the word 'audio' alone. With a length or an audiobook publisher the edition stays a recording. -> the edition, as a print one."""
     if e.get('reading_format_id') != 2 or not E.edition_audio755(e) or E.edition_audio755(p := {**e, 'reading_format_id': 1}): return e
     return p if any(b == book2532(E, m) for i in (e.get('isbn_13'), e.get('isbn_10')) if i for b, *_ in _PAGES['own'].get(E.isbn13_755(i), ())) else e
+
+
+def own_page(E, i13, m):
+    """Review of F2634: this book's own file prints this number as its own: the first witness. No card of Open Library, no block of numbers and no list of Hardcover takes it away."""
+    return bool(i13 and (m or {}).get('title') and any(b == book2532(E, m) for b, *_ in _PAGES['own'].get(i13, ())))
+
+
+def page_number(A, E, m, hid=''):
+    """The number this book's own file prints as its own, or ''. Two 'e-book' numbers: the one Hardcover lists as an e-book of this book ('Stories of Your Life': 9780525433682, the edition 'Arrival')."""
+    if not (m or {}).get('title') or not (k := _PAGES['kinds'].get(b := book2532(E, m))): return ''
+    n = [i for i, q in k.items() if 'e' in q] or [i for i, q in k.items() if '' in q]
+    if len(n) > 1: n = [i for i in n if 'e' in k[i] and hid and any(str(h) == str(hid) and e.get('reading_format_id') == 4 for h, e in numbers(A, E).get(i, ()))]
+    return n[0] if len(n) == 1 and all(x[0] == b for x in _PAGES['own'].get(n[0], ())) and not E.other_market830(n[0], (m or {}).get('language')) else ''
+
+
+def page_says(E, i13, m):
+    """How this book's own page calls the number: {'e', 'p', ''}; not the file's record ('r'), which a shop or a loader wrote, and not a number out of an excerpt ('x')."""
+    return _PAGES['kinds'].get(book2532(E, m or {}), {}).get(i13, set()) & {'e', 'p', ''}
 
 
 def printed_elsewhere(A, E, i13, m):
@@ -157,6 +190,38 @@ def printed_elsewhere(A, E, i13, m):
     return t
 
 
+def same_house(A, E, i13, m, house):
+    """Does Hardcover's kept edition of our title with this number come from that house? None: it has none, or one without a publisher."""
+    import main_fields as MF
+    got = [str((e.get('publisher') or {}).get('name') or '') for _, e in numbers(A, E).get(i13, ()) if e.get('title') and not E.other_title761(e['title'], m['title'])]; got = [g for g in got if g]
+    if not got: return None
+    word = lambda x: {y for y in E.fold(x).split() if len(y) > 2} - {'books', 'press', 'publishing', 'group', 'the', 'and', 'llc', 'inc'}
+    return any(word(g) & word(house) or (f := MF.family1164(g)) and f == MF.family1164(house) for g in got)
+
+
+_NUMBERS = {'n': None, 'd': {}, 't': 0}
+
+
+def numbers(A, E):
+    """ISBN-13 -> [(Hardcover id, edition)] of all kept editions; read anew after ten minutes (a second each time)."""
+    p = E._KEEP855['path']
+    if _NUMBERS['n'] != p or time.time() - _NUMBERS['t'] > 600:
+        d, k = {}, E.kept_editions1011()
+        for h, e in k:
+            for i in {E.isbn13_755(e.get('isbn_13')), E.isbn13_755(e.get('isbn_10'))} - {None}: d.setdefault(i, []).append((h, e))
+        _NUMBERS.update(n=p, d=d, t=time.time())
+    return _NUMBERS['d']
+
+
+def edition(A, i13, m):
+    """F2634: what kind of edition has this number, when it is none of the e-book here, or ''."""
+    m = m or {}; lang = A.map_language(m.get('language')) if m.get('language') else None
+    if RE_LARGE.match(i13) and not (i13.startswith('97807394') and re.search(r'(?i)random house|book club', str(m.get('publisher') or ''))): return 'a large-print, cassette or book-club edition'
+    if lang in ('English', 'German') and RE_ABROAD.match(i13) and not RE_ENGLISH_ABROAD.search(str(m.get('publisher') or '')): return 'an edition in another language'
+    v = owners(A).get(i13)
+    return 'a retelling or a study guide' if v and RE_RETOLD.search(v[0]) and not RE_RETOLD.search(f"{m.get('title')} {m.get('subtitle') or ''}") else ''
+
+
 def block(i13):
     import ebook_meta as E
     return bool(E.RE_ISBN_REC1165.match(i13) or i13.startswith('978') and E.RE_ISBN_REC832.match(i13))
@@ -168,8 +233,10 @@ def sure(E, i13): return block(i13) or i13 in asin_numbers(E)
 def why(A, E, i13, pub, twin, m=None):
     """Why the number is a recording's, or ''. twin: the audiobook's metadata, m: the book's own. 'strong ...': against Hardcover's e-book edition, too. Asks nobody."""
     if not i13: return ''
-    if o := other(i13, m) or stranger(A, E, i13, m): return f'strong: the number of {o}'
+    own_ = own_page(E, i13, m)
+    if o := other(i13, m) or not own_ and stranger(A, E, i13, m): return f'strong: the number of {o}'
     if t := printed_elsewhere(A, E, i13, m): return f"strong: the number of '{t}', whose file prints it"
+    if m and not own_ and (o := edition(A, i13, m)): return f'strong: the number of {o}'  # F2634
     if sure(E, i13): return 'strong: only recordings have such a number'
     if (v := kept(A).get(str((twin or {}).get('asin') or '').upper())) and v[0] and E.isbn13_755(v[0]) == i13: return 'Audible has it on the recording'
     if RE_BLACKSTONE.match(i13) and E.publisher_clean755(pub)[1] == 'ok' and not RE_OWN.search(str(pub)): return f"weak: a number of Blackstone, the book is from '{pub}'"
@@ -179,3 +246,108 @@ def why(A, E, i13, pub, twin, m=None):
 def open_question(A, E, i13, twin):
     """Would Audible's answer decide? Only for the twin's own number."""
     return bool(i13 and (twin or {}).get('asin') and E.isbn13_755(twin.get('isbn')) == i13 and not sure(E, i13) and not answered(A, twin['asin']))
+
+
+def audio_strangers(A, E, audio, dry, st, only=None):
+    """F2634, the audiobooks: they carry the number of a print edition. It goes when it is another book's: Open Library names other people and another title ('Grand Design' with 'The Book That Broke the World'), or Hardcover's kept lists have it only at
+    another book ('Moreta' with that of 'Titan Blood'). The step that fills empty numbers may find the right one."""
+    import logging
+    import abs_series as Q
+    from main_fields import held_
+    rows = [(f"{l}_{it['id']}", it, (it.get('media') or {}).get('metadata') or {}) for l, it in audio if only is None or it['id'] in only]
+    if not dry: ask_owners(A, E, [i for _, _, m in rows if (i := E.isbn13_755(m.get('isbn')))], 4)
+    for k, it, m in rows:
+        i13 = E.isbn13_755(m.get('isbn')); hid = str(A.hc_facts(k).get('id') or '')
+        if not i13: continue
+        got = numbers(A, E).get(i13, ()); why_ = stranger(A, E, i13, m)
+        if not why_ and hid and got and all(str(h) != hid and e.get('title') and E.other_title761(e['title'], m.get('title')) and E.other_title761(e['title'], f"{m.get('title')} {m.get('subtitle') or ''}") for h, e in got) \
+                and not any(E.fold(m.get('title')) in E.fold(e['title']) for _, e in got): why_ = f"'{got[0][1]['title']}'"
+        if not why_ or held_(A, Q, k, it, 'isbn') or str((A.journal_last(k, 'isbn') or {}).get('source') or '').startswith(('applied:', 'manual', 'review', 'book_page')): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']
+        if E.isbn13_755(em.get('isbn')) != i13 or held_(A, Q, k, it, 'isbn', f_['media'].get('tags')) or A.undone_before(k, 'isbn', ''): continue
+        if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'isbn': ''}, em, 'isbn_owner2634'):
+            m['isbn'] = ''; st['isbn_owner'] = st.get('isbn_owner', 0) + 1; logging.info(f"   📚 '{em.get('title')}': ISBN {i13} taken off - it is the number of {why_}")
+
+
+OURS = {'ebook_isbn_pub755', 'ebook_twin725', 'ebook_hc725', 'isbn_owner2634', 'isbn_pair2636'}  # sources of this tool that gave an e-book its number
+
+
+def pair_edition(E, MF, m, eds, i13, taken=lambda i: False):
+    """F2636 ('Empire of the Vampire', HarperCollins, with the number of St. Martin's Press; 'Captain's Fury', Penguin, with Hachette's): publisher and number are of two houses, and one kept E-BOOK edition of this book is of our publisher's house -> its number,
+    else ''. The publisher is the file's own word (60 of 73 such pairs), the number was chosen by this tool from the first e-book edition of the list."""
+    house = MF.family1164(m.get('publisher')); name = lambda e: str((e.get('publisher') or {}).get('name') or ''); num = lambda e: E.isbn13_755(e.get('isbn_13')); same = lambda e: e.get('title') and E.core_title(e['title']) == E.core_title(m.get('title'))
+    if not house or not (cur := [f for e in eds if num(e) == i13 and (f := MF.family1164(name(e)))]) or house in cur: return ''
+    lang = E.A.map_language(m.get('language')) or ''
+    ok = [e for e in eds if e.get('reading_format_id') == 4 and same(e) and MF.family1164(name(e)) == house and num(e) and num(e) != i13 and E.A.isbn_group_fits(num(e), lang) and not E.edition_audio755(e)
+          and not E.RE_ISBN_REC832.match(num(e)) and not E.RE_ISBN_REC1165.match(num(e)) and str((e.get('language') or {}).get('language') or '') == lang and not taken(num(e))
+          and not (num(e).startswith(('978174', '978176')) and house != 'Macmillan' and not re.search(r'(?i)allen|australia|\bau\b', name(e)))]  # Australian numbers: 'The Secret Chapter' of Pan Macmillan Australia is filed as 'Ace'
+    return num(max(ok, key=lambda e: e.get('users_count') or 0)) if ok else ''
+
+
+def by_page(A, E, MF, m, i13, new, hid):
+    """Review of F2636: the file's own page is the first witness for the number that goes with the publisher. new: what pair_edition found in Hardcover's list -> the number to write or ''.
+    The page names the present number: it stays. The page's own number: taken when its house is the publisher's ('The Dark Archive': Pan's 9781529000610, not the Australian one); of another house: nothing, the publisher is wrong then, not the number ('A Column of
+    Fire': Macmillan's file with 'Viking Penguin'). Only the file's record: it must not name the present number ('The Scions of Shannara'). A book whose file was not read yet waits."""
+    b = book2532(E, m)
+    if b not in _PAGES['read']: return ''
+    k = _PAGES['kinds'].get(b) or {}
+    if page_says(E, i13, m) or 'r' in k.get(i13, ()): return ''
+    if not k or new in k: return new
+    f = page_number(A, E, m, hid); house = MF.family1164(m.get('publisher'))
+    if not f: return '' if any(page_says(E, i, m) for i in k) else new
+    eds = [e for _, e in numbers(A, E).get(f, ())]; fam = {x for e in eds if (x := MF.family1164(str((e.get('publisher') or {}).get('name') or '')))} or {x for h in _PAGES['np'].get(b) or () if (x := MF.family1164(h))}
+    if house not in fam: return ''
+    return f if 'e' in k[f] or not eds or new.startswith(('978174', '978176')) or any(e.get('reading_format_id') == 4 for e in eds) else new
+
+
+DAY2646 = 90  # numbers of the stock in 24 hours (the brake holds a rule at 100)
+
+
+def own_numbers(A, E, ebooks, dry, st, only=None):
+    """F2646 (review of package 276; 'Michigan' 9781968858001 -> 9781968858179; 151 of 5,383 books, all looked at: 'Beware of Chicken 2' with the number of the recording, 'Edgedancer' of Tor with a British one nobody knows): the number on an e-book is refused
+    (`why`) or nobody knows it as this book's - not its own file, not Hardcover's kept lists, not Open Library - and the file prints another one as its own -> that one. Before the ISBN step; from what is kept, one question to Open Library for 50 numbers."""
+    import logging
+    import abs_series as Q, brake as BR, time as T
+    from main_fields import held_
+    rows = [(f"{l}_{it['id']}", it, (it.get('media') or {}).get('metadata') or {}) for l, it in ebooks]; used, todo = {}, []
+    for k, _, m in rows: used.setdefault(E.isbn13_755(m.get('isbn')), set()).add(k)
+    fits = lambda i, m, hid: any(str(h) == hid or not E.other_title761(e.get('title'), m['title']) for h, e in numbers(A, E).get(i, ()) if e.get('title'))
+    for k, it, m in rows:
+        i13 = E.isbn13_755(m.get('isbn')); hid = str(A.hc_facts(k).get('id') or '')
+        if not i13 or only is not None and it['id'] not in only or not (new := page_number(A, E, m, hid)) or new == i13 or page_says(E, i13, m) or used.get(new): continue
+        tw = E._AUDIO_BY750.get(('__folder__', E.folder_key739(it.get('path')))); twm = ((tw[1].get('media') or {}).get('metadata') or {}) if tw else {}
+        if why(A, E, new, m.get('publisher'), twm, m) or numbers(A, E).get(new) and not fits(new, m, hid): continue
+        if not (bad := why(A, E, i13, m.get('publisher'), twm, m)).startswith('strong') and fits(i13, m, hid): continue
+        if held_(A, Q, k, it, 'isbn') or A.yours981(k, 'isbn', m.get('isbn')): continue
+        todo.append((k, it, m, i13, new, bad.startswith('strong')))
+    if todo and not dry and not A.DRY_RUN: ask_owners(A, E, [i for x in todo for i in (x[3], x[4])], 8)
+    left = DAY2646 - sum(T.time() - t < 86400 for t in (BR.RUN.seen.get('page_isbn2646|isbn') or {}).values()); wait = not dry and not A.DRY_RUN
+    for k, it, m, i13, new, bad in todo:
+        if left <= 0: break
+        o, n = owners(A).get(i13) or [''], owners(A).get(new) or ['']
+        if wait and not (owner_known(A, i13) and owner_known(A, new)) or not bad and o[0] and not E.other_title761(o[0], m['title']) or n[0] and E.other_title761(n[0], m['title']): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']
+        if E.isbn13_755(em.get('isbn')) != i13 or em.get('title') != m.get('title') or held_(A, Q, k, it, 'isbn', f_['media'].get('tags')) or A.undone_before(k, 'isbn', new): continue
+        if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'isbn': new}, em, 'page_isbn2646'):
+            left -= 1; m['isbn'] = new; used.setdefault(new, set()).add(k); st['page_isbn'] = st.get('page_isbn', 0) + 1; logging.info(f"   📚 '{em.get('title')}': ISBN {i13} -> {new}, the one its own file prints")
+
+
+def pairs(A, E, ebooks, dry, st, only=None):
+    """F2636 over the listing, from the kept answers; only numbers this tool wrote."""
+    import logging
+    import abs_series as Q, main_fields as MF
+    by = {}; used = {}
+    for i, v in numbers(A, E).items():
+        for h, e in v: by.setdefault(str(h), {})[id(e)] = e
+    rows = [(f"{l}_{it['id']}", it, (it.get('media') or {}).get('metadata') or {}) for l, it in ebooks]
+    for k, _, m in rows: used.setdefault(E.isbn13_755(m.get('isbn')), set()).add(k)
+    for k, it, m in rows:
+        i13 = E.isbn13_755(m.get('isbn')); hid = str(A.hc_facts(k).get('id') or '')
+        if not i13 or not hid or only is not None and it['id'] not in only or (A.journal_last(k, 'isbn') or {}).get('source') not in OURS: continue
+        new = pair_edition(E, MF, m, list(by.get(hid, {}).values()), i13, lambda i: bool(used.get(i)) or bool(why(A, E, i, m.get('publisher'), {}, m)))
+        new = new and by_page(A, E, MF, m, i13, new, hid)
+        if not new or used.get(new) or why(A, E, new, m.get('publisher'), {}, m) or MF.held_(A, Q, k, it, 'isbn'): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']
+        if E.isbn13_755(em.get('isbn')) != i13 or em.get('publisher') != m.get('publisher') or MF.held_(A, Q, k, it, 'isbn', f_['media'].get('tags')) or A.undone_before(k, 'isbn', new): continue
+        if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'isbn': new}, em, 'isbn_pair2636'):
+            m['isbn'] = new; used.setdefault(new, set()).add(k); st['isbn_pair'] = st.get('isbn_pair', 0) + 1; logging.info(f"   📚 '{em.get('title')}': ISBN {i13} -> {new}, the e-book of '{em.get('publisher')}'")

@@ -21,6 +21,13 @@ def votes(v):
     return int(re.sub(r'\D', '', m[1] if m else str(v or '')) or 0)
 
 
+def thin2645(blk, lang=''):
+    """F2645 ('Sovereign' 1 vote, 'Heir to the Empire' 1, 'The Remaining' with the 2 votes of its volume 'Allegiance', 'The Wind in the Willows' 6 of a retelling): Hardcover's line comes from a stray record - of another edition, volume or adaptation -
+    when Goodreads has 2,000 times as many votes and Hardcover five at most, or 20,000 times as many. Such a line says nothing about the book: it is not shown. Not for translations (Goodreads counts the original's votes). blk: {source: line}"""
+    g, h = votes((blk or {}).get('Goodreads')), votes((blk or {}).get('Hardcover'))
+    return str(lang or '').strip().lower() in ('', 'english', 'en', 'eng') and 0 < h and (h <= 5 and g >= 2000 * h or g >= 20000 * h)
+
+
 def link(desc):
     m = re.search(r'https?://www\.goodreads\.com/book/show/[^"\'\s<>]+', str(desc or '')); return m[0] if m else ''
 

@@ -490,3 +490,107 @@ def more_series(rows, plan, facts=lambda k: {}, lists=None, umbrella=lambda n: F
             ser = [(n, str(q or '')) for n, q in (out[k][0] if k in out else r['ser'])] + [(u, '')]
             out[k] = (ser, '; '.join([*([out[k][1]] if k in out else []), f"+ '{u}' (every other volume of '{s}', and Hardcover's list of this book)"]))
     return out
+
+
+# ------------------------------------------------------------------------------------------------ F2590 - F2609: a title that names no book
+_FORM2595 = {'hörbuch', 'hörspiel', 'hörspiele', 'hörbücher', 'hörspielserie', 'audiobook', 'audiobooks', 'audio', 'ebook', 'folge', 'lesung', 'ungekürzt', 'unabridged', 'reihe', 'series', 'serie'}
+RE_NO2590 = re.compile(r'(?i)(?:\d{1,3}(?:\.\d+)?|[ivx]{1,5}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|fourth|fifth|sixth|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn)')
+_VOL2590 = {'volume', 'volumes', 'vol', 'vols', 'book', 'band', 'bd', 'buch', 'teil', 'part', 'folge', 'episode', 'nr', 'no', 'number'}
+_WORDNO2590 = {w: str(i) for i, w in enumerate('one two three four five six seven eight nine ten eleven twelve'.split(), 1)} | {w: str(i) for i, w in enumerate('eins zwei drei vier fünf sechs sieben acht neun zehn'.split(), 1)} \
+    | {w: str(i) for i, w in enumerate('first second third fourth fifth sixth'.split(), 1)} | {w: str(i) for i, w in enumerate('i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx'.split(), 1)}
+# a line about the book, no name of it
+RE_LINE2590 = re.compile(r"(?i)^(?:an?|ein|eine|einer|eines|includes?|including|contains?|with|mit|from|by|von|as|based|basierend|for|für|how|why|wie|warum|book|band|buch|teil|volumes?|vol|part|folge|the (?:complete|novel|story|official|epic|first|second|third|final|\w+ (?:book|novel|volume|instal\w+))|der (?:\w+ )?(?:roman|band|teil|fall)|die (?:komplette|ganze|geschichte))\b"
+                         r"|\b(?:novels?|novellas?|noveli[sz]ation|roman|romane|romance|romantasy|thrillers?|krimi|krimis|myster(?:y|ies)|\w*fantasy|horror|sci-?fi|science[ -]fiction|litrpg|realrpg|gamelit|isekai|xianxia|wuxia|cultivation|progression|boys[ -]love|series|serie|reihe|saga|trilogy|trilogie|omnibus|box(?:ed)?[ -]?set|collection|collected|sammlung|sammelband|gesamtausgabe|edition|ausgabe|audiobook|hörbuch|hörspiel|hörbuchfassung|dramati[sz]ed|adaptation|unabridged|ungekürzt|bestsell\w*|cosy|cozy|light novel|manga|comics?|graphic|retelling|sequel|prequel|conclusion|finale|bonus|preview|erz\w+ von|told by)\b(?!\s+(?:of|des|der)\b)|[.!?…]\s+\S")
+
+
+def _w2590(x): return re.findall(r"[^\W_]+(?:\.\d+)?", re.sub(r"['’`´]", '', str(x or '')).casefold().replace('ß', 'ss'))
+def _n2590(w): return _WORDNO2590.get(w) or (re.sub(r'^0+(?=\d)|\.0$', '', w) if w[:1].isdigit() else '')
+
+
+def says_no_book2590(title, names, franchises=()):
+    """F2590 (owner's sample: 'Das Lied von Eis und Feuer 4', 'Nancy Drew 55', 'Doctor Who', 'The Princess Diaries, Volume I'): the title says no more than the series row: words of one series' name in their order, a volume word, a number; or it is the bare
+    name of a franchise. That may be right (volume 1 is called like its series, 'Heretical Fishing 4'): the question is only whether a witness has more. -> (True, the number in the title or '') or None"""
+    w = _w2590(title); no = [x for x in w if RE_NO2590.fullmatch(x)]
+    if ' '.join(w) in franchises: return True, ''
+    for n in names or ():
+        s = _w2590(n); own = [x for x in w if x not in _LITTLE]; i = iter(x for x in s if x not in _LITTLE); left = []
+        rest = list(i); at = 0
+        for x in own:
+            if x in rest[at:]: at = rest.index(x, at) + 1
+            else: left.append(x)
+        if at and all(x in _VOL2590 or RE_NO2590.fullmatch(x) for x in left) and (at == len(rest) or len(own) - len(left) >= 2):
+            q = [_n2590(x) for x in left if RE_NO2590.fullmatch(x)]
+            if len(q) < 2: return True, q[0] if q else ''
+    return None
+
+
+def real_title2590(title, series, sources, franchises=(), real=lambda x: True):
+    """F2590: `title` says no more than the series row, and a witness' whole title (sources: Hardcover's, Audible's, the one that stood here) has the book's own name behind just that label: 'Nancy Drew 55: Mystery of Crocodile Island', 'Doctor Who: Technophobia'
+    (a franchise is no series: its title stays whole), 'The Princess Diaries, Volume I: The Princess Diaries' (volume 1 has the series' name). The label in front has to carry the book's own number, a line about the book ('A Cozy Guide ...', 'Ein Fall für ...') is no
+    name. A name said twice is said once. series [(name, number)] -> the title or None"""
+    names = [n for n, _ in series or () if n]; own = {_num(q) for _, q in series or () if q}; is_ = says_no_book2590(title, names, franchises)
+    if not is_: return None
+    for s in sources or ():
+        s0 = re.sub(r'\s+', ' ', str(s or '')).strip()
+        if re.search(r'(?i)\(light novel\)', s0): continue  # its volumes are called 'Title, Vol. N'
+        p = [x.strip() for x in re.split(r'\s*:\s+|\s+[-–—|]\s+', s0) if x.strip()]; n0 = len(p)
+        p = [x for i, x in enumerate(p) if not i or _w2590(x) != _w2590(p[i - 1])]
+        if len(p) < 2: continue
+        rest = ': '.join(p[1:]); head = ' '.join(_w2590(p[0]))
+        if RE_LINE2590.search(rest) or len(rest) > 90: continue
+        if head in franchises:
+            if ' '.join(_w2590(title)) == head and real(rest) and not says_no_book2590(rest, names): return s0 if len(p) == n0 else f'{p[0]}: {rest}'
+            continue
+        lab = says_no_book2590(p[0], names)
+        # an omnibus ('Guardians of the Flame: To Home and Ehvenor' #6-7): a part of the row that does not begin with volume 1 must not be called like the whole row; 'The Space Trilogy' #1-3 is the name of that edition
+        if lab and not lab[1] and not is_[1] and any(re.fullmatch(r'(?!0*1\D|0\D)\d[\d.]*\s*[-–]\s*\d[\d.]*', str(q or '').strip()) for _, q in series) and real(rest) and not says_no_book2590(rest, names) and not re.search(r'\d|(?i:\b(?:stories|tales|geschichten)\b)', rest): return rest
+        if not lab or not lab[1] or own and lab[1] not in own or is_[1] and lab[1] != is_[1]: continue
+        if any(_w2590(rest) == _w2590(n) for n in names): return rest if lab[1] == '1' and is_[1] else None
+        if len(p) == 2 and real(rest) and not says_no_book2590(rest, names) and not re.search(r'\d', rest): return rest
+    return None
+
+
+def raw_rest2592(title, source):
+    """F2592 ('Foundation / Foundation and Empire / ... / I, Robot tfw-3-6'): the title is a source's whole title and one raw word behind it: letters and digits tied by '-' or '_', no label of a volume, nothing a reader could read. -> the source's title or None"""
+    t, s = (re.sub(r'\s+', ' ', str(x or '')).strip() for x in (title, source)); m = re.fullmatch(r'(.+\S)[\s_]+[\[(]?([a-z]{2,6}(?:[-_]\d+)+)[\])]?', t)  # small letters: 'Crime Scene K-9', 'I Am C-3PO', '... (2-in-1)' are titles
+    if not m or len(_w2590(s)) < 2 or _w2590(m[1]) != _w2590(s) or _w2590(m[2])[0] in _VOL2590: return None
+    return s
+
+
+_RANGE2593 = re.compile(r'(?i)(.+?)\s*[,:–-]?\s*\(?(?:#|books?|volumes?|vols?\.?|b(?:ä|ae)nde|band|bd\.?|teile?|parts?)\s*#?\s*(\d{1,3})\s*[-–]\s*(\d{1,3})\)?')
+
+
+def range_title2593(title, series, sources=(), real=lambda x: True):
+    """F2593 ('The Murderbot Diaries #1-4', 'The Witcher Vol. 1-5'): the title of an omnibus is the series' name and the range its row has already. The edition's own name, when a source has one ('The Saga of the Witcher'), else the name alone; the range stays in
+    the series row. 'Artemis Fowl Boxed Set: Books 1-5' has a name of its own. -> the title or None"""
+    t = re.sub(r'\s+', ' ', str(title or '')).strip(); m = _RANGE2593.fullmatch(t)
+    if not m: return None
+    q = f'{int(m[2])}-{int(m[3])}'; own = [n for n, x in series or () if re.sub(r'\s*[-–]\s*', '-', str(x or '').strip()) == q and _w2590(re.sub(r'(?i)^(?:the|die|der|das)\s+', '', n)) == _w2590(re.sub(r'(?i)^(?:the|die|der|das)\s+', '', m[1]))]
+    if not own: return None
+    for s in sources or ():
+        s = re.sub(r'\s+', ' ', str(s or '')).strip()
+        # review: it has to carry the row's name ('The Saga of the Witcher'); 'Blood of Elves' is its first volume, found by the omnibus' ISBN
+        if s and not re.search(r'\d', s) and {w for w in _w2590(s) if w not in _LITTLE and len(w) > 2} & {w for w in _w2590(m[1]) if w not in _LITTLE} and not says_no_book2590(s, [n for n, _ in series]) and real(s) and not RE_LINE2590.search(s): return s
+    return m[1].strip()
+
+
+def line_title2591(title, series, prods, key=lambda x: ' '.join(_w2590(x))):
+    """F2591 ('Das Lied von Eis und Feuer 4'; Audible: 'Das Lied von Eis und Feuer 04 | Die Saat des goldenen Löwen'): the title says no more than the series row, and Audible's line below that very title is the volume's name. A line alone may be an advert
+    ('Eine Cosy-Krimi-Novelle ...'); what differs from volume to volume names the volume: two or more other volumes of the row are called 'label N' as well, each with a line of its own. prods: the author's products in Audible's answer. -> title or None"""
+    names = [n for n, _ in series or () if n]; is_ = says_no_book2590(title, names); lines, own = {}, set()
+    if not is_ or not is_[1] or re.search(r'(?i)\bvol(?:ume)?\b', str(title)): return None  # 'Overlord, Vol. 4', 'Black Summoner: Volume 9': the light novels' form
+    for p in prods or ():
+        t, l = str(p.get('title') or ''), re.sub(r'[\s–—:-]+$', '', re.sub(r'\s+', ' ', str(p.get('subtitle') or '')).strip()); x = says_no_book2590(t, names)
+        if not x or not x[1] or not l: continue
+        lines.setdefault(x[1], set()).add(key(l))
+        if x[1] == is_[1]: own.add(l)
+    said = own and {key(l) for l in own}
+    if not said or len(said) != 1 or sum(1 for q, v in lines.items() if q != is_[1] and not v & said and not any(RE_LINE2590.search(y) for y in v)) < 2 or any(v & said for q, v in lines.items() if q != is_[1]): return None
+    l = max(sorted(own), key=lambda x: sum(c.isupper() for c in x))
+    return None if len(l.split()) > 8 or re.search(r'\d', l) or RE_LINE2590.search(l) or says_no_book2590(l, names) or 3 * sum(any(RE_LINE2590.search(y) for y in v) for v in lines.values()) > len(lines) else l  # one of ten may look like an advert ('Ein Tanz mit Drachen')
+
+
+def label_sub2595(sub, series):
+    """F2595 ('Zickia-Alarm!' with 'Bibi Blocksberg Hörbuch'): the subtitle is the name of the book's own series and the kind of the shelf."""
+    s = _w2590(sub); c = lambda x: [w for w in x if w not in _FORM2595]
+    return bool(s) and len(c(s)) < len(s) and any(c(_w2590(n)) and [w for w in c(s) if w not in _LITTLE] == [w for w in c(_w2590(n)) if w not in _LITTLE] for n in series or ())

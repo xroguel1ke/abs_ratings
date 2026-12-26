@@ -100,7 +100,7 @@ def test_litrpg_on_both(monkeypatch):
     P = [('a', it('1', '/x/02 - Dark Magic {R}', 'Dark Magic', ['Fantasy'])), ('e', it('2', '/y/02 - Arcane Kingdom Online - Dark Magic', 'Dark Magic', ['Fantasy', 'LitRPG'])), ('a', it('3', '/x/03 - Dark Magic', 'Dark Magic', ['Fantasy'], '3')),
          ('a', it('4', '/x/Q', 'Dark Magic', ['Fantasy'], '4')), ('a', it('5', '/x/R', 'Dark Magic', ['Fantasy', 'LitRPG'], '4')), ('a', it('no', '/x/S', 'War', ['Fantasy'], '9')), ('e', it('7', '/y/S', 'War', ['LitRPG'], '9'))]
     by, out = {i['id']: i for _, i in P}, []; monkeypatch.setattr(E, 'full', by.get); monkeypatch.setattr(A, 'abs_update', lambda i, *a, **k: out.append(i) or True)
-    E.litrpg_pass846(P, {}, False); E.litrpg_pass846(P, {}, False); assert out == ['1']
+    E.litrpg_pass846(P, {}, False); E.litrpg_pass846(P, {}, False); assert out == ['1', '3', '4']  # F2640: 3 and 4 with their series
 
 
 @pytest.mark.parametrize('p, isbn, none', [('Royal Road', '9798891730885', True), ('RoyalRoad.com', '', True), ('Perseus Books, LLC', '9781771642491', True), ('Perseus Books Group', '', True), ('Royal Road Press House', '', False), ('DAW', '9780141381480', True),

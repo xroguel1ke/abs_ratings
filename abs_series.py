@@ -133,6 +133,24 @@ def unseen2230(t):
     return re.sub('[\u00ad\u2060\ufeff]|(?<![^\\W_])\u200b|\u200b(?![^\\W_])', '', t) if t and re.search('[\u00ad\u2060\ufeff\u200b]', t) else t
 
 
+def apostrophe2641(t):
+    """F2641 (owner's catalogue, 2026-12-26: 'I’ve Been Killing Slimes ... Vol. 13' beside twelve volumes with '): the straight apostrophe in titles, series and names. Between two letters always; at the edge of a word ('Travelers’ Guide', '’Salem') only in a text
+    without single quotation marks (‘ … ’, ‚ … ‘). The letter ʼ (U+02BC) of some languages is no apostrophe and stays."""
+    if not isinstance(t, str) or '’' not in t: return t
+    t = re.sub('(?<=[^\\W_])’(?=[^\\W_])', "'", t)
+    return t if re.search('[‘‚‛]', t) else re.sub('(?<=[^\\W_])’|’(?=[^\\W_])', "'", t)
+
+
+def straight2641(updates):
+    """The same for a change of a book: title, subtitle, names of the series, authors and readers."""
+    out = dict(updates)
+    for f in ('title', 'subtitle'):
+        if f in out: out[f] = apostrophe2641(out[f])
+    for f in ('series', 'authors', 'narrators'):
+        if isinstance(out.get(f), list): out[f] = [dict(x, name=apostrophe2641(x.get('name'))) if isinstance(x, dict) else apostrophe2641(x) for x in out[f]]
+    return out
+
+
 def tail_label2234(sub, series, title):
     """F2234 ('Pinquickle's Folly' with the subtitle 'The Buccaneers', its series 'DemonWars: The Buccaneers' #1): the subtitle only repeats the second half of the name of the book's own numbered series.
     Not when the title carries the first half ('Reborn to Master the Blade' | 'From Hero-King to Extraordinary Squire': the name of the book itself), nor a kind of book ('The Death - Endzeit-Thriller')."""
@@ -3058,6 +3076,8 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None, names=()):
         if fb_ and only_places1245([fb_]): fb_ = keep_dropped_genre643(writing_ladders664(ladders), PLACES1245 | {str(x).lower() for x in extra_drop or ()}) or fb_
         if fb_: return [fb_]
     if 'sciencefiction' not in {str(x).lower() for x in extra_drop or ()}: res = GO.universe(res, names, gmax)
+    res = GO.period(res) if 'historicalfiction' not in {genre_key(g) for g in cur or [] if isinstance(g, str)} else res  # F2638: one that stands there is judged with the readers' votes
+    if sorted(map(str, res)) == sorted(map(str, cur or [])): return list(cur)  # F2639: the same genres - their order is judged with the readers' votes (normalize_genres), Audible's comes back in no run
     if first_ not in GO.LATER: res = GO.order(res)  # F2457: Audible's order puts it in front again; a book that has it there is judged with the readers' votes (normalize_genres)
     return places_last1245(res)
 
@@ -5338,7 +5358,7 @@ def normalize_genres(ctx, records, only=None):
     known_ = {genre_key(x) for x in ctx.get('audible_genres') or ()} | set(_GENRE_CANON) | set(_THEME_KEYS) | set(_GENRE_SYN_KEYS) \
         | {genre_key(x) for x in UMBRELLA_NODES}  # genre names known without the library (Audible's categories, synonyms, themes)
     known_.discard('')
-    props = []; aud_g = {genre_key(x) for x in ctx.get('audible_genres') or ()}
+    props = []; aud_g = {genre_key(x) for x in ctx.get('audible_genres') or ()}; heads_, hkey_ = (ctx['genre_heads2647']() if ctx.get('genre_heads2647') else {}), __import__('ebook_meta').series_key732
     de_en_ = ctx.get('genre_de_en') or (lambda x_: x_)
     _gl646 = ctx.get('genre_ladders') if isinstance(ctx.get('genre_ladders'), dict) else {}
     _lads646 = lambda r_: (lambda v_: v_.get('ladders') if isinstance(v_, dict) else v_)(_gl646.get(f"{r_['lib']}_{r_['id']}"))  # F646
@@ -5410,7 +5430,7 @@ def normalize_genres(ctx, records, only=None):
                 keep_ = set(sorted(out, key=lambda g: (cls_(g) if isinstance(g, str) else 1, 0 if isinstance(g, str) and genre_key(g) in aud_g else 1,
                                                        -cnt_all.get(genre_key(g) if isinstance(g, str) else '', 0)))[:gmax])
                 out = [g for g in out if g in keep_]  # the book's own order
-        out = GO.tidy(out, GO.names_of(r) if not (ctx.get('library_nf') and ctx['library_nf'](r.get('lib'))) else (), votes_.get(f"{r['lib']}_{r['id']}"), gmax)  # F2457, F2458
+        out = GO.tidy(out, GO.names_of(r) if not (ctx.get('library_nf') and ctx['library_nf'](r.get('lib'))) else (), votes_.get(f"{r['lib']}_{r['id']}"), gmax, heads_.get(hkey_(next((s_.get('name') if isinstance(s_, dict) else s_ for s_ in r.get('series') or ()), ''))))  # F2457, F2458, F2647
         props.append((r, places_last1245(out)))
     if gmax:
         # rarity on the RESULT (a genre left on one book after the cap goes now, not one run later - stable in one run)

@@ -1,6 +1,7 @@
 """F2450 - F2452 (2026-12-26, live sample 2: 112 descriptions ended with '© Terry Pratchett 1983 (P) Penguin Audio 2022'): what stands behind the text of a description and is no word about the book. Only whole last lines / last sentences, every
 one of them by its FORM (names and the small words of such a line); a sentence about the story has verbs and stays.
   F2450 rights ('TM & ©2023 Wizards of the Coast LLC', '(P)2003 Penguin Audiobooks') and credits (cover, photographer, music, production house). The (P) year is the proof for the year of a recording: `rights` hands it to audio_year (heard2450) before it goes.
+  F2632 the notice of the translation's house, the advertisement for another book, a reading order (RE_ENDS2632).
   F2451 'Follow the author on his blog', a row of the author's addresses.
   F2452 a list of the author's other books: a heading and nothing but titles behind it. RE_SURE: headings said nowhere else, also behind the name under a quote; RE_ROW: 'A • B • C' in capitals without one. A list of what is IN the book ('Stories include: ...') stays.
 Pure rules, no request; called by abs_ratings.tidy940, the one place every text of both kinds goes through."""
@@ -75,6 +76,31 @@ def drop(html, i, j, at):
     return re.sub(r'(?i)^((?:<(?:p|b|strong|i|em|u|span)\b[^>]*>)+)\s+', r'\1', t)
 
 
+# F2632 (live sample 3): the notice of a translation's house, the advertisement for the author's next book or for the other books of the world, a reading order. Whole endings only, each known by its form; 'Don't miss the start of this ... series', 'Don't miss
+# book two of ...' speak of the book itself and stay.
+_BOOKROW = r"[^\n.!?]{3,60}(?:\s*[•|]\s*[^\n.!?•|]{3,60}){1,8}"
+RE_ENDS2632 = tuple(re.compile(x) for x in (
+    r"Text copyright (?:© ?)?(?:19|20)\d\d by [\s\S]{3,700}English translation rights arranged with [^\n]{3,120}",
+    rf"(?:After the landmark [^\n!?]{{3,80}}, the epic saga of [^\n.!?]{{3,40}} continues with [^\n!?]{{3,60}}\s?\.\s+)?Then don['’]t miss the (?:sequel|prequel) trilogy, [^\n.!?]{{3,120}}!",
+    rf"Don['’]t miss (?:{_CAP} ){{1,4}}(?:epic |thrilling |bestselling )?new (?:trilogy|series|duology) [^\n.!?]{{3,90}}!\s+[A-Z][A-Z' ’]{{4,40}}\s[^.!?]{{3,160}}",
+    rf"Look for (?:the modern fantasy classics of|the entire trilogy of) [A-Z][A-Z' ’]{{4,40}}:\s+{_BOOKROW}\s+And [^\n.!?]{{3,40}}adventures (?:continue|begin) in [A-Z][A-Z' ’]{{4,40}}:\s+{_BOOKROW}",
+    rf"(?:Look for|Don['’]t miss) (?:{_CAP} ){{1,5}}?(?:(?:latest|bestselling|brand|thrilling|gripping),? )*(?:new|latest|next|bestselling) (?:(?:[a-z]+ )?(?:book|novel|thriller|memoir|collection)), [^\n.?“”]{{2,80}}!",
+    r"Don['’]t miss the new (?:novella|novel|short story) by [^\n.!?“”]{3,40}, [“\"][^\n“”\"]{2,60}[”\"],? featured in [^\n!?]{3,140}",
+    r"Don['’]t miss the continuation of this epic saga: [^\n!?]{3,120} available (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, 20\d\d",
+    r"Don['’]t miss all of the [^\n.!?]{3,70} adventures!",
+    rf"(?:{_CAP} ){{1,4}}new (?:biography|book|novel), [^\n.!?]{{2,80}}?\s?, will be published by [^\n!?]{{3,80}}(?:19|20)\d\d\.?",
+    r"(?:For those who do wish to [^\n.!?]{3,80}, )?two reading options exist:\s*Order of Publication:[\s\S]{10,900}",
+    r"Music for the [Aa]udio [Ee]dition:\s*[^.!?]{3,300}",  # 'Lab Girl': one line for each musician
+))
+
+
+def _ad2632(p, floor):
+    """Where such an ending begins that reaches to the end of p, or -1."""
+    if not re.search(r"arranged with|['’]t miss|Look for|will be published|reading options|Music for the", p[floor:]): return -1
+    at = [m.start() for rx in RE_ENDS2632 for m in rx.finditer(p, floor) if not p[m.end():].strip() and (not m.start() or re.search(rf'(?:{_END}|\n)\s*$', p[:m.start()]))]
+    return min(at, default=-1)
+
+
 def titles(t):
     """Nothing but titles: every word has a capital, is a number or one of the small words inside titles."""
     w = re.findall(r'\S+', re.sub(r'[()\[\],;:/“”"*\u200b]', ' ', t))
@@ -126,13 +152,14 @@ def _list(p, floor):
 def tail(html, least=200):
     """-> (the text without these lines at its end, what went, last one first)."""
     out, went = html or '', []
-    if not out or not re.search(r"©|℗|\([cCpP]\)|[Cc]opyright|®|™|[Cc]over|Photo|[Mm]usic|roduction|produced|ollow|isit|ike|onnect|more|@|\.com|Also|ther|ooks|series|Look|miss|The |[Ss]eries|SERIES|rilogy|TRILOGY|[Ss]equence|[Ss]aga|Memoirs|Order|UNIVERSE|[•|]", out[-1500:]): return html, went
+    if not out or not re.search(r"©|℗|\([cCpP]\)|[Cc]opyright|®|™|[Cc]over|Photo|[Mm]usic|roduction|produced|ollow|isit|ike|onnect|more|@|\.com|Also|ther|ooks|series|Look|miss|The |[Ss]eries|SERIES|rilogy|TRILOGY|[Ss]equence|[Ss]aga|Memoirs|Order|UNIVERSE|published|[•|]", out[-1500:]): return html, went
     for _ in range(8):
         p, at = lines(out); p = p.rstrip(); k = p.rfind('\n') + 1; line = p[k:]; cut_ = None
         if not line.strip(): break
         k += len(line) - len(line.lstrip()); line = p[k:]
         for s in _starts(line) if len(line) < 6000 else (0,):
             if (u := _unit(line[s:].strip(), not s)): cut_ = (k + s, u); break
+        if (i := _ad2632(p, max(0, len(p) - 1700))) >= 0 and (not cut_ or i < cut_[0]): cut_ = (i, 'advert')  # F2632
         if not cut_ and (i := _list(p, max(0, len(p) - 1700))) >= 0: cut_ = (i, 'list')
         if not cut_: break
         n = cut(out, at[cut_[0]]); left = lines(n)[0].strip()

@@ -32,6 +32,7 @@ def _meta(lid, m):
     m['authors'] = [a if isinstance(a, dict) else {'name': a} for a in m['authors']]
     if not isinstance(m.get('series'), list):
         m['series'] = [{'name': n, 'sequence': q or None} for n, q in A.split_series_name(m['seriesName'], E.lib_series_names732(lid)) if n] if m.get('seriesName') else []
+    if t_ := __import__('franchise_place').tail2651(m.get('title'), [(str(s.get('name') or ''), s.get('sequence')) for s in m['series'] if isinstance(s, dict)]): m['title'] = t_[0]  # F2651: 'The Sundering:: World of Warcraft: ..., Book 3' against Hardcover's 'The Sundering': title 0.39
     return m
 
 

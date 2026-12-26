@@ -197,6 +197,7 @@ def test_a_book_that_waits_keeps_its_subtitle(monkeypatch, tmp_path):
 
 
 def test_books_with_a_series_of_yours_wait_for_your_answer(monkeypatch, tmp_path):
+    monkeypatch.setattr(P, 'OWN_SERIES2410', False)  # the owner's answer of 2026-12-26 is True
     own = {'l_a2', 'l_a4', 'l_a5', 'l_a6'}; go = stock(monkeypatch, tmp_path, 9, own=own); assert set(go()) == {f'l_{e}{i}' for i in (7, 8, 9) for e in 'ae'}  # the e-books, too, and no half sub-series (1 and 3 without 2)
     monkeypatch.setattr(P, 'OWN_SERIES2410', True); assert len(go()) == 12 and all(x['media']['metadata']['series'][0]['name'] == D for x in go.its.values()); assert go() == []
     assert SP.STATE['l_a2']['own']
