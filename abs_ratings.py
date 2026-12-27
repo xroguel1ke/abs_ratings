@@ -6245,7 +6245,7 @@ def write_env_file(log_file, start_time, error=None):
         sub, icon, head = ("ABS Ratings: Test run 🧪", "normal", "Test run - nothing written") if DRY_RUN else ("ABS Ratings: Success ✅", "normal", "Update complete")  # F339
     else: sub, icon, head = "ABS Ratings: Info ℹ️", "normal", "No changes"
     
-    body = f"Proc: {stats['processed']} | New: {stats['success']} | ManUpd: {stats['manual_retrigger']} | MetaUpd: {stats['meta_updated']} | ASIN+: {stats['asin_found']} | Mig: {stats['asin_migrated']} | ISBN+: {stats['isbn_added']} | Fix: {stats['isbn_repaired']} | NoRatYet: {stats['no_ratings_yet']} | GR-: {stats['gr_missing']} | Cover+: {stats['cover_added']} | Series merged: {stats['series_merged']} | Err: {stats['failed']}"
+    body = f"Proc: {looked3031(stats)[0]} | New: {stats['success']} | ManUpd: {stats['manual_retrigger']} | MetaUpd: {stats['meta_updated']} | ASIN+: {stats['asin_found']} | Mig: {stats['asin_migrated']} | ISBN+: {stats['isbn_added']} | Fix: {stats['isbn_repaired']} | NoRatYet: {stats['no_ratings_yet']} | GR-: {stats['gr_missing']} | Cover+: {stats['cover_added']} | Series merged: {stats['series_merged']} | Err: {stats['failed']}"
     if GR_STATE['blocked']: body += " | ⚠️ Goodreads blocked"
     if stats['gr_deferred']: body += f" | GR deferred: {stats['gr_deferred']}"
     if stats['aborted_ratelimit']: body += " | ⚠️ ABORTED (Rate Limit)"
@@ -21586,6 +21586,12 @@ def log_run_header():
     logging.info(f"Change journal: {PLANNED_FILE if DRY_RUN else CHANGES_FILE}")
     logging.info("=" * 60)
 
+def looked3031(s):
+    """F3031 ('Books processed: 0' after a run over two e-books and a drama): the books 'Scan this book' has looked at, each kind by name when it was not audiobooks alone. -> (how many, ' = ...')"""
+    e_, g_ = int(s.get('ebooks3031') or 0), int(s.get('dramas3031') or 0); n_ = lambda n, w: f"{n} {w}{'' if n == 1 else 's'}"
+    return s['processed'] + e_ + g_, ' = ' + ', '.join(n_(n, w) for n, w in ((s['processed'], 'audiobook'), (e_, 'e-book'), (g_, 'dramatized audiobook')) if n) if e_ or g_ else ''
+
+
 def log_run_summary(start_time, series_result):
     PU.stop()  # F2621: nothing after the end
     BR.finish(sys.modules[__name__]); SW.summary(sys.modules[__name__])  # F922 / F2283
@@ -21597,7 +21603,7 @@ def log_run_summary(start_time, series_result):
                + (' | asked by: ' + ', '.join(f'{k_} {n_}' for k_, n_ in sorted(hc['who'].items(), key=lambda x: -x[1])[:8]) if hc.get('who') else '')  # F855
                + (f" | stopped: {hc['disabled']}" if hc['disabled'] else '')) if HARDCOVER_ENABLED else "Hardcover: off"
     lines = [
-        f"Books processed: {s['processed']} (skipped/locked: {s['skipped']}, manual updates: {s['manual_retrigger']}, re-checks: {s['recheck']})",
+        f"Books processed: {''.join(map(str, looked3031(s)))} (skipped/locked: {s['skipped']}, manual updates: {s['manual_retrigger']}, re-checks: {s['recheck']})",
         f"Ratings {'to write' if DRY_RUN else 'written'}: {s['success']} | Audible without ratings yet: {s['no_ratings_yet']} | Goodreads missing: {s['gr_missing']} (deferred: {s['gr_deferred']})",
         f"ASINs found: {s['asin_found']} | Ratings from another edition: {s['other_edition']} | Metadata updated: {s['meta_updated']} | Covers added: {s['cover_added']} | Chapters: {s.get('chapters', 0)} | Descriptions filled: {s['desc_filled']} | ISBNs added: {s['isbn_added']}",
         f"Series merges: {series_result.get('merges', 0)} ({series_result.get('books_changed', 0)} books {'would change' if DRY_RUN else 'changed'}) | "
@@ -21855,7 +21861,7 @@ def single_other3010():
         try:
             import ebook_meta
             wait_for_abs_scan('the e-book task')
-            keys_ += (keep_own_writes(lambda: ebook_meta.run_task(sys.modules[__name__], EBOOK_LIBRARY_IDS, os.path.join(SCRIPT_DIR, 'ebook_state.json'), len(eb_), REFRESH_DAYS, DRY_RUN, closing=closing_task1105, only=[k.partition('_')[2] for k in eb_])) or {}).get('keys1105') or []
+            r_ = keep_own_writes(lambda: ebook_meta.run_task(sys.modules[__name__], EBOOK_LIBRARY_IDS, os.path.join(SCRIPT_DIR, 'ebook_state.json'), len(eb_), REFRESH_DAYS, DRY_RUN, closing=closing_task1105, only=[k.partition('_')[2] for k in eb_])) or {}; keys_ += r_.get('keys1105') or []; stats['ebooks3031'] = stats.get('ebooks3031', 0) + int(r_.get('done') or 0)
             if not DRY_RUN: export_review()
             save_source_caches(force=True); YS.save()
         except Exception as e: logging.exception(f"E-book task failed: {e}"); TASK_FAILED.add('e-book task failed')
@@ -21873,7 +21879,8 @@ def graphic_step1970(only_new=False, only=None):
         import ebook_meta, graphic_audio
         wait_for_abs_scan('the library Graphic Audio')
         graphic_audio.FRESH.clear()
-        keep_own_writes(lambda: graphic_audio.run(sys.modules[__name__], ebook_meta, only_new, **({'only': only} if only is not None else {})))
+        r_ = keep_own_writes(lambda: graphic_audio.run(sys.modules[__name__], ebook_meta, only_new, **({'only': only} if only is not None else {}))) or {}
+        if only is not None: stats['dramas3031'] = stats.get('dramas3031', 0) + max(0, sum(int(r_.get(k_) or 0) * f_ for k_, f_ in (('books', 1), ('left', -1), ('later', -1))))
         return list(graphic_audio.FRESH)
     except Exception as e: logging.exception(f"Graphic Audio failed: {e}"); TASK_FAILED.add('Graphic Audio failed')
 

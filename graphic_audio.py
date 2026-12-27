@@ -948,7 +948,7 @@ def disc2782(A, st, b, hit):
 def tagged2784(b, hit, rel, known=()):
     """F2784 (Marvel's dramas): Audible's 2019 is the day Marvel put them up, not the recording. For seven of these files a source outside names the year of GraphicAudio's CD (AudioFile's reviews, the house's press releases): 'Civil War' and 'Drowned in Thunder' 2013, 'Tomorrow Men', 'Extremis',
     'Gifted' and 'Breakout' 2014, 'Days of Future Past' 2015 - and the file's tag has it seven times out of seven, Audible never. So the tag counts here: only for a product the comic house sells itself, only when the title or the album in the file names GraphicAudio (a rip of its CD; the importer
-    does not write that), at least two years before Audible's date. Review: only Marvel (nothing proves it for DC), not before 2013, when GraphicAudio's first Marvel drama came out, and never a year that is the BOOK's (known: (c), the ordinary edition, Wikipedia). For all other files it does not: there it is often the year of the novel ('Mortalis' 2000) or of a download."""
+    does not write that), at least two years before Audible's date. Review: only Marvel (nothing proves it for DC), not before 2013, when GraphicAudio's first Marvel drama came out, and never a year that is the BOOK's (known: (c); Wikipedia, which is only asked when there is no ordinary edition here). F3030: the ordinary edition itself is no such witness any more ('Rocket Raccoon and Groot Steal the Galaxy!': the e-book got its 2014 from this very drama (F3017), and four minutes later the drama lost it, 2014 -> 2019): a novel and its play may be of one year, and of 16 such rips whose date the publisher's page names none has the novel's (thin: the novel's year is sure for 6 of them, for 2 it is the recording's, too). For all other files it does not: there it is often the year of the novel ('Mortalis' 2000) or of a download."""
     g = b.get('tags') or {}; y = (re.search(r'(?:19|20)\d\d', str(g.get('tagDate') or g.get('tagYear') or '')) or [''])[0]
     return y if y and rel and hit['kind'] == 'ga' and not hit['pages'] and hit['aud'] and all(re.fullmatch(r'(?i)marvel(?: comics| entertainment)?', str(p.get('publisher_name')).strip()) for p in hit['aud']) and RE_GA.search(f"{g.get('tagTitle')} {g.get('tagAlbum')}") and 2013 <= int(y) <= int(rel) - 2 and y not in {str(k) for k in known} else ''
 
@@ -960,7 +960,7 @@ def years(b, hit, w, wiki='', disc=()):
     cp = [(re.search(r'\(P\)\s*((?:19|20)\d\d)', str(p.get('copyright'))) or ['', ''])[1] for p in au]; c = [(re.search(r'©\s*((?:19|20)\d\d)', str(p.get('copyright'))) or ['', ''])[1] for p in au]; rel = min((str(p.get('release_date') or '')[:4] for p in au), default='')
     if 'audio' not in out and (y := min([x for x in cp if x] or [''])) and (not rel or int(y) <= int(rel) - 2): out['audio'] = {'y': y, 'proof': f"Audible: (P) {y}, there since {rel}"}
     if 'audio' not in out and rel and disc and 2004 <= int(disc[0]) <= int(rel) - 2: out['audio'] = {'y': disc[0], 'proof': f"Open Library: {NAME}'s CD, {disc[1]}; at Audible since {rel}"}  # F2782 (the house began in 2004)
-    if 'audio' not in out and (y := tagged2784(b, hit, rel, [*c, w['year'] if w else '', wiki])): out['audio'] = {'y': y, 'proof': f"the file, a rip of {NAME}'s CD; {au[0].get('publisher_name')} put it up at Audible in {rel}"}
+    if 'audio' not in out and (y := tagged2784(b, hit, rel, [*c, wiki])): out['audio'] = {'y': y, 'proof': f"the file, a rip of {NAME}'s CD; {au[0].get('publisher_name')} put it up at Audible in {rel}"}
     if 'audio' not in out and rel: out['audio'] = {'y': rel, 'proof': f'Audible: released {rel}'}
     first = [(y, s) for y, s in ((w['year'] if w else '', "the owner's other libraries"), (wiki, 'Wikipedia, the original'), (ps[0]['c'] if ps else '', "the publisher's ©"), (min([x for x in c if x] or ['']), "Audible's ©")) if str(y).isdigit()]
     if first:
@@ -1587,7 +1587,7 @@ def run(A, E, only_new=False, report=None, only=None):
         k = f"{l}_{i['id']}"; e = st['books'].get(k) or {}; n['books'] += 1
         try:
             it = E.full(i['id']); b, m, tags = facts(it), it['media']['metadata'], it['media'].get('tags') or []; b['series'] = [(s_, next((o_ for k_, q1, o_ in e.get('no2810') or [] if k_ == key(s_) and q1 == q_), q_)) for s_, q_ in b['series'] if key(s_) != key(e.get('own2812'))]; b['own2812'] = e.get('own2812'); locks = S.expand_locks({t.strip() for t in tags if isinstance(t, str)})
-            if 'lock_all' in locks or (A.OVERRIDES.get(k) or {}).get('ignore'): e.pop('cr', None); continue
+            if 'lock_all' in locks or (A.OVERRIDES.get(k) or {}).get('ignore'): e.pop('cr', None); n['left'] = n.get('left', 0) + 1; continue  # F3031: not looked at
             d = only is not None or due(e, b, now, A.REFRESH_DAYS)
             if d and (bad >= 3 or left <= 0): n['later'] += 1; continue  # a source is away, or enough for one run: the rest in the next one
             left -= bool(d)

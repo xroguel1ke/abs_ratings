@@ -114,7 +114,7 @@ def test_what_an_unrated_record_says_itself():
 
 def test_the_year_of_the_tag_is_not_the_books():
     b = {'tags': {'tagYear': '2014', 'tagTitle': 'Iron Hill (Graphic Audio)', 'tagAlbum': ''}, 'title': 'Iron Hill', 'authors': ['Ada Quill']}; hit = lambda c='': {'kind': 'ga', 'pages': [], 'part': None, 'label': {}, 'aud': [{'publisher_name': 'Marvel', 'title': 'Iron Hill', 'release_date': '2019-09-03', 'copyright': c}]}
-    y = lambda w_=None, wiki='', c='': G.years(b, hit(c), w_, wiki)['audio']['y']; assert y() == '2014' and y(c='\u00a92014 Marvel (P)2019 Marvel') == '2019' and y(wiki='2014') == '2019' and y({'year': '2014'}) == '2019' and y({'year': '2013'}) == '2014'
+    y = lambda w_=None, wiki='', c='': G.years(b, hit(c), w_, wiki)['audio']['y']; assert y() == '2014' and y(c='\u00a92014 Marvel (P)2019 Marvel') == '2019' and y(wiki='2014') == '2019' and y({'year': '2014'}) == '2014' and y({'year': '2013'}) == '2014'
 
 
 @pytest.mark.parametrize('text', ['"A fine book." Bea Row "Great."', 'A 12" record. "Hill" Bea Row "Great."', 'With "starring: Bea Row" on the cover', '\u201cGreat!\u201d \u2013 Bea Row \u201cMore\u201d', '<a href="x">Bea Row</a> "Hill"'])
