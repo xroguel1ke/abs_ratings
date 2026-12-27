@@ -260,6 +260,11 @@ WHOLE2862 = [('Osten Ard', 'tad williams', {'Memory, Sorrow & Thorn': (0, 3), 'T
 OURS2862 = ('manual:series-fix', 'manual:fl10-r2-20261208')  # our own batches in the journal, no value of the owner's
 
 
+def main_row2935(name, authors):
+    """F2935: is this the main row of such a world, by its author? There a volume without a number stands right."""
+    return any(core(name) == core(n) and any(''.join(_W(a)) == who.replace(' ', '') for a in authors) for n, who, _ in WHOLE2862)
+
+
 def held2862(A, E, k): return E.left_alone915(k) and str((A.journal_last(k, 'series') or {}).get('source') or '') not in OURS2862
 
 

@@ -5128,7 +5128,8 @@ def best_spelling788(counts, titles=(), german=False):
     return None if len(top) > 1 and rank[top[0]] == rank[top[1]] else top[0]
 
 
-RE_ORDER818 = re.compile(r'(?i)\s*[(\[](?:chronological|publication|published|reading)(?:\s+order)?[)\]]$')
+# F2933 ('Magic Tree House (Current Numbering)'): the count in force today is the series' own, the note goes. '(Original Order)', '(German Numbering)', '(English Translation Order)' name ANOTHER count: they stay, else their numbers would stand among the others
+RE_ORDER818 = re.compile(r'(?i)\s*[(\[](?:(?:chronological|publication|published|reading)(?:\s+order)?|(?:current|present|latest)\s+(?:numbering|order))[)\]]$')
 
 
 RE_KIND1913 = re.compile(r"(?i)(?:['’]s?|\b(?:picture|colou?ring|comics?|activity|story|stories|board|chapter|quiz|jokes?|puzzle|sticker|pop-?up|person|kids|audio|art|photo|spell|prayer|phrase|rules?|guest|jungle|reference|recipe|"

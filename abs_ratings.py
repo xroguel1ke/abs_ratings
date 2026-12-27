@@ -12113,6 +12113,7 @@ def hc_acceptable(targets, authors, book, min_score, abs_series=(), extra_names=
     pure=True is the title search: stricter, because the hit is not tied to our ASIN/ISBN."""
     if hc_series_check(book, abs_series) is not True and FP.other_name1485(targets, book.get('title'), abs_series, [*(book.get('alternative_titles') or []), *(extra_names or [])]): return False, 0, 'another name behind the same series name'  # F1485
     if why849_ := hc_other849(book, targets, abs_series, extra_names, pure): return False, 0, why849_  # F849, F2110
+    if pure and not [a for a in authors or [] if name_key(a) not in AUTHOR_NO_NAME645]: return False, 0, 'no author known, a title alone proves no book (F2934)'  # F2934: since F2930 'N.N.' is no author
     if pure and kind_title2837(targets, book): return False, 0, 'the title is only the kind of book, the author has several of them (F2837)'
     if pure and single_issue2576(targets, book): return False, 0, 'a single issue, this is a collected volume (F2576)'
     # A Hardcover book without any author entry cannot contradict us; for ASIN/ISBN-tied hits (not a title search) the identifier decides.

@@ -22,7 +22,7 @@ import brake, year_imprint as YI
 FILE = 'ebook_content.json'
 FAN_FILE = 'ebook_fan.json'   # F1153: {key: order for the chain, with 'p' = [size, time] of the file it was seen in}
 VERSION = 3            # of the judgement: books that were not 'right' are read again under a new one
-JUDGE = 8              # of judge() alone: the books with a digest ('wrong', new 'unclear' ones) are judged again from it, no file is read (F1133)
+JUDGE = 9              # 9: F2950, for F2870 and F2890. A new rule in judge() or verdict() needs a new number, else it reaches new books only. Of judge() alone: the books with a digest ('wrong', new 'unclear' ones) are judged again from it, no file is read (F1133)
 MODE = os.getenv('EBOOK_TEXT_CHECK', 'auto').strip().lower()  # auto = new files at once, the stock 02:00-05:00; all = the stock now; new = only new files; off
 PER_NIGHT = int(os.getenv('EBOOK_TEXT_PER_NIGHT', '1500') or 0)
 SEVERAL = 1            # F1290 / F1154: version of the rules that need the file itself: a book judged before them is read once more at night, newest books first, and judged anew by all rules
@@ -334,7 +334,11 @@ class Library:
             for a in who: self.last.setdefault(a, []).append(b)
             for n, _ in b['ser']: self.series.setdefault(key(n), []).append(b)
         self.people = {tuple(x[-2:]) for b in books for a in b['au'] if len(x := [fold(w) for w in RE_WORD.findall(a)]) >= 2}
-        self.cap = [{w: len(a) for w, a in x.items()} for x in by]
+        self.cap = [{w: len(a) for w, a in x.items()} for x in by]; self.who = by
+
+    def writers2951(self, w, au):
+        """F2951: how many writers beside ours have this word, written large, in a title or description here. `cap` counts our own misprinted title, too."""
+        return max(len(x.get(w, set()) - surnames(au)) for x in self.who)
 
     def rare(self, w, german=False):
         """A German noun is written like a name: there only a word that no second author's description has."""
@@ -397,7 +401,9 @@ def number(x):
     except (KeyError, ValueError): return None
 
 
-_WAYS2890 = ((r'our', 'or'), (r'grey', 'gray'), (r'is(e|ing|ed|ation)', r'iz\1'), (r'tre\b', 'ter'), (r'll', 'l'), (r'ence\b', 'ense'), (r'ae', 'e'), (r'ogue\b', 'og'), (r'mould', 'mold'), (r'el+ery\b', 'elry'), (r's\b', ''))   # last: 'Backwards' / 'Backward', 'Kingdoms' / 'Kingdom': another edition or another book, never a misprint
+_WAYS2890 = ((r'our', 'or'), (r'grey', 'gray'), (r'is(e|ing|ed|ation)', r'iz\1'), (r'tre\b', 'ter'), (r'll', 'l'), (r'ence\b', 'ense'), (r'ae', 'e'), (r'ogue\b', 'og'), (r'mould', 'mold'), (r'el+ery\b', 'elry'),
+             (r'pyjama', 'pajama'), (r'cosy', 'cozy'), (r'plough', 'plow'), (r'\btyre', 'tire'), (r'cheque', 'check'), (r'sceptic', 'skeptic'), (r'programme', 'program'), (r'lys(e|ed|ing)\b', r'lyz\1'), (r'dgement', 'dgment'), (r'draught', 'draft'), (r'moustache', 'mustache'), (r'sulph', 'sulf'), (r'oe', 'e'), (r'\baxe\b', 'ax'), (r'\benquir', 'inquir'), (r'artefact', 'artifact'), (r'ageing', 'aging'), (r'storey', 'story'), (r'whiskey', 'whisky'), (r'doughnut', 'donut'), (r'\bmum', 'mom'),   # F2952 ('The Boy in the Striped Pyjamas')
+             (r's\b', ''))   # last: 'Backwards' / 'Backward', 'Kingdoms' / 'Kingdom': another edition or another book, never a misprint
 
 
 def misprint2890(t, p):
@@ -411,11 +417,11 @@ def misprint2890(t, p):
 
 def file_title2890(d, b, lib=None):
     """F2890: the title the file has in its record AND on its pages (heading of three pages or more, or a line of the first ones), when ours is a misprint of it that stands nowhere at its beginning -> that title or ''. Hardcover is no witness: its record of such a file is made from the file's name.
-    Review ('The Winter Wife' / 'The Winter Life', 'The Daughter of Time' / 'The Daughters of Time'): each word of ours that the file's title has not must be none at all: not in the text of the file, in no description here, in no title of another author."""
+    Review ('The Winter Wife' / 'The Winter Life', 'The Daughter of Time' / 'The Daughters of Time'): each word of ours that the file's title has not must be none at all: not in the text of the file, in no description here as a common word, written large with one other writer at most (F2951: 'Deadman Wonderland', a comic one description names, kept 'Down Among the Deadman' as it was)."""
     p = re.sub(r'\s*[(\[][^()\[\]]*[)\]]\s*$', '', str(d.get('opf') or '')).strip(); k = key(p)
     if not p or p.isupper() or p.islower() or not misprint2890(b['t'], p) or not d.get('words'): return ''
     odd = {fold(w) for w in RE_WORD.findall(b['t'])} - {fold(w) for w in RE_WORD.findall(p)}
-    if not odd or any(d['words'].get(w) or lib and (lib.low[w] or max(c.get(w, 0) for c in lib.cap) > 1) for w in odd): return ''
+    if not odd or any(d['words'].get(w) or lib and (lib.low[w] or lib.writers2951(w, b['au']) > 1) for w in odd): return ''
     if sum(c for y, c in d['titles'].items() if key(y) == k) < 3 and not any(key(y) == k for pg in d['start'][:12] for y in pg if len(y) <= 160): return ''
     return '' if any(key(b['t']) in key(str(y)) for y in [*d['titles'], *(d.get('heads') or []), *(y for pg in d['start'][:12] for y in pg)]) else p
 
@@ -1390,7 +1396,7 @@ class Check:
             shelf = self.shelf(b)
             if shelf is None: asked = False
             elif t := other_work(b, x, shelf): r = {**r, 'v': 'wrong', 'why': f"the pages are headed '{x[:80]}', another work of the author ('{t[:80]}' at Hardcover); this book's title is nowhere in the text"}
-        for x in ('why', 'miss', 'dg', 'bad', 'f', 'many', 'mf', 'mw', 'kind', 'size'): e.pop(x, None)
+        for x in ('why', 'miss', 'dg', 'bad', 'f', 'many', 'mf', 'mw', 'kind', 'size', 'df'): e.pop(x, None)
         h_, n_ = map(int, str(r['ev'].get('names') or '0/0').split('/')); self.found[k] = {'isbn': bool(r['ev'].get('isbn')), 'names': h_ >= 3 and h_ >= 0.2 * n_ or h_ >= 2 and h_ >= 0.34 * n_} if not r['ev'].get('several') else {'isbn': False, 'names': False}   # F1290: a collection proves neither
         e.update(v=r['v'], m=meta_sig(b), tv=1); e.pop('o', None); e.pop('tt', None)
         if r['v'] != 'wrong' and not r.get('many') and (x := file_title2890(d, b, self.library())): e['tt'] = x   # F2890: final_check writes it
@@ -1540,7 +1546,7 @@ class Check:
     def look(self, k):
         """Reads one file. A file ABS did not deliver is asked again after a day, three times."""
         l_, it = self.items[k]; old = self.books.get(k) or {}; p = self.file(it)
-        if p and old.get('p') == p and 'v' in old and (old.get('ver') == VERSION and old.get('o') or old['v'] in ('right', 'unreadable')) and self.due(k) not in ('years', 'several', 'names', 'words'): old['s'] = self.sig(it); self.changed = True; return   # only the folder was touched
+        if p and old.get('p') == p and 'v' in old and (old.get('ver') == VERSION and old.get('o') or old['v'] in ('right', 'unreadable')) and self.due(k) not in ('years', 'several', 'names', 'words') and not (old['v'] == 'unclear' and 'tv' not in old): old['s'] = self.sig(it); self.changed = True; return   # only the folder was touched
         if self.due(k) == 'words': return self.words(k, it, old, p)
         if self.due(k) == 'names': return self.names(k, it, old, p)
         if self.due(k) in ('years', 'several'): return self.look_again(k, it, old, p, self.due(k) == 'years')
@@ -1605,7 +1611,7 @@ class Check:
         if e.get('s') != self.sig(self.items[k][1]): return 'changed'
         if 'v' not in e: return 'again' if e.get('f', 0) < 3 and time.time() - e.get('w', 0) > 86400 else ''
         if (e.get('ver') != VERSION or not e.get('o')) and e['v'] not in ('right', 'unreadable'): return 'again'   # 'o': judged without the file's own record (before F1133), read once more
-        if e['v'] == 'unclear' and 'tv' not in e and e.get('f', 0) < 3: return 'again'   # F2890: a misprinted title makes a right file 'unclear'
+        if e['v'] == 'unclear' and 'tv' not in e and 'dg' not in e and e.get('f', 0) < 3: return 'again'   # F2890: a misprinted title makes a right file 'unclear'; F2950: with a digest new() judges it from that, no file is read
         if e['v'] in ('right', 'unclear') and e.get('yv') != YI.VERSION: return 'years' if e.get('yf', 0) < 3 and time.time() - e.get('yw', 0) > 86400 else ''   # F1107: only its imprint was never read (that pass looks for F1290, too)
         if e['v'] in ('right', 'unclear') and (e.get('mv') != SEVERAL or e.get('many') and e.get('mj') != JUDGE and 'dg' not in e): return 'several' if e.get('mf', 0) < 3 and time.time() - e.get('mw', 0) > 86400 else ''
         cut73_ = lambda x: bool(x) and bool(__import__('main_fields').RE_CUT2873.fullmatch(str(x)))
@@ -1645,10 +1651,10 @@ class Check:
         if len(swapped) > 10: keys = [k for k in keys if k not in swapped]   # not swapped but written to, all of them (metadata put into the files): the night's work
         if len(keys) > 2: logging.info(f"   📕 Reading the text of {min(len(keys), NEW_MAX)} of {len(keys)} new or changed e-book files, each file once (up to {NEW_SEC} s)")  # F1048
         self.loop(sorted(keys, key=lambda k: ((self.books.get(k) or {}).get('v') != 'wrong', -(self.items[k][1].get('addedAt') or 0))), NEW_MAX, time.time() + NEW_SEC)
-        end = time.time() + NEW_SEC
-        for k, e in sorted(self.books.items(), key=lambda x: x[1].get('v') != 'wrong'):   # an order that may be false first
+        t0 = int(time.time()); end = t0 + NEW_SEC
+        for k, e in sorted(self.books.items(), key=lambda x: {'wrong': 0, 'unclear': 1}.get(x[1].get('v'), 2)):   # an order that may be false first; F2950: then the unproven ones (900 digests take 36 s)
             if e.get('dg') and k in self.items:
-                if e['v'] != 'wrong' and not e.get('many') and not self.recent(self.items[k][1], 14 * 24) and e.get('m'):
+                if e['v'] != 'wrong' and not e.get('many') and not self.recent(self.items[k][1], 14 * 24) and e.get('m') and str(e['m']).split(':')[-1] == f'{VERSION}.{JUDGE}':   # F2950: not before the rules of today have seen it
                     if MODE == 'new' or not PER_NIGHT or self.due(k) != 'words': del e['dg']; self.changed = True   # F1850: else its words are counted from it first
                     continue
                 try:
@@ -1656,12 +1662,20 @@ class Check:
                     if not e.get('m') and not self.recent(self.items[k][1]) and not night(): continue   # F1154, Hardcover did not answer: an old book's file is opened again at night only
                     if (r_ := judge(d := unpack(e['dg']), self.book(k), self.library()))['v'] == 'wrong' or r_['ev'].get('work'):   # only the file itself is evidence for an order
                         try: self.count['read'] += 1; d = read(fetch(self.A, self.items[k][1]['id'], (e.get('p') or [self.items[k][1].get('size') or 0])[0]))
-                        except Exception as x: e['w'] = int(time.time()); self.changed = True; logging.info(f"   📕 '{self.book(k)['t']}': file not read ({type(x).__name__}: {x})"); continue   # tomorrow again
-                    elif e['v'] == 'right' and not r_.get('many'): e['m'] = meta_sig(self.book(k)); self.changed = True; continue   # F1290: its digest is there for that question only
-                    e.pop('w', None); m = e.get('m'); self.withdraw(k, self.verdict(k, d), m)
+                        except Exception as x:
+                            e['w'] = int(time.time()); self.changed = True
+                            if e['v'] != 'wrong': e['df'] = e.get('df', 0) + 1; e.update(m=meta_sig(self.book(k))) if e['df'] >= 3 else None   # F2950 review: a book in good standing is tried three times, then its verdict stays
+                            logging.info(f"   📕 '{self.book(k)['t']}': file not read ({type(x).__name__}: {x})"); continue   # tomorrow again
+                    elif e['v'] == 'right' and not r_.get('many'):   # F1290: its digest is there for that question only
+                        e['m'] = meta_sig(self.book(k)); self.changed = True; e.pop('tt', None)
+                        if x := file_title2890(d, self.book(k), self.library()): e['tt'] = x   # F2950: and for the misprint in our title
+                        continue
+                    e.pop('w', None); m = e.get('m'); self.old = e.get('v') != 'wrong'   # F2950: an old book's new order goes through the brake of the night pass (verdict() leaves out what is younger than NEW_H); a find that stands already is withdraw()'s
+                    try: self.withdraw(k, self.verdict(k, d), m)
+                    finally: self.old = False
                 except Exception as x: e.update(w=int(time.time())) if e.get('v') == 'wrong' else e.pop('dg', None); self.changed = True; logging.info(f"   📕 Text check of {k} not repeated ({type(x).__name__})")   # F1494: an order without its digest could never be judged again: tomorrow
         self.rebrake(); self.save()
-        if self.gone: self.summary(float('inf'))
+        if self.gone or any(x['t'] >= t0 for x in self.st.get('finds') or []): self.summary(t0)
 
     def measure(self, k):
         """F2220: the words of an e-book that is 'right' against the unabridged audiobook of the same work (same title or number, or the same folder); from the listings and kept values, no file, no request.

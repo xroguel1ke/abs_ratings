@@ -189,3 +189,10 @@ def test_a_kept_digest_of_a_sound_book_may_become_a_question(n):
 
 @TOCS
 def test_coming_soon_between_two_novels(toc): assert look([(x, [('Title Page', P(x, AU)), CP, *novel(x)[1], ('Coming Soon', P('Coming Soon', y))]) for x, y in ((OURS, ONE), (ONE, THREE), (THREE, 'More'))], toc=toc) == 'wrong'
+
+
+def test_f2950_a_new_find_beside_a_withdrawn_one_is_said(n, caplog):
+    """One order goes, another book of the same pass is newly a question: the log says it, and the next runs are silent."""
+    _faulty(n, 0, 2); s = n.state(); s['books']['L_o01'].update(v='right'); s['books']['L_o01'].pop('why', None); s['finds'] = [x for x in s['finds'] if x['k'] == 'L_o00']; A.rw_json(str(n.tmp / C.FILE), s)
+    f = C.judge; n.mp.setattr(C, 'judge', lambda d, b, l: {'v': 'unclear', 'why': 'file holds 2 books: x; y', 'ev': {}, 'many': True} if b['id'] == 'o01' else f(d, b, l)); caplog.set_level('INFO'); caplog.clear(); n.go('r3', new_only=True)
+    assert 'found in this pass: 1' in caplog.text and [x['o'] for x in n.state()['finds'] if x['k'] == 'L_o01'] == ['question']

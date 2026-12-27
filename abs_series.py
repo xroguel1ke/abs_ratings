@@ -6744,6 +6744,7 @@ def all_role_editors661(names):
 # person either - it goes when a real author remains (an anthology credited only to 'Various' keeps it)
 AUTHOR_NO_NAME = frozenset({'nn', 'div', 'unknown',  # F654: 'div.' (divers, German shops) like 'N.N.'
                             'unknownauthor', 'nomennescio', 'notspecified',  # F653: 'not specified' (Collins)
+                            'unbekannt', 'unbekannterautor', 'unbekannteautorin', 'unbekannterverfasser', 'authorunknown',  # F2930
                             'originalradiobroadcast', 'oldtimeradio'})  # F647: Radio Spirits' credit lines ('Burns & Allen': the only author)
 AUTHOR_PLACEHOLDER = AUTHOR_NO_NAME | {'various', 'variousauthors', 'multipleauthors', 'severalauthors', 'mehrereautoren',  # F1571: 'Multiple Authors' beside Brian Cox and Jeff Forshaw
                                        'verschiedene', 'diverse', 'diverseautoren',
@@ -8254,7 +8255,7 @@ def apply_spellings790(updates, m, audio=False):
 _KIND810 = {'the', 'a', 'an', 'der', 'die', 'das', 'series', 'serie', 'saga', 'reihe', 'zyklus', 'cycle', 'trilogy', 'trilogie'}
 
 
-RE_SHOP_NOTE818 = re.compile(r'(?i)\s*[(\[](?:(?:in-world )?(?:chronological|publication|published|reading)(?: order)?|formerly [^()\[\]]*)[)\]]')
+RE_SHOP_NOTE818 = re.compile(r'(?i)\s*[(\[](?:(?:in-world )?(?:chronological|publication|published|reading)(?: order)?|(?:current|present|latest) (?:numbering|order)|formerly [^()\[\]]*)[)\]]')
 
 
 def _ser_key810(s):
