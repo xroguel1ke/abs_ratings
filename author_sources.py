@@ -298,6 +298,7 @@ def pen_name(e, names):
 
 # ------------------------------------------------------------------------------------- F2481, F2482 (2026-12-26): two more ways from our book to its author
 PEOPLE_RUN, OL_RUN, OL_NEW = 300, 40, 3   # people a run, of these at Open Library (2 - 5 requests a person, 3 s apart, 10 - 15 s), and in a quick run after an import (review: 3, about 45 s; 8 took 2 minutes, and the next import waits for this run); the rest a day later
+OL_SEC, OL_SPENT = 120, [0.0]          # F2993: seconds a run at Open Library, all libraries together (2026-12-27: 40 people took 8:52 min, new books waited); spent in this run, reset by authors_meta.run_task
 ASK_TITLES = 30                     # titles in one question to Wikidata
 ROWS = 3000
 RE_MIXED = re.compile(r'(?i)undifferentiated|catch[- ]?all|need(?:s)? to be (?:distributed|split|separated)|(?:several|multiple|different|various) (?:authors|people|persons|writers)|more than one')   # Open Library's own remark on a record that holds namesakes
@@ -378,14 +379,22 @@ def more2481(people, cache, wants, P, now, most=OL_RUN):
         if e is None or 'no' in e: continue
         e = e or person2481(p, cache, True)
         if not e or not (e.get('ten') or e.get('tde')): ask.append(p)
-    n = 0
-    for i, p in enumerate(ask):
-        new = not M._fresh((cache.get('olp') or {}).get(_key2481(p))); n += new
-        if n > most or new and not by_ol2482(p, cache):
-            for x in ask[i:]: x['later'] = 1
+    n, t0, before, rest, fails = 0, time.monotonic(), OL_SPENT[0], [], 0; todo = [p for p in ask if not M._fresh((cache.get('olp') or {}).get(_key2481(p)))]
+    for i, p in enumerate(todo):
+        OL_SPENT[0] = before + time.monotonic() - t0; full = n >= most or OL_SPENT[0] >= OL_SEC
+        ok = not full and by_ol2482(p, cache)
+        if not full and not ok and not fails: fails = 1; p['later'] = 1; continue   # one record without an answer does not keep everybody behind it waiting
+        if not ok:
+            rest = todo[i:]
+            for x in rest: x['later'] = 2 if full else 1   # 2 = only this run's share is used up: due again in the next full run
+            logging.info(f"   👤 Open Library: {n} people asked in {time.monotonic() - t0:.0f} s, {len(todo) - i} wait for the next run" + ('' if full else ' (no answer)'))
+            if full: break   # what the others' records lead to is asked now
             return False
+        n += 1
+    OL_SPENT[0] = before + time.monotonic() - t0
+    if (n or fails) and not rest: logging.info(f"   👤 Open Library: {n} people asked in {time.monotonic() - t0:.0f} s, {'one without an answer' if fails else 'nobody'} waits")
     if not back2482([p for p in ask if p in lost], cache): return False
-    return _people(sorted({r['q'] for p in lost for r in ((cache.get('olp') or {}).get(_key2481(p)) or {}).get('r', ()) if r['q'] and _stale(P.get(r['q']))}), wants, P, now)
+    return _people(sorted({r['q'] for p in lost for r in ((cache.get('olp') or {}).get(_key2481(p)) or {}).get('r', ()) if r['q'] and _stale(P.get(r['q']))}), wants, P, now) and not rest and not fails
 
 
 def back2482(people, cache):

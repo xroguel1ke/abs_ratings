@@ -229,6 +229,13 @@ def original1270(yr, a, S, wd):
     return a[0], 'the imprint: first publication of the original, the sources know the translation'
 
 
+def holder2992(yr):
+    """F2992 ('The Psychology of Stupidity': © 2018 Sciences Humaines Editions, translation © 2020; Hardcover's four editions say 2019, 2020 stood here): the page of a translation has ONE copyright of somebody who is not the author, older than the
+    translation's and nothing else: the original's publisher. For original1270 alone, with its guards. The four others of the stock (three of Peter Wohlleben, 'Dreifach') have Hardcover's year there. -> (year, 'first') or None"""
+    p, t = {int(y) for y in (yr or {}).get('p') or ()}, [int(y) for y in (yr or {}).get('t') or ()]
+    return (min(p), 'first') if len(p) == 1 and t and min(p) < min(t) and not any(yr.get(q) for q in 'cfonx') and not any(int(y) < min(p) for q in 'res' for y in yr.get(q) or ()) else None
+
+
 def repeated1270(vols):
     """Review of F1270 ('Solo Leveling' 1-8, "First published in Korea in 2017" in all eight; its last volume was written in 2018): the publisher repeats the line of the first volume. vols: {number: year of the original the
     page of a translation names}: four volumes or more, all of ONE year - it says nothing about the volumes after the first. Of the 20 translated series of the stock with such pages none has more than four of one year and
@@ -294,7 +301,7 @@ def settle(yr, cur, wd=(), ol=(), hc=(), ey=(), aud=0, omnibus=False, revised=Fa
     if omnibus: return omnibus1240(yr, cur, wd, ol, hc, c)
     if r := editions1212(yr, cur, hc, c) or stories1212(yr, cur, wd, ol, c, main): return r if not wd - {r[0]} and not (aud and r[0] > int(aud)) else None
     S0 = cur | wd | ol | hc | set(c)
-    if r := (novelized and novelized1270(yr, cur, hc, c, int(aud or 0))) or asked and (edition1270(yr, cur, wd, ol, hc, c) or original1270(yr, a, S0, wd)): return r if r[0] <= top and not (aud and r[0] > int(aud)) else None
+    if r := (novelized and novelized1270(yr, cur, hc, c, int(aud or 0))) or asked and (edition1270(yr, cur, wd, ol, hc, c) or original1270(yr, a or holder2992(yr), S0, wd)): return r if r[0] <= top and not (aud and r[0] > int(aud)) else None
     if not a: return None
     y, grade = a
     if y > top or aud and y > int(aud): return None   # a book is not younger than its recording

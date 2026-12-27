@@ -280,8 +280,21 @@ def drawn2340(names, lead, roles, genres, elsewhere, same):
     as author nor otherwise, while it calls the folder's author (lead) its author. Hardcover's silence alone is no proof (F2132: Ola Rosling, Michael Bhaskar), the caller asks who he is (artist2340). Not in comics, manga and picture books, not in an
     anthology (four names and more), nobody who stands at another title here (elsewhere(name)). roles: [[name, role]] of the record, None = not known. -> [names]"""
     n = [x for x in names if x]
-    if not 2 <= len(n) <= 3 or not roles or not any(same(lead, x) for x in n) or not any(r == 'author' and same(lead, x) for x, r in roles) or any(re.search(r'(?i)\b(?:comics?|manga|graphic|picture ?books?|bilderb\w*|anthology|anthologies|art)\b', str(g)) for g in genres or ()): return []
+    if not 2 <= len(n) <= 3 or not roles or not any(same(lead, x) for x in n) or not any(r == 'author' and same(lead, x) for x, r in roles) or _KINDS2340(genres): return []
     return [x for x in n if not same(lead, x) and len(_flat(x).split()) > 1 and not any(same(x, y) for y, _ in roles) and not elsewhere(x)]
+
+
+def unlisted2990(names, lead, authors, file, helpers, genres, elsewhere, same):
+    """F2990 ('Kiki and the New Magic': Audible lists Joe Todd-Stanton beside Eiko Kadono without a role): a further author only the shop names. The e-book's own file (file: its names) lists the author AND a helper of this very book (helpers: whom Audible credits as translator ...),
+    so it names everybody who worked on it, but not him; Hardcover's record (authors) has the author and not him either. A file without a helper proves nothing ('Factfulness' names Hans Rosling alone).
+    Files and records join names in every way ('Wendy W. Williams [Ruth Bader Ginsburg]', 'Fuse and Mitz Vah', 'Jim Butcher/Kerrie L. Hughes', 'Steven Levitt;Stephen] ...'): his surname as a word anywhere in them keeps him. Kinds of books and names as in F2340. -> [names]"""
+    n = [x for x in names if x]; has = lambda x, xs: any(same(x, y) for y in xs or ()); words = lambda x: [w for y in re.findall(r'\w+', str(x or '')) for w in _flat(y).split()]; said = {w for x in [*authors, *file, *helpers] for w in words(x)}
+    last = lambda x: next((w for w in reversed(words(x)) if w not in ('jr', 'sr', 'ii', 'iii', 'iv', 'phd', 'md')), '')
+    if not 2 <= len(n) <= 3 or not has(lead, n) or not has(lead, authors) or not has(lead, file) or not any(has(h, file) and not has(h, n) for h in helpers) or _KINDS2340(genres): return []
+    return [x for x in n if not same(lead, x) and len(_flat(x).split()) > 1 and not has(x, authors) and not has(x, file) and not has(x, helpers) and last(x) not in said and not elsewhere(x)]
+
+
+def _KINDS2340(genres): return any(re.search(r'(?i)\b(?:comics?|manga|graphic|picture ?books?|bilderb\w*|anthology|anthologies|art)\b', str(g)) for g in genres or ())
 
 
 def named2340(name, text):

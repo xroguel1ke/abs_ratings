@@ -8571,7 +8571,13 @@ def credits_pass1640(ebooks, audio, hc, asked, put):
 def art_pass2340(ebooks, audio, put):
     """F2340: the illustrator as a further author of a FINISHED book, in all four libraries, without a role at any source of the book (first_credits.drawn2340 / artist2340). A role Hardcover names is F783's (every VERIFY_DAYS771 days, all books) and F2132's.
     Hardcover's records of the few candidates come 100 per request and are kept, so is Wikidata's answer about a person; no answer = asked again next run. Journal source no_author2132: he stays off by the same guards. Not whom a title page or a file named (co_authors889)."""
-    P = person_key871; same = lambda a, b: P(a) == P(b); at, rows = {}, []
+    from abs_series import is_role_credit, role_base
+    P = person_key871; same = lambda a, b: P(a) == P(b); at, rows = {}, []; eb_, au_ = {}, {}
+    for box, its in ((eb_, ebooks), (au_, audio)):  # F2990: the other edition of the same folder
+        for l_, it in its: box.setdefault(folder_key739(it.get('path')) or it['id'], []).append((f"{l_}_{it['id']}", it))
+    def listed2990(it):
+        """The names in the e-book's own file, as far as it is read; no file is opened."""
+        load_opf871(); e = _OPF871['d'].get(it['id']) or {}; return (e.get('a') or []) if e.get('s') == [it.get('size'), it.get('mtimeMs')] else []
     for l_, it in [*audio, *ebooks]:
         m = (it.get('media') or {}).get('metadata') or {}; k = f"{l_}_{it['id']}"; au = author_list732(m.get('authorName')); f_ = str(it.get('relPath') or '').replace('\\', '/').strip('/').split('/')[0]
         for a in au: at.setdefault(P(a), set()).add(core_title(m.get('title')))
@@ -8579,8 +8585,12 @@ def art_pass2340(ebooks, audio, put):
     rows = [r for r in rows if r[4] and any(len(at[P(a)]) == 1 for a in r[3] if a != r[4])]; hc_books871([r[5] for r in rows])
     for it, k, m, au, lead, h in rows:
         try:
-            ro = (kept_roles1351(h) or (None, None))[1]; mine = {A.name_key(x) for x in (A.CO_AUTHORS889.get(k) or {}).get('a') or []}
+            au_h, ro = kept_roles1351(h) or ([], None); mine = {A.name_key(x) for x in (A.CO_AUTHORS889.get(k) or {}).get('a') or []}
             off = [x for x in FC.drawn2340(au, lead, ro, m.get('genres'), lambda n: len(at[P(n)]) > 1, same) if A.name_key(x) not in mine and not FC.named2340(x, A.strip_rating_block(m.get('description') or '')) and artist2340(x, m.get('publishedYear'), A.library_nonfiction1103(k.split('_', 1)[0]))]
+            f_ = folder_key739(it.get('path')) or it['id']; raw = [x for k_, _ in au_.get(f_, ()) for x in ((A.SOURCE_STATE.get(k_) or {}).get('aud') or {}).get('authors_raw') or []] if not off and len(eb_.get(f_, ())) == 1 and len(au_.get(f_, ())) == 1 else []
+            if raw and (no_ := [x for x in FC.unlisted2990(au, lead, [*au_h, *(n for n, _ in ro or ())], listed2990(eb_[f_][0][1]), [role_base(x) for x in raw if is_role_credit(x)], m.get('genres'), lambda n: len(at[P(n)]) > 1, same)
+                                if A.name_key(x) not in mine and not FC.named2340(x, A.strip_rating_block(m.get('description') or ''))]):  # F2990
+                put(it, k, {'authors': [{'name': a} for a in au if a not in no_]}, 'no_author2132', f"authors {', '.join(au)} -> {', '.join(a for a in au if a not in no_)} (the e-book's file lists the author and the translator, neither it nor Hardcover names him)"); continue
             if off: put(it, k, {'authors': [{'name': a} for a in au if a not in off]}, 'no_author2132', f"authors {', '.join(au)} -> {', '.join(a for a in au if a not in off)} (Hardcover's record of the book does not name him, Wikidata knows only an artist of this name, the book's text does not speak of him)")
         except Exception as e: logging.warning(f"   📚 '{m.get('title')}': illustrator check failed ({type(e).__name__}: {e})")
 

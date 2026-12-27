@@ -1009,7 +1009,7 @@ def due(a, s, now, proven=()):
     when no product of ours confirms the author ID ABS holds (its owner's name is checked)."""
     if a.get('imagePath') and a.get('description'): return bool(a.get('asin')) and a['asin'] not in proven and not s
     if not s or s.get('name') != a['name']: return True
-    if s.get('again') and now - s['t'] > 86400: return True  # no answer from a source last time
+    if s.get('again') and (s['again'] == 2 or now - s['t'] > 86400): return True  # no answer from a source last time; F2993: 2 = only the share of the last run was used up
     if s.get('done') and now - s['t'] < RETRY_DAYS[0] * 86400: return False
     if s.get('v') != RULES and 'v' in s: return True  # F1678
     if s.get('eb') and night(): return True  # F1682: e-books of the stock are only opened at night
@@ -1037,7 +1037,7 @@ def run_task(mod, lib_ids, dry=False, max_seconds=2400, only=None, now_all=False
         try: every[l] = A.abs_session.get(f'{A.ABS_URL}/api/libraries/{l}/authors', timeout=120).json()['authors']
         except Exception as e: logging.warning(f'   👤 Authors of library {l} not listed ({type(e).__name__}) - skipped')
     side = {l: x for l, x in every.items() if kind_of(l)}; libs = {l: x for l, x in every.items() if l not in side}
-    count_words(cache); _WROTE.clear(); WM_STOP.clear(); REFUSED.clear(); FAILED.clear()
+    count_words(cache); _WROTE.clear(); WM_STOP.clear(); REFUSED.clear(); FAILED.clear(); S.OL_SPENT[0] = 0.0
     links = defaultdict(set)
     for n, s in list(A.AUTHOR_LINKS.items()): links[key_of(n)] |= set(s)
     old_rules = lambda a, s: bool(s) and 'v' not in s and not s.get('done') and bool(missing(a))  # F1678: left open before there were rules with a number
@@ -1278,7 +1278,7 @@ def more_sources(plans, todo, links, cache, block, st, stock, save=lambda: None)
         try: new = plan_person(p, links, cache, block)
         except Exception as e: logging.warning(f"   👤 '{p['names'][0]}': failed ({type(e).__name__}: {e}) - again next run"); st['failed'] += 1; pl['again'] = 1; continue
         if asked and not S.works_of(p['books']) and not any(b['id'] in cache.get('wdb', ()) for b in p['books']): new['soon'] = 1
-        if p.pop('later', None): new['again'] = 1   # F2482: Open Library is asked for 40 people a run
+        if l_ := p.pop('later', None): new['again'] = l_   # F2482: Open Library is asked for so many people a run, F2993: 2 = the rest goes on in the next one
         if new.get('weak') and p['wiki'] is None:  # review: only the shop's link speaks for the page and the witness has not answered: nothing is written before it has
             for f, w in (('bio', 'biography'), ('image', 'photo')):
                 if new[f + '_src'].startswith('product'): new.update({f: '', f + '_src': '', 'why_' + f: 'Wikidata gave no answer, the Audible author page alone is not enough'})
@@ -1319,7 +1319,7 @@ def write_person(p, pl, todo, state, open_, st, now, hc_ok=True, cache=None):
         old = state.get(a['id']) or {}
         n_ = old.get('n', 0) + (0 if (old.get('eb') or old.get('again')) and old.get('name') == a['name'] and now - old.get('t', 0) < RETRY_DAYS[0] * 86400 else 1)  # F1682: a night for the e-books is no new question to the shops; review of F2482: nor is a day a source did not answer or Open Library's turn had not come (258 people, 40 a run: seven days would have used up the looks after 30 and 90 days)
         state[a['id']] = {'t': now, 'v': RULES, 'name': a['name'], 'n': n_, **{k: 1 for k in ('eb', 'soon') if miss and pl.get(k)}, 'books': a.get('numBooks') or 0,
-                          **({'done': 1} if not miss else {}), **({'again': 1} if miss and (pl.get('again') or not hc_ok or a['id'] in FAILED) else {})}
+                          **({'done': 1} if not miss else {}), **({'again': 2 if pl.get('again') == 2 and hc_ok and a['id'] not in FAILED else 1} if miss and (pl.get('again') or not hc_ok or a['id'] in FAILED) else {})}
         if miss: open_[a['id']] = {'name': a['name'], 'lib': o['lib'], 'why': ' | '.join(miss)}; st['open'] += 1
         else: st['complete'] += 1
         if not A.DRY_RUN: a.update(done)  # for totals()

@@ -136,9 +136,9 @@ def test_open_library_is_asked_for_a_text_only(net):
 
 
 def test_open_library_forty_people_a_run(net, monkeypatch):
-    monkeypatch.setattr(S, 'OL_RUN', 0); ol(net); _, a, _ = net.run(); assert 'openlibrary.org' not in net.hosts() and net.state()['again'] == 1
+    monkeypatch.setattr(S, 'OL_RUN', 0); ol(net); _, a, _ = net.run(); assert 'openlibrary.org' not in net.hosts() and net.state()['again'] == 2  # F2993
     monkeypatch.setattr(S, 'OL_RUN', 40); net.works = {'The Red Fox': ['Q9']}; ol(net, text=''); monkeypatch.setattr(S, 'OL_RUN', 0); os.remove(net.dir / M.STATE)
-    _, a, _ = net.run(); assert a['imagePath'] and not a['description'] and net.state()['again'] == 1                            # what is known is written at once, the text is asked for tomorrow
+    _, a, _ = net.run(); assert a['imagePath'] and not a['description'] and net.state()['again'] == 2                            # what is known is written at once, the text is asked for tomorrow
 
 
 def test_a_name_of_three_parts_is_no_coincidence():
@@ -221,7 +221,7 @@ def test_a_lost_space_in_a_text_we_wrote():
 def test_waiting_for_a_turn_is_no_look(net, monkeypatch):
     """258 people, 40 a run: the days before a person's turn do not use up the looks after 30 and 90 days."""
     monkeypatch.setattr(S, 'OL_RUN', 0); ol(net); net.run(); f = net.dir / M.STATE
-    for _ in range(3): x = json.loads(f.read_text()); x['a1']['t'] -= 2 * DAY; f.write_text(json.dumps(x)); M.run_task(A, [LIB]); assert net.state()['again'] == 1 and net.state()['n'] == 1
+    for _ in range(3): x = json.loads(f.read_text()); x['a1']['t'] -= 2 * DAY; f.write_text(json.dumps(x)); M.run_task(A, [LIB]); assert net.state()['again'] == 2 and net.state()['n'] == 1
 
 
 def test_two_people_of_one_trade_in_one_record(net):
