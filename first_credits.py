@@ -300,3 +300,13 @@ def artist2340(name, found, year='', facts=False):
         ys = [int(v) for v in re.findall(r'\b1\d{3}\b|\b20\d\d\b', x)]
         return not ys or len(ys) == 1 and ys[0] >= 1900 and (not y or y - ys[0] >= 16) and not re.search(r'(?i)\bdied|†|-\s*\d{4}\)|–\s*\d{4}\)|century', x) or len(ys) == 2 and bool(y) and ys[0] + 16 <= y <= ys[1] + 5
     return bool(d) and all(RE_ART2340.search(x) and not RE_PEN2340.search(x) and lived(x) and 'century' not in x and (not facts or 'illustrat' in x.lower()) for x in d)
+
+
+def filled2732(doc, cands, targets, authors_of, match):
+    """F2732 ('Legacy' by James Kerr: Hardcover has a stub 'Legacy' with 5 readers and 'Legacy: What the All Blacks Can Teach Us ...' with 58): the short record won for its title, and with it subtitle, year and ratings of the real one were lost. The record whose title goes on behind ours, by the same
+    author, is taken when the bare one is a stub (fewer than 20 readers) and has not a fifth of its readers. A set, a volume, a workbook is another book (they did not pass hc_acceptable). -> the record or None"""
+    n = lambda d: int(d.get('users_count') or 0); f = lambda t: re.sub(r'[\W_]+', ' ', str(t or '')).strip().lower(); t = f(doc.get('title'))
+    if n(doc) >= 20 or t not in {f(x) for x in targets or []}: return None
+    more = [d for _, d in cands if d is not doc and ': ' in str(d.get('title') or '') and f(str(d['title']).split(': ', 1)[0]) == t and len(f(str(d['title']).split(': ', 1)[1]).split()) >= 3 and n(d) >= 10 and n(d) >= 5 * n(doc)
+            and not re.search(r'(?i)\b(?:workbook|summary|study guide|graphic|companion|adapted|young readers|box(?:ed)? set|collection|omnibus|vol(?:ume)?|book|part)\b', d['title']) and match(authors_of(doc), ', '.join(a for a in authors_of(d) if a))]
+    return max(more, key=n) if more else None

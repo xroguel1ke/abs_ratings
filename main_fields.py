@@ -14,7 +14,7 @@ WORLDS = set()  # F1084: worlds that are no subtitle ('warhammer 40 000')
 
 
 RE_MC994 = re.compile(r"\bMc(?!u|h(?!al|ar|at|en|ug))([a-z])(?=[a-z]{2,})")  # not 'Mchunu', 'Mcunu'; 'Maclean', 'Macey' are names of their own
-from abs_series import RE_DR994
+from abs_series import RE_DR994, RE_MS2714
 
 
 def mc_name994(name):
@@ -22,7 +22,17 @@ def mc_name994(name):
     a, _, b = str(name or '').partition(' '); return f'{a} {RE_MC994.sub(lambda m: "Mc" + m[1].upper(), b)}' if b else str(name or '')
 
 
-def plain_names994(names, here, writers=(), mc=True, plain=False):
+def readers2714(A, books, aud):
+    """F2714: every reader's name the audiobooks here and their kept Audible products have, lower case."""
+    out = set()
+    for k, _, _, m, _ in books:
+        if k not in aud: continue
+        raw = ((A.SOURCE_STATE.get(k) or {}).get('aud') or {}).get('narrators_raw') or []
+        out |= {str(n.get('name') if isinstance(n, dict) else n).strip().lower() for n in (*re.split(r',\s*', str(m.get('narratorName') or '')), *(raw if isinstance(raw, list) else re.split(r',\s*', str(raw))))}
+    return out
+
+
+def plain_names994(names, here, writers=(), mc=True, plain=False, readers=()):
     """F994: the names of one book as the book itself proves them -> {spelling: the right one}. 'Mcenroe'; the doctor's title goes when the same person stands without it on
     this book or on its other edition (here: 'Dr Brian Klaas' reads the book of Brian Klaas) - never on the title's word alone ('Dr. Seuss'), but in the non-fiction libraries (plain, F1243: 'Dr Paul Goldsmith') always: there it is no pen name; mc: not for authors - ABS finds an author case-blind,
     'Seanan McGuire' would be written over 'Seanan Mcguire' in every run. A reader one slip
@@ -31,6 +41,7 @@ def plain_names994(names, here, writers=(), mc=True, plain=False):
     out = {}
     for n in names:
         x = mc_name994(n) if mc else n
+        if (p := RE_MS2714.sub('', x)) != x and (p in here or mc and (p in names or p.lower() in readers)): x = p  # F2714: only when the plain name is a reader's elsewhere ('Kim Mai Guest'; 'Mr. Creepy Pasta' is a stage name), an author's only beside it
         if (p := RE_DR994.sub('', x)) != x and (plain or p in here): x = p
         for a in writers:
             v, w = x.split(), a.split()
@@ -859,6 +870,7 @@ def run(A, E, ebooks, audio, dry, st, only=None):
     if WORLDS: new['worlds'] = {'s': sorted(WORLDS)}
     link = lambda k, m: [u for u in (A.GR_CACHE.get(k), *(x[0] for x in re.finditer(r'https?://www\.goodreads\.com/book/show/[^"\'\s<>]+', str(m.get('description') or '')))) if u]
     firsts = {x[1] for k, _, _, m, ser in books for n, q in ser if E.num(q) == '1' and E.fold(n) == E.fold(m.get('title')) for u in link(k, m) if (x := re.search(r'/show/(\d+)', u))}
+    known2714 = readers2714(A, books, aud)
     for k, l_, it, m, ser in books:
         if only is not None and it['id'] not in only: continue
         t = str(m.get('title') or ''); up, why, d994 = {}, [], {}; a = (A.SOURCE_STATE.get(k) or {}).get('aud') or {} if k in aud else {}; ok = (A.RESULTS.get(k) or {}).get('status') == 'ok' and a.get('asin') and a.get('asin') == m.get('asin')
@@ -868,7 +880,7 @@ def run(A, E, ebooks, audio, dry, st, only=None):
                 ns = names(m); n2 = [n for n in ns if A.name_key(n) not in A.NARR_NONPERSON647] or ns
                 if ok and (x := missing_narrators(A, n2, a.get('narrators_raw'), A.folder_narrators(it), a.get('runtime_sec'), (it.get('media') or {}).get('duration'))): n2 = x
                 if k in one: n2 = list(dict.fromkeys(one[k].get(n, n) for n in n2))
-                if d994 := plain_names994(n2, here := {x for q in ed994(it, m) for x in p994.get(q, ())}, [RE_DR994.sub('', a) if nf1243(it) or RE_DR994.sub('', a) in here else a for a in E.author_list732(m.get('authorName'))], plain=nf1243(it)): n2 = list(dict.fromkeys(d994.get(n, n) for n in n2))
+                if d994 := plain_names994(n2, here := {x for q in ed994(it, m) for x in p994.get(q, ())}, [RE_DR994.sub('', a) if nf1243(it) or RE_DR994.sub('', a) in here else a for a in E.author_list732(m.get('authorName'))], plain=nf1243(it), readers=known2714): n2 = list(dict.fromkeys(d994.get(n, n) for n in n2))
                 if n2 != ns: up['narrators'] = n2; why.append('narrators as Audible, the folder and the other books of the cast show them')
                 if RE_ASIN.fullmatch(str(m.get('isbn') or '').strip()) and not m.get('asin') and (A.RESULTS.get(k) or {}).get('status') == 'not_found': up['isbn'] = ''; why.append('an ASIN is no ISBN')
             elif k in alien:

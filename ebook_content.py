@@ -305,6 +305,7 @@ STOP = set('the and for with from that this von und der die das des dem den ein 
 
 # F2221: an entry that says itself it is a collection, a description that calls the book one story ('Graveyard Shift, and Other Stories from Night Shift': the e-book is the one story); F2220: drawn books
 RE_STORIES = re.compile(r'(?i)\b(?:and|und|&)\s+(?:\w+\s+){0,2}?(?:other|andere|weitere|more)\s+(?:\w+\s+){0,2}?(?:stories|tales|mysteries|novellas|cases|geschichten|erzählungen|novellen|fälle)\b')
+RE_END2730 = re.compile(r'(?i)(?<=\S)[\s,:]+(?:and|und|&)\s+(?:other|andere|weitere)\s+.*$')   # F2730: this end stands in the title of one edition and still in the subtitle of the other
 RE_ONE_STORY = re.compile(r"(?i)\b(?:is|as|this|ist|als|diese)\s+(?:an?\s+|the\s+|eine?\s+|die\s+)?(?:[\w’'-]+\s+){0,3}?(?:short story|novella|novelette|kurzgeschichte|erzählung|novelle)\b")
 RE_DRAWN = re.compile(r'(?i)\b(?:comics?|manga|manhwa|graphic novels?|picture books?|bilderb\w+)\b')
 
@@ -1635,7 +1636,7 @@ class Check:
         if not many_:   # F2500: a single book - only beside the other books of this author read by the same person
             if collection(t) or t['dur'] < LEAST2500 or RE_BONUS2500.search(f"{t['t']} {t.get('sub') or ''} {t.get('d') or ''}") or len(P := self.paces(k, tw[1])) < 3 or max(R) > PACE2500 * P[len(P) // 2] or max(R) > PACE2500 * P[0] / 0.9: return kind, text, False
             text = text.replace(' words an hour):', f' words an hour; {len(P)} other books of this author and reader have {100 * P[0] / USUAL:.0f} - {100 * P[-1] / USUAL:.0f} %):')
-        sure = (max(R) <= SURE2221 * USUAL and collection(t) or not many_) and key(plain_title(t['t'])) == key(plain_title(b['t'])) and bool(a.get('asin')) and a['asin'] == tm.get('asin') and abs(float(a.get('runtime_sec') or 0) - t['dur']) <= 60 + 0.02 * t['dur'] and (A.RESULTS.get(self.heard_[t['id']][0]) or {}).get('status') == 'ok'
+        sure = (max(R) <= SURE2221 * USUAL and collection(t) or not many_) and key(plain_title(RE_END2730.sub('', t['t']))) == key(plain_title(RE_END2730.sub('', b['t']))) and bool(a.get('asin')) and a['asin'] == tm.get('asin') and abs(float(a.get('runtime_sec') or 0) - t['dur']) <= 60 + 0.02 * t['dur'] and (A.RESULTS.get(self.heard_[t['id']][0]) or {}).get('status') == 'ok'
         return kind, text, sure
 
     def paces(self, k, au):

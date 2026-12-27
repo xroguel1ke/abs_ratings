@@ -1498,10 +1498,14 @@ def accents2134(name, forms=(), part=None):
     return max(same, key=lambda x: (marks2134(x), c[x], x)) if same else name
 
 
+# F2714 ('Ms Kim Mai Guest', Audible): the word of address in front of a full name. Not Dr's rule: 'Mrs. Humphry Ward' is an author's name, so authors lose it only when the book or its other edition has the plain name
+RE_MS2714 = re.compile(r'^\s*(?:Ms|Mr|Mrs|Miss)\.?\s+(?=[^\W\d_a-z]\S*\s+\S)')
+
+
 def name_key(x):
     """Comparable person key: letters only, accents folded ('J.R.R. Tolkien' = 'JRR Tolkien'). A name in another script ('花澤香菜',
     'Иван') keeps its own characters - code loop 2026-11-30 (F96/F97): it folded to '' and matched every other such name."""
-    t = RE_DR994.sub('', str(x or ''))  # F1243: 'Dr. Elen Feuerriegel' at Audible is our 'Elen Feuerriegel'
+    t = RE_DR994.sub('', RE_MS2714.sub('', str(x or '')))  # F2714; F1243: 'Dr. Elen Feuerriegel' at Audible is our 'Elen Feuerriegel'
     k = re.sub(r'[^a-z]', '', fold_accents(t).lower()) or re.sub(r'\s+', '', t).lower()
     return NAME_TYPO909.get(k, k)
 
@@ -5138,7 +5142,7 @@ RE_SHELF2248 = re.compile(r"(?i)\s+(?:book ?shots|universe|series|(?:cos|coz)y (
 # F2323: a genre that stands as a series' name ('Epische Fantasy' #1 on Audible.de, 'Gay Romance', 'Historical Romance', 'A LitRPG Adventure', 'Historical', 'Liebesroman'): the shop's shelf or the subtitle. Of all names in the kept answers 8 of 10 authors, every one read.
 # Not 'Dark Mysteries', 'Roman Mysteries', 'The Dark', 'The Space Opera', 'The Short Stories', 'Memoir' (real names)
 RE_GENRE2323 = re.compile(r"(?i)^(?:(?:an?|eine?)\s+)?(?:(?:epische?r?|epic|dark|urban|high|gay|m/?m|paranormal|contemporary|historische?r?|historical|psychological|romantische?r?|cozy|cosy|military)\s+)*"
-                          r"(?:fantasy|romance|liebesromane?|science[- ]fiction|sci-?fi|litrpg(?:\s+(?:adventure|series|novel))?|thriller|krimis?|horror|(?<=historische )romane?|(?<=historischer )romane?|(?<=^)historical)$")
+                          r"(?:fantasy|romance|liebesromane?|science[- ]fiction|sci-?fi|litrpg(?:\s+(?:adventure|series|novel))?|thriller|krimis?|horror|(?<=historische )romane?|(?<=historischer )romane?|(?<=^)historical|(?<=^)(?:adults?|young adults?|children(?:['’]s)?(?: (?:books|fiction))?|teens?|superhero(?:e?s)?|audio ?(?:dramas?|books?)))$")  # F2712: the audience ('Adult', a file's tag) and the form
 
 
 RE_WORLD2431 = re.compile(r'(?i)warhammer(?:\s*(?:40[.,\s]?000|40\s?k))?(?:\s*\(.*\))?')

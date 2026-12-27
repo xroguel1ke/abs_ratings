@@ -11854,7 +11854,7 @@ def part1151(hc, titles, series=(), subtitle=None, path=None, lang=None):
         if fold849(h_) in whole - names_ and not any(len(t) >= 4 and t in tail_ for t in whole):
             if lang in (None, '', 'English') or not re.search(r'(?i)\bpart\b', m[0]): return f"'{ht}' is only {m[0].strip()} of a work, this is the whole one"
     nums = {float(x) for t in own for x in extract_volume(t) if re.fullmatch(r'\d+(?:\.\d+)?', x)}
-    pairs = [(fold849(n), num849(q)) for n, q in [*(series or []), *([(fd[0], fm[1])] if fm and len(fd) > 1 else [])] if n]
+    pairs = [(fold849(y), num849(q)) for n, q in [*(series or []), *([(fd[0], fm[1])] if fm and len(fd) > 1 else [])] if n for y in dict.fromkeys((n, re.sub(r'\s*\([^()]*\)$', '', str(n))))]  # F2704: 'Doctor Who: The Twelfth Doctor (Titan Comics)' #6, Hardcover's title has it without the brackets
     mine = {fold849(x) for t in own if t != subtitle for x in (t, clean_title(t))} - {''}
     place = {(fold849(str(n).removeprefix('hc:')), float(p)) for n, p in ((hc or {}).get('place') or {}).items()}
     for m in ms:
@@ -12093,6 +12093,11 @@ def hc_acceptable(targets, authors, book, min_score, abs_series=(), extra_names=
             and not re.search(r'[/;|]', str(book.get('title') or '').split(':', 1)[1]):
         hm_ = normalize_title_text(html_lib.unescape(str(book.get('title') or '').split(':')[0]))
         if (len(hm_) >= 8 or str(book.get('id')) == HC_CTX.get('sole2212')) and any(':' not in str(t or '') and normalize_title_text(t) == hm_ for t in targets): score = max(score, 0.9)  # F2212
+    # F2696 ('438 Days: An Extraordinary True Story of Survival at Sea' for '438 Days', title score 0.40; in the live log 'SPQR', 'Longitude', 'Stiff' ...): the same for the hit on our own ISBN / ASIN, which is the better proof - it was refused, and the title
+    # search took another record of the book (438 Days: the year 2016 for 2015). The main title is exactly ours and no series' name, the author is ours, behind it stands no volume
+    if not pure and authors and hc_authors(book) and score < min_score and ':' in str(book.get('title') or '') and not re.search(r'[/;|]', str(book['title']).split(':', 1)[1]) and not extract_volume(str(book['title']).split(':', 1)[1]):
+        hm_ = normalize_title_text(html_lib.unescape(str(book['title']).split(':')[0]))
+        if hm_ and any(':' not in str(t or '') and normalize_title_text(t) == hm_ for t in targets) and hm_ not in {normalize_title_text(str(n or '')) for n in [*(n for n, _ in abs_series or ()), (fs.get('series') or {}).get('name')] if n}: score = max(score, 0.9)
     if pure and authors and score < min_score and HC_CTX.get('lang') != 'German' and FP.main_rest2111(targets, book.get('title'), abs_series or HC_CTX.get('series2110') or (), (fs.get('series') or {}).get('name') or ''): score = 0.9  # F2111
     if pure and authors and score < min_score and stories_title1102(targets, book, abs_series): score = 0.9  # F1102
     if not HC_CTX.get('ebook') and (veto_ := hc_veto762(targets, book, abs_series, extra_names)): return False, score, veto_  # F762
@@ -12405,6 +12410,7 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
         if cands:
             # a hit whose MAIN title fits beats hits that fit only via an alternative title (Hardcover lists 'Queen Takes Rose' as an
             # alternative title of the other book 'Queen'); translations are unaffected (there is no main-title hit then)
+            all2732_ = list(cands)
             main_fit = [(s_, d) for s_, d in cands if hc_title_score(targets, {**d, 'alternative_titles': []}, (), True) >= 0.85]
             if main_fit and len(main_fit) < len(cands): cands = main_fit
             kin_docs_ = [h.get('document') or {} for h in hits] if not main_fit else []
@@ -12429,6 +12435,7 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
             if HC_CTX.get('recent') and not hc_rated668(doc) and (rated_ := [c for c in cands if hc_rated668(c[1])]):
                 # F668: an unrated duplicate entry ranked a little higher than the book's rated entry - the rated one (both passed every check)
                 score, doc = max(rated_, key=lambda c: (int(c[1].get('ratings_count') or 0), int(c[1].get('users_count') or 0), c[0]))
+            if (full_ := FC.filled2732(doc, all2732_, targets, hc_authors, match_author)): doc, score = full_, max(score, 0.9)
             if id_hit_ and (doc.get('id') == id_hit_[0].get('id') or not (foreign697_ or int(doc.get('ratings_count') or 0))):  # F697: a foreign ID hit yields to any accepted hit
                 logging.info(f"        🔍 Hardcover search '{q}': no rated book beside the {id_hit_[1]} hit - it stays")  # F444
                 return hc_result(id_hit_[0], id_hit_[1])

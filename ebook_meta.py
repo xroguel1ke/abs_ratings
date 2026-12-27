@@ -6702,7 +6702,7 @@ def kept_roles1351(i):
 @text_cache950
 def person_key871(n):
     """'Tyson, Neil De Grasse' = 'Neil deGrasse Tyson' -> (surname, first letter)."""
-    n = __import__('abs_series').RE_DR994.sub('', re.sub(r"['’‘`]|\s*\([^)]*\)", '', str(n or '')).strip())
+    S_ = __import__('abs_series'); n = S_.RE_DR994.sub('', S_.RE_MS2714.sub('', re.sub(r"['’‘`]|\s*\([^)]*\)", '', str(n or '')).strip()))  # F2714
     if n.count(',') == 1 and not re.search(r'(?i),\s*(?:jr|sr|ph\.?d)', n): n = ' '.join(reversed([x.strip() for x in n.split(',')]))
     w = fold(n).split(); return (w[-1], w[0][0]) if len(w) > 1 else (w[0], '') if w else ('', '')
 
@@ -7979,6 +7979,7 @@ def clean_titles_pass879(books, dry, st, raw=()):
                 t_ = r_['title']
                 if r_.get('subtitle'): tail_[k] = r_['subtitle']
         except Exception as e: logging.debug(f"F1320 {k}: {e}")
+        if t_ and A.FINAL.others_cut(m.get('title'), t_): t_ = None; tail_.pop(k, None)  # F2730
         if t_ and t_ != m.get('title') and not ((e_ := A.SAME_TITLE867.get(k) or {}).get('s') and fold(t_) in (fold(e_.get('b')), fold(e_['s']))): plan[k] = t_  # F867 built this title: several volumes had the short one
     ids_ = {k: int(h_) for k, l_, _, ser in rows if ser and l_ not in A.LIBRARY_IDS and str(h_ := (A.HC_CACHE.get(k) or {}).get('id') or '').isdigit()}
     t890_ = {}
@@ -13807,6 +13808,7 @@ def genre_audible825(all_, state, faulty, dry, st, limit=60, days=60):
         aut_ = due2444(lid, it, s_)
         if not open_ and not ser_ and not aut_: continue
         lang = lang_of(m.get('language')); author = (author_list732(m.get('authorName')) or [''])[0]
+        lang = lang or A.FINAL.language(m.get('title'))  # F2698 ('Achtsame Kommunikation mit Kindern', no language in the file): Audible was never asked, so the book kept neither genres nor subtitle
         if lang not in AUDIO_HOSTS730 or not m.get('title') or not author: continue
         n += 1
         try: g, ok = audible_genres825(m['title'], author, lang, AUDIO_HOSTS730[lang][0], 'www.audible.de' if lang == 'german' else 'www.audible.com', m.get('subtitle') or '',
