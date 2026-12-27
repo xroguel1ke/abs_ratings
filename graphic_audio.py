@@ -1247,6 +1247,13 @@ def genres2710(A, S, own, lads):
     return [g for g in S.rebuild_genres(out, lads, A.GENRE_MAX or 6) or [] if isinstance(g, str) and name(g) not in FORM2710] or out
 
 
+def poorer3051(S, own, work):
+    """F3051: a drama of another house keeps the genres of its file, but not when its ordinary edition here plainly knows more: they have no main genre in common ('The Last Wish': Adventure, Short Stories; the book also Fantasy, Epic Fantasy, Historical Fantasy), or
+    all the file has is a part of the book's ('The Wind in the Willows': only Classics). Then the book's genres count, as for GraphicAudio's productions."""
+    a, b = ({S.genre_key(S.canonical_genre(g) or g) for g in x or []} for x in (own, work)); main = lambda x: x & S.MAIN_GENRES
+    return bool(a and b) and (a < b or bool(main(b)) and not main(a) & main(b))
+
+
 def ladders(A, p, ga=False):
     """Audible's categories of a product, without its shelf for the form ('Audio Performances & Dramatizations'). ga: also without 'Drama & Plays': F3022 ('The Boys: Volume 4', 'Tracker', 'Bloody Acquisitions', no other of 506 productions): GraphicAudio dramatizes
     novels and comics, the shelf means the production and no genre of the story. Productions of other houses keep it: there it may be a stage play."""
@@ -1433,6 +1440,7 @@ def want(A, S, b, hit, w, ys, st, row=''):
     elif one: put('isbn', one.get('isbn'), 'Audible')
     put('language', A.map_language(one['language'] if one else au[0]['language'] if au else 'English'), 'Audible' if au else 'publisher')
     own_ = [] if ga else genres2710(A, S, b.get('genres'), [])  # a drama of another house keeps its genres, and Audible's come to them (F2710)
+    if own_ and w and poorer3051(S, own_, w['genres']): own_ = []
     if own_ or not ga and one and not w: put('genres', genres2710(A, S, own_, ladders(A, one)) if one and not w else own_, 'kept + Audible')  # with the ordinary edition here nothing comes to them (F1986)
     if w: put('genres', w['genres'], lib)
     if au and 'genres' not in v:

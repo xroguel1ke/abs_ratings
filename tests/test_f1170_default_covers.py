@@ -103,7 +103,7 @@ def test_f3020_the_ebook_comes_later(world, same):
 
 def test_f1171_square_first_and_silence(world):
     W = world; W['add']('a', 'Stalingrad', jpg(art(462, 722))); twin(W); W['silent'].add('apple')
-    W['run'](); assert not W['posts']                                     # Apple did not answer: nothing decided
+    own = W['cov']['a']; W['run'](); assert W['cov']['a'] == sq(own) and 'n' not in W['state']()['a']      # Apple did not answer: ours in a square meanwhile (F3050), nothing decided
     W['silent'].clear(); E._APPLE750['stopped'] = None; q = W['shop']('audiobook', 'Stalingrad', art(1000, 1000, 1)); W['run'](); assert W['cov']['a'] == q
 
 

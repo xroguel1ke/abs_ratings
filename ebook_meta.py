@@ -11605,6 +11605,7 @@ BLANK853 = b'P6 1 1 255\n\xff\xff\xff'  # one pixel: can Pillow open pictures he
 LOOK853, BROKEN853, SEARCH853 = 80, 600, 25  # per run: pictures looked at, Audible covers opened once, books searched (Apple: 1 - 2 requests each)
 REPEAT1047 = 3  # F1047: of these, books searched in vain before - a run by day takes only so many, one at night (00 - 06 h) all of the 25 (3 - 5 s each: 115 s of a run)
 def night1047(now=None): return time.localtime(now).tm_hour < 6  # with the scheduled run at 00:05 (00 / 06 / 12 / 18 h: none starts at 02 - 05 h); no disk is read here
+SQUARE3050, SQTIME3050 = 60, 120  # F3050: book covers put into a square per run without a question to anybody (0.1 s of work each, 41 of them 4 s and 311 MB; the brake holds this step at 100 books in 24 hours), and the seconds for it
 TIME853 = 240  # seconds of searching per run, the rest waits for the next one
 _DEAD853 = {}  # host -> failures in a row: after two it is not asked again in this run (each time-out costs 40 s)
 _IMG853 = {'live': 0, 'last': 0.0, 'stopped': None}
@@ -12264,13 +12265,14 @@ def sticker2360(im):
     return 0.55 <= yellow(166, 176) <= 0.72 and yellow(140, 155) < 0.35
 
 
-def square_cover896(b, cur, no=(), bad=lambda d: False):
-    """_square_cover896, and F2360: what was only second best there: a picture with Audible's yellow corner; the front of a cassette's inlay (portrait) in place of a clearly smaller picture of the same design (F3021)."""
+def square_cover896(b, cur, no=(), bad=lambda d: False, core=None):
+    """_square_cover896, and F2360: what was only second best there: a picture with Audible's yellow corner; the front of a cassette's inlay (portrait) in place of a clearly smaller picture of the same design (F3021). core: the book cover inside our own square (core3020), that is what the front is compared with."""
     b.pop('held', None); d, ok = _square_cover896(b, cur, no, bad); held = b.pop('held', None) or {}
     if d or not ok: return d, ok
     if held.get('sticker'): b['shop'] = SHOP2276; return held['sticker'], True
-    if (f := held.get('front')) and cur and cover_verdict896(cur) == 'portrait' and (image_size742(f) or (0, 0))[1] >= 1.3 * (image_size742(cur) or (0, 0))[1] and md5_1032(f) not in no and not bad(f) \
-            and (same_picture763(f, cur) or look_alike776(f, cur) or (image_size742(cur) or (0, 0))[0] < SMALL1171):  # F3021: another design only for a picture that is really small
+    c_ = core or cur
+    if (f := held.get('front')) and c_ and cover_verdict896(c_) == 'portrait' and (image_size742(f) or (0, 0))[1] >= 1.3 * (image_size742(c_) or (0, 0))[1] and md5_1032(f) not in no and not bad(f) \
+            and (same_picture763(f, c_) or look_alike776(f, c_) or (image_size742(c_) or (0, 0))[0] < SMALL1171):  # F3021: another design only for a picture that is really small
         b['shop'] = SHOP2276 + ', the front alone'; return f, True
     return None, ok
 
@@ -12328,6 +12330,38 @@ def _square_cover896(b, cur, no=(), bad=lambda d: False):
 # books (before: nobody looked); F2271: cream strips at the sides. A new number: every picture without a known fault, and those with bars, is opened once more (BROKEN853 a run, behind the new books).
 TB2270 = 2
 SOURCES2276 = 1  # raise it with a new source of square covers
+
+
+def square3050(todo, state, listed, st, now, dry, writes, path_):
+    """F3050 (52 book covers waited for the day's share of searches): the picture we have, put into a square, needs no question to anybody, so it does not wait for the search. After the searches of the run (what those found is square already) and
+    for the books they did not reach; when the search for a real square cover is due does not change. The bounds of every other cover: by hand, undone, Audible's own on its way, the list, the brake (it counts them as this step's), a copy of the old one."""
+    t0, n = time.monotonic(), 0
+    for lid, it, _ in todo:
+        iid, key, md = it['id'], f"{lid}_{it['id']}", it.get('media') or {}; m = md.get('metadata') or {}; s = state.get(iid) or {}; title = str(m.get('title') or '').strip()
+        if s.get('v') != 'portrait' or s.get('sq') or s.get('m') or key in listed or not shown_cover857(md) or not A.UPDATE_COVERS: continue
+        if n >= SQUARE3050 or time.monotonic() - t0 > SQTIME3050: st['square later'] = st.get('square later', 0) + 1; continue
+        if writes is None: writes = cover_writes853()
+        if iid in writes[1] or A.cover_undone(key) or key in A.COVER_RETRY and now - s.get('cr', now) < 86400 or A.BR.waits(A, key, COVER_SOURCE853, 'cover'): continue
+        if iid in writes[2] or 'lm' in s and by_hand853(it, s['lm'], writes[0], s.get('was'), s.get('h')): continue  # the search notes it as yours
+        n += 1
+        try:
+            cur = _abs_cover763(iid)
+            if not cur or s.get('h') and md5_1032(cur) != s['h']: continue  # changed since our look
+            f_ = former3021(key, cur, s.get('no') or [])
+            if f_ and CT.gate(m, (A.HC_CACHE.get(key) or {}).get('id'), lambda d: False, audio=True, strict=False, readers=[])(f_): f_ = None
+            data = squared3020(f_ or cur)
+        except Exception as e: logging.warning(f"   🖼️ '{title}': the cover was not put into a square ({type(e).__name__}: {e})"); continue
+        if not data or md5_1032(data) in (s.get('no') or []): s['sq'] = 1; continue
+        logging.info(f"   🖼️ '{title}': cover portrait -> {'the former cover of the book' if f_ else 'the same picture'}, with dark sides{' (DRY_RUN)' if dry else ''}")
+        if not set_cover_bytes750(iid, key, title, data, COVER_SOURCE853, True): continue
+        st['squared'] = st.get('squared', 0) + 1; A.stats['cover_added'] += 1
+        if dry: continue
+        tok = str(A.COVER_STATE.get(iid) or ''); aud = bool(m.get('asin') and tok.split('@')[0] == m['asin'])
+        with A.IO_LOCK:
+            A.COVERS_SET.add(iid); A.OUR_WRITTEN.add(key)
+            if aud and tok != A.cover_token(m['asin']): tok = A.COVER_STATE[iid] = A.cover_token(m['asin']); A.rw_json(A.COVER_STATE_FILE, A.COVER_STATE)
+        h = md5_1032(data); state[iid] = {**{k: s[k] for k in ('t', 'n', 'sr', 'q', 'q0', 'no') if k in s}, 'h': h, 'sd': h, 'sw': list(image_size742(f_ or cur)), 'v': 'side bars', 'w': 2, 'tb': TB2270, 'cp': 2, 'ts': int(now), **({'a': tok} if aud else {})}
+        A.rw_json(path_, state)
 
 
 def audio_covers853(mod, lib_ids, ebook_lib_ids=(), dry=False, only=()):
@@ -12443,7 +12477,7 @@ def audio_covers853(mod, lib_ids, ebook_lib_ids=(), dry=False, only=()):
     # what has no cover at all goes before a small one; one that got no answer goes to the end
     # review of F2276: the books of the last three days that nobody has searched for yet stand before all others, also before the stock that is due once more for the new shops
     todo.sort(key=lambda x: (bool(x[2].get('n') or x[2].get('q')) or now - float(x[1].get('addedAt') or 0) / 1000 > 3 * 86400, x[2].get('q', 0), x[2].get('v') not in WRONG853 and f"{x[0]}_{x[1]['id']}" not in listed, -float(x[1].get('addedAt') or 0)))
-    n = 0; none_ = []; again_ = lambda s: bool(s.get('n') or s.get('q')); rep_ = SEARCH853 if only or night1047() else REPEAT1047
+    n = 0; none_ = []; got_ = set(); again_ = lambda s: bool(s.get('n') or s.get('q')); rep_ = SEARCH853 if only or night1047() else REPEAT1047
     n_old = sum(again_(x[2]) for x in todo); n_run = min(SEARCH853, len(todo) - n_old + min(n_old, rep_))
     if n_run > 2: logging.info(f"🖼️ Audiobook covers: searching a better picture for up to {n_run} books, about {n_run * 5} s ({len(todo) - n_run} more wait for the next runs)")
     for lid, it, s in PU.each(todo, 'Audiobook covers, better pictures', 'books'):
@@ -12490,7 +12524,7 @@ def audio_covers853(mod, lib_ids, ebook_lib_ids=(), dry=False, only=()):
                 data, src = None, ''
                 if stay_: logging.info(f"   🖼️ '{b['title']}': the cover stays, Audible's recording by its reader is as long as ours - the book's reader is probably wrong ({why})")
             elif not wrong and s.get('v') in ('portrait', 'white bars', 'white borders', 'side bars'):
-                data, ok = square_cover896(b, cur, no, gate_); src = b.pop('shop', None) or 'Apple (audiobook)'
+                data, ok = square_cover896(b, cur, no, gate_, core3020(cur, s)); src = b.pop('shop', None) or 'Apple (audiobook)'
                 if not data and ok and s['v'] == 'white borders': data, src, ok = find_cover853(b, it.get('path'), twins, bad, bars=False)
                 if not data and ok and (s['v'] == 'portrait' or s.get('sw')) and small_portrait1171(core3020(cur, s), d_ := twin_cover853(b, it.get('path'), twins)) and md5_1032(d_) not in no: data, src = d_, 'the e-book of the same work'  # F1171
                 if not data and ok and s['v'] not in ('portrait', 'side bars'): data, src = dark_bars896(cur), 'the same picture with dark bars'
@@ -12513,7 +12547,7 @@ def audio_covers853(mod, lib_ids, ebook_lib_ids=(), dry=False, only=()):
         if data:
             logging.info(f"   🖼️ '{b['title']}': cover {why} -> {src}{' (DRY_RUN)' if dry else ''}")
             if not set_cover_bytes750(iid, key, b['title'], data, COVER_SOURCE853, has): s['q'] = int(now); continue
-            st['set'] = st.get('set', 0) + 1; A.stats['cover_added'] += 1
+            st['set'] = st.get('set', 0) + 1; A.stats['cover_added'] += 1; got_.add(iid)
             if dry: continue
             tok = str(A.COVER_STATE.get(iid) or '')
             with A.IO_LOCK:
@@ -12534,6 +12568,7 @@ def audio_covers853(mod, lib_ids, ebook_lib_ids=(), dry=False, only=()):
             s.pop('q', None); s.pop('q0', None); s.update(t=int(now), n=int(s.get('n') or 0) + 1, sr=SOURCES2276, **({'sq': 1} if s.get('v') == 'portrait' else {})); none_.append(f"{b['title']} ({why})")
         if not dry: A.rw_json(path_, state)
         if not dry and _HEARD1070 != n_heard: A.rw_json(heard_, _HEARD1070); n_heard = dict(_HEARD1070)
+    square3050([x for x in todo if x[1]['id'] not in got_], state, listed, st, now, dry, writes, path_)
     if none_: st['not found'] = len(none_); logging.info(f"   🖼️ No better cover found, searched again later: {'; '.join(none_)}")
     if not dry:
         if not only:
