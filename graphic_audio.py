@@ -652,6 +652,16 @@ def shelf(st, me, aus, idx):
     return [(no, x['series']) for x in idx if x['key'] in want_ and (x.get('lang') or 'en').strip().lower().startswith('en') and {name(a) for a in x['authors']} & aus for no in sorted(want_[x['key']])]
 
 
+def alike2910(a, b):
+    """F2910: one name but for 'The' in front or 'Series' behind ('Elemental' / 'The Elemental', 'The Harbinger Series' / 'The Harbinger')."""
+    n = lambda s: re.sub(r'(?i)^the\s+|\s+series$', '', re.sub(r'\s+', ' ', str(s or '')).strip()).lower(); return bool(n(a)) and n(a) == n(b)
+
+
+def with_the2910(name_, hit, aus, idx):
+    """F2910 ('Riyria Revelations' of the e-book 'Avempartha', which cannot take 'The' because the omnibus editions with other numbers stand under it): this library has only the publisher's volumes. Its own name with 'The' counts when a row of this author is called so in the other libraries, too."""
+    l = aside(str((hit.get('label') or {}).get('series') or '')); return l if hit.get('kind') == 'ga' and l.lower() == 'the ' + str(name_ or '').lower() and any(s == l and {name(a) for a in x['authors']} & aus for x in idx for s, _ in x['series']) else name_
+
+
 def row_name(st, k, e, idx=()):
     """F2195 ('Child of a Mad God' = 'A Tale of the Coven' #1 by the publisher, 'Reckoning of Fallen Gods' = 'The Coven' #2 by the e-book here): the volumes of one publisher's series by one author carry ONE name. The library's name comes from the volumes
     whose ordinary edition is here and has the publisher's number in a series of its own ('The Mistborn Saga' #5, not 'Era 2' #2); most volumes win, a tie decides only for the publisher's own name. Once taken it stays (e['row'], or that of a sister volume) until the editions say another one.
@@ -664,9 +674,10 @@ def row_name(st, k, e, idx=()):
         for s, q in ns:
             if q == no: votes.setdefault(s, set()).add(q)
     if part: votes = {}
+    if votes: votes_ = {}; [votes_.setdefault(with_the2910(s, e.get('hit') or {}, au(e), idx), set()).update(v) for s, v in votes.items()]; votes = votes_
     top = [s for s, v in votes.items() if len(v) == max(map(len, votes.values()))]; rows = {x['row'] for x in sis if x.get('row')}
     old = e.get('row') or (rows.pop() if len(rows) == 1 else ''); new = top[0] if len(top) == 1 else next((s for s in sorted(top) if key(s) == key(me['series'])), '')
-    if not new or not old or new == old: e.pop('turn', None); return new or old
+    if not new or not old or new == old or alike2910(new, old): e.pop('turn', None); return new or old  # F2910: a rename of the row (F2800) reaches the dramas in the same run; the day is for another name
     if (e.get('turn') or [''])[0] != new: e['turn'] = [new, int(time.time())]
     return new if time.time() - e['turn'][1] >= TURN2195 else old
 
@@ -678,6 +689,7 @@ def rows_follow(A, E, S, st, libs, idx=()):
         sk_ = series_kept(e); l = {'no': sk_[1]}; lib, iid = next(((x, k[len(x) + 1:]) for x in libs if k.startswith(x + '_')), ('', ''))
         if not lib or e.get('kind') != 'ga' or e.get('work') or not e.get('w') or not (r := row_name(st, k, e, idx) or (sk_[0] if sk_[2] == 'publisher + Audible' else '')): continue
         if sk_[2] != 'publisher + Audible': e['row'] = r
+        r = aside(r)  # F2911 ('The Harbinger Series'): as `want` writes it, else the two wrote against each other in every run
         h_ = e['hit']; new = [{'name': r, 'sequence': split2810(st, h_, {'authors': []}, (r, (h_.get('label') or {}).get('series')), l['no'], h_.get('part'), h_.get('of'))}]
         if (o_ := e.get('own2812')) and not new[0]['sequence']: new.append({'name': o_, 'sequence': split2810(st, h_, {'authors': []}, (o_,), '1', h_.get('part'), h_.get('of'))})  # F2812
         if A.listing_value('series', new) == e['w'].get('series') or (A.OVERRIDES.get(k) or {}).get('ignore'): continue
@@ -1600,6 +1612,7 @@ def run(A, E, only_new=False, report=None):
             if hit.get('short'): short.append(f"{b['title']} ({hit['why']})")
             if hit['kind'] == 'none': y = {}; v, src, b_ = want2739(A, E, S, st, b, w, idx)
             else: y = years(b, hit, w, first_year(A, st, b, hit) if not w else '', disc2782(A, st, b, hit)); v, src = want(A, S, b, hit, w, y, st, '' if w else row_name(st, k, e, idx)); b_ = b
+            if v.get('series'): v['series'] = [{**x, 'name': with_the2910(x['name'], hit, {name(a) for a in b['authors']}, idx)} for x in v['series']]  # F2910
             number2810(st, e, b, hit, v, src); e['years'], e['src'] = y, src
             e.pop('own_g', None)
             if hit['kind'] == 'ga' and not w and v.get('genres') and src.get('genres') != 'no genre':  # F2832: its own ones are kept, the row's are written

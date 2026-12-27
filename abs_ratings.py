@@ -3330,6 +3330,19 @@ def same_recording_loose(abs_dur, abs_narrators, aud, share=0.02):
     return bool(n(abs_narrators) & n(aud.get('narrators_raw')))
 
 
+def cut_end2918(marks, dur, aud_chs):
+    """F2918 ('Sadie', 478 of Audible's 507 minutes): the file is Audible's recording without the extra chapters at its end. marks: the file's own chapters, aud_chs: Audible's [(start, length, title)]. Every mark of the file, ten or more behind the first, stands within 3 s of
+    Audible's one of the same place, counted from the start and WITHOUT an offset: 'A Nearly Normal Family' has 110 of 111 at 21 s distance and is the other house's release. The last chapter is whole, all that is missing are chapters behind it.
+    Marks that sit on Audible's to a tenth of a second were copied from its list, marks at even distances are no chapters: both prove nothing. (Of 32 pairs of products of two houses with one cast none has more than one such mark.)"""
+    try: f = [float(c.get('start') or 0) for c in marks or []]; a = [(float(s), float(n)) for s, n, *_ in aud_chs or []]; dur = float(dur or 0)
+    except (TypeError, ValueError, AttributeError): return False
+    n = len(f)
+    if n < 11 or n >= len(a) or not dur or dur >= a[-1][0] + a[-1][1] or f != sorted(f) or f[0] > 3: return False
+    d = [abs(x - y[0]) for x, y in zip(f[1:], a[1:])]
+    if max(d) > 3 or max(d) <= 0.1 or len({round((y - x) / 5) for x, y in zip(f, f[1:])}) < 8: return False
+    return -5 <= dur - f[-1] - a[n - 1][1] <= 150  # the closing words may stand in the last one
+
+
 def same_recording(abs_dur, abs_narrators, aud):
     """Same recording: runtime within 2 min AND a shared narrator. Then a differing volume NUMBER is a numbering scheme difference
     ('Book 8' in ABS vs 'Book 7' on Audible), not a wrong ASIN."""
@@ -18767,6 +18780,9 @@ def process_queue(work_queue, history, failed, recheck):
                     # F445: the details (only these) also from a long recording within 2 % with a shared narrator; same_rec_rt itself (series /
                     # title decisions below) is unchanged
                     same_rec_fill_ = same_rec_rt or same_recording_loose(abs_dur, meta.get('narrators') or folder_narrators(item_data), aud_data)
+                    if not same_rec_fill_ and lib_ok_ and not meta.get('publisher') and asin and aud_data.get('asin') == asin and not aud_data.get('related_edition') and 0 < aud_data['runtime_sec'] - abs_dur <= 0.2 * aud_data['runtime_sec'] \
+                            and len(m2918_ := (item_data.get('media') or {}).get('chapters') or []) >= 11 and not chapter_source1251(key) and (a2918_ := audible_chapters(asin, aud_data.get('domain'))) and cut_end2918(m2918_, abs_dur, a2918_[0]):
+                        same_rec_fill_ = True; logging.info(f"        ℹ️ The file's {len(m2918_)} chapters start where Audible's do, only the last {len(a2918_[0]) - len(m2918_)} chapters are missing: the same recording")  # F2918
                     if not same_rec_fill_: logging.info(f"        ⏭️ Narrators/publisher/year/abridged not taken: runtime differs by {abs(abs_dur - aud_data['runtime_sec']) // 60:.0f} min (other recording)")
                     elif not same_rec_rt: logging.info(f"        ℹ️ Runtime differs by {abs(abs_dur - aud_data['runtime_sec']) // 60:.0f} min (< 2 %), same narrator: the same recording")
                     new_pub = (md_raw.get('publisher') or {}).get('name') if same_rec_fill_ else None

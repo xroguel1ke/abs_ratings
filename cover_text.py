@@ -741,6 +741,11 @@ def abroad2874(T, b):
     return None
 
 
+def again2915(t):
+    """F2915 ('Iron Man: Extremis' with 'Homem de Ferro' on its cover was judged before F2874): the covers of these franchises alone are judged once more, not all 5,400. -> the mark behind the number of the rules"""
+    t = f" {fold(str(t or ''))} "; return 'a' if any(f' {en} ' in t for en in ABROAD2874) else ''
+
+
 def foreign(T, b, titles=()):
     """The lettering is in another language than the book -> what tells it, or None. titles: [title] of the book's editions in other languages."""
     if b.get('lang') == 'english' and (x_ := abroad2874(T, b)): return x_
@@ -1265,7 +1270,7 @@ UNREAD = '|unread'
 def look(rows, listed, state=None, audio=False, dry=False, only=(), skip=lambda k, i: False, seconds=None):
     """The covers that have not been judged yet (new book, new picture, new rules), the likely ones first. A bad one goes on the list -> {key: entry}. listed: the list (is changed)."""
     t0, s, out, n, now = time.monotonic(), store(), {}, 0, int(time.time()); limit = SECONDS if seconds is None else seconds; asked = [0, False]; ls_ = _list_sig()
-    sig = lambda i: f"{i.get('updatedAt')}|{(i.get('media') or {}).get('coverPath')}|{RULES + (RULES_AUDIO if audio else 0)}|{ls_}"
+    sig = lambda i: f"{i.get('updatedAt')}|{(i.get('media') or {}).get('coverPath')}|{RULES + (RULES_AUDIO if audio else 0)}{'' if audio else again2915(((i.get('media') or {}).get('metadata') or {}).get('title'))}|{ls_}"
     books = {e['b'] for e in refused_list() if e.get('b')}
     def first(x):
         m = (x[1].get('media') or {}).get('metadata') or {}

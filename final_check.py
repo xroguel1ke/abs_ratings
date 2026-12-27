@@ -172,6 +172,13 @@ def like2872(b, t):
     return next((str(x['t']).strip() for x in [*b.out, {'t': b.folder.get('t') or ''}] if plain2802(x['t']) and plain2802(x['t']) == plain2802(t) and style2872(x['t']) in f), '') if len(f) == 1 and style2872(t) not in f else ''
 
 
+def sister_label2917(b, w):
+    """F2917 ('The Culling Trials, Book 2', Shadowspell Academy #2: Hardcover's 'The Culling Trials' is #1): the title w ends with the label of our own number (2 or more), and every source that has it without the label counts it as another volume of the row. The label tells the two apart -> its place, or None"""
+    w = str(w or ''); m = RE_VOL.search(w); q = number(m[1]) if m else ''; q = str(ROMAN.get(q, q)); t = w[:m.start()] if m else ''
+    if q in ('', '1') or w[m.end():].strip(' )]') or not any(number(z) == q and not same(n, t) for n, z in b.ser): return None
+    at = [{number(z) for n, z in x['ser'] if any(same(n, y) for y, _ in b.ser)} - {''} for x in b.out if same(x['t'], t)]; return m if at and all(o and q not in o for o in at) else None
+
+
 def title_names_nothing(b):
     """F2660 ('An Kyle Achilles' beside Hardcover's and the folder's 'Pushing Brilliance'; 'The Molly Murphy Band 3'; 'Civil War' #6 for 'Civil War: Fantastic Four'): the title says no more than its series and no source has it.
     Right is the one two witnesses share; or a source's that goes on behind ours, when this is not volume 1 and the source counts it the same."""
@@ -192,6 +199,7 @@ def title_names_nothing(b):
         return 'title', b.t[:m.start()].rstrip(' ,:-–'), 'the first volume is called like its series, and no other volume here is told apart by such a label'  # F2719, F2723 ('Dead Tired 1'; 'Punish the System: Book 1', 'Heaven Fall: Book 1'; not 'Azarinth Healer: Book One' beside 'Book Two')
     w = str(b.raw.get('title') or '')  # F2719, review: 'Heaven Fall: Book 2' arrived after volume 1 had lost its label: both carry it, as when they come together
     if (m := first2802(w)) and same(w[:m.start()], b.t) and any(number(q) == '1' and same(b.t, n) and b.labelled(n) for n, q in b.ser) and any(words(x['t']) == words(w) or plain2802(x['t']) == plain2802(w) for x in b.out): return 'title', like2872(b, w) or w, 'the other volumes here carry such a label, and a source writes it'
+    if (m := sister_label2917(b, w)) and same(w[:m.start()], b.t): return 'title', w, 'without its label it is called like another volume of the row'  # F2917
     if first2802(b.t) and (x := like2872(b, b.t)): return 'title', x, 'the other volumes here write their number so, and a source has this one like them'  # F2872
     if b.says(b.t) or any(same(x['t'], b.t) or same(_short(x), b.t) or near(x['t'], b.t) or set(bare(x['t'])) <= {*words(b.t), *words(b.sub)} for x in b.out) or not any(set(bare(n)) & set(words(b.t)) for n in b.names()): return None
     real = [(r, x) for x in b.out if b.says(r := _short(x)) and not RE_LIST.search(r)]; mine = {number(q) for _, q in b.ser} | {number(b.folder.get('no'))}
@@ -233,6 +241,7 @@ ONE_NO = {n: str(i) for i, n in enumerate(NUMS)}
 def title_extra(b):
     """F2671 ('Keeper of the Lost Cities | Book 8 | Legacy', 'House of Robots - Book 1', 'Im Bann der Hexe - Darkest Reign, Band 1', 'The Spy Camp'): beside the title that a source and the folder (or two sources) share
     there are only words of the series, a number, a kind of book or an article."""
+    if sister_label2917(b, b.t): return None  # F2917
     got = [g for g in map(_short, b.out) if words(g)]; own = {y for n in b.names() for y in words(n)}
     if (m := RE_CODE.search(b.t)) and any(same(b.t[:m.start()], x) for x in [*got, *(y['t'] for y in b.out), b.folder.get('t')]): return 'title', b.t[:m.start()], "a release's own mark stood behind the title"
     if (m := re.search(r',\s+(?:book|band|teil|folge)\s+(\d+(?:\.\d+)?)$', b.t, re.I)) and b.says(b.t[:m.start()]) and not re.search(r':|\s[-–—|]\s', b.t) and any(number(q) == number(m[1]) for _, q in b.ser):

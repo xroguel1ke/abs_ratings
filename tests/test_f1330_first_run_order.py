@@ -220,7 +220,7 @@ def test_genres_and_text_from_audible_in_the_first_run(audible):
 
 
 def test_the_series_genres_come_before_audibles(audible, monkeypatch):
-    new = audible.add(EB, 'new', 'The Lost Station', ['Jane Writer'], [('Far Stars', '3')]); monkeypatch.setattr(E, 'series_genres761', lambda n: ['Fantasy']); real = E.genre_step761; seen = []
+    new = audible.add(EB, 'new', 'The Lost Station', ['Jane Writer'], [('Far Stars', '3')]); monkeypatch.setattr(E, 'series_genres761', lambda n, **k: ['Fantasy']); real = E.genre_step761; seen = []
     monkeypatch.setattr(E, 'genre_step761', lambda l_, i_, *a: seen.append(i_['id']) or len(seen) > 1 and real(l_, i_, *a))  # the book's own step comes before the series task has given it the series
     audible.go(); assert audible.md(new)['genres'] == ['Fantasy'] and ('genres', 'The Lost Station') not in audible.asked
 

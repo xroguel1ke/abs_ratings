@@ -243,15 +243,26 @@ def article2800(rows):
     return (new, f'folder {lies} of {len(rows)}') if len(rows) >= 3 and lies * 10 >= len(rows) * 9 else ('', '')
 
 
+# F2912: 'The' of the original name belongs to 'Series', which is left out here: Shannon Mayer's 'The Elemental Series' (her site, Amazon, Audible's subtitle of 'Recurve'; Audible's and GraphicAudio's row is 'Elemental').
+# Hardcover's 'The Elemental' only lost its end. No rule can tell that from 'The Culture': only what was looked up stands here. {name in small letters: (the right name, author)}
+NO_THE2912 = {'elemental': ('Elemental', 'Shannon Mayer')}
+
+
 def articles2800(A, E, g, clean):
     """The rows of series_spelling788 (g: {name in small letters: rows}, clean: the names other rules want) that get their 'The' -> {name in small letters: new name}. Never one you set, joined or locked."""
     aud_ = lambda k: [n for n, _ in E.audible_entries905(([*((A.RESULTS.get(k) or {}).get('compare') or {}).get('Reihe', ()), '', '', ''])[1])]; out = {}; hc_ = lambda k: [n for n, _ in E.audible_entries905(([*((A.RESULTS.get(k) or {}).get('compare') or {}).get('Reihe', ()), '', '', ''])[2])] + [x for x in [(A.hc_facts(k).get('sp') or [None])[0]] if x]
-    bare = {str((A.hc_facts(k).get('sp') or [None])[0] or '').strip().lower() for k in list(A.HC_CACHE)}  # F2845: the rows Hardcover's records name, of all books here
+    who_ = lambda m: {a.strip().lower() for a in str(m.get('authorName') or '').split(',') if a.strip()} or {str(a.get('name') or '').lower() for a in m.get('authors') or []}
+    by_ = {f"{r[2]}_{r[3]['id']}": who_(r[4]) for rows in g.values() for r in rows}; bare = {}  # F2845: the rows Hardcover's records name, of all books here; F2911: {row: its authors} - Jeff Wheeler's 'Harbinger' says nothing about Jennifer L. Armentrout's
+    for k in list(A.HC_CACHE):
+        if n_ := str((A.hc_facts(k).get('sp') or [None])[0] or '').strip().lower(): bare.setdefault(n_, set()).update(by_.get(k) or {''})
     for k, rows in g.items():
+        if (x_ := NO_THE2912.get(re.sub('^the ', '', k))) and all(x_[1].lower() in who_(r[4]) for r in rows):
+            if rows[0][0] != x_[0] and not any(r[5] or 'series' in (A.MANUAL_FIELDS.get(f"{r[2]}_{r[3]['id']}") or {}) for r in rows): out[k] = x_[0]; logging.info(f"   📚 '{rows[0][0]}' is '{x_[0]}' ({len(rows)} books, looked up)")
+            continue
         base = clean.get(k) if re.fullmatch(rf"(?i)(?:the )?{re.escape(str(clean.get(k) or '-'))} series", rows[0][0]) else ''  # F2875 ('The Harbinger Series' -> 'Harbinger' -> 'The Harbinger' in two runs): at once
         if clean.get(k) and not base or _ART2800.match(base or k) or any(r[5] or 'series' in (A.MANUAL_FIELDS.get(f"{r[2]}_{r[3]['id']}") or {}) for r in rows) or rows[0][0] in A.USER_ALIAS870.values(): continue
         new, why = article2800([{'n': base or r[0], 't': r[4].get('title'), 'hc': hc_(f"{r[2]}_{r[3]['id']}"), 'dirs': str(r[3].get('path') or '').split('/')[1:-1], 'en': E.lang_of(r[4].get('language')) in ('english', ''), 'sn': A.hc_facts(f"{r[2]}_{r[3]['id']}").get('sn'), 'aud': aud_(f"{r[2]}_{r[3]['id']}"), 'rt': A.hc_facts(f"{r[2]}_{r[3]['id']}").get('t'), 'au': re.split(r',\s*', str(r[4].get('authorName') or '')) if r[4].get('authorName') else [a.get('name') for a in r[4].get('authors') or []]} for r in rows])
-        if new and why.startswith('Hardcover 1 work') and (base or k).lower() in bare: continue  # Hardcover has the row without it as well
+        if new and why.startswith('Hardcover 1 work') and (o_ := bare.get((base or k).lower())) and ('' in o_ or o_ & set().union(*[who_(r[4]) for r in rows])): continue  # Hardcover has the row without it as well
         if not new or any(x.lower() == k for r in rows for x in A.user_series901(f"{r[2]}_{r[3]['id']}")): continue
         out[k] = new; logging.info(f"   📚 '{rows[0][0]}' is '{new}' ({len(rows)} books, {why})")
     return out
