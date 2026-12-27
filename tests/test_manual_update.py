@@ -57,3 +57,12 @@ def test_unknown_fingerprint_keeps_the_old_behaviour(monkeypatch):
 def test_fingerprint_ignores_inode_and_path():
     a = item(updated=datetime.now(timezone.utc)); b = copy.deepcopy(a); b['path'] = '/data/b/Author/Book'; b['ino'] = '123'
     assert A.meta_fingerprint(a) == A.meta_fingerprint(b)
+
+
+def test_f2790_another_asin_is_checked_though_we_wrote_later(monkeypatch):
+    """'The Call of the Wild': ASIN corrected by hand, then a write of this tool (isbn): the change was taken for our own."""
+    now = datetime.now(timezone.utc); it = item(updated=now - timedelta(hours=1)); monkeypatch.setitem(A._OWN_TS, f'{LIB}_x', now.isoformat(timespec='seconds')); monkeypatch.setattr(A, 'journal_last', lambda *a: None)
+    fp = {f'{LIB}_x': A.meta_fingerprint(it)}
+    monkeypatch.setattr(A, 'SOURCE_STATE', {f'{LIB}_x': {'aud': {'asin': 'B000000001'}}}); assert not [x for x in run(monkeypatch, [it], fp) if x.get('_manual_trigger')]
+    monkeypatch.setattr(A, 'SOURCE_STATE', {f'{LIB}_x': {'aud': {'asin': 'B0OLD00001'}}}); assert [x for x in run(monkeypatch, [it], fp) if x.get('_manual_trigger')]
+    old = item(updated=now - timedelta(days=5)); assert not [x for x in run(monkeypatch, [old], fp) if x.get('_manual_trigger')]  # checked since then: not in every run

@@ -17,13 +17,13 @@ def queen(w, part=2, raw=(('Nightfall Saga 2', None),), aud=((NS, '2'),), folder
 
 
 # ---- F2200 / F2201: the series
-def test_the_files_series_counts_for_nothing(w): queen(w); w.run(); assert ser(w, 'q') == [(NS, '2')] and w.m('q')['title'] == f'{T}, Part 2 of 2'; w.wrote.clear(); w.run(); assert not w.wrote
+def test_the_files_series_counts_for_nothing(w): queen(w); w.run(); assert ser(w, 'q') == [(NS, '2.2')] and w.m('q')['title'] == f'{T}, Part 2 of 2'; w.wrote.clear(); w.run(); assert not w.wrote
 
 
 @pytest.mark.parametrize('aud, want', [
     ((('The Cosmere', ''), (NS, '2')), (NS, '2')), (((NS + ' [Dramatized Adaptation]', '2, Dramatized Adaptation'),), (NS, '2')), ((('Other Order', '7'), (NS, '2')), (NS, '2')), (((NS, '1.6, Dramatized Adaptation'),), (NS, '1.6')),
     ((), (NS, '2')), ((('The Cosmere', ''),), (NS, '2')), (((NS, '1-3'),), (NS, '2'))])  # Audible has none: the folder and the file's glued form say the same
-def test_which_series(w, aud, want): queen(w, aud=aud); w.run(); assert ser(w, 'q') == [want]
+def test_which_series(w, aud, want): queen(w, aud=aud); w.run(); assert ser(w, 'q') == [(want[0], '2.2' if want[1] == '2' else want[1])]  # F2810: part 2 of volume 2
 
 
 def test_nothing_is_made_of_a_folder_alone(w): queen(w, raw=(('Something Else 2', None),), aud=()); w.run(); assert ser(w, 'q') == [('Something Else 2', None)]
@@ -85,7 +85,7 @@ def test_the_ordinary_edition_by_audibles_number():
 
 def test_one_part_of_a_set_without_a_page_and_an_asin(w):
     queen(w); w.prods.append(prod('B0QUEEN1', f'{T} (Part 1 of 2) (Dramatized Adaptation)', 500, PV, series=[{'title': NS, 'sequence': '2'}])); w.its['q']['media']['metadata']['asin'] = None
-    w.run(); assert w.m('q')['title'] == f'{T}, Part 2 of 2' and ser(w, 'q') == [(NS, '2')] and w.m('q')['asin'] == 'B0QUEEN2'
+    w.run(); assert w.m('q')['title'] == f'{T}, Part 2 of 2' and ser(w, 'q') == [(NS, '2.2')] and w.m('q')['asin'] == 'B0QUEEN2'
 
 
 def test_a_part_of_another_length_stays_open(w):
@@ -126,7 +126,7 @@ def test_the_pass_writes_the_row_at_once(monkeypatch, tmp_path):
 
 # ---- second review
 def test_audibles_other_series_does_not_displace_the_folders(w):
-    queen(w, raw=((NS, '2'),), aud=(('The Cosmere', '12'),)); w.run(); assert ser(w, 'q') == [(NS, '2')]; w.wrote.clear(); w.run(); assert not w.wrote
+    queen(w, raw=((NS, '2'),), aud=(('The Cosmere', '12'),)); w.run(); assert ser(w, 'q') == [(NS, '2.2')]; w.wrote.clear(); w.run(); assert not w.wrote
 
 
 def test_the_row_reads_the_same_number_as_the_book():

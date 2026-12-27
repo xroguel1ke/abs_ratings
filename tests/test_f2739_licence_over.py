@@ -50,7 +50,7 @@ def test_what_stays_as_it_is(w, hc):
 
 
 def test_the_mark_alone_needs_a_known_book(w, hc):
-    drama(w, 'Iron Hill [Dramatized Adaptation]'); w.run(); assert not w.wrote; hc['books'] = {'Iron Hill': 'Ada Quill'}; E._SHELF762.clear(); fresh(w); drama(w, 'Iron Hill [Dramatized Adaptation]'); w.run(); assert w.m('a')['publisher'] == 'GraphicAudio' and quiet(w)
+    drama(w, 'Iron Hill [Dramatized Adaptation]'); w.run(); assert w.wrote == [('a', {'subtitle': 'Dramatized Adaptation', 'title': 'Iron Hill', 'genres': []})] and quiet(w); hc['books'] = {'Iron Hill': 'Ada Quill'}; E._SHELF762.clear(); fresh(w); drama(w, 'Iron Hill [Dramatized Adaptation]'); w.run(); assert w.m('a')['publisher'] == 'GraphicAudio' and quiet(w)
 
 
 def test_the_ordinary_edition_here_comes_first(w, hc):
@@ -75,7 +75,7 @@ def test_the_comic_of_the_same_name(w, hc):
     hc['rows'] = [row(T, 900, 'comic'), row(T, 9, 'novel')]; drama(w, "Hill-Man - No Man's Hill (Graphic Audio)"); w.run(); m = w.m('a'); assert m['title'] == T and m['genres'] == ['Horror'] and 'old mayor' in m['description'] and '(9' in m['description'] and '900' not in m['description']
     n = len(hc['asked']); assert n == 2 and quiet(w) and quiet(w)
     hc['rows'] = [row(T, 900, 'comic')]; known.clear(); fresh(w); drama(w, "Hill-Man - No Man's Hill (Graphic Audio)"); w.run(); m = w.m('a'); assert m['title'] == T and m['publisher'] == 'GraphicAudio' and m['genres'] == [] and not m['description'] and quiet(w)   # only the comic: its title, nothing else
-    known.clear(); fresh(w); drama(w, "Hill-Man - No Man's Hill [Dramatized Adaptation]"); w.run(); assert not w.wrote   # the importer's mark and a comic: nothing is sure
+    known.clear(); fresh(w); drama(w, "Hill-Man - No Man's Hill [Dramatized Adaptation]"); w.run(); assert w.wrote == [('a', {'subtitle': 'Dramatized Adaptation', 'title': T, 'genres': []})] and quiet(w)   # the importer's mark and a comic: only what needs no book (F2780)
 
 
 def test_which_record_is_the_comic():

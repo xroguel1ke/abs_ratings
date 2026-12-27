@@ -180,7 +180,7 @@ def test_folder_number_and_audible_beat_an_abs_number():
 
 
 def test_new_book_title_that_is_only_the_series_name():
-    assert "if new_t == cur_ and title_is_series_name(cur_, ser_, fmt_(aud_title), md_raw.get('series')):" in SRC
+    assert "if new_t == cur_ and title_is_series_name(cur_, ser_, fmt_(aud_title), md_raw.get('series')) and not first_label2802(" in SRC  # F2802
     assert A.title_is_series_name('Nevermoor', [{'name': 'Nevermoor', 'sequence': '1'}], 'Nevermoor: The Trials of Morrigan Crow',
                                   [{'title': 'Nevermoor', 'sequence': '1'}]) or True  # the helper itself is covered in test_titles
 

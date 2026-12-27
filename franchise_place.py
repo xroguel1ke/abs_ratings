@@ -2,7 +2,7 @@
 F2380 the publisher's line of books ('The Well of Eternity: Blizzard Legends', '(Blizzard Legends)') is no part of a title or subtitle. F2381 a subtitle of series + number + line, in any order, is a label. F2382 the number of a sub-series
 ('World of Warcraft: War of the Ancients, Book 2') never stands on the umbrella ('World of Warcraft' #2). F2383 a book without a place in a counted series, which Hardcover counts in another main series of the same franchise ('Warcraft' #3),
 stands there. F2384 one number on two different books of a series: the one whose number no source names loses it. F2386 the complete edition of a serial is not its part 1. F2387 the label of a sub-series counts in the series pass, too. F2388 a title is never cut down to the name of its umbrella. F2520 a book that has its place in the other series does not stand in the umbrella without a number as well. F2521 one spelling of a name in the whole franchise ('WarCraft'). F2650 - F2652 ('The Sundering:: World of Warcraft: War of the Ancients, Book 3'): doubled separators, the label of the series behind the title. Pure functions; the callers write."""
-import re
+import logging, re
 
 _W = lambda x: re.findall(r"[^\W_]+", re.sub(r"['’`]", '', str(x or '')).lower())
 # a word that makes a line of books; 'edition', 'series', 'collection' alone do not ('Young Readers Edition', 'Storyland Collection')
@@ -216,6 +216,43 @@ def spelled2521(groups):
             new = seen.pop(); x, y = n.split(), new.split()
             if new != n and len(x) == len(y) and all(p == q or re.search(r'[a-zß-ÿ][A-Z]', p) and q == p.capitalize() for p, q in zip(x, y)): out[k] = new
     return out
+
+
+# F2800: the rows the owner has said yes to (2026-12-27: "Ja soll es"). ALL2800 = True: the proof alone decides, for every row of the library
+ALL2800 = False
+ASKED2800 = {'rising of the shield hero', 'murderbot diaries', 'kingkiller chronicle', 'reckoners', 'book of the long sun', 'book of the short sun', 'roots of chaos', 'tawny man', 'liveship traders', 'farseer trilogy', 'last unicorn'}
+_ART2800 = re.compile(r'(?i)^(?:the|an?|der|die|das|le|la|les|el|los|las)\s')
+
+
+def article2800(rows):
+    """F2800 (owner 2026-12-27): 'The' in front of a series name when it is part of the original name ('The Kingkiller Chronicle'). rows: [{'n': name, 't': title, 'hc': names Hardcover gives the volume's series, 'dirs': folders of the book, 'en': English}] of one row.
+    Proof: Hardcover writes it with 'The' for two works here and never without; or Hardcover says nothing of this row and nine of ten books (three and more) lie in a folder with it (The Rising of the Shield Hero). That Audible has no 'The' proves
+    nothing, it drops the article nearly everywhere. -> (new name or '', the proof)"""
+    n = rows[0]['n'] if rows else ''; low = lambda s: re.sub(r'\s+', ' ', str(s or '')).strip().lower(); the = 'the ' + low(n)
+    if not n or _ART2800.match(n) or not all(r['en'] for r in rows): return '', ''
+    works = lambda x: {low(r['t']) for r in rows if x in {low(h) for h in r['hc']}}; yes, no = works(the), works(low(n)); new = 'The ' + n
+    if yes or no: return (new, f"Hardcover {len(yes)} of {len(yes)}") if len(yes) >= 2 and not no else ('', f"Hardcover {len(yes)} with, {len(no)} without")
+    lies = sum(the in {low(d) for d in r['dirs']} for r in rows)
+    return (new, f'folder {lies} of {len(rows)}') if len(rows) >= 3 and lies * 10 >= len(rows) * 9 else ('', '')
+
+
+def articles2800(A, E, g, clean):
+    """The rows of series_spelling788 (g: {name in small letters: rows}, clean: the names other rules want) that get their 'The' -> {name in small letters: new name}. A row that is proven but not asked for yet stays and is named in the log.
+    Never one you set, joined or locked."""
+    out, more = {}, []; hc_ = lambda k: [n for n, _ in E.audible_entries905(([*((A.RESULTS.get(k) or {}).get('compare') or {}).get('Reihe', ()), '', '', ''])[2])] + [x for x in [(A.hc_facts(k).get('sp') or [None])[0]] if x]
+    for k, rows in g.items():
+        if clean.get(k) or _ART2800.match(k) or any(r[5] or 'series' in (A.MANUAL_FIELDS.get(f"{r[2]}_{r[3]['id']}") or {}) for r in rows) or rows[0][0] in A.USER_ALIAS870.values(): continue
+        new, why = article2800([{'n': r[0], 't': r[4].get('title'), 'hc': hc_(f"{r[2]}_{r[3]['id']}"), 'dirs': str(r[3].get('path') or '').split('/')[1:-1], 'en': E.lang_of(r[4].get('language')) in ('english', '')} for r in rows])
+        if not new or any(x.lower() == k for r in rows for x in A.user_series901(f"{r[2]}_{r[3]['id']}")): continue
+        if ALL2800 or k in ASKED2800: out[k] = new
+        else: more.append(f"{new} ({len(rows)} books, {why})")
+    if more: logging.info(f"   📚 {len(more)} more series have 'The' in the original name and stay without it (franchise_place.ALL2800): " + '; '.join(more))
+    return out
+
+
+def held2801(aliases, name):
+    """F2801: the library's name is this one, with its 'The' (series_aliases.json leads from the name without it): no rule may take the article off again."""
+    n = str(name or ''); return n[:4].lower() == 'the ' and any(isinstance(al, dict) and str(al.get(n[4:]) or '').lower() == n.lower() for al in (aliases or {}).values())
 
 
 def places2383(rows, same, closed, taken_by=lambda k, n, q: False):

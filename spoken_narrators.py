@@ -54,6 +54,7 @@ RE_CAST = re.compile(r"(?i)[\s,.]*(?:(?:(?:and|und|with|mit)(?!\s+(?:produ|post|
 RE_ON = re.compile(r"-\w|\s+(?-i:[A-ZÄÖÜ])")
 RE_CREWNAME = re.compile(r"(?i)(?:regie|musik|produ\w+|direct\w*|record\w*|copyright|redaktion|ton|music|übersetz\w*|translat\w*|audible|audio\w*|penguin|random|hörbuch\w*|der|die|das|in|for|the|this|chapter|kapitel|erste\w*|part|teil)\b")
 RE_SELF = re.compile(r'(?i)\bthis\s+is\s+the\s+author,?\s+')
+RE_IAM = re.compile(r"(?:^|[.!?,:]\s+)(?i:this\s+is|i['’]?m|i\s+am|my\s+name\s+is|hier\s+ist|ich\s+bin)\s+((?:[A-ZÀ-ÖØ-Þ][\w.'’-]*\s+){1,3}[A-ZÀ-ÖØ-Þ][\w'’-]*),?\s+(?i:(?:and\s+)?(?:i['’](?:m|ll\s+be)\s+)?reading|(?:und\s+)?(?:ich\s+)?lese)\s+")  # F2787
 RE_BYE = re.compile(r"(?i)\bthis\s+is\s+((?:\w+\.?\s+){0,3}\w+)\.\s+(?:i|we)\s+hope\s+you(?:['’]ve|\s+have)?\s+enjoyed\b")
 # F1200: the closing announcement up to the title; the formula of the Library of Congress behind the names; a recording of the library at all
 RE_END = re.compile(r"(?i)\b(?:(?:the\s+)?end\s+of|here\s+ends|(?:this|that)\s+concludes|ende\s+(?:von|des|der))\s+")
@@ -127,6 +128,7 @@ def title_forms(A, title, series):
     title = arabic(title); out, own = [words(A, title)], {''.join(words(A, s)) for s in series}
     p = [x for x in re.split(r'[.:–—]\s+|\s+-\s+', str(title or '')) if x.strip()]
     if len(p) > 1 and len(w := words(A, p[-1])) >= 2 and not {'vol', 'volume', 'book', 'band', 'teil', 'part'} & {w[0]} and ''.join(w) not in own: out.append(w)
+    if '-' in str(title or '') and (w := words(A, re.sub(r'(?<=\w)-(?=\w)', ' ', title))) not in out and any(x.isdigit() for x in w): out.append(w)  # F2788: 'The Three Body Problem', 'Catch 22': a word that is a number stands alone there
     return [w for w in out if w]
 
 
@@ -300,6 +302,65 @@ def unmarked(A, texts):
     return out
 
 
+# review: he reads with somebody, or something about the book ('reading a review of ...', 'reading along with you ...', 'reading the credits of ...')
+RE_BESIDE2787 = re.compile(r'(?i)\b(?:with|mit|along|alongside|together|zusammen|reviews?|rezension(?:en)?|biogra\w+|credits?|summary|zusammenfassung|author\s+of|autor(?:in)?\s+(?:von|des|der))\b')
+
+
+def i_am2787(A, e, title, authors, series, others=()):
+    """F2787 ('For Books in Motion, this is Gene Engene, reading from Jack London's classic tale of the Northland, The Call of the Wild'): the reader introduces himself -> (heard name, part of the transcript) or None. The bar of the other credits: this very title in the same sentence, not farther than 120
+    characters, and the book's author in front of or behind it; no advertisement, no piece of the book; at the start of the recording or in its credits."""
+    forms = title_forms(A, title, series); oth = set(others or ()) - {''.join(f) for f in forms}
+    for f, end in (('intro', 600), ('credits', None)):
+        text = settled(A, e[f], title, series)[:end]; found = own_title(A, forms, text, oth) if RE_IAM.search(text) else ()
+        for m in RE_IAM.finditer(text):
+            for s, x in found:
+                gap = text[m.end():s]
+                if not m.end() <= s <= m.end() + 120 or re.search(r'[.!?]\s', re.sub(r'\b[A-Z]\.', '', gap)) or RE_AD.search(text[max(0, m.start() - 100):m.start()]) or RE_AD.search(gap) or RE_PIECE.search(gap) or RE_PIECE_AT.search(gap) or RE_BESIDE2787.search(gap): continue
+                w = [p for t in re.sub(r"['’]s\b", '', gap).split() for p in parts(A, t)]; near = lambda a: (p := [q for q in parts(A, a) if len(q) > 1]) and all(any(ratio(q, y) >= 0.8 for y in w) for q in p)
+                if person(A, m[1]) and (any(near(a) for a in authors) or by_author(A, text[x:], authors) is not None): return m[1], f
+    return None
+
+
+def edition2787(A, name, title, authors, series, text, minutes):
+    """F2787: who is 'Gene Agony'? Audible's edition of this very title and author, asked for with the heard first name: exactly one, read by one person with that first name to the letter, of the house the recording names, and as long as the file (2 %). -> {'n': spelling, 'w': ASIN}, {} = none, None = no answer"""
+    host = A.AUDIBLE_API_HOSTS['www.audible.com']; A.throttle('audible_api', host); first = parts(A, name)[0]
+    try:
+        r = A.requests.get(f"https://{host}/1.0/catalog/products", params={'title': title, 'author': authors[0], 'narrator': name.split()[0], 'num_results': 50, 'response_groups': 'product_attrs,contributors,product_desc'},
+                           headers={'User-Agent': A.FIXED_USER_AGENT, 'Accept': 'application/json'}, timeout=15)
+        prods = r.json().get('products') if r.status_code == 200 else None
+    except (A.requests.RequestException, ValueError, AttributeError): return None
+    if not isinstance(prods, list): return None
+    said, forms, out = ''.join(words(A, text)), {''.join(f) for f in title_forms(A, title, series)}, {}; L = lambda p, k: [x['name'] for x in p.get(k) or [] if isinstance(x, dict) and isinstance(x.get('name'), str)]
+    for p in prods:
+        if not isinstance(p, dict): continue
+        ns, house, rt = L(p, 'narrators'), ''.join(words(A, p.get('publisher_name'))), p.get('runtime_length_min') or 0
+        if len(ns) == 1 and valid_name(A, ns[0]) and parts(A, ns[0])[0] == first and len(first) >= 3 and len(house) >= 6 and house in said and minutes and abs(rt - minutes) <= max(2, 0.02 * minutes) \
+                and ''.join(words(A, arabic(p.get('title')))) in forms and any(A.name_key(a) == A.name_key(b) for a in L(p, 'authors') for b in authors): out[A.name_key(ns[0])] = {'n': ns[0], 'w': str(p.get('asin') or '')}
+    return next(iter(out.values())) if len(out) == 1 else {}
+
+
+def near2788(A, heard, author):
+    """A name like the author's, only misheard: the whole of it, and his surname as the last or the first word that was heard ('Liu Cixin'). 'Sarah Morgan' is not 'Sarah J. Maas'."""
+    h, a = [w for w in parts(A, heard) if len(w) > 1], [w for w in parts(A, author) if len(w) > 1]
+    return bool(h and a) and any(ratio(''.join(x), ''.join(a)) >= 0.6 and ratio(x[-1], a[-1]) >= 0.6 for x in (h, h[1:] + h[:1]))
+
+
+def twice2788(A, e, title, authors, series, others=()):
+    """F2788 ('The Three-Body Problem': 'by Sir Xin Liu, narrated by Bruno Rubecek' at the start, '... Bruno Rubiczek' at the end, the book shows Daniel York Loh): the author's name is misheard beyond by_author(), but opening AND
+    closing say title, 'by <a name like the author's>' and one reader, nothing in between. -> the hearings of the reader (one or two) or []. A name wholly unlike the author's is another book's; an author understood rightly is credits()' own business."""
+    forms = title_forms(A, title, series); foreign = set(others or ()) - {''.join(f) for f in forms}; got = []; plain_ = lambda n: ''.join(parts(A, n))
+    for f in ('intro', 'credits'):
+        text = settled(A, e[f], title, series); ends = [x for _, x in own_title(A, forms, text, foreign)]; hit = None
+        for m in RE_CREDIT.finditer(text):
+            n = RE_NAME.match(text[m.end():]); behind = text[m.end() + (n.end() if n else 0):]
+            if not n or RE_JOIN.match(behind) and (RE_MORE.match(behind[RE_JOIN.match(behind).end():]) or RE_CAST.match(behind)) or RE_AD.search(text[max(0, m.start() - 400):m.start()]) or RE_AD.search(re.match(r'[^.]{0,80}', behind)[0]): continue
+            by = next((b for x in ends if x <= m.start() and (b := re.fullmatch(r"[\s,]*(?:(?:written|geschrieben)\s+)?(?:by|von)\s+((?:[A-ZÀ-ÖØ-Þ][\w.'’-]*[\s,]*){1,4})[.,]?\s*", text[x:m.start()]))), None)
+            if by and by_author(A, 'by ' + by[1], authors) is None and any(near2788(A, by[1], a) for a in authors): hit = n[1].strip(); break
+        if not hit: return []
+        got.append(hit)
+    return list(dict.fromkeys(got)) if ratio(*map(plain_, got)) >= 0.7 else []
+
+
 def credits(A, e, title, authors, series, mates=(), others=(), guests=None, own=True):
     """The narrator lists the transcript names for this very book: [[heard name or None for the author]]; None = doubtful (a name of a list is missing).
     guests (a list): F1722, takes the author's name when he reads the book with guests; without it such a credit is doubtful as every other cast. own: F1721, names the chain did not mark count, too, when it marked no credit of this book."""
@@ -336,6 +397,8 @@ def credits(A, e, title, authors, series, mates=(), others=(), guests=None, own=
         if m and m.start() < 400 and bye and parts(A, (text[m.end():].split() or [''])[0]) == a[:1] and len(sound(A, a[-1])) >= 3 and sound(A, a[-1]) in sound(A, bye[1].split()[-1]) \
                 and any(x <= m.start() for _, x in find_title(A, forms, text)): out.append([None])
     if not out and own and (n := [x for x in unmarked(A, said.values()) if x not in heard]): out = credits(A, {**e, 'heard': [*e['heard'], *n]}, title, authors, series, mates, others, guests, False) or []
+    if not out and own and (n := i_am2787(A, e, title, authors, series, others)): out = [[None if any(A.name_key(n[0]) == A.name_key(a) for a in authors) else n[0]]]  # F2787
+    if not out and own: out = [[n] for n in twice2788(A, e, title, authors, series, others)]  # F2788
     return out
 
 
@@ -673,7 +736,7 @@ def run(A, only=()):
     if A.recorder.RECORD_DIR or A.recorder.REPLAY_DIR: return 0
     ids = {k.partition('_')[2] for k in only or ()}
     own_ = {k.partition('_')[2] for k in SET}  # F1723
-    todo = {i_: e for i_, e in read(A).items() if (not only or i_ in ids) and (e['heard'] or i_ in own_ or RE_CREDIT.search(e['intro'] + ' ' + e['credits']) or RE_SELF.search(e['intro']) or RE_READS.search(e['intro']))}
+    todo = {i_: e for i_, e in read(A).items() if (not only or i_ in ids) and (e['heard'] or i_ in own_ or RE_CREDIT.search(e['intro'] + ' ' + e['credits']) or RE_SELF.search(e['intro']) or RE_READS.search(e['intro']) or RE_IAM.search(e['intro'] + ' ' + e['credits']))}
     if not todo: return 0
     import ebook_meta as E
     import main_fields as MF

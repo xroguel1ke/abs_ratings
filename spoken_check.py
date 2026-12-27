@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 import proven_editions as PE
 import spoken_narrators as SN
 
-STATE_FILE, SOURCE, KIND, RULES = 'spoken1280.json', 'spoken_narrator1280', 'narrators', 2  # 2: F1722, every transcript is judged once more
+STATE_FILE, SOURCE, KIND, RULES = 'spoken1280.json', 'spoken_narrator1280', 'narrators', 3  # 2: F1722, 3: F2787, every transcript is judged once more
 SHARE, MIN_STOP, WINDOW, SAME_S = 0.04, 5, 86400, 1.5
 MAX_DAY, MAX_OPEN = 30, 5  # books written in a day; open entries on the review list
 # another length = another recording: 117 of 4,807 books here whose reader is Audible's differ by more than 5 min and 1 %, 69 by more than 2 %, 42 by more than 3 % (other speed, other intros)
@@ -78,7 +78,7 @@ def in_text(A, e, name):
     return False
 
 
-def credited(A, e, title, authors, series, heard):
+def credited(A, e, title, authors, series, heard, others=()):
     """-> (the parts of the transcript with a credit of these names, those where the book's author is named beside it)."""
     said, signed = set(), set(); h = [x.lower() for x in heard]; by = lambda t: any(SN.by_author(A, t[x.start():], authors) is not None for x in RE_BY.finditer(t))
     for f in ('intro', 'credits'):
@@ -87,6 +87,8 @@ def credited(A, e, title, authors, series, heard):
             if not text[m.end():].lower().startswith(tuple(h)): continue
             said.add(f)
             if by(text[max(0, m.start() - 300):m.start()]) or not text[:m.start()].strip(' .,') and by(text[m.end():m.end() + 300]): signed.add(f)
+    if not said and (n := SN.i_am2787(A, e, title, authors, series, others)) and n[0].lower() in h: said.add(n[1]); signed.add(n[1])  # F2787: it holds the author already
+    if not signed and (n := SN.twice2788(A, e, title, authors, series, others)) and {x.lower() for x in n} == set(h): return {'intro', 'credits'}, {'intro', 'credits'}  # F2788: the author is only misheard
     return said, signed
 
 
@@ -133,13 +135,19 @@ def judge(A, e, x):
     if cast: return 'unsure', [], 'a cast'
     if not all(SN.person(A, h, x['pub']) for h in heard): return 'unsure', [], 'no name'
     if right != 2 and any(in_text(A, e, n) for n in shown if not any(one(A, n, a) for a in authors)): return 'unsure', [], 'the shown name stands in the text'
-    said, signed = credited(A, e, x['t'], authors, x['series'], heard)
+    said, signed = credited(A, e, x['t'], authors, x['series'], heard, x['others'])
     if right == 2 and (not signed or x['fixed'] or troupe or SN.RE_AD.search(e['intro'][:400]) or clash(A, e, authors, aud, x['dur'], [x['pub'], *x['houses']])): return 'same', [], ''
     if not signed or x['fixed'] in OWNER: return 'unsure', [], x['fixed'] or 'the author is not named beside the credit'
     strict = SN.RE_TALKING.search(e['intro'] + ' ' + e['credits']) and ('model' if e.get('model') else 'old') or False
     names, open_ = SN.narrators(A, lists, authors, x['book'], x['pool'], None, strict)
     while open_ and x['ask'](open_[0], [h for L in lists if open_[0] in L for h in L if h != open_[0]]): names, open_ = SN.narrators(A, lists, authors, x['book'], x['pool'], None, strict)
     if open_: return 'wait', [], 'Audible is asked in a later run'
+    twice = right != 2 and x['fixed'] not in OWNER and SN.twice2788(A, e, x['t'], authors, x['series'], x['others']) == heard  # F2788: opening and closing name the same reader
+    if not names and right != 2 and not strict and x['fixed'] not in OWNER and ((i_ := SN.i_am2787(A, e, x['t'], authors, x['series'], x['others'])) and heard == [i_[0]] or twice and (i_ := heard)):  # F2787: he says himself who reads this book, only the spelling is open
+        ed = x['edition'](i_[0]) if x.get('edition') else {}
+        if ed is None: return 'wait', [], 'Audible is asked in a later run'
+        if ed and not nearest(A, [ed['n']], shown) and nearest(A, [ed['n']], authors) != 2 and ed['w'] != x['asin'] and not x['fixed']: return 'other', [ed['n']], '' if x['asin'] else 'keep'  # Audible's edition of the house the recording names, as long as the file: the shown reader's is another one, whatever its length
+        return 'review', heard, 'nobody knows this name: its spelling is not proven'
     if not names: return ('same' if right == 2 else 'review' if not strict and not x['fixed'] and aud and all(len(p) > 1 for h in heard for p in SN.parts(A, h)[-1:]) and other_house(A, e, authors, [x['pub'], *x['houses']], released(aud)) else 'unsure'), heard, 'nobody knows this name: its spelling is not proven'
     if right != 2 and nearest(A, names, shown) or nearest(A, names, authors) == 2: return 'unsure', [], 'a similar name'
     # the name itself: a reader of this series / author, or known to the letter (at Audible or on two books here) and nobody else sounds like that
@@ -160,7 +168,7 @@ def judge(A, e, x):
             same = aud.get('runtime_sec') and abs(aud['runtime_sec'] - x['dur']) <= 0.02 * aud['runtime_sec']
             return ('other', au if same else names, 'keep') if len(hit) == len(names) else ('unsure', names, 'Audible names another list')
         if troupe or nearest(A, names, au): return 'unsure', names, "Audible's edition names a cast or a similar name"
-        return ('unsure', names, f"Audible's edition {x['asin']} is read by {', '.join(au)}, and {why}") if (why := clash(A, e, authors, aud, x['dur'], [x['pub'], *x['houses']])) else ('other', names, '')
+        return ('review' if twice else 'unsure', names, f"Audible's edition {x['asin']} is read by {', '.join(au)}, and {why}") if (why := clash(A, e, authors, aud, x['dur'], [x['pub'], *x['houses']])) else ('other', names, '')
     if all(any(one(A, n, a) for a in authors) for n in shown): return 'other', names, 'keep'  # the author from a file tag
     return ('other', names, 'keep') if wide else ('review', names, f"the book has no ASIN, {', '.join(shown)} is not disproved otherwise")
 
@@ -245,10 +253,19 @@ def run(A, only=()):
                 SN.ASKS[0] += 1; r = SN.ask(A, h, e.get('language') or m.get('language'), beside, **({'store': 'www.audible.co.uk'} if uk else {}))
                 if r is None: SN.ASKS[0] = SN.MAX_ASK; return False  # no answer: next run
                 SN.ASKED[A.name_key(h)] = {**r, **({'uk': 1} if uk else {})}; asks = True; return True
+            def edition(h):  # F2787, kept with the other answers
+                nonlocal asks
+                q = f"{A.name_key(h)}@{A.name_key(str(m.get('title')))}@{A.name_key(authors[0])}"
+                if q not in SN.ASKED:
+                    if SN.ASKS[0] >= SN.MAX_ASK or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return None
+                    SN.ASKS[0] += 1; r = SN.edition2787(A, h, m.get('title'), authors, series, e['intro'] + ' . ' + e['credits'], float(it['media']['duration']) / 60)
+                    if r is None: SN.ASKS[0] = SN.MAX_ASK; return None
+                    SN.ASKED[q] = {'q': h, 'p': [[r['n'], [r['w']]]] if r else []}; asks = True
+                p = SN.ASKED[q]['p']; return {'n': p[0][0], 'w': p[0][1][0]} if p else {}
             lang = [A.map_language(str(v)) for v in (e.get('language'), m.get('language')) if v]
             x = {'t': m.get('title'), 'authors': authors, 'series': series, 'shown': shown, 'asin': asin, 'aud': aud, 'dur': float(it['media']['duration']), 'pub': m.get('publisher'), 'pool': pool, 'mates': {n for n, r in pool.items() if r['s'] & here},
                  'others': titles.get(A.name_key(authors[0])) if authors else (), 'book': {'s': here, 'a': {A.name_key(a) for a in authors}, 'p': {E.fold(m.get('publisher'))} - {''}}, 'cast': any(A.name_key(n) in A.NARR_PLACEHOLDERS for n in shown),
-                 'houses': [p.get('name') if isinstance(p, dict) else p for p in [((aud or {}).get('meta_raw') or {}).get('publisher')]], 'fixed': fixed(A, MF, Q, k, it, m, asin), 'ask': ask}
+                 'houses': [p.get('name') if isinstance(p, dict) else p for p in [((aud or {}).get('meta_raw') or {}).get('publisher')]], 'fixed': fixed(A, MF, Q, k, it, m, asin), 'ask': ask, 'edition': edition}
             if not authors or len(set(lang)) > 1 or isinstance(e.get('title'), str) and e['title'] and not A._related846(e['title'], m.get('title')): v, ns, why = 'unsure', [], 'the transcript of another book'
             else: v, ns, why = judge(A, e, x)
             # the name is known to a store of Audible's other than the first one asked ('Christopher Kay' of a British publisher)

@@ -64,6 +64,7 @@ def w(monkeypatch, tmp_path):
         if 'graphicaudio' in h: p = x.pages.get(url.split('/')[-1]); return R(text=p) if p else R(code=404)
         if 'wikidata' in h: return R(text=__import__('json').dumps({'search': [{'label': params['search'], 'description': d} for d in x.people.get(params['search'], [])]}))
         if 'wikipedia' in h: return R(text=__import__('json').dumps({'parse': {'wikitext': {'*': x.wiki}}}))
+        if 'openlibrary' in h: return R(text=__import__('json').dumps({'docs': getattr(x, 'discs', [])}))  # F2782
         if 'audnex' in h: c = x.chs.get(url.split('/')[-2]); return R(c) if c else R(code=404)  # F2250
         if 'audible' in h: return R({'products': [p for p in x.prods if (p['asin'] == params['asins'] if 'asins' in params else True)]})
         raise AssertionError(url)
@@ -149,7 +150,7 @@ def test_f1972_all_parts_in_one_file(w):
 
 
 def test_f1972_one_part(w):
-    court(w, 365); w.its['a']['media']['metadata']['title'] = 'Thorns (2 of 2)'; w.run(); m = w.m('a'); assert (m['title'], m['asin'], m['isbn'], m['series'][0]['sequence']) == ('Thorns, Part 2 of 2', 'B2', '9781685085472', '1')
+    court(w, 365); w.its['a']['media']['metadata']['title'] = 'Thorns (2 of 2)'; w.run(); m = w.m('a'); assert (m['title'], m['asin'], m['isbn'], m['series'][0]['sequence']) == ('Thorns, Part 2 of 2', 'B2', '9781685085472', '1.2')  # F2810
 
 
 def test_f1973_an_edition_goes_into_the_subtitle(w):
@@ -256,7 +257,7 @@ def test_f1980_a_new_import_whatever_its_asin(w, asin):
 
 @pytest.mark.parametrize('form', ['Thorns (2 of 2)', 'Thorns, Part 2 of 2', 'Thorns 2 of 2'])
 def test_f1980_a_new_part(w, form):
-    court(w, 0); w.its = {}; chain(w, 'n', 'Sarah J. Maas', 'A Court', '01', form, 365, 'B0ORDINARY'); w.run(); m = w.m('n'); assert (m['title'], m['asin'], m['isbn'], m['series']) == ('Thorns, Part 2 of 2', 'B2', '9781685085472', [{'name': 'A Court', 'sequence': '1'}])
+    court(w, 0); w.its = {}; chain(w, 'n', 'Sarah J. Maas', 'A Court', '01', form, 365, 'B0ORDINARY'); w.run(); m = w.m('n'); assert (m['title'], m['asin'], m['isbn'], m['series']) == ('Thorns, Part 2 of 2', 'B2', '9781685085472', [{'name': 'A Court', 'sequence': '1.2'}])
 
 
 def test_f1980_without_audible_and_without_a_cast_in_the_file(w):
@@ -321,7 +322,7 @@ def test_f1982_a_name_the_wrong_way_round():
 def test_f1983_the_page_of_another_part_is_never_taken(w):
     court(w, 365); del w.pages['c2.html']; w.its['a']['media']['metadata']['title'] = 'Thorns (2 of 2)'; w.run(); m = w.m('a')
     assert (m['title'], m['asin'], m['isbn']) == ('Thorns, Part 2 of 2', 'B2', '9781645419136') and '9781685085471' not in str(w.wrote)  # Audible's own values of part 2
-    court(w, 365); del w.pages['c2.html']; os.remove(os.path.join(A.SCRIPT_DIR, G.FILE)); w.prods = []; w.wrote.clear(); w.its['a'].update(relPath='x [Dramatized Adaptation]'); w.its['a']['media']['metadata']['title'] = 'Thorns (2 of 2)'; w.run(); assert not w.wrote
+    court(w, 365); del w.pages['c2.html']; os.remove(os.path.join(A.SCRIPT_DIR, G.FILE)); w.prods = []; w.wrote.clear(); w.its['a'].update(relPath='x [Dramatized Adaptation]'); w.its['a']['media']['metadata']['title'] = 'Thorns (2 of 2)'; w.run(); assert w.wrote == [('a', {'series': [{'name': 'A Court', 'sequence': '1.2'}]})]  # F2810: only the number, the title says it
 
 
 def two(w, authors=('Ann Writer',), **k):

@@ -3275,6 +3275,12 @@ def title_is_series_name(title, abs_series, aud_title, aud_series):
         return bool(tk629) and any(p[1] is not None and p[0] == tk629[0][0] and p in theirs for p in _series_pairs(abs_series))
     return any(p[1] is not None and p in theirs for p in _series_pairs(abs_series))
 
+def first_label2802(lib_id, key, title, series, aud_title):
+    """F2802 ('Dead Tired' #1, Audible 'Dead Tired I'): Audible's title is the series' name and only the label of volume 1 behind it, the title here has gone without it (F2719): no better title. Where the other volumes here carry their label ('A Practical Guide to Evil II'), volume 1 takes it."""
+    m = FINAL.first2802(str(aud_title or '').strip()); t = normalize_title_text(title or '')
+    return bool(m and t) and normalize_title_text(aud_title.strip()[:m.start()]) == t and any(normalize_title_text(x.get('name') or '') == t and str(x.get('sequence') or '') in ('1', '1.0') for x in series or []) and not label_title_siblings(lib_id, key, series)
+
+
 def sibling_casts629(lib_id, key, series):
     """F629 (pre-embed check 2026-12-08, Illuminae: 3 of the 11 names; Gemina / Obsidio carry Audible's whole cast): the series' other
     library volumes with an Audible cast (3+ people) ALL carry that whole cast (at least one such volume) - the library's form for the
@@ -14732,6 +14738,10 @@ def build_queue(lib_id, history, recheck):
                     # 25 per run): a manual update needs a changed metadata fingerprint (unknown fingerprint: as before)
                     if fp_store.get(key) and fp_store[key] in (meta_fingerprint(item), meta_fingerprint(item, legacy=True)):
                         is_manual_update = False; fp_skipped += 1
+                # F2790 ('The Call of the Wild': the chain corrected ASIN, narrator and publisher by hand): the kept Audible record is another ASIN's - rating, tag, year, text and cover are, too. The rule
+                # above does not see it when this tool wrote anything else on the book after that ('own_dt'); after the check the run is younger than the change, so it is not asked again in every run
+                aud_ = str(((SOURCE_STATE.get(key) or {}).get('aud') or {}).get('asin') or '').strip().upper(); asin_ = str(((item.get('media') or {}).get('metadata') or {}).get('asin') or '').strip().upper()
+                if not is_manual_update and aud_ and re.fullmatch(r'[0-9A-Z]{10}', asin_) and asin_ != aud_ and abs_dt > last_run_dt + timedelta(seconds=60): is_manual_update = True
             except Exception: 
                 pass
         if key in PENDING_MANUAL: is_manual_update = True  # F519: queued as manual update earlier, not processed yet
@@ -17786,7 +17796,7 @@ def process_queue(work_queue, history, failed, recheck):
                             logging.info(f"        ⏭️ Title kept: Audible's '{new_t}' is only the series name, '{cur_}' has the volume number")
                             new_t = folder_series_spelling(cur_, _aud_series_list(md_raw.get('series'))) or cur_  # F461: like the sibling volumes
                         # F1470 ('The Hitchhiker's Guide to the Galaxy' #1, Audible: 'Hitchhiker's Guide to the Galaxy'): not the title F617 has just kept, Audible's has nothing the series' name does not have
-                        if new_t == cur_ and title_is_series_name(cur_, ser_, fmt_(aud_title), md_raw.get('series')):
+                        if new_t == cur_ and title_is_series_name(cur_, ser_, fmt_(aud_title), md_raw.get('series')) and not first_label2802(lib_id, key, cur_, ser_, fmt_(aud_title)):
                             new_t = cur_ if art1470_ else fmt_(aud_title)  # audit 2026-11-28 ('Nevermoor' #1 = Audible 'Nevermoor: The Trials of Morrigan Crow'): only the series name
                         nb_sub_ = not own689_  # F689: a 1 %-runtime match alone opens no Hardcover-only subtitle fill
                         if new_t == cur_ and (f410_ := folder_title_spelling(title, aud_title, aud_sub, item_data, ser_)):
@@ -18149,7 +18159,7 @@ def process_queue(work_queue, history, failed, recheck):
                         # (title_is_series_name cannot see it: 'series' is a noise word of normalize_title_text) - Audible's title
                         abs_updates['title'] = aud_title
                         log_updates.append(f"Title: '{title}' -> '{aud_title}' (the title was the series name '... Series')")
-                    elif aud_title and 'lock_title' not in tags and title_is_series_name(title, meta.get('series'), aud_title, (aud_data.get('meta_raw') or {}).get('series')) \
+                    elif aud_title and 'lock_title' not in tags and title_is_series_name(title, meta.get('series'), aud_title, (aud_data.get('meta_raw') or {}).get('series')) and not first_label2802(lib_id, key, title, meta.get('series'), aud_title) \
                             and match_author(authors, ', '.join(aud_data.get('authors_raw') or [])) and not runtime_mismatch(abs_dur, aud_data.get('runtime_sec')):
                         # 2026-11-26 ('Ends of Magic' #4 = 'Anarchist', file tags held only the series name; runtime 8 min off, so no
                         # 'same recording'): the ABS title says nothing about the book - Audible's series AND number agree, so its title

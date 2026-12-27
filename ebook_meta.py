@@ -4978,7 +4978,7 @@ def series_fix732(title, authors, series, idx, eb_counts, twin_series=None, only
         if c_ and (top_ := c_.most_common(1)[0][0]) != name and c_[top_] > c_.get(name, 0):
             why.append(f"'{name}' -> the e-books' spelling '{top_}'"); new.append((top_, seq)); continue
         # F2173 ('The Michael Vey', 'The Island in the Sea of Time'; folder and Hardcover without 'The'): an article only the file has
-        if folder and name != folder and not own858_ and re.sub(r'(?i)^the\s+', '', name) == folder and (c_ or {}).get(name, 0) <= 1: why.append(f"'{name}' -> '{folder}' (the folder's, without the article)"); name = folder
+        if folder and name != folder and not own858_ and re.sub(r'(?i)^the\s+', '', name) == folder and (c_ or {}).get(name, 0) <= 1 and not __import__('franchise_place').held2801(getattr(A, 'SERIES_ALIASES', None), name): why.append(f"'{name}' -> '{folder}' (the folder's, without the article)"); name = folder
         k_ = series_key732(name)
         if twin_series == [] and k_ and k_ not in only_ and not (k_ in series_key732(title) and k_ != series_key732(core_title(title))):  # Piranesi 'Battlemage Farmer #3': the sure (Audible) twin has no series
             why.append(f"'{name}' removed - the audiobook twin has no series and no audiobook series of the author is it"); continue
@@ -5061,7 +5061,7 @@ def clean_series818(name, titles=()):
     if (m := re.fullmatch(r'(.+\w) Series', x) or re.fullmatch(r'(\S+ .*\w) series', x)) and not bound2160(m[1]):  # F2160
         # review: '... Children's Book', 'Little Black Book', '100 Person Book': the word belongs to the one before it; nor when a volume is called that
         x = m[1] if not (b_ := re.fullmatch(r'((?:The )?(?!The )\S+ .*\w) Book', m[1])) or RE_KIND1913.search(b_[1]) or any(str(t or '').lower().startswith(m[1].lower()) for t in titles) else b_[1]
-        if x.startswith('The ') and len(x) > 7 and not any(str(t or '').lower().startswith(x.lower()) for t in titles): x = x[4:]
+        if x.startswith('The ') and len(x) > 7 and not __import__('franchise_place').held2801(getattr(A, 'SERIES_ALIASES', None), x) and not any(str(t or '').lower().startswith(x.lower()) for t in titles): x = x[4:]
     if (m := re.fullmatch(r'An? (.+\w) (?:Novel|Mystery|Thriller)s?', x)) and not bound2160(m[1], True): x = m[1]
     x = re.sub(r'(?<=\w)--(?=\w)', '—', x)
     return x if len(re.sub(r'\W', '', x)) >= 3 and not re.fullmatch(r'(?i)(?:the )?(?:light|web|graphic|book|novel|mystery|short|original|new|main|first|second)', x) else n
@@ -5168,6 +5168,8 @@ def series_spelling788(stock, st, dry=False):
         except Exception as e: logging.warning(f"   📚 Spelling of the series names: not compared ({type(e).__name__}: {e})")
         try: clean_.update(one_name907(g, clean_, A.SERIES_ALIASES if isinstance(A.SERIES_ALIASES, dict) else {}, A.RESULTS))
         except Exception as e: logging.warning(f"   📚 Series in two spellings: not compared ({type(e).__name__}: {e})")
+        try: clean_.update(__import__('franchise_place').articles2800(A, sys.modules[__name__], g, clean_))  # F2800
+        except Exception as e: logging.warning(f"   📚 'The' of the series names: not compared ({type(e).__name__}: {e})")
     dec_ = {}  # review: a rename you undid stays undone (abs_undo.py notes it like an undone merge)
     for f_ in ('merge_decisions.json', 'ebook_merge_decisions.json'):
         d_ = A.rw_json(os.path.join(A.SCRIPT_DIR, f_), track=False)

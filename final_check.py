@@ -110,7 +110,14 @@ def near(a, c): return bool(bare(a)) and difflib.SequenceMatcher(None, ' '.join(
 
 # F2723, review: a line that tells the kind of book or advertises is not the book behind 'Kadaver 1' ('Zombie-Thriller'), 'Hotel Transsilvanien 1' ('Das Original-Hörspiel zum Kinofilm')
 RE_NOBOOK2723 = re.compile(r"(?i)(?:.*[\s-])?(?:hörbuch|hörspiel|light novels?|\w*thriller|\w*krimi|short stor(?:y|ies)|experience)(?:\s+(?:zum|zur|für|for)\b.*)?|.*\bage \d+\+.*|(?:including|inklusive|tipps und tricks|ein wegweiser|nach einer? )\b.*")
-RE_FIRST2719 = re.compile(r'(?i)\s*[:,–-]\s+(?:book|band|buch)\s+#?0*(?:1|one|eins)$|\s+#?0*1$')
+RE_FIRST2719 = re.compile(r'(?i)\s*[:,–-]\s+(?:book|band|buch)\s+#?0*(?:1|one|eins|i)$|\s+#?0*1$|\s+(?-i:I)$')  # F2802: 'Dead Tired I', too
+RE_RULER2802 = re.compile(r'(?i)^(?:the\s+)?(?:(?:king|queen|emperor|empress|pope|saint|st\.?|prince|tsar|czar|k[öo]nig(?:in)?|kaiser(?:in)?|papst|zar)\s.*|\S+|(?:.*\s)?(?:war|weltkrieg))$')
+def first2802(t):
+    """The label of volume 1 at a title's end. Review: 'World War I' (1), 'Elizabeth I', 'King James I' are names, no labels: a bare 'I' needs two words in front of it, no war and no ruler."""
+    m = RE_FIRST2719.search(t); h = t[:m.start()].strip() if m else ''
+    return None if m and (m[0].strip() == 'I' and RE_RULER2802.match(h) or m[0].strip() in ('I', '1') and re.search(r'(?i)\b(?:war|weltkrieg)$', h)) else m
+
+
 
 
 # F2744 ('The Green Princess Trilogy' - 'Fallow, Book 2'): not volume 1, there the title may be the book ('A Darker Shade of Magic' - 'Shades of Magic, Book 1'); not what kind of book it is ('Ein apokalyptischer LitRPG-Roman Band 2', 'Chilling True Stories, Volume 3')
@@ -134,10 +141,10 @@ def title_names_nothing(b):
         if not b.says(b.t) and m and not RE_VOL.search(b.t) and any(number(q) == number(m[1]) for _, q in b.ser): return 'title', s_, 'the title only named the series and the number, the source has the book behind it'
         if b.line(b.t) and same(x['t'], f'{b.t}: {s_}'): return 'title', f'{b.t}: {s_}', 'the title only named the franchise'
     if (m := RE_VOL.search(b.t)) and any(number(q) in (number(m[1]), str(ROMAN.get(m[1].lower(), ''))) and same(b.t[:m.start()], n) and any(same(x['t'], f'{b.t}: {n}') for x in b.out) for n, q in b.ser): return 'title', b.t[:m.start()].rstrip(' ,:-–'), 'the label of the first volume, called like its series'
-    if (m := RE_FIRST2719.search(b.t)) and words(b.t[:m.start()]) and any(number(q) == '1' and same(b.t[:m.start()], n) and not b.labelled(n) for n, q in b.ser) and not any(re.search(r'(?i)light novel', x['t']) for x in b.out):
+    if (m := first2802(b.t)) and words(b.t[:m.start()]) and any(number(q) == '1' and same(b.t[:m.start()], n) and not b.labelled(n) for n, q in b.ser) and not any(re.search(r'(?i)light novel', x['t']) for x in b.out):
         return 'title', b.t[:m.start()].rstrip(' ,:-–'), 'the first volume is called like its series, and no other volume here is told apart by such a label'  # F2719, F2723 ('Dead Tired 1'; 'Punish the System: Book 1', 'Heaven Fall: Book 1'; not 'Azarinth Healer: Book One' beside 'Book Two')
     w = str(b.raw.get('title') or '')  # F2719, review: 'Heaven Fall: Book 2' arrived after volume 1 had lost its label: both carry it, as when they come together
-    if (m := RE_FIRST2719.search(w)) and same(w[:m.start()], b.t) and any(number(q) == '1' and same(b.t, n) and b.labelled(n) for n, q in b.ser) and any(words(x['t']) == words(w) for x in b.out): return 'title', w, 'the other volumes here carry such a label, and a source writes it'
+    if (m := first2802(w)) and same(w[:m.start()], b.t) and any(number(q) == '1' and same(b.t, n) and b.labelled(n) for n, q in b.ser) and any(words(x['t']) == words(w) for x in b.out): return 'title', w, 'the other volumes here carry such a label, and a source writes it'
     if b.says(b.t) or any(same(x['t'], b.t) or same(_short(x), b.t) or near(x['t'], b.t) or set(bare(x['t'])) <= {*words(b.t), *words(b.sub)} for x in b.out) or not any(set(bare(n)) & set(words(b.t)) for n in b.names()): return None
     real = [(r, x) for x in b.out if b.says(r := _short(x)) and not RE_LIST.search(r)]; mine = {number(q) for _, q in b.ser} | {number(b.folder.get('no'))}
     for r, x in real:
@@ -786,10 +793,18 @@ def past(A, e, undone=False):
     elif s == SOURCE and not undone: NO.setdefault((k, f), set()).add(A.listing_value(f, e.get('old')))
 
 
+_ROM2802 = {str(v): k.upper() for k, v in ROMAN.items()}
+def plain2802(t):
+    """F2802: a title with the number at its end in digits: 'Dead Tired I' = 'Dead Tired 1' = 'Dead Tired, Book One'."""
+    m = re.fullmatch(r'(?i)(.*?\S)(?:\s*[:,–-]?\s+(?:book|volume|vol\.?|part|band|buch|teil))?\s*[:,#–-]?\s*(?<![\w.])(\d+|[ivx]+|' + '|'.join(NUMS[1:]) + ')', str(t or '').strip())
+    n = m and (str(int(m[2])) if m[2].isdigit() else ROMAN.get(m[2].lower()) or NUMS.index(m[2].lower()) if m[2].lower() in (*ROMAN, *NUMS) else '')
+    return (' '.join(words(m[1])), str(n)) if n else None
+
+
 def refused2660(A, k, updates, source):
     """The fields of a write that would bring back what this check took away."""
     if str(source).startswith(OWN) or source == SOURCE: return []
-    return [f for f, v in updates.items() if f in FIELDS and A.listing_value(f, v) in NO.get((k, f), ())]
+    return [f for f, v in updates.items() if f in FIELDS and (A.listing_value(f, v) in (no := NO.get((k, f), ())) or f == 'title' and (p := plain2802(v)) and p in map(plain2802, no))]  # F2802: the number written in another way is the same title
 
 
 def rows_(v): return [(str(x.get('name') or ''), str(x.get('sequence') if x.get('sequence') is not None else '')) if isinstance(x, dict) else (str(x[0]), str(x[1] if x[1] is not None else '')) for x in v or [] if x]
@@ -826,7 +841,7 @@ def shelf(A, E, books):
             at.setdefault(key(n), []).append((k, number(q))); at.setdefault(('name', key(n)), collections.Counter())[n] += 1; au_ = [words(a) for a in E.author_list732(m.get('authorName'))]
             for a in au_: at.setdefault(('by', key(n)), []).append((k, a))
             at.setdefault(('lead', key(n)), set()).update(au_[:1])  # F2718
-            if number(q) not in ('', '1') and (RE_VOL.search(str(m.get('title') or '')) or re.search(rf'\s#?0*{re.escape(number(q))}$', str(m.get('title') or ''))): at.setdefault(('label', key(n)), []).append(k)
+            if number(q) not in ('', '1') and (RE_VOL.search(str(m.get('title') or '')) or re.search(rf"\s(?:#?0*{re.escape(number(q))}|{_ROM2802.get(number(q), '(?!)')})$", str(m.get('title') or ''))): at.setdefault(('label', key(n)), []).append(k)
             if number(q): at.setdefault(('at', key(n), bare(m.get('title'))), []).append((k, number(q))); at.setdefault((key(n), number(q)), []).append((k, str(m.get('title') or ''), E.lang_of(m.get('language'))))
         if ': ' in str(m.get('title') or ''): at.setdefault(('begins', words(m['title'].split(': ', 1)[0])), []).append(k)
         if m.get('subtitle'): at.setdefault(('alike', words(m.get('title')), words(m['subtitle'])), []).append(k)
