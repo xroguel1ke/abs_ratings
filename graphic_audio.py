@@ -682,10 +682,11 @@ def row_name(st, k, e, idx=()):
     return new if time.time() - e['turn'][1] >= TURN2195 else old
 
 
-def rows_follow(A, E, S, st, libs, idx=()):
+def rows_follow(A, E, S, st, libs, idx=(), only=None):
     """F2196: a volume read earlier in this run, or one a quick run does not look at, takes the name of its row as soon as another volume has it. Only the series, only over this step's own value. -> books changed"""
     n = 0; aliases(st)
     for k, e in st['books'].items():
+        if only is not None and k not in only: continue  # F3011: the others follow in the next normal run
         sk_ = series_kept(e); l = {'no': sk_[1]}; lib, iid = next(((x, k[len(x) + 1:]) for x in libs if k.startswith(x + '_')), ('', ''))
         if not lib or e.get('kind') != 'ga' or e.get('work') or not e.get('w') or not (r := row_name(st, k, e, idx) or (sk_[0] if sk_[2] == 'publisher + Audible' else '')): continue
         if sk_[2] != 'publisher + Audible': e['row'] = r
@@ -721,10 +722,11 @@ def level2832(st):
     return out
 
 
-def genres_follow2832(A, E, S, st, libs):
+def genres_follow2832(A, E, S, st, libs, only=None):
     """Writes what `level2832` says; e['lvl'] is what the row gives this book, so nothing is asked again in the next run. -> books changed"""
     n, want_ = 0, level2832(st)
     for k, e in st['books'].items():
+        if only is not None and k not in only: continue  # F3011
         new = want_.get(k); old = e.get('lvl')
         if new == old or not e.get('w') or e.get('kind') != 'ga' or (A.OVERRIDES.get(k) or {}).get('ignore'): continue
         lib, iid = next(((x, k[len(x) + 1:]) for x in libs if k.startswith(x + '_')), ('', ''))
@@ -1549,8 +1551,8 @@ def due(e, b, now, refresh):
     return not 0 <= now - e.get('t', 0) < (refresh if e.get('kind') != 'none' else min(refresh, OPEN_DAYS)) * 86400
 
 
-def run(A, E, only_new=False, report=None):
-    """The step: every book of GRAPHIC_AUDIO_LIBRARY_IDS (quick run: only those never looked at). report: a list that gets one entry per book (preview)."""
+def run(A, E, only_new=False, report=None, only=None):
+    """The step: every book of GRAPHIC_AUDIO_LIBRARY_IDS (quick run: only those never looked at; only, F3011: exactly these keys, asked for by hand and therefore due). report: a list that gets one entry per book (preview)."""
     import abs_series as S, brake as BR, new_books as NB
     READ2262.clear(); _RATE_AWAY.clear()
     if getattr(E, 'A', None) is None: E.A = A  # quick mode (GRAPHIC_ONLY): no e-book step ran before that sets it
@@ -1563,7 +1565,7 @@ def run(A, E, only_new=False, report=None):
         its = [i for i in r.json().get('results') or [] if not i.get('isMissing')]; here = {f"{l}_{i['id']}" for i in its}
         if its: st['books'] = {k: e for k, e in st['books'].items() if not k.startswith(l + '_') or k in here}
         all_ += [(l, i) for i in its]; NB.note(l, its)  # F2261: the self-check of new books, figures of their own
-        rows += [(l, i) for i in its if not only_new or f"{l}_{i['id']}" not in st['books'] or st['books'][f"{l}_{i['id']}"].get('cr')]
+        rows += [(l, i) for i in its if (f"{l}_{i['id']}" in only if only is not None else not only_new) or only is None and (f"{l}_{i['id']}" not in st['books'] or st['books'][f"{l}_{i['id']}"].get('cr'))]
     if not rows: return n
     idx = index(E, [(l, i, True) for l in A.LIBRARY_IDS for i in E.items(l)] + [(l, i, False) for l in A.EBOOK_LIBRARY_IDS for i in E.items(l)]); bad, said, short, cov = 0, [], [], None
     note2810(st, [*((f"{l}_{i['id']}", m_.get('title'), [a['name'] for a in m_['authors']] if isinstance(m_.get('authors'), list) else E.author_list732(m_.get('authorName')), E.eb_series849(m_, l)) for l, i in all_ for m_ in [(i.get('media') or {}).get('metadata') or {}]), *((x['id'], x['title'], x['authors'], x['series']) for x in idx)])
@@ -1574,7 +1576,7 @@ def run(A, E, only_new=False, report=None):
             c = catalog(fetch(A, SITE + 'sitemap.xml') or '')
             if len(c) < 500: raise Outage(f'sitemap with {len(c)} pages')
             st['catalog'] = {'t': int(now), 'rows': c}
-    fresh = [(l, i) for l, i in rows if (x := st['books'].get(f"{l}_{i['id']}")) is None or now - x.get('t', 0) >= A.REFRESH_DAYS * 86400]; left = PER_QUICK if only_new else PER_RUN
+    fresh = [(l, i) for l, i in rows if (x := st['books'].get(f"{l}_{i['id']}")) is None or now - x.get('t', 0) >= A.REFRESH_DAYS * 86400]; left = max(PER_RUN, len(rows)) if only is not None else PER_QUICK if only_new else PER_RUN
     try: ahead(A, st, [((i.get('media') or {}).get('metadata') or {}).get('asin') for _, i in fresh[:left]])
     except Outage as x: logging.warning(f'🎭 GraphicAudio: {x}')  # each book asks for itself
     save = lambda: None if A.DRY_RUN else A.rw_json(os.path.join(A.SCRIPT_DIR, FILE), st)
@@ -1583,7 +1585,7 @@ def run(A, E, only_new=False, report=None):
         try:
             it = E.full(i['id']); b, m, tags = facts(it), it['media']['metadata'], it['media'].get('tags') or []; b['series'] = [(s_, next((o_ for k_, q1, o_ in e.get('no2810') or [] if k_ == key(s_) and q1 == q_), q_)) for s_, q_ in b['series'] if key(s_) != key(e.get('own2812'))]; b['own2812'] = e.get('own2812'); locks = S.expand_locks({t.strip() for t in tags if isinstance(t, str)})
             if 'lock_all' in locks or (A.OVERRIDES.get(k) or {}).get('ignore'): e.pop('cr', None); continue
-            d = due(e, b, now, A.REFRESH_DAYS)
+            d = only is not None or due(e, b, now, A.REFRESH_DAYS)
             if d and (bad >= 3 or left <= 0): n['later'] += 1; continue  # a source is away, or enough for one run: the rest in the next one
             left -= bool(d)
             if d and left % SAVE_EVERY == 0: save()
@@ -1653,7 +1655,7 @@ def run(A, E, only_new=False, report=None):
             if report is not None: report.append({'id': i['id'], 'b': b, 'm': m, 'hit': hit, 'new': v, 'src': src, 'years': e['years'], 'chg': new, 'done': done, 'cover': cv, 'w': bool(w), 'ch': ch})
         except Exception as x: logging.warning(f"🎭 '{((i.get('media') or {}).get('metadata') or {}).get('title')}': not processed ({type(x).__name__}: {x})")  # one book never stops the others
     if short: logging.warning(f"🎭 GraphicAudio: {len(short)} files are shorter than the production, a part may be missing: {'; '.join(short[:20])}")
-    n['changed'] += rows_follow(A, E, S, st, libs, idx) + genres_follow2832(A, E, S, st, libs)
+    n['changed'] += rows_follow(A, E, S, st, libs, idx, only) + genres_follow2832(A, E, S, st, libs, only)
     if not A.DRY_RUN: open2263(A, st, now)
     st['audible'] = {q: x for q, x in st['audible'].items() if now - x['t'] < 2 * max(A.REFRESH_DAYS, 30) * 86400}
     save()

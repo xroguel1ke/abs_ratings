@@ -730,4 +730,6 @@ add({
     'An author counts once per library.': 'Ein Autor zählt je Bibliothek einmal.',
     'Open ones are asked again after 30 and 90 days, then twice a year.': 'Offene werden nach 30 und 90 Tagen erneut gefragt, danach zweimal im Jahr.',
     'Switched off in the settings.': 'In den Einstellungen ausgeschaltet.',
+    'E-books and dramatized audiobooks': 'E-Books und Hörspiele',
+    'A scan looks at this book alone (for an e-book also at its audiobook), by the same rules as in the daily scan.': 'Ein Scan sieht nur dieses eine Buch an (bei einem E-Book auch sein Hörbuch), nach denselben Regeln wie der tägliche Scan.',
 })

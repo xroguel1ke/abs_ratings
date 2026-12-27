@@ -352,3 +352,8 @@ def test_the_isbns_name_the_house_first(): assert M.wanted({'name': 'X', 'pub': 
 
 def test_f2124_the_run_names_the_volumes_it_saw_for_the_first_time(world):
     net, abs_, _ = world(three()); M.FRESH.clear(); M.run(A, [LIB], new_only=True); assert sorted(M.FRESH) == [f'{LIB}_i1', f'{LIB}_i2', f'{LIB}_i3']; M.FRESH.clear(); M.run(A, [LIB]); assert not M.FRESH
+
+
+def test_f3018_ignore_taken_off_the_volume_is_written(world, monkeypatch):  # an ignored volume's planned values were noted as ours, then taken for the owner's own
+    net, abs_, _ = world(three()); monkeypatch.setattr(A, 'OVERRIDES', {f'{LIB}_i2': {'ignore': True}}); M.run(A, [LIB]); assert not [w for w in abs_.writes if w[0] == 'i2'] and [w for w in abs_.writes if w[0] == 'i1']
+    monkeypatch.setattr(A, 'OVERRIDES', {}); M.run(A, [LIB]); assert [w for w in abs_.writes if w[0] == 'i2']

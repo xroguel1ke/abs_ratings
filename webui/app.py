@@ -333,11 +333,13 @@ def cover(kind, ident):
 @app.route('/problem/<key>', methods=['GET', 'POST'])
 @login_required
 def problem(key):
-    res = core.results().get(key)
-    if not res: abort(404)
+    res = core.results().get(key); other = None
+    if not res:  # F3012: e-books and dramas have no entry in results.json
+        other = core.other_book(key) or abort(404); res = {'title': other['title'], 'author': other['author'], 'status': ''}
     ov = core.overrides().get(key, {})
     if request.method == 'POST':
         action = request.form.get('action')
+        if other and action not in ('ignore', 'unignore', 'scan', 'scan_test'): abort(400)  # an ASIN, a link, ratings: the audiobooks' step only
         if action == 'ignore':
             core.save_override(key, {'ignore': True}); res['status'] = 'ignored'
             flash(T('Book is ignored.'), 'ok'); return redirect(url_for('dashboard'))
@@ -381,6 +383,7 @@ def problem(key):
             flash(T('Saved - written after the running scan.'), 'ok'); return redirect(url_for('problem', key=key))
         if err: flash(T(err), 'error'); return redirect(url_for('problem', key=key))
         return redirect(url_for('run_view', run_id=run_id, back=key))
+    if other: return render_template('other_book.html', key=key, r=other, ov=ov, changes=core.book_changes(key))  # F3012
     detail, locks, _it = core.book_detail(key, res.get('domain'))
     return render_template('problem.html', key=key, r=res, ov=ov, changes=core.book_changes(key), detail=detail, locks=locks, years=core.AY.years(core.CONFIG_DIR, key))
 
@@ -1265,7 +1268,7 @@ def books():
     keyf = {'certainty': lambda r: (r.get('certainty') is None, r.get('certainty') or 0), 'title': lambda r: (r.get('title') or '').lower(),
             'status': lambda r: r.get('status') or '', 'author': lambda r: (r.get('author') or '').lower()}.get(sort, lambda r: 0)
     rows.sort(key=keyf, reverse=(direction == 'desc'))
-    return render_template('books.html', rows=rows[:1000], total=len(rows), sort=sort, direction=direction, q=q, mx=mx)
+    return render_template('books.html', rows=rows[:1000], total=len(rows), sort=sort, direction=direction, q=q, mx=mx, others=core.other_books(q) if q else [])
 
 
 @app.route('/status')

@@ -1,0 +1,25 @@
+{# F3012: the page of an e-book or a dramatized audiobook: what Audiobookshelf holds, a scan of this book alone, its changes #}
+{% extends 'base.html' %}{% import '_values.html' as V %}{% block title %}{{ r.title }}{% endblock %}{% block body %}
+{% set FL = {'asin': 'ASIN', 'title': _('Title'), 'subtitle': _('Subtitle'), 'description': _('Description'), 'genres': _('Genres'), 'cover': _('Cover'), 'language': _('Language'), 'publisher': _('Publisher'), 'publishedYear': _('Year'), 'year_shown': _('Year (audiobook)'), 'narrators': _('Narrators'), 'authors': _('Authors'), 'series': _('Series'), 'isbn': 'ISBN', 'explicit': 'Explicit', 'tags': 'Tags'} %}
+<p><a href="{{ url_for('books') }}">{{ icon('arrow-left', 14) }} {{ _('Books') }}</a> · <a href="{{ url_for('dashboard') }}">{{ _('Overview') }}</a></p>
+<div class="row" style="justify-content:space-between;align-items:flex-start"><h1>{{ r.title }}</h1>
+ <form method="post" class="row" style="flex-wrap:nowrap"><button class="primary" name="action" value="scan">{{ icon('play', 14) }} {{ _('Scan this book') }}</button>
+ <button name="action" value="scan_test">{{ _('Test run') }}</button>
+ {% if ov.ignore %}<button name="action" value="unignore">{{ _('Stop ignoring') }}</button>{% else %}<button name="action" value="ignore">{{ _('Ignore') }}</button>{% endif %}</form></div>
+<div class="card"><div class="row" style="gap:20px;align-items:flex-start">
+ <a href="{{ url_for('cover', kind='abs', ident=r.id, full=1) }}" target="_blank" title="{{ _('Open cover') }}"><img class="bookcover" src="{{ url_for('cover', kind='abs', ident=r.id) }}" alt="" loading="lazy" onerror="this.style.display='none'"></a>
+ <div style="flex:1"><p><span class="badge">{{ _('E-book') if r.kind == 'e' else _('Graphic Audio') }}</span>
+ {% if abs_base %}<a href="{{ abs_base }}/item/{{ r.id }}" target="_blank"><b>{{ _('Open in ABS') }}</b> {{ icon('arrow-up-right', 14) }}</a>{% endif %}</p>
+ <table>{% for l, v in ((_('Subtitle'), r.subtitle), (_('Author'), r.author), (_('Series'), r.series), (_('Year'), r.year), (_('Genres'), r.genres), (_('Publisher'), r.publisher), ('ISBN', r.isbn), (_('Language'), r.language), (_('Description'), r.description|striptags|truncate(300))) %}<tr><td class="muted">{{ l }}</td><td class="small">{{ v or '–' }}</td></tr>{% endfor %}</table></div></div>
+ <p class="muted small" style="margin-bottom:0">{{ _('A scan looks at this book alone (for an e-book also at its audiobook), by the same rules as in the daily scan.') }}</p></div>
+
+{% macro chrow(e) %}<tr><td class="small nowrap">{{ e.ts|dt }}</td><td>{{ FL.get(e.field, e.field) }}{% if e.dry_run %} <span class="badge">{{ _('planned (test run)') }}</span>{% elif e.undone %} <span class="badge warn">{{ _('undone') }}</span>{% endif %}</td>
+<td class="small">{{ V.show(e.field, e.old, False, e.new) }}</td>
+<td class="small">{{ V.show(e.field, e.new, True, e.old) }}</td></tr>{% endmacro %}
+<div class="card tablewrap"><h2 style="margin-top:0">{{ _('Changes to this book') }}{% if changes %} <span class="muted small">({{ changes|length }})</span>{% endif %}</h2>
+{% if changes %}<table class="diff"><tr><th>{{ _('Time') }}</th><th>{{ _('Field') }}</th><th>{{ _('Old') }}</th><th>{{ _('New') }}</th></tr>
+{% for e in changes[:8] %}{{ chrow(e) }}{% endfor %}</table>
+{% if changes|length > 8 %}<details><summary class="small">{{ _('%(n)s older changes', n=changes|length - 8) }}</summary><table class="diff">{% for e in changes[8:] %}{{ chrow(e) }}{% endfor %}</table></details>{% endif %}
+<p class="muted small" style="margin-bottom:0">{{ _('Written to ABS unless marked otherwise.') }}</p>
+{% else %}<p class="muted">{{ _('No changes recorded.') }}</p>{% endif %}</div>
+{% endblock %}

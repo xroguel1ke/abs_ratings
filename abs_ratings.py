@@ -4291,6 +4291,16 @@ def foreign_series2445(key, series, lang):
     except Exception as e: logging.debug(f"Language of the series' names not checked ({type(e).__name__}: {e})"); return []
 
 
+_SAID3018 = set()
+def left_out3018(key, source='', title=''):
+    """F3018: 'Ignore' on a book of the other libraries (e-books, dramas, manga) holds against every automatic step: asked in each place that writes to one book (values, order of the authors, covers) and where the due books are chosen.
+    What you do yourself (web page, review list, an applied change) goes through. The audiobooks' step has its own checks: there 'Remove ratings' works on an ignored book."""
+    k = str(key or '')
+    if '_' not in k or k.split('_', 1)[0] in LIBRARY_IDS or not (OVERRIDES.get(k) or {}).get('ignore') or str(source).startswith(('applied:', 'manual', 'review', 'book_page')): return False
+    if title and k not in _SAID3018: _SAID3018.add(k); logging.info(f"        ℹ️ '{title}' is on 'Ignore': nothing is written")
+    return True
+
+
 def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=None, extra=None, written=None):
     # written: optional dict - filled with the fields really written (after the undo filters) (F201)
     """The only way this script writes metadata/tags to ABS. Journals every field (old -> new).
@@ -4298,6 +4308,7 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     # User decision 2026-11-08: only lock_<field> tags protect a field. A value changed in ABS (by you or by an ABS rescan -
     # ABS cannot tell them apart) is checked again and corrected like any other value.
     if not updates and tags is None: return True
+    if left_out3018(key, source, title): return False  # F3018: as a write the brake holds back: nobody notes it as written, and it is asked for again
     if isinstance(updates.get('narrators'), list) and updates['narrators'] and not str(source).startswith(('applied:', 'review', 'manual', 'book_page')):  # F372: your own values stay
         # F370 (parallel review round 21): placeholders are 'Full Cast' (library convention) - and no placeholder next to real names
         # ('Various' replaced 'Full Cast' on Waking Gods, 'Dominic Hoffman, Various' on The Starless Sea)
@@ -4885,7 +4896,7 @@ def image_ext(data):
 def abs_set_cover(iid, key, title, url, source, replace=False, fallback=False):
     """Set a cover from URL. replace=True: ABS already has a cover -> it is backed up first (cover_backup/<item>_<run>.img) and the
     journal's 'old' holds the backup path, so undo uploads it again. Without a backup nothing is replaced. Undo of a new cover removes it."""
-    if replace and brake922(key, title, {'cover': ('(cover)', url)}, source): return False
+    if left_out3018(key, source, title) or replace and brake922(key, title, {'cover': ('(cover)', url)}, source): return False
     old = None
     if not DRY_RUN:
         if replace:
@@ -4961,7 +4972,7 @@ def cover_to_metadata(iid, key, title, cover_path):
     a size not yet in /metadata/cache/covers - that wakes the array disk. The same bytes are uploaded as a file, so ABS keeps its own copy in
     /metadata/items/<id>/ (storeCoverWithItem off) and points coverPath there. The original in the book folder is never touched.
     Undo sets coverPath back to the folder file (journal 'old', cover_move)."""
-    if not cover_path or str(cover_path).startswith('/metadata/') or iid in COVERS_SET: return False
+    if not cover_path or str(cover_path).startswith('/metadata/') or iid in COVERS_SET or left_out3018(key): return False
     if DRY_RUN:
         logging.info(f"        🖼️ Cover would be copied from the book folder to ABS metadata (DRY_RUN): {cover_path}")
         journal_change(iid, key, title, 'cover', cover_path, f'/metadata/items/{iid}/', 'cover_to_metadata', {'cover_move': True})
@@ -5477,7 +5488,7 @@ def abs_author_order(iid, key, title, cur, new, source, firm=False):
     The main author himself is never unlinked. ABS deletes an author only when he has no books AND no ASIN, description or photo - such an
     empty entry comes back by name with the second write. Journaled as ONE change cur -> new (an undo never leaves only the main author).
     firm (F1375): the order is right but ABS does not hold it (both links from one millisecond) - linked again although nothing changes, then without a journal line."""
-    if cur == new and not firm or (sorted(cur) != sorted(new) and abs_link_order(cur, new) == new): return False  # F400: also a rename / addition up front
+    if left_out3018(key, source, title) or cur == new and not firm or (sorted(cur) != sorted(new) and abs_link_order(cur, new) == new): return False  # F400: also a rename / addition up front
     if str(source).startswith('author_order') and MF.order_kept1101(sys.modules[__name__], key, title, cur): return False  # F1101: Audible's first name would come back in the next run
     if listing_value('authors', new) in _UNDONE_VAL.get((key, 'authors'), ()) or brake922(key, title, {'authors': (cur, new)}, source): return False
     if not DRY_RUN:
@@ -12709,7 +12720,8 @@ def year690(iid, key, title, meta, tags, titles, authors, aud_year, hc_year, wri
         elif FK.before_series2073(a2072_[0], cur_, *a2072_[1:], p2072_, aud_year, series_neighbour_years(key.split('_', 1)[0], key, (meta or {}).get('series'))[0]):
             with IO_LOCK: UNCLEAR840.add(key)
             log_(f"        ℹ️ First publication unclear (Hardcover's {hc_year} lies before the volume in front of it, one or two editions are all it has) - the year {cur_} stays"); return False
-    if not y_ and src_ != 'unclear840' and key.split('_', 1)[0] not in LIBRARY_IDS and not hc_weak and (y_ := YS.reprint2854(cur_, hc_year, (HC_CACHE.get(key) or {}).get('ey'), e_)): src_, why_ = 'year_hc_ol', f"Open Library's {y_}, Hardcover has {hc_year}; {cur_} is only the file's"  # F2854
+    if not y_ and src_ != 'unclear840' and key.split('_', 1)[0] not in LIBRARY_IDS and YS.few3014(hc_weak) and (y_ := YS.reprint2854(cur_, hc_year, (HC_CACHE.get(key) or {}).get('ey'), e_)): src_, why_ = 'year_hc_ol', f"Open Library's {y_}, Hardcover has {hc_year}; {cur_} is only the file's"  # F2854
+    if not y_ and src_ != 'unclear840' and key.split('_', 1)[0] in EBOOK_LIBRARY_IDS and YS.few3014(hc_weak) and (o3016_ := __import__('ebook_meta').own_first3016(key, meta or {}, cur_, e_)): (y_, why_), src_ = o3016_, 'year_hc_ed840'  # F3016, F3017
     if not y_:
         if 'wd' in e_: log_(f"        ℹ️ First publication: {why_} - Hardcover / Audible decide")
         return False
@@ -14226,11 +14238,11 @@ def run_libraries(history, failed, recheck):
     """Collect the due books of ALL libraries into one pool, shuffle it and process BATCH_SIZE random books."""
     if ONLY_ITEMS:  # single-book mode (web UI fix / single book): exactly these books, due or not
         batch, listed = [], {}
-        if LIBRARY_IDS and (bad_ := [k for k in ONLY_ITEMS if k.partition('_')[0] not in LIBRARY_IDS]):
-            # F292 (parallel review round 5): a single-book run wrote to a library that is not configured (an e-book got a rating block)
-            logging.warning(f"Single-book mode: {len(bad_)} book(s) of a library that is not configured - left out")
-            # F302 (parallel review round 6): ONLY_ITEMS stays as it is - emptied, main() took the run for a FULL run (library tasks with writes)
-            if not [k for k in ONLY_ITEMS if k not in bad_]: return
+        bad_ = [k for k in ONLY_ITEMS if k.partition('_')[0] not in LIBRARY_IDS] if LIBRARY_IDS else []
+        # F292 (parallel review round 5): a single-book run wrote to a library that is not configured (an e-book got a rating block). F3010: e-books and dramas have their own steps, main() calls them
+        if out_ := set(bad_) - {k for ks_ in other_items3010() for k in ks_}: logging.warning(f"Single-book mode: {len(out_)} book(s) of a library that is not configured, or manga (its step looks at whole series) - left out")
+        # F302 (parallel review round 6): ONLY_ITEMS stays as it is - emptied, main() took the run for a FULL run (library tasks with writes)
+        if bad_ and not [k for k in ONLY_ITEMS if k not in bad_]: return
         only_ = [k for k in ONLY_ITEMS if not (LIBRARY_IDS and k.partition('_')[0] not in LIBRARY_IDS)]
         for lib_id in {k.partition('_')[0] for k in only_}:  # duplicate-ASIN guard needs the whole library, also in single-book mode
             try:
@@ -21828,14 +21840,40 @@ def new_authors2124(keys):
     except Exception as e: logging.exception(f"Author task failed: {e}"); TASK_FAILED.add('author task failed')
 
 
-def graphic_step1970(only_new=False):
+def other_items3010():
+    """F3010 / F3011: of the books chosen for this run (ONLY_ITEMS) the e-books and the dramatized audiobooks -> (e-book keys, drama keys). Their own steps look at them, not the audiobooks' one."""
+    of_ = lambda libs: [k for k in dict.fromkeys(ONLY_ITEMS) if (l_ := k.partition('_')[0]) in libs and l_ not in LIBRARY_IDS]
+    eb_ = of_(EBOOK_LIBRARY_IDS); return eb_, [k for k in of_(GRAPHIC_AUDIO_LIBRARY_IDS) if k not in eb_]
+
+
+def single_other3010():
+    """F3010 / F3011 ('Single-book mode: 7 book(s) of a library that is not configured - left out'): 'Scan this book' for e-books and dramas, through their own steps with only these books and by the rules of a due one; new books and
+    the day's share are not touched. A test run writes nothing. Nothing of it stops the run."""
+    eb_, ga_ = other_items3010(); keys_ = []
+    if eb_:
+        logging.info(f"Single-book mode: {len(eb_)} e-book(s)")
+        try:
+            import ebook_meta
+            wait_for_abs_scan('the e-book task')
+            keys_ += (keep_own_writes(lambda: ebook_meta.run_task(sys.modules[__name__], EBOOK_LIBRARY_IDS, os.path.join(SCRIPT_DIR, 'ebook_state.json'), len(eb_), REFRESH_DAYS, DRY_RUN, closing=closing_task1105, only=[k.partition('_')[2] for k in eb_])) or {}).get('keys1105') or []
+            if not DRY_RUN: export_review()
+            save_source_caches(force=True); YS.save()
+        except Exception as e: logging.exception(f"E-book task failed: {e}"); TASK_FAILED.add('e-book task failed')
+        keep_own_writes(genres_late1332)
+    if ga_:
+        logging.info(f"Single-book mode: {len(ga_)} dramatized audiobook(s)")
+        keys_ += graphic_step1970(only=set(ga_)) or []
+    new_authors2124(keys_)
+
+
+def graphic_step1970(only_new=False, only=None):
     """F1970: the library of dramatized audiobooks (graphic_audio.py); its failure never costs the run its closing steps."""
     if not GRAPHIC_AUDIO_LIBRARY_IDS: return
     try:
         import ebook_meta, graphic_audio
         wait_for_abs_scan('the library Graphic Audio')
         graphic_audio.FRESH.clear()
-        keep_own_writes(lambda: graphic_audio.run(sys.modules[__name__], ebook_meta, only_new))
+        keep_own_writes(lambda: graphic_audio.run(sys.modules[__name__], ebook_meta, only_new, **({'only': only} if only is not None else {})))
         return list(graphic_audio.FRESH)
     except Exception as e: logging.exception(f"Graphic Audio failed: {e}"); TASK_FAILED.add('Graphic Audio failed')
 
@@ -21994,6 +22032,11 @@ def main():
         return
     if REMOVE_RATINGS:
         remove_ratings_pass()
+        log_run_summary(start_time, {}); write_env_file(log_file, start_time); write_debug_bundle(log_file)
+        return
+    if ONLY_ITEMS and any(o_ := other_items3010()) and not [k for k in ONLY_ITEMS if k.partition('_')[0] in LIBRARY_IDS]:  # F3010: e-books and dramas only: none of the audiobooks' steps
+        if left_ := len(set(ONLY_ITEMS)) - sum(map(len, o_)): logging.warning(f"Single-book mode: {left_} book(s) of a library that is not configured, or manga (its step looks at whole series) - left out")
+        single_other3010()
         log_run_summary(start_time, {}); write_env_file(log_file, start_time); write_debug_bundle(log_file)
         return
     if not SERIES_ONLY:
@@ -22172,6 +22215,7 @@ def main():
         PU.at('Years of the audiobooks')
         try: keep_own_writes(lambda: AY.run(sys_.modules[__name__], ONLY_ITEMS))  # F1994: after the last step that touches a year, before the file gets it
         except Exception as e: logging.exception(f"Years of the audiobooks failed: {e}"); TASK_FAILED.add('years of the audiobooks failed')
+    if ONLY_ITEMS and not SERIES_ONLY and not stats['aborted_ratelimit'] and any(other_items3010()): single_other3010()  # F3010: chosen together with audiobooks: after them, they are the twins, and before the values go into the audio files
     PU.at('Values into the audio files')
     embed_step1330(not series_due_ or series_done_)  # F1330: the last step that touches a book; the author task below writes to no book and may take long
     PU.at('Graphic Audio')

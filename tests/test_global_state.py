@@ -12,6 +12,7 @@ CONTAINER_CALLS = {'ManualFields', 'dict', 'set', 'list', 'defaultdict', 'Ordere
 
 # State of 2026-11-17, taken over as it was (run-wide caches, owner maps, file state, report lists, constants); per-book values are _TLDict.
 KNOWN = {
+    '_SAID3018',  # F3018: the ignored books the log has named in this run (a set of keys, only added to)
     'PAGE_YEARS2072', 'YEAR_IMPRINT1107', 'YEAR_PAIR877', 'SERIES_TEXT1210', 'CO_AUTHORS889', 'TYPO1403', 'CARRY1398', 'NUMBER880', 'CLEAN_TITLE879', 'SAME_TITLE867', 'SIDE_CREDIT868',  # F867 / F868: what the passes after a run settled (loaded in main, written by the e-book task only)
     'GENRES_LATE',  # F1332: run-wide: books whose genres were written after the genre clean-up (IO_LOCK), emptied by it
     '_ASIN_AUTHOR2771',  # F2771: run-wide (host, asin) -> authors of a volume from the kept series lists, filled beside _ASIN_TITLE (IO_LOCK)

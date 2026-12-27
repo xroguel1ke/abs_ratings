@@ -522,6 +522,41 @@ def book_detail(key, domain=None):
     return rows, tags, it
 
 
+def other_kind(key):
+    """F3012: 'e' = a book of an e-book library, 'g' = of a Graphic Audio library, '' = neither (an audiobook, manga, unknown)."""
+    s = load_settings(); lib = str(key).partition('_')[0]; has = lambda f: lib in [x.strip() for x in str(s.get(f) or '').replace(';', ',').split(',') if x.strip()]
+    return '' if not lib or has('LIBRARY_IDS') else 'e' if has('EBOOK_LIBRARY_IDS') else 'g' if has('GRAPHIC_AUDIO_LIBRARY_IDS') else ''
+
+
+def _other_row(it):
+    m = (it.get('media') or {}).get('metadata') or {}; many = lambda f, one: ', '.join(str(x.get('name')) + (f" #{x['sequence']}" if x.get('sequence') else '') for x in m.get(f) or [] if isinstance(x, dict) and x.get('name')) or m.get(one) or ''
+    return {'id': it.get('id'), 'title': m.get('title') or '?', 'author': many('authors', 'authorName'), 'series': many('series', 'seriesName'), 'subtitle': m.get('subtitle') or '', 'year': m.get('publishedYear') or '', 'publisher': m.get('publisher') or '',
+            'genres': ', '.join(m.get('genres') or []), 'isbn': m.get('isbn') or '', 'language': m.get('language') or '', 'description': m.get('description') or ''}
+
+
+def other_book(key):
+    """F3012: the page of an e-book or a drama: what Audiobookshelf holds now, or None (not of these libraries, gone, ABS away)."""
+    if not (kind := other_kind(key)): return None
+    lib, _, iid = str(key).partition('_')
+    if not re.fullmatch(r'[\w-]+', iid): return None
+    try: r = abs_get(load_settings(), f'/api/items/{iid}?expanded=1', timeout=15); it = r.json() if r.status_code == 200 else None
+    except Exception: return None
+    return {**_other_row(it), 'kind': kind} if isinstance(it, dict) and it.get('media') and it.get('libraryId', lib) == lib else None
+
+
+def other_books(q, limit=25):
+    """F3012: the e-books and dramas Audiobookshelf's own search finds: how somebody gets to the page of one of them. -> [row]"""
+    from urllib.parse import quote
+    s, out = load_settings(), []
+    if len(q := str(q or '').strip()) < 2 or not s.get('ABS_URL') or not s.get('API_TOKEN'): return out
+    for lib in dict.fromkeys(x.strip() for f in ('EBOOK_LIBRARY_IDS', 'GRAPHIC_AUDIO_LIBRARY_IDS') for x in str(s.get(f) or '').replace(';', ',').split(',') if x.strip()):
+        if not (kind := other_kind(lib)): continue
+        try: found = abs_get(s, f'/api/libraries/{quote(lib)}/search?q={quote(q)}&limit={limit}', timeout=15).json().get('book') or []
+        except Exception: continue
+        out += [{**_other_row(it), 'kind': kind, 'key': f"{lib}_{it['id']}"} for x in found if isinstance(it := (x or {}).get('libraryItem'), dict) and it.get('id')]
+    return out
+
+
 def set_lock(key, lock, on):
     """Add/remove a lock_<field> tag on the book (ABS media tags)."""
     s = load_settings(); iid = key.split('_', 1)[-1]

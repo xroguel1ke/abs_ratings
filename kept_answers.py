@@ -59,8 +59,10 @@ def year(E, key, em, hc, path):
         if A.HC_STATE.get('unasked1660', 0) > n: return None  # it wanted to ask something
         if y: return str(y), src
         if 'wd' not in e or not ol: return None  # no answer yet is no 'no'
-        y = A.YS.decide(e.get('wd'), hy, e.get('ol'), None, hc_weak=weak, eds=A.eds840(key, t, em.get('genres'), em.get('language'), people if hc else None), cur=cur)
-        return (str(y[0]), y[1]) if y[0] and y[1] != 'unclear840' else None
+        d = A.YS.decide(e.get('wd'), hy, e.get('ol'), None, hc_weak=weak, eds=A.eds840(key, t, em.get('genres'), em.get('language'), people if hc else None), cur=cur)
+        if not d[0] and d[1] != 'unclear840' and A.YS.few3014(weak) and (o := A.YS.reprint2854(cur, hy, (A.HC_CACHE.get(key) or {}).get('ey'), e)): return str(o), 'year_hc_ol'  # F3014: as year690 decides it ('The Sword and the Flame' 2011 -> 1984 waited up to 90 days for the book's turn)
+        if not d[0] and d[1] != 'unclear840' and A.YS.few3014(weak) and (o := E.own_first3016(key, em, cur, e)): return str(o[0]), 'year_hc_ed840'  # F3016, F3017
+        return (str(d[0]), d[1]) if d[0] and d[1] != 'unclear840' else None
     got = {says(p) for p in ([hc['contributions']] if hc and hc['known'] else [[], [{'contribution': 'Translator', 'author': {'name': '?'}}]] if hc else [None])}
     if None in got or len({y for y, _ in got}) != 1: return False
     y, src = min(got)

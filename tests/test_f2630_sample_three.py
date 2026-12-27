@@ -262,5 +262,5 @@ def test_the_label_goes_also_when_the_series_stands_already(monkeypatch):
 
 
 def test_an_emptied_text_is_asked_for_at_once(monkeypatch):
-    b = book('a', 'Volume 3', 'P B'); st = {'a': {'sv': E.SERIES_VERSION732, 'iv': E.ISBN_VERSION755, 'at': 1000}}; due = lambda: E.text_due829(EX, b, st, set(), 2000)
+    b = book('a', 'Volume 3', 'P B'); st = {'a': {'sv': E.SERIES_VERSION732, 'iv': E.ISBN_VERSION755, 'at': 1000, 'atv': E.TEXT_WAYS829}}; due = lambda: E.text_due829(EX, b, st, set(), 2000)
     assert not due(); TO.STATE[f'{EX}_a'] = {'t': 'Volume 3', 'no': ['x'], 'ask': True}; assert due(); TO.asked(A, f'{EX}_a'); assert not due() and TO.STATE[f'{EX}_a']['no'] == ['x']

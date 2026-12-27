@@ -13,4 +13,7 @@
 <td><span class="badge {{ r.status }}">{{ status_label.get(r.status, r.status) }}</span></td><td class="small">{% if r.asin %}<code>{{ r.asin }}</code>{% else %}<span class="muted">–</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">{{ _('No results yet.') }}</td></tr>{% endfor %}</table>
 {% if total > 1000 %}<p class="muted small">{{ _('First 1000 of %(n)s shown - please filter.', n=total) }}</p>{% endif %}</div>
+{% if others %}<h2>{{ _('E-books and dramatized audiobooks') }} <span class="muted">{{ others|length }}</span></h2>
+<div class="card tablewrap"><table><tr><th>{{ _('Kind') }}</th><th>{{ _('Title') }}</th><th>{{ _('Author') }}</th><th>{{ _('Series') }}</th></tr>
+{% for r in others %}<tr><td class="small">{{ _('E-book') if r.kind == 'e' else _('Graphic Audio') }}</td><td><a href="{{ url_for('problem', key=r.key) }}">{{ r.title }}</a></td><td class="small">{{ r.author }}</td><td class="small">{{ r.series or '–' }}</td></tr>{% endfor %}</table></div>{% endif %}
 {% endblock %}

@@ -97,7 +97,7 @@ def soul(w, mins=211, **k):
 def test_f1970_the_other_libraries_do_not_see_it_and_the_setting_is_there():
     f = {x[0]: x for x in core.FIELDS}['GRAPHIC_AUDIO_LIBRARY_IDS']; assert f[2] == 'libraries' and f[3] == '' and 'GRAPHIC_AUDIO_LIBRARY_IDS' in core.SCRIPT_KEYS
     s = open(A.__file__, encoding='utf-8').read(); assert 'l.strip() not in LIBRARY_IDS and l.strip() not in EBOOK_LIBRARY_IDS]  # F1970' in s
-    assert s.count('GRAPHIC_AUDIO_LIBRARY_IDS') <= 5  # read in the setting, in its own step and in the look at the covers set by hand (F2620)
+    assert s.count('GRAPHIC_AUDIO_LIBRARY_IDS') <= 6  # read in the setting, in its own step, in the look at the covers set by hand (F2620) and in the scan of chosen books (F3010)
     for n in ('Dockerfile', os.path.join('.github', 'workflows', 'docker.yml')): assert 'graphic_audio.py' in open(os.path.join(ROOT, n), encoding='utf-8').read()
     assert G.SRC in BR.EVERY_RUN
 
