@@ -12081,11 +12081,24 @@ def single_issue2576(targets, book):
     return bool(re.search(r'\S\s*#\d+\s*$', str((book or {}).get('title') or ''))) and any(re.search(r'(?i)\bvol(?:ume)?\b\.?\s*\d+', str(t or '')) for t in targets) and not any('#' in str(t or '') for t in targets)
 
 
+RE_KIND2837 = re.compile(r"(?i)(?:(?:the|an?|ein|eine|das|die|der)\s+)?(?:(?:study|reading|reader['’]?s|teacher['’]?s|discussion)\s+guide|summary(?:\s+(?:and|&)\s+analysis)?|workbook|study\s+notes|colou?ring\s+book|zusammenfassung|arbeitsbuch|lektürehilfe)")
+RE_WORKS2837 = re.compile(r'(?i)(?:(?:the|an?|die)\s+)?(?:(?:collected|selected|complete|short|gesammelte|ausgewählte)\s+)*(?:poems|poetry|stories|plays|essays|letters|novels|novellas|works|writings|companion|notes|analysis|interpretation(?:en)?|journals?|diary|tagebuch|gedichte|erzählungen|geschichten|essays|briefe|werke|novellen)')
+
+
+def kind_title2837(targets, book):
+    """F2837 ('Study Guide' by SuperSummary, on Carl's Doomsday Scenario, took subtitle, text, rating and year of 'Study Guide: Dungeon Crawler Carl'): the title is only the kind of book, and this author has written many of them. A title search proves nothing here; ISBN and ASIN still do.
+    'Poems', 'Stories', 'The Companion' (novels, too): only the record with that very title. -> bool: refuse it"""
+    t = [str(x or '').strip() for x in targets or [] if str(x or '').strip()]
+    if t and all(RE_KIND2837.fullmatch(x) for x in t): return True
+    return bool(t) and all(RE_WORKS2837.fullmatch(x) for x in t) and normalize_title_text(book.get('title')) not in {normalize_title_text(x) for x in t}
+
+
 def hc_acceptable(targets, authors, book, min_score, abs_series=(), extra_names=(), pure=False):
     """Same strict rules as the other sources. Returns (ok, score, reason).
     pure=True is the title search: stricter, because the hit is not tied to our ASIN/ISBN."""
     if hc_series_check(book, abs_series) is not True and FP.other_name1485(targets, book.get('title'), abs_series, [*(book.get('alternative_titles') or []), *(extra_names or [])]): return False, 0, 'another name behind the same series name'  # F1485
     if why849_ := hc_other849(book, targets, abs_series, extra_names, pure): return False, 0, why849_  # F849, F2110
+    if pure and kind_title2837(targets, book): return False, 0, 'the title is only the kind of book, the author has several of them (F2837)'
     if pure and single_issue2576(targets, book): return False, 0, 'a single issue, this is a collected volume (F2576)'
     # A Hardcover book without any author entry cannot contradict us; for ASIN/ISBN-tied hits (not a title search) the identifier decides.
     if authors and (hc_authors(book) or pure) and not match_author(authors, ', '.join(a for a in hc_authors(book) if a)) and not hc_doubled1096(targets, authors, book, abs_series) and not __import__('ebook_meta').typo_hc1403(targets, authors, book):

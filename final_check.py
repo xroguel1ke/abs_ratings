@@ -209,11 +209,24 @@ def title_extra(b):
     return None
 
 
+def main_large(t):
+    """The main words of an English title large, as F2747 has them."""
+    return ' '.join(y[0].upper() + y[1:] if (not i or y.strip(',!?.') not in SMALL2748 | LOW2747 | SMALL) and re.fullmatch(r"[a-z]+(?:['’][a-z]+)?[,!?.]?", y) else y for i, y in enumerate(t.split(' ')))
+
+
+def written_small(t, line):
+    """F2838 ('Dirty daddy the chronicles of a family man turned filthy comedian'): the file writes every main word behind the first one small; a source has the same second line with its main words large."""
+    big = [y for y in re.findall(r"(?<![\w'’])[A-Za-z][A-Za-z'’]*", line) if len(y) >= 4 and y.lower() not in LOW2747]
+    rest = [y for y in re.findall(r"(?<![\w'’])[A-Za-z][A-Za-z'’]*", t.split(' ', 1)[-1]) if len(y) >= 4 and y.lower() not in LOW2747]
+    return len(big) >= 3 and all(y[0].isupper() for y in big) and bool(rest) and all(y == y.lower() for y in rest)
+
+
 def title_tail(b):
     """F2662 ('The Complete Novels of Jane Austen: Volume 2: Sense and Sensibility/Persuasion/...'): behind the title hangs its subtitle or a list of contents. A source, or the folder, must have the title alone."""
     for x in b.out if not b.sub else ():  # 'School of Greatness A Real-World Guide to Living Bigger ...': no sign between the two, but the source has the second as its subtitle
         if RE_OTHERS.fullmatch(str(x['sub'] or '').strip()): continue  # F2730: the end of the title
         s_ = str(x['sub'] or '').strip(); head = b.t[:-len(s_)].rstrip() if len(words(s_)) > 3 and b.t.lower().endswith(' ' + s_.lower()) else ''
+        if head and b.lang == 'english' and written_small(b.t, s_): head = main_large(head)
         if words(head) and re.search(r'[^\W_]$', head) and words(head)[-1] not in SMALL and not re.search(r'(?i)\b(?:by|in|for|to|with|from|on|von|mit|für|zu|im|am|summary|guide)$', head): return 'title+subtitle', (head, s_), 'the subtitle hung on the title, without a sign between them'
     for m in re.finditer(r'\s*:\s+|\s+[-–—]\s+', b.t):
         head, rest = b.t[:m.start()].strip(), b.t[m.end():].strip(); listed = len([y for y in re.split(r'\s*[/;|•]\s*', rest) if bare(y)]) >= 3
@@ -288,7 +301,7 @@ def _taken(b, n, q):
 def number_lost(b):
     """F2665 (Bobiverse #5 'Wir sind verschollen': the English #5 stood here, too): the series row has no number, but two witnesses had the same one."""
     for i, (n, q) in enumerate(b.ser):
-        if number(q) or b.line(n) or any(number(z) and key(m) == key(n) for m, z in b.ser) or not (v := _proved(p := _places(b, n))): continue
+        if number(q) or b.line(n) or len(several(b.t)) > 2 or any(number(z) and key(m) == key(n) for m, z in b.ser) or not (v := _proved(p := _places(b, n))): continue
         if not {'audible', 'hardcover'} & set(p) and not b.held(n, v) or not b.counted(n): continue  # nobody outside has it and nothing here explains why it went; or the series is kept without numbers ('The Cosmere')
         if _taken(b, n, v): return 'series', None, f'{n} #{v} by {sorted(p)}, but another book has that place'
         return 'series', [*b.ser[:i], (n, v), *b.ser[i + 1:]], f"{n} #{v}: so {' and '.join(sorted(p))}"
@@ -511,6 +524,8 @@ def series_named(b):
     for n, q in b.raw.get('series') or []:
         if key(n) != key(re.split(r':\s', b.t)[0]) or b.line(n): continue
         src = [(m, number(z)) for x in b.out for m, z in x['ser'] if key(m) == key(n) and (x.get('volumes') or 0) >= 3]
+        # F2836 ('Die Unausstehlichen und ich'): the e-book's own file has the row, and Audible files this very title by this author as number 1 of it: two who say it is a series. The file alone ('Blackout' #1, 'Dracula' #1) or Audible alone is not enough
+        if not src and b.ebook and number(b.folder.get('no')) in ('', '1') and number(q) in ('', '1'): src = [(m, '1') for x in b.out if x['by'] == 'audible' and same(x['t'], b.t) and {words(a) for a in b.au} & {words(a) for a in x['au']} for m, z in x['ser'] if key(m) == key(n) and number(z) == '1']
         if not src and not b.shelf(n): continue
         no = '1' if any(z == '1' for _, z in src) and number(q) in ('', '1') and number(b.folder.get('no')) in ('', '1') and not contents_(b.raw.get('title')) and not RE_BOX.search(f"{b.t} {b.raw.get('title')}") and not _taken(b, n, '1') else ''
         return 'series', [(n, no)], 'a series of several volumes, called like its first one'
@@ -719,6 +734,32 @@ def subtitle_small(b):
     return 'subtitle', ' '.join(y.lower() if i in at else y for i, y in enumerate(w)), 'the small words of an English line are small'
 
 
+def subtitle_start(b):
+    """F2838 ('the Women of Genghis Khan', as Hardcover has it): a line below the title begins large. 'or The Skeleton in the Cupboard', 'and Other Disturbances' go on from the title; 'iPhone ...' is a name."""
+    m = re.match(r"([a-zäöü]+)(?=[\s,'’-]|$)", b.sub)
+    if not m or b.lang not in ('english', 'german') or m[1] in ('or', 'and', 'oder', 'und', 'aka', 'alias', 'by', 'von', 'e'): return None
+    if any(re.match(re.escape(w_) + r"(?![\w])", b.sub) for a in b.au for w_ in (str(a), str(a).split(' ')[0]) if w_[:1].islower()): return None  # 'bell hooks' writes her name so
+    return 'subtitle', b.sub[0].upper() + b.sub[1:], 'a line begins with a large letter'
+
+
+def subtitle_editions(b):
+    """F2839 ('Much Ado about Nothing' - 'Arden Performance Editions'): the name of a publisher's row of editions is no line about the book. 'Dunkle Edition', 'The Complete Illustrated Edition' tell this edition from another and stay."""
+    return ('subtitle', '', "only the name of a publisher's row of editions") if re.fullmatch(r"(?:[A-Z][\w'’.&-]*\s+){1,4}Editions", b.sub.strip()) else None
+
+
+def several(t): return [y for y in re.split(r'\s+/\s+|\s*;\s+', str(t or '')) if bare(y)]
+
+
+def set_single(b):
+    """F2841 ("The Magician's Nephew / The Lion, The Witch and the Wardrobe / The Horse and His Boy", Hardcover: #1): the title lists three works or more, so it is not one volume of the row. The places its works have here, else no number."""
+    works = several(b.t)
+    if len(works) < 3 or len(b.ser) != 1: return None
+    n, q = b.ser[0]
+    if not re.fullmatch(r'\d+(?:\.0)?', str(q or '')) or b.line(n) or RE_BOX.search(n): return None
+    p = [b.places(n, y) for y in works]; v = sorted(int(y) for x in p if len(x) == 1 for y in x if y.isdigit())
+    return 'series', [(n, f'{v[0]}-{v[-1]}' if len(v) == len(works) and v == list(range(v[0], v[0] + len(v))) else '')], 'a set of several works has not the place of one volume'
+
+
 QUESTIONS = (  # rule, field asked, question, function. The order counts: a later question sees what an earlier one repaired
     ('F2690', 'title', 'is it a set, and only its first work is left?', set_lost),
     ('F2692', 'title', 'does a number stand there twice?', number_twice),
@@ -744,6 +785,7 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2676', 'series', 'does the title name the volume the row lacks?', number_in_title),
     ('F2700', 'series', 'do the works in its title stand here at other places?', set_places),
     ('F2746', 'series', 'does a set of all its works stand there as volume 1?', set_first),
+    ('F2841', 'series', 'does a set of three works stand there as one volume?', set_single),
     ('F2665', 'series', 'has a number gone that two witnesses had?', number_lost),
     ('F2666', 'title', 'has the number of the volume gone everywhere?', volume_lost),
     ('F2663', 'subtitle', "is the subtitle in the book's language?", subtitle_language),
@@ -761,6 +803,8 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2754', 'title', 'does a line, its own subtitle or the author hang on it?', title_behind),
     ('F2747', 'title', 'is a main word of an English title small?', title_case),
     ('F2748', 'subtitle', 'are the small words of an English line large?', subtitle_small),
+    ('F2839', 'subtitle', "is it only the name of a publisher's row of editions?", subtitle_editions),
+    ('F2838', 'subtitle', 'does the line begin small?', subtitle_start),
 )
 
 

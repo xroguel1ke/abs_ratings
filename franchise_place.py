@@ -218,35 +218,41 @@ def spelled2521(groups):
     return out
 
 
-# F2800: the rows the owner has said yes to (2026-12-27: "Ja soll es"). ALL2800 = True: the proof alone decides, for every row of the library
-ALL2800 = False
-ASKED2800 = {'rising of the shield hero', 'murderbot diaries', 'kingkiller chronicle', 'reckoners', 'book of the long sun', 'book of the short sun', 'roots of chaos', 'tawny man', 'liveship traders', 'farseer trilogy', 'last unicorn'}
+# F2800, F2845 (owner 2026-12-27: "Ja soll es", then 'The Circle Opens'): every row whose original name has 'The' gets it, nobody is asked any more
 _ART2800 = re.compile(r'(?i)^(?:the|an?|der|die|das|le|la|les|el|los|las)\s')
 
 
 def article2800(rows):
-    """F2800 (owner 2026-12-27): 'The' in front of a series name when it is part of the original name ('The Kingkiller Chronicle'). rows: [{'n': name, 't': title, 'hc': names Hardcover gives the volume's series, 'dirs': folders of the book, 'en': English}] of one row.
+    """F2800 (owner 2026-12-27): 'The' in front of a series name when it is part of the original name ('The Kingkiller Chronicle'). rows: [{'n': name, 't': title, 'hc': names Hardcover gives the volume's series, 'dirs': folders of the book, 'en': English, 'sn': main volumes Hardcover counts in its own row of the volume, 'aud': Audible's names of the row, 'au': authors, 'rt': title of Hardcover's record}] of one row.
     Proof: Hardcover writes it with 'The' for two works here and never without; or Hardcover says nothing of this row and nine of ten books (three and more) lie in a folder with it (The Rising of the Shield Hero). That Audible has no 'The' proves
-    nothing, it drops the article nearly everywhere. -> (new name or '', the proof)"""
+    nothing, it drops the article nearly everywhere. F2845 ('Circle Opens', only 'Magic Steps' stands here): one work is enough when Hardcover's own row of it has 'The' and two main volumes or more; its record of the book is by this author, it was matched so.
+    Or a second witness has it: Audible ('The Light of Terra'), or a title here ('The Once and Future King').
+    -> (new name or '', the proof)"""
     n = rows[0]['n'] if rows else ''; low = lambda s: re.sub(r'\s+', ' ', str(s or '')).strip().lower(); the = 'the ' + low(n)
     if not n or _ART2800.match(n) or not all(r['en'] for r in rows): return '', ''
     works = lambda x: {low(r['t']) for r in rows if x in {low(h) for h in r['hc']}}; yes, no = works(the), works(low(n)); new = 'The ' + n
-    if yes or no: return (new, f"Hardcover {len(yes)} of {len(yes)}") if len(yes) >= 2 and not no else ('', f"Hardcover {len(yes)} with, {len(no)} without")
+    if len(yes) >= 2 and not no: return new, f"Hardcover {len(yes)} of {len(yes)}"
+    au = [{low(a) for a in r.get('au') or ()} for r in rows]; mine = set().union(*[a for a, r in zip(au, rows) if the in {low(h) for h in r['hc']}])
+    if yes and not no and any(a and not a & mine for a in au): return '', 'Hardcover 1 work, another author in the row'  # one work speaks for its own author only
+    if len(yes) == 1 and not no and not any(the in {low(h) for h in r['hc']} and (not r.get('rt') or re.sub(r'\W+', '', low(r['rt'])) == re.sub(r'\W+', '', low(r['t']))) for r in rows): return '', 'Hardcover 1 work, its record has another title'
+    if yes and not no and (v := max((r.get('sn') or 0) for r in rows if the in {low(h) for h in r['hc']})) >= 2: return new, f'Hardcover 1 work, its row has {v} volumes'
+    if yes and not no and any(the in {low(a) for a in r.get('aud') or ()} for r in rows): return new, 'Hardcover 1 work, Audible as well'
+    if yes and not no and (t := next((r['t'] for r in rows if (low(r['t']) + ' ').startswith(the + ' ') or re.match(re.escape(the) + r'\W', low(r['t']))), '')): return new, f"Hardcover 1 work, the title '{t}'"
+    if yes or no: return '', f"Hardcover {len(yes)} with, {len(no)} without"
     lies = sum(the in {low(d) for d in r['dirs']} for r in rows)
     return (new, f'folder {lies} of {len(rows)}') if len(rows) >= 3 and lies * 10 >= len(rows) * 9 else ('', '')
 
 
 def articles2800(A, E, g, clean):
-    """The rows of series_spelling788 (g: {name in small letters: rows}, clean: the names other rules want) that get their 'The' -> {name in small letters: new name}. A row that is proven but not asked for yet stays and is named in the log.
-    Never one you set, joined or locked."""
-    out, more = {}, []; hc_ = lambda k: [n for n, _ in E.audible_entries905(([*((A.RESULTS.get(k) or {}).get('compare') or {}).get('Reihe', ()), '', '', ''])[2])] + [x for x in [(A.hc_facts(k).get('sp') or [None])[0]] if x]
+    """The rows of series_spelling788 (g: {name in small letters: rows}, clean: the names other rules want) that get their 'The' -> {name in small letters: new name}. Never one you set, joined or locked."""
+    aud_ = lambda k: [n for n, _ in E.audible_entries905(([*((A.RESULTS.get(k) or {}).get('compare') or {}).get('Reihe', ()), '', '', ''])[1])]; out = {}; hc_ = lambda k: [n for n, _ in E.audible_entries905(([*((A.RESULTS.get(k) or {}).get('compare') or {}).get('Reihe', ()), '', '', ''])[2])] + [x for x in [(A.hc_facts(k).get('sp') or [None])[0]] if x]
+    bare = {str((A.hc_facts(k).get('sp') or [None])[0] or '').strip().lower() for k in list(A.HC_CACHE)}  # F2845: the rows Hardcover's records name, of all books here
     for k, rows in g.items():
         if clean.get(k) or _ART2800.match(k) or any(r[5] or 'series' in (A.MANUAL_FIELDS.get(f"{r[2]}_{r[3]['id']}") or {}) for r in rows) or rows[0][0] in A.USER_ALIAS870.values(): continue
-        new, why = article2800([{'n': r[0], 't': r[4].get('title'), 'hc': hc_(f"{r[2]}_{r[3]['id']}"), 'dirs': str(r[3].get('path') or '').split('/')[1:-1], 'en': E.lang_of(r[4].get('language')) in ('english', '')} for r in rows])
+        new, why = article2800([{'n': r[0], 't': r[4].get('title'), 'hc': hc_(f"{r[2]}_{r[3]['id']}"), 'dirs': str(r[3].get('path') or '').split('/')[1:-1], 'en': E.lang_of(r[4].get('language')) in ('english', ''), 'sn': A.hc_facts(f"{r[2]}_{r[3]['id']}").get('sn'), 'aud': aud_(f"{r[2]}_{r[3]['id']}"), 'rt': A.hc_facts(f"{r[2]}_{r[3]['id']}").get('t'), 'au': re.split(r',\s*', str(r[4].get('authorName') or '')) if r[4].get('authorName') else [a.get('name') for a in r[4].get('authors') or []]} for r in rows])
+        if new and why.startswith('Hardcover 1 work') and k in bare: continue  # Hardcover has the row without it as well
         if not new or any(x.lower() == k for r in rows for x in A.user_series901(f"{r[2]}_{r[3]['id']}")): continue
-        if ALL2800 or k in ASKED2800: out[k] = new
-        else: more.append(f"{new} ({len(rows)} books, {why})")
-    if more: logging.info(f"   📚 {len(more)} more series have 'The' in the original name and stay without it (franchise_place.ALL2800): " + '; '.join(more))
+        out[k] = new; logging.info(f"   📚 '{rows[0][0]}' is '{new}' ({len(rows)} books, {why})")
     return out
 
 

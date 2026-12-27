@@ -6519,6 +6519,9 @@ def drop_folder_only_series(ctx, records):
         # franchise umbrella is no Audible-listed series that would justify a removal
         gone = [x for x in r['series'] if series_key(x['name']) == fk and fk not in aud and count.get((r['lib'], fk), 0) == 1
                 and not franchise_series692(x['name'])]
+        # F2835 ('The Memoirs of Sherlock Holmes/12 - The Adventure of the Final Problem'): Hardcover files the book there with the folder's number - first_series1323 would write it back in the same run, every run
+        sp_ = (ctx['mod'].hc_facts(f"{r['lib']}_{r['id']}").get('sp') if gone and ctx.get('mod') else None) or ()
+        if len(sp_) > 1 and sp_[1] is not None and series_key(sp_[0]) == fk and (no_ := FOLDER_NUM_RE.match(parts[-1])) and float(sp_[1]) == float(no_.group(1)): continue
         keep = [x for x in r['series'] if x not in gone]
         if not gone or not any(series_key(x['name']) in aud and not umbrella_series692(x['name']) for x in keep): continue
         if (got_ := put_series1900(ctx, r, [dict(x) for x in keep], 'folder_only_series')) is not None:

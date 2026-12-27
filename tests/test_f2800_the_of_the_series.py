@@ -39,18 +39,42 @@ ST = lambda n, **x: [_it('1', f'{n} #1', **x), _it('2', f'{n} #2'), _it('3', f'{
 
 
 def test_the_whole_row_once_in_both_libraries(shelf):
-    objs, calls = shelf; assert E.series_spelling788(ST(KK), {}) == 2 and calls == [(KK, THE)] * 2 and objs['s3'][1] == 'Lost Fleet'  # proven, but nobody has asked the owner
-    assert E.series_spelling788(ST(THE), {}) == 0 and len(calls) == 2 and A.SERIES_ALIASES['AU'] == {'Kingkiller': THE, KK: THE} and A.SERIES_ALIASES['EB'] == {KK: THE} and A.LAST_WRITTEN['AU_1']['series']['ours'].lower() == f'{THE} #1'.lower()
+    objs, calls = shelf; assert E.series_spelling788(ST(KK), {}) == 3 and calls == [(KK, THE)] * 2 + [('Lost Fleet', 'The Lost Fleet')]
+    new = [(l, {**i, 'media': {**i['media'], 'metadata': {**i['media']['metadata'], 'seriesName': i['media']['metadata']['seriesName'].replace('Lost Fleet', 'The Lost Fleet')}}}) for l, i in ST(THE)]
+    assert E.series_spelling788(new, {}) == 0 and len(calls) == 3 and A.SERIES_ALIASES['AU'].pop('Lost Fleet') == 'The Lost Fleet' and A.SERIES_ALIASES['AU'] == {'Kingkiller': THE, KK: THE} and A.SERIES_ALIASES['EB'] == {KK: THE} and A.LAST_WRITTEN['AU_1']['series']['ours'].lower() == f'{THE} #1'.lower()
 
 
-def test_all_rows_when_the_owner_says_so(shelf, monkeypatch): monkeypatch.setattr(F, 'ALL2800', True); assert E.series_spelling788(ST(KK), {}) == 3 and shelf[0]['s3'][1] == 'The Lost Fleet'
+def test_f2845_one_work_and_hardcovers_own_row():  # 'The Circle Opens': only 'Magic Steps' stands here
+    v = lambda sn, *hc, t='a': {**r_(t, *hc), 'sn': sn}
+    assert F.article2800([v(4, THE.lower()), v(4, THE)]) == (THE, 'Hardcover 1 work, its row has 4 volumes') and F.article2800([v(2, THE), v(None, t='b')])[0] == THE
+    assert not any(F.article2800(x)[0] for x in ([v(1, THE)], [v(None, THE)], [v(4, THE), v(4, KK, t='b')], [v(4, KK)], [v(4)], [v(4, 'The Kingkiller Chronicles')]))
+
+
+def test_f2845_one_work_speaks_for_its_own_author():
+    v = lambda t, au, *hc: {**r_(t, *hc), 'sn': 4 if hc else None, 'au': au}
+    assert F.article2800([v('a', ['Tamora Pierce'], THE), v('b', ['tamora pierce', 'X Y'])])[0] == THE and F.article2800([v('a', ['Tamora Pierce'], THE), v('b', [])])[0] == THE
+    assert not F.article2800([v('a', ['Tamora Pierce'], THE), v('b', ['Other Writer'])])[0]
+    assert F.article2800([v('a', ['A A'], THE), v('b', ['B B'], THE), v('c', ['C C'])])[0] == THE  # two works: 'The Button Box' of King and Chizmar
+    w = lambda rt: [{**v('Magic Steps', ['Tamora Pierce'], THE), 'rt': rt}]; assert F.article2800(w('Magic steps!'))[0] == F.article2800(w(None))[0] == THE and not F.article2800(w('Street Magic'))[0]
+
+
+def test_f2845_a_second_witness():
+    a = lambda *aud, t='a', hc=(THE,): [{**r_(t, *hc), 'aud': aud}]
+    assert F.article2800(a(THE)) == (THE, 'Hardcover 1 work, Audible as well') and F.article2800(a(t=THE))[0] == F.article2800(a(t=f'{THE}, Volume 3'))[0] == THE
+    assert not any(F.article2800(x)[0] for x in (a(), a(KK), a(THE, hc=()), a(t=THE, hc=()), a(THE, hc=(KK,)), a(THE) + a(hc=(KK,), t='b'), a(t=f'{THE}s'), a(t=KK)))
+
+
+@pytest.mark.parametrize('other, new', [(None, 1), ('kingkiller chronicle', 0), ('kingkiller', 1)])
+def test_f2845_a_record_without_it_speaks_against_it(shelf, monkeypatch, other, new):
+    monkeypatch.setattr(A, 'RESULTS', {}); monkeypatch.setattr(A, 'HC_CACHE', {'AU_1': {'id': 1, 'sp': [THE.lower(), 1.0], 'sn': 3}, **({'AU_9': {'id': 9, 'sp': [other, 2.0], 'sn': 3}} if other else {})})
+    assert E.series_spelling788([_it('1', f'{KK} #1')], {}) == new and shelf[0]['s1'][1] == (THE if new else KK)
 
 
 @pytest.mark.parametrize('how', ['lock', 'manual', 'undone'])
 def test_your_own_value_wins(shelf, monkeypatch, tmp_path, how):
     if how == 'manual': A.MANUAL_FIELDS['AU_1'] = {'series': 1}
     if how == 'undone': (tmp_path / 'merge_decisions.json').write_text(json.dumps({f'series|AU|{KK}->{THE}': {'action': 'undone'}}))
-    assert E.series_spelling788(ST(KK, tags=['lock_series'] if how == 'lock' else ()), {}) == 0 and not shelf[1]
+    assert E.series_spelling788(ST(KK, tags=['lock_series'] if how == 'lock' else ()), {}) == 1 and shelf[1] == [('Lost Fleet', 'The Lost Fleet')]
 
 
 @pytest.mark.parametrize('name', [KK, THE, 'Kingkiller', f'The {KK} Series', f'{KK} Series', KK.upper()])
@@ -61,7 +85,7 @@ def test_a_new_volume_joins_whatever_the_source_writes(shelf, name):
 
 
 def test_the_folder_without_it_takes_nothing_off(shelf):
-    E.series_spelling788(ST(KK), {}); assert F.held2801(A.SERIES_ALIASES, THE) and not F.held2801(A.SERIES_ALIASES, 'The Lost Fleet') and not F.held2801(A.SERIES_ALIASES, KK) and E.clean_series818('The Stormheart Series') == 'Stormheart'
+    E.series_spelling788(ST(KK), {}); assert F.held2801(A.SERIES_ALIASES, THE) and F.held2801(A.SERIES_ALIASES, 'The Lost Fleet') and not F.held2801(A.SERIES_ALIASES, 'The Storm Row') and not F.held2801(A.SERIES_ALIASES, KK) and E.clean_series818('The Stormheart Series') == 'Stormheart'
 
 
 def test_the_first_run_of_a_new_volume(monkeypatch):
