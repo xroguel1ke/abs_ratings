@@ -1330,7 +1330,10 @@ def book_of(A, E, lid, it, twin=None):
 def meta_sig(b): return hashlib.md5('|'.join(str(b[k]) for k in ('t', 'sub', 'ser', 'au', 'd', 'tw', 'lang', 'isbn', 'folder')).encode()).hexdigest()[:10] + f':{VERSION}.{JUDGE}'
 
 
-def work_sig(): return f'{VERSION}.{SEVERAL}.{YI.VERSION}.{JUDGE}.{WORDS}.{YI.NAMES}'   # F1494: a repaired rule: the night job looks once for what has no digest (due())
+BRANDS2973 = 1         # F2973: right files without a digest whose title is '<franchise>: X' are read once more under a new number (F2870 knows them only from the file)
+
+
+def work_sig(): return f'{VERSION}.{SEVERAL}.{YI.VERSION}.{JUDGE}.{WORDS}.{YI.NAMES}.{BRANDS2973}'   # F1494: a repaired rule: the night job looks once for what has no digest (due())
 
 
 def open_work(st):
@@ -1398,7 +1401,7 @@ class Check:
             elif t := other_work(b, x, shelf): r = {**r, 'v': 'wrong', 'why': f"the pages are headed '{x[:80]}', another work of the author ('{t[:80]}' at Hardcover); this book's title is nowhere in the text"}
         for x in ('why', 'miss', 'dg', 'bad', 'f', 'many', 'mf', 'mw', 'kind', 'size', 'df'): e.pop(x, None)
         h_, n_ = map(int, str(r['ev'].get('names') or '0/0').split('/')); self.found[k] = {'isbn': bool(r['ev'].get('isbn')), 'names': h_ >= 3 and h_ >= 0.2 * n_ or h_ >= 2 and h_ >= 0.34 * n_} if not r['ev'].get('several') else {'isbn': False, 'names': False}   # F1290: a collection proves neither
-        e.update(v=r['v'], m=meta_sig(b), tv=1); e.pop('o', None); e.pop('tt', None)
+        e.update(v=r['v'], m=meta_sig(b), tv=1, bj=BRANDS2973); e.pop('o', None); e.pop('tt', None)
         if r['v'] != 'wrong' and not r.get('many') and (x := file_title2890(d, b, self.library())): e['tt'] = x   # F2890: final_check writes it
         if d.get('opf') is not None: e['o'] = 1   # its record is known
         self.fan(e, d)
@@ -1565,7 +1568,7 @@ class Check:
         try:
             d = read(fetch(self.A, it['id'], (p or [it.get('size') or 0])[0])); self.fails = 0
             if not d['cut']: m = e.get('m'); self.withdraw(k, self.verdict(k, d), m)
-            else: self.imprint(e, d, self.book(k)); self.fan(e, d); e.update(mv=SEVERAL, **({'mj': JUDGE} if e.get('many') else {}))
+            else: self.imprint(e, d, self.book(k)); self.fan(e, d); e.update(mv=SEVERAL, bj=BRANDS2973, **({'mj': JUDGE} if e.get('many') else {}))
             for x in ('mf', 'mw'): e.pop(x, None)
         except Exception as x:
             self.fails += not (d or isinstance(x, Unreadable))
@@ -1604,6 +1607,9 @@ class Check:
         note = (r.get('size') if r['v'] == 'right' else r['why'] if d['n'] >= 1500 else '') if r else ''   # below that a picture book, whose cover was not looked at here
         if note: e['size'] = note[:200]; logging.info(f"   📕 '{b['t']}': stays right, but {note} (noted, no download)")
 
+    def branded2973(self, k):
+        t = str(((self.items[k][1].get('media') or {}).get('metadata') or {}).get('title') or ''); h, _, x = plain_title(t).partition(':') if ':' in t else ('', '', ''); return bool(x.strip()) and brand2870(h.strip())
+
     def due(self, k):
         """'names' (F2530: no publisher or ISBN and the copyright page not asked for them), 'new' (never read), 'changed', 'again' (ABS did not deliver it), 'years' (read before F1107) and 'several' (before F1290 / F1154): the night's work, last; behind them 'words' (F1850); '' ."""
         e = self.books.get(k)
@@ -1612,6 +1618,7 @@ class Check:
         if 'v' not in e: return 'again' if e.get('f', 0) < 3 and time.time() - e.get('w', 0) > 86400 else ''
         if (e.get('ver') != VERSION or not e.get('o')) and e['v'] not in ('right', 'unreadable'): return 'again'   # 'o': judged without the file's own record (before F1133), read once more
         if e['v'] == 'unclear' and 'tv' not in e and 'dg' not in e and e.get('f', 0) < 3: return 'again'   # F2890: a misprinted title makes a right file 'unclear'; F2950: with a digest new() judges it from that, no file is read
+        if e['v'] == 'right' and e.get('bj') != BRANDS2973 and 'dg' not in e and self.branded2973(k) and e.get('mf', 0) < 3 and time.time() - e.get('mw', 0) > 86400: return 'several'
         if e['v'] in ('right', 'unclear') and e.get('yv') != YI.VERSION: return 'years' if e.get('yf', 0) < 3 and time.time() - e.get('yw', 0) > 86400 else ''   # F1107: only its imprint was never read (that pass looks for F1290, too)
         if e['v'] in ('right', 'unclear') and (e.get('mv') != SEVERAL or e.get('many') and e.get('mj') != JUDGE and 'dg' not in e): return 'several' if e.get('mf', 0) < 3 and time.time() - e.get('mw', 0) > 86400 else ''
         cut73_ = lambda x: bool(x) and bool(__import__('main_fields').RE_CUT2873.fullmatch(str(x)))

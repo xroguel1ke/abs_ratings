@@ -12108,6 +12108,23 @@ def kind_title2837(targets, book):
     return bool(t) and all(RE_WORKS2837.fullmatch(x) for x in t) and normalize_title_text(book.get('title')) not in {normalize_title_text(x) for x in t}
 
 
+def own_volume2972(targets, book, sname, pos, abs_series):
+    """F2972 ('Foundation' #3 here, #1 at Hardcover; 'Lonesome Dove', 'Little Men' in 'Little Women', 'Tales of the Celestial Kingdom'): refused as "only the series' name, another number", so four well known books had no match at all, not even by their own ASIN.
+    Our title is exactly Hardcover's, and it is a volume's own name: it has a word the series' name has not, or the volume that stands here at Hardcover's number is called otherwise ('Prelude to Foundation' #1). 'Black Rust' #2 beside 'Black Rust' #1 stays refused, and so does a
+    title with nobody at that place."""
+    n_ = normalize_title_text; t = n_(book.get('title') or ''); own = [n_(x) for x in (targets or []) if x]; key = HC_CTX.get('key')
+    if not t or not own or any(x != t for x in own if not x.startswith(t + ' ')) or t not in own or n_(HC_CTX.get('title') or '') != t: return False
+    aud = (SOURCE_STATE.get(key) or {}).get('aud') or {}   # review: without Audible's product as a witness 33 books whose own title was lost took the omnibus or volume 1 ('The Two Towers' -> 'The Lord of the Rings')
+    if book.get('compilation') or aud.get('related_edition') or n_(aud.get('title_raw') or '') != t: return False
+    words = lambda x: {re.sub(r's$', '', w) for w in x.split()} - {'the', 'a', 'an', 'and', 'of', 'saga', 'serie', 'trilogy', 'chronicle', 'cycle'}
+    if words(t) - words(n_(sname)): return True
+    lib = str(key or '').split('_', 1)[0]
+    for name, _ in abs_series or []:
+        k_ = (lib, str(name or '').strip().lower()); at = [n_(r.get('title') or '') for r in SIB849.get(k_) or SERIES_BOOKS.get(k_) or [] if r.get('key') != key and num849(r.get('num')) is not None and num849(r.get('num')) == num849(pos)]
+        if at and all(x and x != t and not x.startswith(t + ' ') for x in at): return True
+    return False
+
+
 def hc_acceptable(targets, authors, book, min_score, abs_series=(), extra_names=(), pure=False):
     """Same strict rules as the other sources. Returns (ok, score, reason).
     pure=True is the title search: stricter, because the hit is not tied to our ASIN/ISBN."""
@@ -12191,7 +12208,7 @@ def hc_acceptable(targets, authors, book, min_score, abs_series=(), extra_names=
             if sn_ and r_ != (book.get('title') or ''): rest693_ = normalize_title_text(r_); break
         own693_ = bool(rest693_) and rest693_ != normalize_title_text(book.get('title') or '') \
             and any(set(rest693_.split()) <= set(normalize_title_text(t).split()) for t in targets)  # F693: 'The Old Republic: Revan' = series + OUR title, not the series alone
-        if sname and not h_main and not own693_ and title_similarity(clean_title(book.get('title') or ''), sname) >= 0.9:  # the Hardcover title is only the series name (no number)
+        if sname and not h_main and not own693_ and not own_volume2972(targets, book, sname, fs.get('position'), abs_series) and title_similarity(clean_title(book.get('title') or ''), sname) >= 0.9:  # the Hardcover title is only the series name (no number)
             return False, score, f"Hardcover title is the series name, number #{fs.get('position')} differs"
         if HC_CTX.get('lang') == 'English' and hc_title_score(targets, {**book, 'alternative_titles': []}, extra_names, pure) < min_score:
             # fits only via an alternative title (English book: no translation that would explain another title and numbering)
@@ -12295,6 +12312,9 @@ def get_hardcover_data(key, targets, authors, asin, isbn, manual_url=None, use_c
     while True:
         try:
             d = _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, abs_series)
+            km_ = __import__('kept_matches')
+            d = km_.second(sys.modules[__name__], key, d, lambda: _hardcover_lookup(key, targets, authors, asin, isbn, None, False, abs_series))  # F2970
+            if not HC_STATE['disabled']: km_.done(sys.modules[__name__], key)
             if d:
                 logging.info(f"        ✅ Hardcover via {d['source']}: '{d.get('title')}' (Count: {d['count']}, Rating: {round(safe_float(d.get('val')), 2)}) {d['url']}")
                 return d, 'found'
@@ -14692,6 +14712,7 @@ def build_queue(lib_id, history, recheck):
 
     load_series_names(lib_id)
     for it in items: note_listing_item(lib_id, it)
+    KM_ = __import__('kept_matches'); KM_.plan(sys.modules[__name__], lib_id, items)  # F2970
     open_review_ = {x.get('key') for x in (rw_json(REVIEW_FILE) or []) if isinstance(x, dict) and x.get('status', 'open') == 'open'
                     and x.get('kind') in REVIEW_RECHECK_KINDS}
     if (n_ap := review_drop_applied(lib_id, items)):
@@ -14799,6 +14820,9 @@ def build_queue(lib_id, history, recheck):
         elif (now - last_run_dt.replace(tzinfo=None)).days >= refresh_for(key):
             work_queue.append(item); count_due += 1
         elif recheck_due:
+            item['_recheck'] = True
+            work_queue.append(item); count_recheck += 1
+        elif key in KM_.NOW:  # F2970: today's rules would not take its kept Hardcover match, or a kept record fits a book without one
             item['_recheck'] = True
             work_queue.append(item); count_recheck += 1
         elif key in open_review_ and (now - last_run_dt.replace(tzinfo=None)).days >= REVIEW_RECHECK_DAYS:
@@ -17224,6 +17248,7 @@ def process_queue(work_queue, history, failed, recheck):
                 if (tmp_dur := exclude_temp_tracks(iid, key, title, item_data)): abs_dur = tmp_dur
                 nested_book_folders(key, title, item_data)
                 src_due = set((SST.SOURCES if (item.get('_manual_trigger') or ONLY_ITEMS) else SST.due_sources(SOURCE_STATE, key, list(SST.SOURCES), REFRESH_DAYS, new_release=NEW_RELEASE)))
+                if key in __import__('kept_matches').NOW: src_due.add('hardcover')  # F2970
                 src_due = {s_ for s_ in src_due if s_ == 'audible' or not rating_removed(key, s_)}  # F237
 
                 asin_hint_note = None
