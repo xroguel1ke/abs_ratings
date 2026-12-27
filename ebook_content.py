@@ -397,6 +397,29 @@ def number(x):
     except (KeyError, ValueError): return None
 
 
+_WAYS2890 = ((r'our', 'or'), (r'grey', 'gray'), (r'is(e|ing|ed|ation)', r'iz\1'), (r'tre\b', 'ter'), (r'll', 'l'), (r'ence\b', 'ense'), (r'ae', 'e'), (r'ogue\b', 'og'), (r'mould', 'mold'), (r'el+ery\b', 'elry'), (r's\b', ''))   # last: 'Backwards' / 'Backward', 'Kingdoms' / 'Kingdom': another edition or another book, never a misprint
+
+
+def misprint2890(t, p):
+    """F2890 ('Down Among the Deadman' - 'Down Among the Dead Men'): is t the title p with one or two wrong letters? Not a British / American spelling, an accent, a blank, a number, or another word of four letters or more ('Fire' / 'Fair' in a short title)."""
+    um = str.maketrans({'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'Ä': 'Ae', 'Ö': 'Oe', 'Ü': 'Ue'}); a, b = (' '.join(fold(x) for x in RE_WORD.findall(unicodedata.normalize('NFC', str(y or '')).translate(um))) for y in (t, p)); j = lambda x: x.replace(' ', '')
+    if len(j(a)) < 12 or len(j(b)) < 12 or j(a) == j(b) or re.findall(r'\d+', str(t)) != re.findall(r'\d+', str(p)): return False
+    n = lambda x: j(functools.reduce(lambda s, r: re.sub(r[0], r[1], s), _WAYS2890, x))
+    if n(a) == n(b): return False
+    return sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, j(a), j(b), autojunk=False).get_opcodes() if op != 'equal') <= 2
+
+
+def file_title2890(d, b, lib=None):
+    """F2890: the title the file has in its record AND on its pages (heading of three pages or more, or a line of the first ones), when ours is a misprint of it that stands nowhere at its beginning -> that title or ''. Hardcover is no witness: its record of such a file is made from the file's name.
+    Review ('The Winter Wife' / 'The Winter Life', 'The Daughter of Time' / 'The Daughters of Time'): each word of ours that the file's title has not must be none at all: not in the text of the file, in no description here, in no title of another author."""
+    p = re.sub(r'\s*[(\[][^()\[\]]*[)\]]\s*$', '', str(d.get('opf') or '')).strip(); k = key(p)
+    if not p or p.isupper() or p.islower() or not misprint2890(b['t'], p) or not d.get('words'): return ''
+    odd = {fold(w) for w in RE_WORD.findall(b['t'])} - {fold(w) for w in RE_WORD.findall(p)}
+    if not odd or any(d['words'].get(w) or lib and (lib.low[w] or max(c.get(w, 0) for c in lib.cap) > 1) for w in odd): return ''
+    if sum(c for y, c in d['titles'].items() if key(y) == k) < 3 and not any(key(y) == k for pg in d['start'][:12] for y in pg if len(y) <= 160): return ''
+    return '' if any(key(b['t']) in key(str(y)) for y in [*d['titles'], *(d.get('heads') or []), *(y for pg in d['start'][:12] for y in pg)]) else p
+
+
 def brand2870(x):
     """F2870 ('Batman: Inferno', the file is 'Batman: Arkham Knight - The Riddler's Gambit'): the name of a franchise or its hero in front of a colon is no title: hundreds of books begin so."""
     try: return bool(x) and (__import__('final_check').brand2850(x) or __import__('abs_ratings').franchise_head677(x))
@@ -1369,7 +1392,8 @@ class Check:
             elif t := other_work(b, x, shelf): r = {**r, 'v': 'wrong', 'why': f"the pages are headed '{x[:80]}', another work of the author ('{t[:80]}' at Hardcover); this book's title is nowhere in the text"}
         for x in ('why', 'miss', 'dg', 'bad', 'f', 'many', 'mf', 'mw', 'kind', 'size'): e.pop(x, None)
         h_, n_ = map(int, str(r['ev'].get('names') or '0/0').split('/')); self.found[k] = {'isbn': bool(r['ev'].get('isbn')), 'names': h_ >= 3 and h_ >= 0.2 * n_ or h_ >= 2 and h_ >= 0.34 * n_} if not r['ev'].get('several') else {'isbn': False, 'names': False}   # F1290: a collection proves neither
-        e.update(v=r['v'], m=meta_sig(b)); e.pop('o', None)
+        e.update(v=r['v'], m=meta_sig(b), tv=1); e.pop('o', None); e.pop('tt', None)
+        if r['v'] != 'wrong' and not r.get('many') and (x := file_title2890(d, b, self.library())): e['tt'] = x   # F2890: final_check writes it
         if d.get('opf') is not None: e['o'] = 1   # its record is known
         self.fan(e, d)
         if 'map' in d: e['mv'] = SEVERAL   # F1290: looked for
@@ -1581,6 +1605,7 @@ class Check:
         if e.get('s') != self.sig(self.items[k][1]): return 'changed'
         if 'v' not in e: return 'again' if e.get('f', 0) < 3 and time.time() - e.get('w', 0) > 86400 else ''
         if (e.get('ver') != VERSION or not e.get('o')) and e['v'] not in ('right', 'unreadable'): return 'again'   # 'o': judged without the file's own record (before F1133), read once more
+        if e['v'] == 'unclear' and 'tv' not in e and e.get('f', 0) < 3: return 'again'   # F2890: a misprinted title makes a right file 'unclear'
         if e['v'] in ('right', 'unclear') and e.get('yv') != YI.VERSION: return 'years' if e.get('yf', 0) < 3 and time.time() - e.get('yw', 0) > 86400 else ''   # F1107: only its imprint was never read (that pass looks for F1290, too)
         if e['v'] in ('right', 'unclear') and (e.get('mv') != SEVERAL or e.get('many') and e.get('mj') != JUDGE and 'dg' not in e): return 'several' if e.get('mf', 0) < 3 and time.time() - e.get('mw', 0) > 86400 else ''
         cut73_ = lambda x: bool(x) and bool(__import__('main_fields').RE_CUT2873.fullmatch(str(x)))

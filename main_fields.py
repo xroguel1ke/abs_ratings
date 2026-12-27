@@ -1505,11 +1505,31 @@ def page_names2530(A, E, ebooks, dry, st, only=None):
         m_ = m.get('isbn'); m.update(up); st['page2530'] = st.get('page2530', 0) + 1; logging.info(f"   📕 '{em.get('title')}': {', '.join(f'{f} {v!r}' for f, v in up.items())} (its own copyright page" + (f"; {m_} is the number of '{stray[it['id']]}'" if 'isbn' in up and it['id'] in stray else '') + ")")
 
 
+def two_houses2891(A, E, books, dry, st, only=None):
+    """F2891 ('Mango Media LLC / Podium Publishing', volume 2 'Mango Media LLC'): two houses in one field, the file's record -> one of them: the one the other volumes here have, else the one on the file's copyright page, else the one more books here have, else the first.
+    Only with blanks around the stroke: 'Crown/Archetype' is one house. Only e-books: Audible itself has pairs ('tacheles! / Roof Music'), and a pair two books here have is a house, too (review)."""
+    from collections import Counter
+    Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; sk = lambda p: Q.spell_key790(Q.house980(p)); pub = lambda it: str(md(it).get('publisher') or '').strip()
+    todo = [(l_, it) for l_, it in books if re.search(r'\S\s+/\s+\S', pub(it)) and (only is None or it['id'] in only) and not A.yours981(f"{l_}_{it['id']}", 'publisher', pub(it)) and not held_(A, Q, f"{l_}_{it['id']}", it, 'publisher')]
+    pairs = Counter(sk(pub(it)) for _, it in books); todo = [(l_, it) for l_, it in todo if l_ in A.EBOOK_LIBRARY_IDS and pairs[sk(pub(it))] < 2]
+    if not todo: return
+    rows = lambda l_, it: {E.series_key732(n) for n, _ in A.split_series_name(md(it).get('seriesName') or '', E.lib_series_names732(l_)) if n}; read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}; all_ = Counter(sk(pub(it)) for _, it in books if pub(it))
+    for l_, it in todo:
+        k, was, m = f"{l_}_{it['id']}", pub(it), md(it); ps = [p for p in re.split(r'\s+/\s+', was) if sk(p)]; mine = rows(l_, it); au = set(E.author_list732(m.get('authorName')))
+        if not ps: continue
+        near = Counter(sk(pub(i)) for x, i in books if i['id'] != it['id'] and pub(i) and rows(x, i) & mine and set(E.author_list732(md(i).get('authorName'))) & au); page = {sk(h) for q, h in (read_.get(k) or {}).get('np') or () if q != 'f'}
+        p = max(ps, key=lambda p: (near[sk(p)], sk(p) in page, all_[sk(p)])); f_ = E.full(it['id']); em = f_['media']['metadata']
+        if str(em.get('publisher') or '').strip() != was or em.get('title') != m.get('title') or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or not (dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publisher': p}, em, 'publisher2891')): continue
+        m['publisher'] = p; st['publisher2891'] = st.get('publisher2891', 0) + 1; logging.info(f"   📚 '{em.get('title')}': publisher '{was}' -> '{p}' (two houses in one field)")
+
+
 def publishers(A, E, ebooks, audio, dry, st, only=None):
     """F1010 - F1014 over the listing, only for books whose publisher (e-book: year) is empty; replaced is only an e-book's publisher of another group than its ISBN (F1164). First what is stored: Audible's record of the recording, the blocks of numbers.
     What is left asks Hardcover: 25 audiobooks or 100 ISBNs per request, 300 books per run, again after 30 / 90 / 180 days. only: the new books of a quick run (item ids)."""
     import time
     from collections import Counter
+    try: two_houses2891(A, E, [*ebooks, *audio], dry, st, only)
+    except Exception as e: logging.warning(f"   📚 Two houses in one field: failed ({type(e).__name__}: {e})")
     try: page_names2530(A, E, ebooks, dry, st, only)
     except Exception as e: logging.warning(f"   📕 Publishers and ISBNs from the copyright pages: failed ({type(e).__name__}: {e})")
     Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; sk = Q.spell_key790; now = time.time()
