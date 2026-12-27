@@ -58,6 +58,12 @@ def test_f2845_one_work_speaks_for_its_own_author():
     w = lambda rt: [{**v('Magic Steps', ['Tamora Pierce'], THE), 'rt': rt}]; assert F.article2800(w('Magic steps!'))[0] == F.article2800(w(None))[0] == THE and not F.article2800(w('Street Magic'))[0]
 
 
+def test_f2875_series_goes_and_the_stays_in_one_run(shelf, monkeypatch):  # 'The Harbinger Series'
+    monkeypatch.setattr(A, 'RESULTS', {}); monkeypatch.setattr(A, 'HC_CACHE', {'AU_1': {'id': 1, 'sp': [THE.lower(), 1.0], 'sn': 3}})
+    shelf[0]['s1'] = ('AU', f'{THE} Series'); assert E.series_spelling788([_it('1', f'{THE} Series #1')], {}) == 1 and shelf[0]['s1'][1] == THE
+    shelf[0]['s1'] = ('AU', f'{THE} Series'); A.SERIES_ALIASES.clear(); monkeypatch.setattr(A, 'HC_CACHE', {}); assert E.series_spelling788([_it('1', f'{THE} Series #1')], {}) == 1 and shelf[0]['s1'][1] == KK
+
+
 def test_f2845_a_second_witness():
     a = lambda *aud, t='a', hc=(THE,): [{**r_(t, *hc), 'aud': aud}]
     assert F.article2800(a(THE)) == (THE, 'Hardcover 1 work, Audible as well') and F.article2800(a(t=THE))[0] == F.article2800(a(t=f'{THE}, Volume 3'))[0] == THE

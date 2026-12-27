@@ -76,6 +76,7 @@ class Book:
     def __init__(self, **kw):
         self.key = self.lang = self.t = self.sub = ''; self.au, self.ser, self.out, self.raw, self.folder = [], [], [], {}, {}
         self.labelled = lambda n: 0  # labelled(series) -> other volumes here with 'Book 2', 'Vol. 3' in their title
+        self.labels = lambda n: []  # labels(series) -> the titles of those volumes
         self.world = lambda n: False  # world(series) -> a listed franchise, or a series three writers or more have books in here ('World of Warcraft')
         self.held, self.people, self.line, self.shelf, self.counted, self.begins, self.alike = lambda n, q: [], lambda n: 0, lambda n: False, lambda n: 0, lambda n: True, lambda t: False, lambda: False
         self.genres, self.nf, self.ebook, self.known, self.refused = [], False, False, lambda n: '', lambda line: False
@@ -143,6 +144,18 @@ def bare_brand2850(b):
 RE_LINE2850 = re.compile(r"(?i)(?:an?|or|how|why|what|when|ein|eine|oder|wie|warum)\s")
 
 
+def style2872(t):
+    """How a title writes its number: 'Dead Tired II' -> ('', '', 'roman'), 'Azarinth Healer: Book Two' -> (':', 'book', 'word')."""
+    m = re.search(r'(?i)(?:\s*([:,\u2013-])?\s+(book|volume|vol\.?|part|band|buch|teil))?\s+#?(?:(\d+)|((?-i:[IVX]+))|(' + '|'.join(NUMS[1:]) + '))$', str(t or '').strip())
+    return (m[1] or '', (m[2] or '').lower(), 'digit' if m[3] else 'roman' if m[4] else 'word') if m else None
+
+
+def like2872(b, t):
+    """F2872 ('Dead Tired 1' beside 'Dead Tired II', Audible has 'Dead Tired I'): one row writes its numbers one way. A source's title of this very volume in the form all other volumes here have -> it, or ''."""
+    f = {style2872(y) for n, q in b.ser if number(q) == '1' for y in b.labels(n)} - {None}
+    return next((str(x['t']).strip() for x in b.out if plain2802(x['t']) and plain2802(x['t']) == plain2802(t) and style2872(x['t']) in f), '') if len(f) == 1 and style2872(t) not in f else ''
+
+
 def title_names_nothing(b):
     """F2660 ('An Kyle Achilles' beside Hardcover's and the folder's 'Pushing Brilliance'; 'The Molly Murphy Band 3'; 'Civil War' #6 for 'Civil War: Fantastic Four'): the title says no more than its series and no source has it.
     Right is the one two witnesses share; or a source's that goes on behind ours, when this is not volume 1 and the source counts it the same."""
@@ -162,7 +175,8 @@ def title_names_nothing(b):
     if (m := first2802(b.t)) and words(b.t[:m.start()]) and any(number(q) == '1' and same(b.t[:m.start()], n) and not b.labelled(n) for n, q in b.ser) and not any(re.search(r'(?i)light novel', x['t']) for x in b.out):
         return 'title', b.t[:m.start()].rstrip(' ,:-–'), 'the first volume is called like its series, and no other volume here is told apart by such a label'  # F2719, F2723 ('Dead Tired 1'; 'Punish the System: Book 1', 'Heaven Fall: Book 1'; not 'Azarinth Healer: Book One' beside 'Book Two')
     w = str(b.raw.get('title') or '')  # F2719, review: 'Heaven Fall: Book 2' arrived after volume 1 had lost its label: both carry it, as when they come together
-    if (m := first2802(w)) and same(w[:m.start()], b.t) and any(number(q) == '1' and same(b.t, n) and b.labelled(n) for n, q in b.ser) and any(words(x['t']) == words(w) for x in b.out): return 'title', w, 'the other volumes here carry such a label, and a source writes it'
+    if (m := first2802(w)) and same(w[:m.start()], b.t) and any(number(q) == '1' and same(b.t, n) and b.labelled(n) for n, q in b.ser) and any(words(x['t']) == words(w) or plain2802(x['t']) == plain2802(w) for x in b.out): return 'title', like2872(b, w) or w, 'the other volumes here carry such a label, and a source writes it'
+    if first2802(b.t) and (x := like2872(b, b.t)): return 'title', x, 'the other volumes here write their number so, and a source has this one like them'  # F2872
     if b.says(b.t) or any(same(x['t'], b.t) or same(_short(x), b.t) or near(x['t'], b.t) or set(bare(x['t'])) <= {*words(b.t), *words(b.sub)} for x in b.out) or not any(set(bare(n)) & set(words(b.t)) for n in b.names()): return None
     real = [(r, x) for x in b.out if b.says(r := _short(x)) and not RE_LIST.search(r)]; mine = {number(q) for _, q in b.ser} | {number(b.folder.get('no'))}
     for r, x in real:
@@ -915,7 +929,7 @@ def shelf(A, E, books):
             at.setdefault(key(n), []).append((k, number(q))); at.setdefault(('name', key(n)), collections.Counter())[n] += 1; au_ = [words(a) for a in E.author_list732(m.get('authorName'))]
             for a in au_: at.setdefault(('by', key(n)), []).append((k, a))
             at.setdefault(('lead', key(n)), set()).update(au_[:1])  # F2718
-            if number(q) not in ('', '1') and (RE_VOL.search(str(m.get('title') or '')) or re.search(rf"\s(?:#?0*{re.escape(number(q))}|{_ROM2802.get(number(q), '(?!)')})$", str(m.get('title') or ''))): at.setdefault(('label', key(n)), []).append(k)
+            if number(q) not in ('', '1') and (RE_VOL.search(str(m.get('title') or '')) or re.search(rf"\s(?:#?0*{re.escape(number(q))}|{_ROM2802.get(number(q), '(?!)')})$", str(m.get('title') or ''))): at.setdefault(('label', key(n)), []).append(k); at.setdefault(('labels', key(n)), []).append(str(m.get('title') or ''))
             if number(q): at.setdefault(('at', key(n), bare(m.get('title'))), []).append((k, number(q))); at.setdefault((key(n), number(q)), []).append((k, str(m.get('title') or ''), E.lang_of(m.get('language'))))
         if ': ' in str(m.get('title') or ''): at.setdefault(('begins', words(m['title'].split(': ', 1)[0])), []).append(k)
         if m.get('subtitle'): at.setdefault(('alike', words(m.get('title')), words(m['subtitle'])), []).append(k)
@@ -973,7 +987,7 @@ def book(A, E, Q, k, it, at, who):
                 places=lambda n, x: {q for z, q in at.get(('at', key(n), bare(x)), ()) if z != k},
                 cast=lambda n: list({z: {a for y, a in at.get(('by', key(n)), ()) if y == z} for z, _ in at.get(('by', key(n)), ()) if z != k}.values()), draws=lambda n: drawer(A, E, k, n, at), writer=lambda n: writer_known(A, n),
                 begins=lambda t: any(z != k for z in at.get(('begins', words(t)), ())),
-                labelled=lambda n: len(at.get(('label', key(n)), ())), world=lambda n: bool(Q.franchise_series692(n) or Q.umbrella_series692(n)) or len(at.get(('lead', key(n)), ())) >= 3,
+                labelled=lambda n: len(at.get(('label', key(n)), ())), labels=lambda n: at.get(('labels', key(n)), []), world=lambda n: bool(Q.franchise_series692(n) or Q.umbrella_series692(n)) or len(at.get(('lead', key(n)), ())) >= 3,
                 line=lambda n: bool(Q.franchise_series692(n) or Q.umbrella_series692(n) or Q.genre_row2323(n) or E.house_row2213(n, None) or A.foreign_series2445(k, [{'name': n}], m.get('language'))))
 
 

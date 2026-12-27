@@ -324,6 +324,17 @@ def plain_label(t, ser):
     return m[1].rstrip(' ,:-–—')
 
 
+def label_needed2871(t, x, ser, hc, hc_series, mates, first):
+    """F2871 ('The Culling Trials, Book 2', Shadowspell Academy #2: volumes 1 - 3 are all called so): does the label tell this volume from its sisters? x: the title without it. Yes, when another volume here has the same words in front, when Hardcover's book of the bare name has another
+    number of the row or carries ours itself; from volume 2 on also as long as Hardcover has said nothing: a label too many goes later, a title three books share finds the wrong book."""
+    own = {_q(q) for _, q in ser} - {''}; head = lambda y: re.sub(r'(?i)\s*(?:,|:|\s[-\u2013\u2014]|(?=\())\s*\(?(?:book|band|bd\.?|buch|vol(?:ume|\.)?)\s*#?\w+\)?$', '', str(y or '')).strip()
+    if any(_same(head(y), x) for y in mates or ()): return True
+    if hc:
+        if _same(hc, x): return n not in own if (n := _q(str(hc_series[1])) if hc_series and len(hc_series) > 1 and hc_series[1] is not None else '') else own != {'1'}  # without a number it does not say which volume it is
+        return _same(head(hc), x) or bool(m := re.match(r'^(.+?)\s+#?(\d+)$', hc)) and _same(m[1], x) and m[2] in own
+    return own != {'1'}
+
+
 def ad_label(t, ser):
     """F1381 ('Rebuild the World: Michigan: Post-Apocalyptic City-Building GameLit Book 3' in the file AND the folder, the sister 'Rebuild the World: Alaska'): a last part of its own that ends with the own number and
     names a shop's genre (LitRPG, GameLit, isekai, cultivation, progression) is an advert. A title that is the series alone in front of it keeps its number. -> title or None"""
@@ -570,7 +581,7 @@ def title1320(t, ser, folder='', hc='', hc_series=(), others=0, parent='', mates
     if (m := RE_FILE1381.match(t) or re.match(r'(?i)^(.+?\w),\s+[^,:]*\bedition$', t)) and _k(m[1]) == _k(folder): t = m[1]  # 'Apotheosis, Remastered Edition'; the file's own count of its parts; the folder has the title
     if x := ad_label(t, ser): t = x
     if folder1st and (r := folder1380(t, folder, ser, mates_f, hc, authors, parent)): t, sub = r  # F1380
-    if x := plain_label(t, ser): t = x
+    if (x := plain_label(t, ser)) and not label_needed2871(t, x, ser, hc, hc_series, [*mates, *mates_f], folder1st): t = x  # F2871
     if x := lead1381(t, ser, folder, hc, others, mates): t, sub = x, sub or (g[1] if (g := re.search(r':\s*\((An?\s[^()]*)\)$', t0)) and not _numbered(g[1]) else '')  # '...: (A Progression Fantasy Epic)'
     if folder1st and (r := folder1380(t, folder, ser, mates_f, hc, authors, parent)): t, sub = r[0], sub or r[1]  # 'Dear Spellbook, Volume 2: Wizard - A Time Loop Progression Adventure'
     # 'The High Republic - Race to Crashpoint Tower' in 'Star Wars - The High Republic (Middle Grade)': the folder is the line of the franchise

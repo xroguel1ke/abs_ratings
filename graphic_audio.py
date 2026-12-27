@@ -1225,6 +1225,10 @@ def junk_rows(S, b, au):
 RE_HOUSE2733 = re.compile(r"(?i)(?:(?:vault|archie|dynamite|image|valiant|boom!?|titan|skybound|top cow|aftershock|mad cave|ahoy|black mask) (?:comics|studios|entertainment|books)|(?:dark horse|idw|marvel|dc|fantagraphics)(?: comics| books| entertainment)?|oni press|[\w .&'’-]+ (?:publishing|publishers|publications|verlag)|[\w .&'’-]+ press)")
 
 
+OF2876 = frozenset('of in on at to from for with by into'.split())
+RE_ALONE2876 = re.compile(r'(?i)(?:graphic\s*audio\W*\s*)?stand[\s-]?alone(?:\s+(?:titles?|audiobooks?|books?|novels?|stor(?:y|ies)|dramati[sz]ed|dramati[sz]ations?|adaptations?|productions?|series))*')  # F2876 ('GraphicAudio Stand-Alone Title'): the publisher's word for 'no series'
+
+
 def house_rows2733(b, hit):
     """F2733 ('Deep Roots' in the series 'Vault Comics', the file's tag; 'Archie Comics' of 'Jughead'): the house that printed the comic is no series: a row without a number that is a known house, or whose name the publisher's page has as the partner ('GraphicAudio and Vault
     Comics are proud to present'). 'Detective Comics', 'Action Comics' are rows. -> the series that stay, else None"""
@@ -1232,7 +1236,7 @@ def house_rows2733(b, hit):
     rows = {key(line(x['title'])) for p in hit.get('aud') or [] for x in p.get('series') or [] if x.get('title')}  # review: 'Titan', 'Vault', 'The Hill Press' may be a row: what Audible has as one stays
     # F2852 ('Megalodon in Paradise' in the series 'Hunter Shea Adaptation', the file's genre tag): the author's name with 'Adaptation' behind it is no row; Audible's own rows stay
     by_ = lambda s: any(re.fullmatch(rf'(?i){re.escape(a)}(?:[\'\u2019]s?)?\s+(?:dramati[sz]ed\s+)?(?:adaptations?|dramati[sz]ations?)', y.strip()) for y in (s, line(s)) for a in [*b['authors'], *(a for p in hit.get('pages') or [] for a in p.get('authors') or [])] if a) and key(line(s)) not in rows
-    ok = [(s, q) for s, q in b['series'] if not by_(s) and (q or key(s) not in says and (key(line(s)) in rows or not RE_HOUSE2733.fullmatch(s.strip())))]
+    ok = [(s, q) for s, q in b['series'] if not by_(s) and not RE_ALONE2876.fullmatch(s.strip()) and (q or key(s) not in says and (key(line(s)) in rows or not RE_HOUSE2733.fullmatch(s.strip())))]
     return None if len(ok) == len(b['series']) else [{'name': s, 'sequence': q or None} for s, q in ok]
 
 
@@ -1331,7 +1335,7 @@ def want(A, S, b, hit, w, ys, st, row=''):
         for a in b['authors']: t = t[len(a) + 3:] if t.lower().startswith(a.lower() + ' - ') else t
         if not w: t = small(t, *(bare(p['title'])[0] for p in au), b.get('folder'), b['title'])
         if not w: t = own_writing2735(t, hit)
-        if not w and (t_ := S.small_words795(t)) != t and all(x == y or x != 'The' for x, y in zip(t.split(' '), t_.split(' '))): t = t_  # F2852 ('Megalodon In Paradise'): what spelling_pass790 does later; its 'The' needs the library
+        if not w and (t_ := S.small_words795(t)) != t and all(x == y or x != 'The' or p_.lower() in OF2876 for p_, x, y in zip(['', *t.split(' ')], t.split(' '), t_.split(' '))): t = t_  # F2852 ('Megalodon In Paradise'): what spelling_pass790 does later; F2876 ('Fury Of The Orcas'): behind 'of' it begins no title; else its 'The' needs the library
         put('title', t + (f", Part {hit['part']} of {hit['of']}" if hit['part'] else ''), lib if w else 'publisher'); put('subtitle', f'{ed}, {SUB}' if ed else SUB, 'form')
         put('publisher', NAME, 'publisher')
     elif w: put('title', w['title'], lib); put('subtitle', w['sub'] if w.get('same') and not b['sub'] else '', lib); put('publisher', w['publisher'] if w.get('same') else '', lib)

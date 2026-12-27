@@ -722,8 +722,28 @@ def other_book(T, b, others):
     return None
 
 
+# F2874 ('Iron Man: Extremis' with 'HOMEM DE FERRO EXTREMIS'): how a franchise is called abroad. Only where the English name is part of our title.
+ABROAD2874 = {'iron man': ('homem de ferro', 'hombre de hierro', 'uomo di ferro', 'homme de fer'), 'spider man': ('homem aranha', 'hombre arana', 'uomo ragno', 'homme araignee', 'spindelmannen'), 'spiderman': ('homem aranha', 'hombre arana', 'uomo ragno'),
+              'avengers': ('vingadores', 'vengadores', 'vendicatori', 'vengeurs', 'racher'), 'guardians of the galaxy': ('guardioes da galaxia', 'guardianes de la galaxia', 'guardiani della galassia', 'gardiens de la galaxie'),
+              'captain america': ('capitao america', 'capitan america'), 'black panther': ('pantera negra', 'pantera nera', 'panthere noire'), 'black widow': ('viuva negra', 'viuda negra', 'vedova nera', 'veuve noire'), 'fantastic four': ('quarteto fantastico', 'cuatro fantasticos', 'fantastici quattro', 'quatre fantastiques'),
+              'wonder woman': ('mulher maravilha', 'mujer maravilla'), 'justice league': ('liga da justica', 'liga de la justicia'), 'star wars': ('guerra nas estrelas', 'guerra de las galaxias', 'guerre stellari', 'guerre des etoiles', 'krieg der sterne'), 'planet of the apes': ('planeta dos macacos', 'planeta de los simios', 'pianeta delle scimmie', 'planete des singes'),
+              'the walking dead': ('muertos vivientes',), 'doctor strange': ('doutor estranho', 'doctor extrano', 'dottor strange', 'docteur strange')}
+
+
+def abroad2874(T, b):
+    """The franchise's name in another language stands on the cover, its two big words sure, and the English one does not. -> the foreign name or None"""
+    t = f" {fold(b['t'])} "; big = {w for r in T.sure if r[1] >= 85 and r not in T.praise for w in fold(r[0]).split()}
+    for en, ways in ABROAD2874.items():
+        if f' {en} ' not in t or all(T.near(w) >= 0.9 for w in en.split() if len(w) >= 3 and w != 'the'): continue
+        for x in ways:
+            w = [y for y in x.split() if len(y) >= 3]
+            if w and f' {x} ' not in t and set(w) <= big: return x
+    return None
+
+
 def foreign(T, b, titles=()):
     """The lettering is in another language than the book -> what tells it, or None. titles: [title] of the book's editions in other languages."""
+    if b.get('lang') == 'english' and (x_ := abroad2874(T, b)): return x_
     lang = b.get('lang'); own = f" {fold(' '.join([str(b['t']), str(b.get('sub') or ''), *(n for n, _ in b.get('s') or []), *(b.get('a') or []), *(b.get('n') or []), str(b.get('pub') or '')]))} "
     if lang not in ('english', 'german'): return None
     cjk = [c for t, c_, *_ in T.x if c_ >= 75 for c in CJK.findall(t)]

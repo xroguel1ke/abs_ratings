@@ -19,7 +19,7 @@ def t1(t, ser, folder, **k): return FR.title1320(t, ser, folder, **k)
     ('Calde of the Long Sun--The Third Volume of the Book of the Long Song', [('The Book of the Long Sun', '3')], 'Caldé of the Long Sun', ('Caldé of the Long Sun', '')),
     ('Star Wars: Shadow of the Sith', [('Star Wars', '')], 'Shadow of the Sith', ('Shadow of the Sith', '')),
     ('Sea of Sorrow. LitRPG Wuxia Series: Book 5', [('Sea of Sorrow', '5')], 'Sea of Sorrow', None),  # the folder is called like the series: which volume it is stands behind
-    ('Madness of the Fallen, Book 5', [('The Land', '5')], 'Madness of the Fallen, Book 5', ('Madness of the Fallen', '')),
+    ('Madness of the Fallen, Book 5', [('The Land', '5')], 'Madness of the Fallen, Book 5', None),  # F2871: only when Hardcover's book of the bare name is this very volume
 ])
 def test_folder_title(t, ser, folder, want):
     r = t1(t, ser, folder); assert r == want if want else r is None or r[0].startswith('Sea of Sorrow')

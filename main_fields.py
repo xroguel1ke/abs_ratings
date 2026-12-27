@@ -1400,6 +1400,7 @@ def self_house1785(E, m, isbn, book, blocks):
 SRC_PAGE2530 = 'copyright_page2530'
 RE_POD2530 = re.compile(r'(?i)independently published|self[- ]?publi|createspace|\bkdp\b|kindle|amazon|smashwords|draft2digital|lulu|ingram|lightning source|book ?baby|publishdrive|streetlib|books on demand|\bepubli\b|tredition|calibre|vellum|atticus|epub')
 RE_MARK2531 = re.compile(r'(?i)independently published|self[- ]?publish|createspace|\bkdp\b|kindle direct|amazon digital services|smashwords|draft2digital|\blulu\b|books on demand|\bepubli\b|tredition')  # who printed it, not who published it. 'Amazon Original Stories', 'AmazonClassics' are houses
+RE_CUT2873 = __import__('year_imprint').RE_CUT2873
 PLAIN2530 = {'e': 0, 'p': 1, 'u': 2, 'l': 3, 'c': 4, 'f': 5, 'k': 6, 'a': 7}
 
 
@@ -1412,7 +1413,7 @@ def page_house2530(np, md, spell, none, known=bool):
     for k, h in np or ():
         if '/' in h and (z := [x.strip() for x in h.split('/') if x.strip() and sk(x) not in au]) and len(z) < len(h.split('/')): h = z[0]   # 'S.M. Gaither/ Yellow Door Publishing'
         h = spell(re.sub(r'(?i)^the\s+(?=\w+ group|wildside)', '', h))
-        if k == 'o' or not h or h[0].islower() or k == 'a' and not known(h) or RE_POD2530.search(h) or none(h) or sk(h) in au and k not in 'epuf' or any(len(a) > 5 and a in sk(h) and a != sk(h) and ('&' in h or ' and ' in h) for a in au): continue
+        if k == 'o' or not h or RE_CUT2873.fullmatch(h) or h[0].islower() or k == 'a' and not known(h) or RE_POD2530.search(h) or none(h) or sk(h) in au and k not in 'epuf' or any(len(a) > 5 and a in sk(h) and a != sk(h) and ('&' in h or ' and ' in h) for a in au): continue
         rows.setdefault(PLAIN2530[k], []).append(h)
     if not rows or min(rows) >= PLAIN2530['f'] and len({sk(h) for q in (PLAIN2530['f'], PLAIN2530['k']) for h in rows.get(q, ())}) > 1: return ''   # review: 'first published by' one house and 'published in Britain by' another, nothing plainer: two editions ('The Royal Ranger')
     all_ = [h for v in rows.values() for h in v]; near = lambda h: next((g for g in all_ if sk(g) != sk(h) and len(sk(h)) > 7 and __import__('difflib').SequenceMatcher(None, sk(g), sk(h)).ratio() > 0.92), '')
@@ -1445,7 +1446,7 @@ def page_names2530(A, E, ebooks, dry, st, only=None):
     Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; todo = [(l_, it) for l_, it in ebooks if (only is None or it['id'] in only) ]
     if not todo: return
     read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}; E.RI.pages(A, E, ebooks, read_)
-    pub_ = lambda k, m: '' if RE_MARK2531.search(p := str(m.get('publisher') or '').strip()) and not A.yours981(k, 'publisher', p) else p
+    pub_ = lambda k, m: '' if (RE_MARK2531.search(p := str(m.get('publisher') or '').strip()) or RE_CUT2873.fullmatch(p)) and not A.yours981(k, 'publisher', p) else p
     stray = {it['id']: w for l_, it in todo if (i := E.isbn13_755(md(it).get('isbn'))) and i in E.RI._PAGES['own'] and (w := E.RI.printed_elsewhere(A, E, i, md(it))) and not A.yours981(f"{l_}_{it['id']}", 'isbn', md(it).get('isbn')) and not held_(A, Q, f"{l_}_{it['id']}", it, 'isbn')}
     todo = [(l_, it) for l_, it in todo if it['id'] in stray or not (pub_(f"{l_}_{it['id']}", md(it)) and str(md(it).get('isbn') or '').strip())]; todo = [(l_, it, e) for l_, it in todo if (e := read_.get(f"{l_}_{it['id']}") or {}).get('v') in ('right', 'unclear') and (e.get('np') or e.get('ni') or it['id'] in stray) and not e.get('many')]
     if not todo: return

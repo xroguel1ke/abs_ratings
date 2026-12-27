@@ -142,3 +142,11 @@ def test_f2859_one_person_in_one_row():
 
 def test_f2860_a_sound_format_is_no_title():
     b = lambda t: G.bare(t)[0]; assert b('Impact Winter (Binaural)') == b('Impact Winter [Binaural Audio]') == 'Impact Winter' and b('Binaural Dreams') == 'Binaural Dreams' and b('The Binaural (Part One)').startswith('The Binaural')
+
+
+def test_f2876_of_the(w):
+    w.map = [('n.html', 'Fury Of The Hill')]; w.pages['n.html'] = html_('Stand-Alone Title', 'Fury Of The Hill', 'Ada Quill', 'Mar 8, 2022', 5, 'Bea Row as Narrator')
+    w.prods = [prod('B1', 'Fury Of The Hill [Dramatized Adaptation]', 300, ('Ada Quill',), narrators=('Bea Row',))]
+    w.its['a'] = item('a', 'Fury Of The Hill', 300, ('Ada Quill',), path='Ada Quill/Fury Of The Hill [Dramatized Adaptation]', series=[('GraphicAudio Stand-Alone Title', '')], meta={'asin': 'B1'}); w.run()
+    assert w.m('a')['series'] == [] and w.m('a')['title'] == 'Fury of the Hill'
+    w.wrote.clear(); w.run(); assert not w.wrote

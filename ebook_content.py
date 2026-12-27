@@ -22,7 +22,7 @@ import brake, year_imprint as YI
 FILE = 'ebook_content.json'
 FAN_FILE = 'ebook_fan.json'   # F1153: {key: order for the chain, with 'p' = [size, time] of the file it was seen in}
 VERSION = 3            # of the judgement: books that were not 'right' are read again under a new one
-JUDGE = 7              # of judge() alone: the books with a digest ('wrong', new 'unclear' ones) are judged again from it, no file is read (F1133)
+JUDGE = 8              # of judge() alone: the books with a digest ('wrong', new 'unclear' ones) are judged again from it, no file is read (F1133)
 MODE = os.getenv('EBOOK_TEXT_CHECK', 'auto').strip().lower()  # auto = new files at once, the stock 02:00-05:00; all = the stock now; new = only new files; off
 PER_NIGHT = int(os.getenv('EBOOK_TEXT_PER_NIGHT', '1500') or 0)
 SEVERAL = 1            # F1290 / F1154: version of the rules that need the file itself: a book judged before them is read once more at night, newest books first, and judged anew by all rules
@@ -397,10 +397,31 @@ def number(x):
     except (KeyError, ValueError): return None
 
 
+def brand2870(x):
+    """F2870 ('Batman: Inferno', the file is 'Batman: Arkham Knight - The Riddler's Gambit'): the name of a franchise or its hero in front of a colon is no title: hundreds of books begin so."""
+    try: return bool(x) and (__import__('final_check').brand2850(x) or __import__('abs_ratings').franchise_head677(x))
+    except Exception: return False
+
+
+def other_of_brand2870(d, b):
+    """F2870: our title is '<franchise>: X'. The pages are headed '<franchise>: Y', the copyright page says the same, X stands on no page title, line of the beginning, heading or record, and Y has no word of X -> '<franchise>: Y' or ''. Two witnesses of the file itself.
+    Not for a collection, an episode or a number ('Star Wars: Episode IV') and not for a file in another language: that may be the same book under another name."""
+    h, _, x = plain_title(b['t']).partition(':'); W = lambda t: {w for y in RE_WORD.findall(t) if len(w := fold(y)) >= 4 and w not in STOP}; mine = W(x); k = key(x)
+    if not brand2870(h.strip()) or not mine or len(k) < 5 or omnibus(b) or re.search(r'(?i)\bepisode\b|\d', x) or stranger(d, b): return ''
+    if any(has(k, w) for _, w, _ in places(d)) or any(k in key(str(y)) for y in [d.get('opf') or '', *(d.get('heads') or [])]) or any(mine <= W(y) for pg in d['start'][:12] for y in pg if len(y) <= 160): return ''
+    near = lambda a, c: any(difflib.SequenceMatcher(None, v, w, autojunk=False).ratio() >= 0.75 for v in a for w in c)  # 'Colour' / 'Color': our title is only spelled otherwise
+    known = W(' '.join([str(b.get('folder') or ''), str(b.get('sub') or ''), *(str(n) for n, _ in b.get('ser') or ())])) - W(h)  # the folder is called like the file: our title is wrong, not the file
+    say = {}
+    for y, c in d['titles'].items():
+        if (q := re.split(r'\s*:\s*', y, maxsplit=1))[1:] and key(q[0]) == key(h) and W(q[1]) and not near(W(q[1]), mine) and not near(W(q[1]), known): say[key(y)] = (say.get(key(y), (0, ''))[0] + c / max(1, d['docs']), y)
+    c, y = max(say.values(), default=(0, ''))
+    return y if c >= 0.5 and any(any(RE_RIGHTS.search(z) for z in pg) and any(key(z).startswith(key(y)) for z in pg if len(z) <= 160) for pg in d['start'][:12]) else ''
+
+
 def variants(b, sib=()):
     """The forms a title page may carry: whole title, title with subtitle, the parts at ':' and '/', the chain's folder name."""
     t, out = plain_title(b['t']), []
-    for x in [t, f"{t} {b.get('sub') or ''}", *title_parts(t)[1:], b.get('folder') or '']:
+    for x in [t, f"{t} {b.get('sub') or ''}", *(x for x in title_parts(t)[1:] if not brand2870(x)), b.get('folder') or '']:
         k = key(x)
         if len(k) >= 4 and not split_only_label(x) and k not in out: out.append(k)
     ser = {key(n) for n, _ in b['ser']} | {key(split_number(n)[0]) for n, _ in b['ser']}
@@ -801,6 +822,7 @@ def judge_text(d, b, lib):
         if pos & at(o) or omnibus(o): continue   # the same volume under another title; a collection it may be part of
         for i, x in enumerate(title_parts(o['t'])):   # 'Merle. Das Gläserne Wort': the title page has only the second half
             k = key(x)
+            if i and brand2870(x): continue
             if len(k) >= (8 if i else 5) and k not in full and not any(k in n for n in names_) and not split_only_label(x): sib.setdefault(k, o)
     mine = variants(b, [k for k, o in sib.items() if k == key(plain_title(o['t']))])
     mine = [*mine, *(k for o in others if same_title(b, o) and (k := key(plain_title(o['t']))) not in mine)]; sib = {k: o for k, o in sib.items() if k not in mine}
@@ -856,6 +878,8 @@ def judge_text(d, b, lib):
             return res('wrong', f"the file names itself '{root}' volume {next(iter(found)):g}, not {num:g}")
         if found: return res('unclear', 'other volume numbers at the beginning')
         if key(root) in ser or any(key(split_number(o['t'])[0]) == key(root) for o in others): own = look(full)   # the name of the series alone proves no volume
+    if not many and (x := other_of_brand2870(d, b)):  # F2870
+        ev['other'] = x; return res('wrong', f"the file names itself '{x[:80]}' (title of its pages and its copyright page); '{plain_title(b['t']).partition(':')[2].strip()[:60]}' stands nowhere at its beginning")
     if own in ('title', 'line'): return res('right', f'title at the beginning ({own})')
     if not omni:
         for k, o in sorted(sib.items(), key=lambda x: -len(x[0])):
@@ -915,6 +939,7 @@ def rival(d, b, lib, why=''):
         at = {(key(n), number(q)) for n, q in o['ser']}
         if omnibus(o) or same_title(b, o) or pos & at or o.get('lang') and b.get('lang') and o['lang'] != b['lang']: continue   # the original title of a translation
         for i, x in enumerate(title_parts(o['t'])):
+            if i and brand2870(x): continue
             if len(k := key(x)) >= (8 if i else 3) and k != full and k not in ser and not split_only_label(x) and not (i and (RE_GENRE.search(x) or has(k, full))): O.setdefault(k, o['t'])
     mine = [k for k in dict.fromkeys([full, *variants(b, list(O)), *(key(plain_title(o['t'])) for o in lib.others(b) if same_title(b, o))]) if len(k) >= 3]; O = {k: v for k, v in O.items() if k not in mine}; soft_ = lambda k: k in ser or any(k in n for n in ser)
 
@@ -1558,9 +1583,10 @@ class Check:
         if (e.get('ver') != VERSION or not e.get('o')) and e['v'] not in ('right', 'unreadable'): return 'again'   # 'o': judged without the file's own record (before F1133), read once more
         if e['v'] in ('right', 'unclear') and e.get('yv') != YI.VERSION: return 'years' if e.get('yf', 0) < 3 and time.time() - e.get('yw', 0) > 86400 else ''   # F1107: only its imprint was never read (that pass looks for F1290, too)
         if e['v'] in ('right', 'unclear') and (e.get('mv') != SEVERAL or e.get('many') and e.get('mj') != JUDGE and 'dg' not in e): return 'several' if e.get('mf', 0) < 3 and time.time() - e.get('mw', 0) > 86400 else ''
-        if e['v'] in ('right', 'unclear') and e.get('nv') != YI.NAMES and e.get('hf', 0) < 3 and time.time() - e.get('hw', 0) > 86400:   # F2530: only where something is missing
+        cut73_ = lambda x: bool(x) and bool(__import__('main_fields').RE_CUT2873.fullmatch(str(x)))
+        if e['v'] in ('right', 'unclear') and (e.get('nv') != YI.NAMES or any(cut73_(h) for _, h in e.get('np') or ()) and ((p73_ := str(((self.items[k][1].get('media') or {}).get('metadata') or {}).get('publisher') or '').strip()) == '' or cut73_(p73_))) and e.get('hf', 0) < 3 and time.time() - e.get('hw', 0) > 86400:   # F2530: only where something is missing
             m = (self.items[k][1].get('media') or {}).get('metadata') or {}; A_ = __import__('main_fields')
-            if not str(m.get('publisher') or '').strip() or not str(m.get('isbn') or '').strip() or A_.RE_MARK2531.search(str(m['publisher'])) or self.contested(k, m['isbn']): return 'names'
+            if not str(m.get('publisher') or '').strip() or not str(m.get('isbn') or '').strip() or A_.RE_MARK2531.search(str(m['publisher'])) or cut73_(str(m['publisher']).strip()) or self.contested(k, m['isbn']): return 'names'
         return 'words' if e['v'] == 'right' and 'nw' not in e and e.get('wf', 0) < 3 and time.time() - e.get('ww', 0) > 86400 else ''
 
     def contested(self, k, isbn):

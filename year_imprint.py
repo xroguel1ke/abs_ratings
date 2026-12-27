@@ -340,7 +340,7 @@ RE_BY = re.compile(rf"(?i)(?P<w>[^.;|]{{0,70}}?)\bpublished(?:\s+(?:simultaneous
 RE_LABEL = re.compile(r'(?i)^\W*(?:publisher|verlag|imprint)\s*:\s*(\S.{1,80})$')
 RE_ARM = re.compile(r"^\W*(?P<x>[A-Z][\w&'’. ®-]{2,40}?)\s+is an? (?:\w+ )?imprint of\b")
 RE_HOLDER = re.compile(r'(?i)^\W*(?:text\s+)?(?:copyright|©|\(c\))[\s©:]*(?:\(c\)\s*)?(?:19|20)\d\d\W+(?:by\s+)?(\S.{2,60})$')
-RE_BYEND = re.compile(rf"(?i)\s*(?:[(\[]|,?\s+an? (?:\w+ )?(?:imprint|division|registered|trademark|part|member|subsidiary|department|series)\b|,\s*(?!(?:inc|llc|l\.l\.c|ltd|limited|ulc|co|corp|gmbh)\b)|\s+(?:in|at|for|under|with|as|and distributed|all rights|copyright|isbn|visit|cover|www\S*|https?\S*)\b|[;|©®™]|(?<!\b[A-Z])\.\s|\s/\s|\s\d{{2,5}}\s+(?!{_HOUSE}\b)(?=[^\W\d_]{{3}})|\b(?:19|20)\d\d\b).*$")
+RE_BYEND = re.compile(rf"(?i)\s*(?:[(\[]|,?\s+an? (?:\w+ )?(?:imprint|division|registered|trademark|part|member|subsidiary|department|series)\b|,\s*(?!(?:inc|llc|l\.l\.c|ltd|limited|ulc|co|corp|gmbh)\b)|\s+(?:in|at|for|under|with|as|and distributed|all rights|copyright|isbn|visit|cover|www\S*|https?\S*)\b|[;|©®™]|(?<!\b[A-Z])(?<!\bSt)(?<!\bDr)(?<!\bMt)(?<!\bMr)(?<!\bMs)(?<!\bFt)(?<!\bWm)(?<!\bMrs)(?<!\bGeo)(?<!\bChas)\.\s|\s/\s|\s\d{{2,5}}\s+(?!{_HOUSE}\b)(?=[^\W\d_]{{3}})|\b(?:19|20)\d\d\b).*$")
 RE_FIRM = re.compile(r"(?i)[\s,]*\b(?:l\.?l\.?c|inc|ltd|limited|ulc|co|corp(?:oration)?|gmbh|s\.?r\.?o|plc)\b\.?\s*$")
 RE_ISBN = re.compile(r'(?<![\d-])(97[89][-–‐\s]?(?:\d[-–‐\s]?){9}\d|(?:\d[-–‐\s]?){9}[\dXx])(?![\d-])')
 _FORM = (('a', r'audio|\bcd\b|\bmp3|download'), ('e', r'e-?\s?-?book|epub|electronic|digital|kindle|mobi|\bpdf\b|online|\be-?\s?isbn'), ('p', r'paper\s?-?back|hard\s?-?(?:cover|back)|\bprint|\btpb?\b|\bhc\b|\bpbk?\b|\bhb\b|trade|cloth|softcover|mass|alk\. paper|gebunden|taschenbuch|limited|signed'))
@@ -351,6 +351,9 @@ def _tidy(x):
     x = str(x or '').strip().strip('*“”"')
     if re.match(r'(?i)an? (?:\w+ )?(?:imprint|division|registered|trademark|part|member|subsidiary|department|series)\b', x): return ''   # 'A Division of Random House'
     x = RE_BYEND.sub('', x).strip(' .,:;-–*'); y = RE_FIRM.sub('', x).strip(' .,'); return y if 2 <= len(y) <= 50 and re.search(r'[^\W\d_]{2}', y) and len(y.split()) <= 7 else ''
+
+
+RE_CUT2873 = re.compile(r'(?i)(?:.*\s)?(?:st|dr|mt|mr|ms|mrs|ft|wm|geo|chas)\.?')  # F2873 ('St' for "St. Martin's Press"): read up to the full stop of an abbreviation, no house
 
 
 def names(imp):
@@ -383,5 +386,6 @@ def names(imp):
                 if re.match(r'(?i)\W*\((?:v|vol|volume|bk|book|bd)\b\.?\s*\d|[^\w\n]*(?:v|vol)\.?\s*\d', t[m.start() + r.end():][:20]): continue   # a catalogue record of the whole series: '9780316412896 (v. 1 : pbk.)'; the file's version on the next line ('v1.1015') is none
                 got.append([d, (f_(back) if re.match(r'\W*[(\[,:–-]', back) else '') or f_(near) or f_(back)])
         if len({x[0] for x in got}) <= 12: I += got
+    H = [x for x in H if not RE_CUT2873.fullmatch(x[1])]  # F2873: never handed on, so a page is read again once, not every night
     u = lambda R: [x for n, x in enumerate(R) if x[0] and x[1 if R is H else 0] and x not in R[:n]]
     I = u(I)[:12]; return u(H)[:10], I + [x for x in u(X) if x[0] not in {y[0] for y in I}][:8]
