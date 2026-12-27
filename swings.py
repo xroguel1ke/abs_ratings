@@ -17,7 +17,7 @@ MAIN = ('title', 'subtitle', 'authors', 'series', 'narrators', 'publishedYear', 
 FIELDS = ('title', 'subtitle', 'authors', 'series', 'narrators', 'publishedYear', 'publisher', 'genres', 'language', 'isbn')  # not the texts, labels, pictures and chapters: they follow ratings and files
 NOT_OURS = ('applied:', 'manual', 'user_decision', 'review', 'series_page', 'book_page', 'user_alias870', 'ratings_removed', 'ebook_moved803', 'ebook_fix837', 'reapply:')
 # who knows better: 4 = several sources compared or the book itself read, 3 = takes away what is no value (role credits, double series, junk genres) or a year from the lists of first editions, 2 = one source, 1 = a folder, a file's own data, a gap filler
-PROOF = {4: ('series_proofs1610', 'main_fields924', 'proven_edition1250', 'spoken_narrator', 'year_origin851', 'year_imprint1107', 'series_fixed860', 'number880', 'raw_number2205'),
+PROOF = {4: ('series_proofs1610', 'main_fields924', 'proven_edition1250', 'spoken_narrator', 'year_origin851', 'year_imprint1107', 'series_fixed860', 'number880', 'raw_number2205', 'final_check2660'),
          3: ('genre_cleanup', 'role_credit_removed', 'duplicate_series', 'series_merge', 'year_'),
          1: ('folder_', 'ebook_fields733', 'ebook_opf731', 'title_folder_prefix', 'file_narrator873', 'series_gap1161', 'ebook_fill812', 'hardcover_subtitle')}
 HIST, ASINS, STATE, SAID, SEEN = {}, {}, {}, set(), set()  # SAID: stopped in this run, SEEN: only noted

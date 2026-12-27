@@ -1016,6 +1016,8 @@ def new_audio(A, keys):
     if ids:
         try: __import__('twin_rows').run(A, E, ls([*A.LIBRARY_IDS, *A.EBOOK_LIBRARY_IDS]), A.DRY_RUN, st, ids)  # F2686: before the embed and before the e-book follows
         except Exception as e: logging.warning(f"   📚 Numbered sub-series: failed ({type(e).__name__}: {e})")
+        try: A.FINAL.run(A, E, ls([*A.LIBRARY_IDS, *A.EBOOK_LIBRARY_IDS]), A.DRY_RUN, st, ids)  # F2660
+        except Exception as e: logging.warning(f"🔎 Final check failed ({type(e).__name__}: {e})")
         try: __import__('series_watch').look2470(A, E, ls([*A.LIBRARY_IDS, *A.EBOOK_LIBRARY_IDS]), ids)  # F2470: nothing is written to the book
         except Exception as e: logging.warning(f"🔢 Series watch failed ({type(e).__name__}: {e})")
     return st

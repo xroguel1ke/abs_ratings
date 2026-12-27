@@ -22,6 +22,7 @@ import hand_covers as HC2620  # F2620: covers you set in Audiobookshelf itself
 import new_books as NB  # F900: self-check of new books (first result kept, later corrections counted)
 import brake as BR  # F922: mass-change brake
 import swings as SW  # F2283: two own rules against each other
+import final_check as FINAL  # F2660: the general questions to the finished book
 import embed_new as EN  # user decision 2026-12-06: metadata into the audio files of new books (EMBED_NEW_BOOKS)
 import threading, queue as _queue_mod
 from concurrent.futures import ThreadPoolExecutor
@@ -3986,6 +3987,7 @@ def journal_change(iid, key, title, field, old, new, source, extra=None):
         if field == 'title' and not DRY_RUN: title_note1740(entry)  # F1740
         if field == 'isbn': RUN_ISBN1646[key] = str(source)  # F1646: journal_last knows the journal as it was when the run first asked
         if field == 'publishedYear' and not DRY_RUN: RUN_YEAR1866[key] = (str(source), str(entry['new'] or ''))  # F1866
+        FINAL.past(sys.modules[__name__], entry)  # F2660
         append_jsonl(path, entry, IO_LOCK)  # F542 (round 77) fresh line after a torn one; F543 (round 78): one helper for every appender
     except OSError as e: logging.error(f"Journal write failed: {e}")
 
@@ -4209,7 +4211,7 @@ def guard867(key, updates, old_meta, title=None, source=''):
             front_ = [x for x in miss_ if old_.index(x) < min(i_ for i_, o_ in enumerate(old_) if name_key(o_) in have_)]
             up['authors'] = [x if isinstance(up['authors'][0], str) else {'name': x} for x in [*front_, *new_, *(x for x in miss_ if x not in front_)]]
             if [n_(x) for x in up['authors']] == old_: up.pop('authors')
-    if (q_ := NUMBER880.get(key)) and isinstance(up.get('series'), list):
+    if (q_ := NUMBER880.get(key)) and isinstance(up.get('series'), list) and source != FINAL.SOURCE:  # F2665: 'Wir sind verschollen' is no other book than the English Bobiverse #5
         n_ = lambda v: re.sub(r'\.0$', '', str(v or '')); se_ = lambda L: [(str(x.get('name') or ''), n_(x.get('sequence'))) for x in L or [] if isinstance(x, dict)]
         nm_ = lambda v: re.sub('[’‘`´]', "'", str(v or '')).lower()  # 'Ranger’s Apprentice' #11 of a source is "Ranger's Apprentice" #11
         if any(nm_(a) == nm_(q_['n']) and b == n_(q_['q']) for a, b in se_(old_meta.get('series'))):
@@ -4480,6 +4482,11 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
         if not updates and tags is None:
             if written is not None: written['_undone'] = True  # F258: refused by the undo rule (not an ABS error)
             return False
+        if no60_ := FINAL.refused2660(sys.modules[__name__], key, updates, source):  # F2660: what the final check took away does not come back
+            logging.info(f"        ℹ️ {', '.join(no60_)} not taken ({source}): the final check took this value away"); updates = {k_: v_ for k_, v_ in updates.items() if k_ not in no60_}
+            if not updates and tags is None:
+                if written is not None: written['_undone'] = True
+                return False
     if tags is not None and key and not str(source).startswith(('applied:', 'review', 'manual', 'series_page', 'book_page')):
         # code loop 2026-12-01 (F163): the rule above skipped tags - theme tags YOU undid came back with the next scan
         journal_last(key, 'asin')
@@ -16162,6 +16169,7 @@ def journal_last(key, field):
                     off1044_ = bool(und1044_) and f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in und1044_  # an undone write (asked once per line)
                     if e.get('counted') and not off1044_: BR.past(e)  # F922
                     if not off1044_: SW.past(sys.modules[__name__], e)  # F2283
+                    FINAL.past(sys.modules[__name__], e, off1044_)  # F2660
                     if e.get('ts') and e.get('key') and e['ts'] > _OWN_TS.get(e['key'], ''): _OWN_TS[e['key']] = e['ts']
                     if e.get('field') not in ('description', 'cover', 'tags') and off1044_:
                         _UNDONE_VAL.setdefault((e.get('key'), e['field']), set()).add(listing_value(e['field'], e.get('new')))

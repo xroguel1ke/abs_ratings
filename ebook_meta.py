@@ -3749,7 +3749,9 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
     if fresh_ or not new_only:
         try:  # F2470: the new books, once every rule has had its say; a full run also has the audiobooks of the last days
             all2470_ = [(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)]; new2470_ = {i_['id'] for _, i_ in fresh_} | ({i_['id'] for _, i_ in all2470_ if time.time() - float(i_.get('addedAt') or 0) / 1000 < 3 * 86400} if not new_only else set())
-            __import__('series_watch').look2470(A, sys.modules[__name__], all2470_, new2470_, dry)
+            try: A.FINAL.run(A, sys.modules[__name__], all2470_, dry, st, new2470_ if new_only else None, faulty_)  # F2660: the last word on title, subtitle, authors and series
+            except Exception as e: bad1291_ += 1; logging.warning(f"   🔎 Final check failed ({type(e).__name__}: {e})")
+            __import__('series_watch').look2470(A, sys.modules[__name__], [(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)], new2470_, dry)
         except Exception as e: logging.warning(f"   🔢 Series watch failed ({type(e).__name__}: {e})")
     if not new_only or fresh_:
         # F1310: last of all, every title is settled; the closing steps above are the ones that clean it
@@ -13812,7 +13814,7 @@ def genre_audible825(all_, state, faulty, dry, st, limit=60, days=60):
                                        (A.HC_CACHE.get(f"{lid}_{it['id']}") or {}).get('gva') if A.library_fiction756(lid) else (), A.strip_rating_block(m.get('description') or ''), every := [], seen := [])
         except Exception as e: logging.warning(f"   📕 '{m.get('title')}': Audible's answer not readable ({type(e).__name__}: {e})"); continue  # one book never stops the others
         if not ok: bad += 1; continue
-        bad = 0
+        bad = 0; A.FINAL.HEARD[f"{lid}_{it['id']}"] = list(seen)  # F2660: what Audible says about this title, for the final check
         try:
             if not m.get('seriesName') and (r28_ := two_series2328(seen, A.hc_facts(f"{lid}_{it['id']}").get('sp'), m['title'])):
                 h28_ = {x: c for x, c in (_EB_NAMES741.get(series_key732(r28_[0])) or {}).items() if same_series859(x, r28_[0])}; r28_ = (max(sorted(h28_), key=h28_.get), r28_[1]) if h28_ else r28_  # review: the e-books' own spelling ('WarCraft' -> 'Warcraft')
