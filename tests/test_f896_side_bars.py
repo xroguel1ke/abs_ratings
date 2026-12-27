@@ -30,6 +30,10 @@ class R:
 ENG = 'This is the story of the man who was in the city and that he had with him all of the things for the war, but not his own life.'
 
 
+@pytest.fixture(autouse=True)
+def own_shape(monkeypatch): monkeypatch.setattr(E, 'squared3020', lambda d: None)  # which picture is chosen is asked here, byte by byte; the square around it (F3020) in test_f3019_pair_titles_square_covers.py
+
+
 @pytest.fixture
 def world(monkeypatch, tmp_path):
     """One library in memory: ABS answers, Apple / Open Library answers, the state files in tmp_path."""

@@ -164,3 +164,9 @@ def test_f3018_refused_is_not_written(task, monkeypatch, caplog):
     for _ in range(2): E.run_task(A, [EB], task.sf, max_books=9, refresh_days=90, closing=lambda: None)
     assert 'old' not in seen and "Grand Game 4' ->" not in caplog.text and A.rw_json(task.sf, track=False)['old']['t'] == t0
 
+
+
+def test_f3018_no_step_notes_that_it_has_asked_for_an_ignored_book(task, monkeypatch):
+    task.add(EB, 'old', 'A Fine Day', ['Tom Elliot'], []); task.known('old'); got = {}; monkeypatch.setattr(A, 'OVERRIDES', {f'{EB}_old': {'ignore': True}})
+    for n, at in (('author_due990', 2), ('again1115', 2), ('series_due1102', 2), ('own_authors826', 4)): monkeypatch.setattr(E, n, lambda *a, _n=n, _at=at, **k: got.update({_n: set(a[_at])}) or [])
+    E.run_task(A, [EB], task.sf, max_books=9, refresh_days=90, closing=lambda: None); assert {n: f'{EB}_old' in x for n, x in got.items()} == dict.fromkeys(('author_due990', 'again1115', 'series_due1102', 'own_authors826'), True)

@@ -47,7 +47,7 @@ def test_the_stopgap_of_an_ebook_gets_dark_strips():
 def test_audibles_book_cover_gives_way_to_a_square_one(world):
     cur = jpg(art(660, 1000)); world['add']('i1', 'Pompeii', cur, author='Robert Harris', asin='B1', narratorName='John Lee'); A.COVER_STATE['i1'] = 'B1@orig'
     json.dump({'i1': {'a': 'B1@orig', 'w': 2, 'tb': 1, 'ts': 1}}, open(world['tmp'] / E.STATE853, 'w'))
-    assert world['run']() == {'not found': 1} and world['state']()['i1']['v'] == 'portrait' and world['cov']['i1'] == cur; assert world['run']() == {} and not world['asked']  # searched like the others: again after 7 days
+    assert world['run']() == {'set': 1} and world['state']()['i1']['v'] == 'side bars' and world['cov']['i1'] == E.squared3020(cur); assert world['run']() == {} and not world['asked']  # searched like the others: again after 7 days
     world['age']('i1', 8); d = world['shop']('audiobook', 'Pompeii', art(1500, 1500, 5), author='Robert Harris', desc='Read by John Lee. This is the story of the man who was in the city and that he had with him all of the things for the war.')
     assert world['run']() == {'set': 1} and world['cov']['i1'] == d and A.COVER_STATE['i1'] == 'B1@orig'; assert world['run']() == {} and not world['posts']
 

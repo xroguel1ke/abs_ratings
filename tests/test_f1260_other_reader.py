@@ -55,7 +55,7 @@ def test_a_book_cover_gives_way_to_the_same_design(lettered):
     W = lettered; p = '/data/{}/Antony Beevor/01 - Stalingrad'
     old, new = jpg(art(510, 680)), jpg(art(340, 510)); W['said'].update({CT.md5(old): THEIRS, CT.md5(new): PLAIN})
     W['add']('m', 'Stalingrad', old, narratorName='Grover Gardner', path=p.format('audiobooks')); W['add']('e', 'Stalingrad', new, lib='ebooks', path=p.format('ebooks'))
-    assert W['run']()['set'] == 1 and W['cov']['m'] == new
+    assert W['run']()['set'] == 1 and W['cov']['m'] == E.squared3020(new)  # F3020
     assert not W['run']().get('set') and not W['posts'] and not W['run']().get('set')                     # stable
 
 
@@ -168,4 +168,4 @@ def test_ebooks_are_not_judged_again(states):
 def test_f2278_the_book_cover_when_our_reader_is_proven(lettered, monkeypatch, heard, own, given):
     W = lettered; old = jpg(art(1000, 1000)); W['said'][CT.md5(old)] = THEIRS; W['add']('m', 'Stalingrad', old, narratorName='Grover Gardner', asin='B1'); monkeypatch.setattr(E, 'heard2278', lambda k, n: heard)
     if own: A.COVER_STATE['m'] = 'B1@orig'  # Audible itself shows it for our recording
-    b = W['shop']('ebook', 'Stalingrad', art(1000, 1500, 3)); W['said'][CT.md5(b)] = PLAIN; W['run'](); assert (W['cov']['m'] == b) is given and (W['cov']['m'] == old) is not given
+    b = W['shop']('ebook', 'Stalingrad', art(1000, 1500, 3)); W['said'][CT.md5(b)] = PLAIN; W['run'](); assert (W['cov']['m'] == E.squared3020(b)) is given and (W['cov']['m'] == old) is not given

@@ -31,6 +31,9 @@ def test_f1170_known_in_every_size():
     assert 'default picture' in E.WRONG853 and E.cover_bad750(jpg(art(800, 1200))) == ''
 
 
+sq = lambda d: E.squared3020(d)  # F3020: a book cover on an audiobook stands between dark, blurred sides
+
+
 def twin(W, iid='e', title='Stalingrad', cover=None, path='/data/ebooks/Antony Beevor/Stalingrad', **k):
     W['add'](iid, title, cover or jpg(art(1000, 1500)), lib='ebooks', path=path, **k); return W['cov'][iid]
 
@@ -39,10 +42,10 @@ def test_f1170_scarlett_searched_at_once(world):
     W = world; W['add']('a', 'Stalingrad', jpg(readerworks())); good = twin(W); now = int(time.time())
     old = {'a': {'h': E.md5_1032(W['cov']['a']), 'v': 'portrait', 'sig': '1|/metadata/items/a/cover.jpg', 'w': 2, 'cp': 1, 't': now, 'n': 1, 'ts': now, 'lm': None}}
     json.dump(old, open(W['tmp'] / E.STATE853, 'w'))                    # judged a real portrait an hour ago, waiting for a square one
-    assert W['run']() == {'set': 1} and W['cov']['a'] == good
-    s = W['state']()['a']; assert s['v'] == 'portrait' and s['n'] == 1    # a square one is still looked for
+    assert W['run']() == {'set': 1} and W['cov']['a'] == sq(good)
+    s = W['state']()['a']; assert s['v'] == 'side bars' and s['n'] == 1    # a square one is still looked for
     assert W['run']() == {} and not W['posts'] and not W['asked']
-    W['age']('a', 8); sq = W['shop']('audiobook', 'Stalingrad', art(1000, 1000, 1)); assert W['run']()['set'] == 1 and W['cov']['a'] == sq
+    W['age']('a', 8); q = W['shop']('audiobook', 'Stalingrad', art(1000, 1000, 1)); assert W['run']()['set'] == 1 and W['cov']['a'] == q
 
 
 def test_f1170_looked_at_before_the_changed_stock(world, monkeypatch):
@@ -50,7 +53,7 @@ def test_f1170_looked_at_before_the_changed_stock(world, monkeypatch):
     for k in range(4): W['add'](f'x{k}', f'Berlin {k}', jpg(art(900, 900, k))); st[f'x{k}'] = {'h': 'x', 'v': '', 'sig': 'old', 'w': 2, 'ts': now - 9000, 'lm': None}
     W['add']('a', 'Stalingrad', jpg(readerworks())); good = twin(W)
     st['a'] = {'h': E.md5_1032(W['cov']['a']), 'v': 'portrait', 'sig': '1|/metadata/items/a/cover.jpg', 'w': 2, 'cp': 1, 't': now, 'n': 1, 'ts': now, 'lm': None}
-    json.dump(st, open(W['tmp'] / E.STATE853, 'w')); W['run'](); assert W['cov']['a'] == good
+    json.dump(st, open(W['tmp'] / E.STATE853, 'w')); W['run'](); assert W['cov']['a'] == sq(good)
 
 
 def test_f1170_the_ebook_has_it_too(world):
@@ -79,30 +82,38 @@ def test_f1170_no_second_read_from_the_array(ebook):
 def test_f1171_small_cover_takes_the_ebooks(world, monkeypatch):
     W = world; W['add']('a', 'Stalingrad', jpg(art(245, 400))); good = twin(W)
     monkeypatch.setattr(A, 'DRY_RUN', True); assert W['run'](dry=True) == {'set': 1} and not W['posts']; monkeypatch.setattr(A, 'DRY_RUN', False)
-    assert W['run']() == {'set': 1} and W['cov']['a'] == good and W['state']()['a']['n'] == 1
+    assert W['run']() == {'set': 1} and W['cov']['a'] == sq(good) and W['state']()['a']['n'] == 1
     assert W['run']() == {} and not W['posts'] and not W['asked']
-    W['age']('a', 8); assert W['run']() == {'not found': 1} and W['asked'] and W['cov']['a'] == good
-    W['age']('a', 31); sq = W['shop']('audiobook', 'Stalingrad', art(1000, 1000, 1)); W['run'](); assert W['cov']['a'] == sq
+    W['age']('a', 8); assert W['run']() == {'not found': 1} and W['asked'] and W['cov']['a'] == sq(good)
+    W['age']('a', 31); q = W['shop']('audiobook', 'Stalingrad', art(1000, 1000, 1)); W['run'](); assert W['cov']['a'] == q
 
 
 def test_f1171_a_small_twin_cover_is_searched_once(world):
-    W = world; W['add']('a', 'Stalingrad', jpg(art(245, 400))); good = twin(W, cover=jpg(art(460, 680))); assert W['run']() == {'set': 1} and W['cov']['a'] == good
+    W = world; W['add']('a', 'Stalingrad', jpg(art(245, 400))); good = twin(W, cover=jpg(art(460, 680))); assert W['run']() == {'set': 1} and W['cov']['a'] == sq(good)
     for _ in range(2): assert W['run']() == {} and not W['asked'] and W['state']()['a']['n'] == 1
+
+
+@pytest.mark.parametrize('same', [True, False])
+def test_f3020_the_ebook_comes_later(world, same):
+    """The small cover was squared first; the e-book of the next day has the same design far larger: taken at the next search, once. Another design never."""
+    W = world; own = jpg(art(245, 400)); W['add']('a', 'Stalingrad', own); assert W['run']() == {'set': 1} and W['cov']['a'] == sq(own) and W['state']()['a']['sw'] == [245, 400]
+    good = twin(W, cover=jpg(art(1000, 1500, 0 if same else 7))); W['age']('a', 8); W['run'](); want = sq(good) if same else sq(own); assert W['cov']['a'] == want
+    for _ in range(2): W['age']('a', 400); W['run'](); assert W['cov']['a'] == want and not W['posts']
 
 
 def test_f1171_square_first_and_silence(world):
     W = world; W['add']('a', 'Stalingrad', jpg(art(462, 722))); twin(W); W['silent'].add('apple')
     W['run'](); assert not W['posts']                                     # Apple did not answer: nothing decided
-    W['silent'].clear(); E._APPLE750['stopped'] = None; sq = W['shop']('audiobook', 'Stalingrad', art(1000, 1000, 1)); W['run'](); assert W['cov']['a'] == sq
+    W['silent'].clear(); E._APPLE750['stopped'] = None; q = W['shop']('audiobook', 'Stalingrad', art(1000, 1000, 1)); W['run'](); assert W['cov']['a'] == q
 
 
 def test_f1171_old_state_is_due_once(world):
-    W = world; c = jpg(art(462, 722)); W['add']('a', 'Stalingrad', c); W['add']('b', 'Berlin', jpg(art(462, 722, 2))); good = twin(W); W['add']('c', 'Kreta', jpg(art(462, 722, 3))); twin(W, 'f', 'Kreta', jpg(art(1000, 1500, 5)), '/data/ebooks/Antony Beevor/Kreta'); W['run'](); W['cov']['a'] = c; W['posts'].clear()
+    W = world; c = jpg(art(462, 722)); W['add']('a', 'Stalingrad', c); W['add']('b', 'Berlin', jpg(art(462, 722, 2))); good = twin(W); W['add']('c', 'Kreta', jpg(art(462, 722, 3))); twin(W, 'f', 'Kreta', jpg(art(1000, 1500, 5)), '/data/ebooks/Antony Beevor/Kreta'); raw = dict(W['cov']); W['run'](); W['cov'].update(raw); W['posts'].clear()
     now = int(time.time()); st = W['state']()
-    for i in 'abc': st[i] = {'h': E.md5_1032(W['cov'][i]), 'v': 'portrait', 'sig': 'x', 'w': 2, 'cp': 1, 't': now - 86400, 'n': 2, 'ts': now, 'lm': None, 'sr': E.SOURCES2276}
+    for i in 'abc': st[i] = {'h': E.md5_1032(W['cov'][i]), 'v': 'portrait', 'sig': 'x', 'w': 2, 'cp': 1, 't': now - 86400, 'n': 2, 'ts': now, 'lm': None, 'sr': E.SOURCES2276, 'sq': 1}  # sq: looked at for its shape already (F3020)
     json.dump(st, open(W['tmp'] / E.STATE853, 'w')); json.dump({}, open(W['tmp'] / 'changes.jsonl', 'w'))
     W['lm']['a'] = W['items'][0]['addedAt'] / 1000 + 60
-    assert W['run']() == {'set': 1} and W['cov']['a'] == good and W['state']()['b']['n'] == W['state']()['c']['n'] == 2   # without an e-book, or with another design, the wait goes on and nobody is asked
+    assert W['run']() == {'set': 1} and W['cov']['a'] == sq(good) and W['state']()['b']['n'] == W['state']()['c']['n'] == 2   # without an e-book, or with another design, the wait goes on and nobody is asked
     assert not [x for x in W['asked'] if 'Kreta' in str(x)]
 
 
@@ -115,19 +126,19 @@ def test_f1171_not_taken(world, monkeypatch, case):
     if case == 'artwork': json.dump({'e': {'cv': [1, 1, 'artwork']}}, open(W['tmp'] / 'ebook_state.json', 'w'))
     if case == 'listed': json.dump({f'{EB}_e': {'code': 'WRONG', 'why': 'x'}}, open(W['tmp'] / E.COVER_CHECK763, 'w'))
     if case == 'faulty': json.dump({f'{EB}_e': {'title': 'x'}}, open(W['tmp'] / 'ebook_faults.json', 'w'))
-    W['run'](); assert not W['posts']
+    own = W['cov']['a']; W['run'](); assert W['cov']['a'] == (own if case == 'lock' else sq(own))      # never the e-book's
 
 
 def test_f1171_ebook_in_another_folder(world, monkeypatch):
     W = world; hc = {f'{LIB}_a': {'id': 7}, f'{EB}_e': {'id': 7}}; monkeypatch.setattr(A, 'HC_CACHE', hc); W['add']('a', 'Stalingrad', jpg(art(400, 600)))
     good = twin(W, path='/data/ebooks/Beevor/Stalingrad'); st = {}
-    twin(W, 'f', path='/data/ebooks/Beevor/Stalingrad 2'); hc[f'{EB}_f'] = {'id': 7}; W['run'](); assert not W['posts']        # two e-books: which one?
-    hc.pop(f'{EB}_f'); W['age']('a', 8); W['run'](); assert W['cov']['a'] == good
+    twin(W, 'f', path='/data/ebooks/Beevor/Stalingrad 2'); hc[f'{EB}_f'] = {'id': 7}; own = W['cov']['a']; W['run'](); assert W['cov']['a'] == sq(own)        # two e-books: which one?
+    hc.pop(f'{EB}_f'); W['age']('a', 8); W['run'](); assert W['cov']['a'] == sq(good)
 
 
 def test_f1171_other_volume_by_hardcover(world, monkeypatch):
     W = world; monkeypatch.setattr(A, 'HC_CACHE', {f'{LIB}_a': {'id': 7}, f'{EB}_e': {'id': 7}}); W['add']('a', 'Stalingrad', jpg(art(400, 600)))
-    twin(W, title='Stalingrad (Book 2)', path='/data/ebooks/Beevor/x'); W['run'](); assert not W['posts']
+    twin(W, title='Stalingrad (Book 2)', path='/data/ebooks/Beevor/x'); own = W['cov']['a']; W['run'](); assert W['cov']['a'] == sq(own)
 
 
 def test_f1171_never_back_to_the_ebook(ebook):

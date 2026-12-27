@@ -77,6 +77,7 @@ class Book:
         self.key = self.lang = self.t = self.sub = ''; self.au, self.ser, self.out, self.raw, self.folder = [], [], [], {}, {}
         self.labelled = lambda n: 0  # labelled(series) -> other volumes here with 'Book 2', 'Vol. 3' in their title
         self.labels = lambda n: []  # labels(series) -> the titles of those volumes
+        self.filed = ''  # the title inside the e-book's file: its own, or the one of the e-book in the same folder and language (F3019)
         self.printed = ''  # the title in the file's record and on its pages, when ours is a misprint of it (F2890)
         self.world = lambda n: False  # world(series) -> a listed franchise, or a series three writers or more have books in here ('World of Warcraft')
         self.held, self.people, self.line, self.shelf, self.counted, self.begins, self.alike = lambda n, q: [], lambda n: 0, lambda n: False, lambda n: 0, lambda n: True, lambda t: False, lambda: False
@@ -228,6 +229,21 @@ def first_named(b):
 
 
 RE_NTH2932 = re.compile(r'(?i)(?:the\s+)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th))\s+(?:book|volume|part)\s+(?:of|in)\s+(?:the\s+)?(.+)')
+
+
+def file_named(b):
+    """F3019 ('12 Miles Below' #1 and 'A Soldier's Life, Book 2', audiobooks; their e-books had become 'The Frozen Realm' and 'Sobral City'): the title is the row's name, Audible writes it so and F2660 stops there. Right is the volume's own name when two that do not
+    know of each other have it: Hardcover's record of this very volume, and the title inside the e-book's file, behind the name of the row ('A Soldier's Life: Book 2: Sobral City'). One title for the e-book and the audiobook of one folder, whichever of them is asked."""
+    if not b.filed or b.says(b.t): return None
+    head = words(RE_VOL.sub('', b.t)); ours = {number(q) for n, q in b.ser if words(n) == head and q}
+    if not head or not ours: return None
+    part = [y for y in re.split(r'\s*:\s+|\s+[-–—|]\s+', re.sub(r'\s*\([^()]*\)', '', b.filed)) if y]
+    if len(part) < 2 or words(part[0]) != head: return None
+    for x in b.out:
+        r = x['t']
+        if x['by'] == 'hardcover' and b.says(r) and any(words(y) == words(r) for y in part[1:]) and any(key(n) == key(' '.join(head)) and number(q) in ours for n, q in x['ser']) and not RE_KINDLINE.fullmatch(r) and not RE_LIST.search(r) and not RE_BOX.search(r) and not foreign(r, b.lang) and not near(r, b.sub):
+            return 'title', r, "the title only named the row, Hardcover and the e-book's file have the volume's own name"
+    return None
 
 
 def other_count(b):
@@ -889,6 +905,7 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2660', 'title', 'does the title say more than its series?', title_names_nothing),
     ('F2931', 'title', "does the record count the first volume behind the row's name?", first_named),
     ('F2932', 'title', 'is it only the whole row and its number there?', other_count),
+    ('F3019', 'title', "is it only the row's name, and the e-book's file has the volume's?", file_named),
     ('F2661', 'title', 'does any source, the file or the folder have this title?', title_known),
     ('F2662', 'title', 'does a subtitle or a list of contents hang on it?', title_tail),
     ('F2667', 'title', "does the title name a series the book's row lacks?", series_in_title),
@@ -1017,6 +1034,15 @@ def shelf(A, E, books):
     return at, who
 
 
+def files3019(A, E, books):
+    """{library_item, and (folder, language): the title inside that e-book's file} from what the e-book steps have read; two different e-books of one folder: none."""
+    kept, out = A.rw_json(os.path.join(A.SCRIPT_DIR, E.OPF_FILE871), track=False), {}
+    for l_, it in books if isinstance(kept, dict) else ():
+        k = f"{l_}_{it['id']}"; t = str(kept[it['id']].get('t') or '') if isinstance(kept.get(it['id']), dict) and l_ not in A.LIBRARY_IDS else ''
+        if t: m = it['media']['metadata']; f = (E.folder_key739(it.get('path')), E.lang_of(m.get('language')) or language(m.get('title'))); out[k] = t; out[f] = t if f[0] and out.get(f, t) == t else ''
+    return out
+
+
 PEOPLE = 'artists2709.json'  # name -> Wikidata's descriptions of the people of that name
 RE_WRITES = re.compile(r'(?i)playwright|cartoonist|creator|storyteller|essayist|film ?maker')
 RE_DRAWS = re.compile(r'(?i)illustrat|\bcover|\bart(?:ist|work)?\b|mangaka|colou?rist|letterer|\binker')
@@ -1060,7 +1086,7 @@ def book(A, E, Q, k, it, at, who):
     r = {x: FIRST.get((k, x)) for x in FIELDS}
     now = {'title': str(m.get('title') or ''), 'subtitle': str(m.get('subtitle') or ''), 'authors': E.author_list732(m.get('authorName')), 'series': [(n, str(q or '')) for n, q in (A.split_series_name(m['seriesName'], E.lib_series_names732(l_)) if m.get('seriesName') else ())]}
     raw = {'title': r['title'] or now['title'], 'subtitle': r['subtitle'] or '', 'authors': names_(r['authors']) or now['authors'], 'series': rows_(r['series']) or ([] if (k, 'series') in FIRST else now['series'])}
-    return Book(key=k, printed=str((TEXTS2890.get(k) or {}).get('tt') or ''), lang=lang, t=now['title'], sub=now['subtitle'], au=now['authors'], ser=now['series'], raw=raw, out=facts(A, E, k, it),
+    return Book(key=k, filed=(at.get(('files',)) or {}).get(k) or (at.get(('files',)) or {}).get((E.folder_key739(it.get('path')), lang)) or '', printed=str((TEXTS2890.get(k) or {}).get('tt') or ''), lang=lang, t=now['title'], sub=now['subtitle'], au=now['authors'], ser=now['series'], raw=raw, out=facts(A, E, k, it),
                 folder={'au': p[-3] if len(p) > 3 and (f[0] or no) else p[-2] if len(p) > 2 else '', 't': E.folder_title854(it), 'no': no[1] if no else '', 'ser': f[0] or (p[-2] if no and len(p) > 2 else '')},
                 held=lambda n, q: [(t, x) for z, t, x in at.get((key(n), number(q)), ()) if z != k], people=lambda n: len({t for z, t in who.get(words(n), ()) if z != k and t != me}),
                 shelf=lambda n: sum(z != k for z, _ in at.get(key(n), ())), counted=lambda n: 2 * sum(bool(q) for z, q in at.get(key(n), ()) if z != k) >= sum(z != k for z, _ in at.get(key(n), ())),
@@ -1076,7 +1102,7 @@ def book(A, E, Q, k, it, at, who):
 
 def run(A, E, books, dry, st, only=None, faulty=()):
     """books: every book of the audiobook and e-book libraries (the shelf); only: the ids that are looked at and may be written, None = all. faulty: item keys with another book's file or metadata, never written."""
-    A.journal_last('', 'title'); Q = __import__('abs_series'); MF = __import__('main_fields'); path = os.path.join(A.SCRIPT_DIR, FILE); at, who = shelf(A, E, books); TEXTS2890.clear(); TEXTS2890.update((A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {})
+    A.journal_last('', 'title'); Q = __import__('abs_series'); MF = __import__('main_fields'); path = os.path.join(A.SCRIPT_DIR, FILE); at, who = shelf(A, E, books); at[('files',)] = files3019(A, E, books); TEXTS2890.clear(); TEXTS2890.update((A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {})
     old = A.rw_json(path, track=False); old = old if isinstance(old, dict) else {}; new = {} if only is None else dict(old)
     for l_, it in books:
         k = f"{l_}_{it['id']}"

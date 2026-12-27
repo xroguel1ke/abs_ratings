@@ -1247,10 +1247,11 @@ def genres2710(A, S, own, lads):
     return [g for g in S.rebuild_genres(out, lads, A.GENRE_MAX or 6) or [] if isinstance(g, str) and name(g) not in FORM2710] or out
 
 
-def ladders(A, p):
-    """Audible's categories of a product, without its shelf for the form ('Audio Performances & Dramatizations')."""
+def ladders(A, p, ga=False):
+    """Audible's categories of a product, without its shelf for the form ('Audio Performances & Dramatizations'). ga: also without 'Drama & Plays': F3022 ('The Boys: Volume 4', 'Tracker', 'Bloody Acquisitions', no other of 506 productions): GraphicAudio dramatizes
+    novels and comics, the shelf means the production and no genre of the story. Productions of other houses keep it: there it may be a stage play."""
     lads = ((A.audible_result({**p, 'narrators': p['narrators']}, p['asin'], p['host'].replace('api.', 'www.')) or {}).get('meta_raw') or {}).get('ladders') or []
-    return [x for x in lads if not any(re.search(r'(?i)audio performances|dramatizations', str(n)) for n in x)]
+    return [x for x in lads if not any(re.search(r'(?i)audio performances|dramatizations' + (r'|^drama & plays$' if ga else ''), str(n)) for n in x)]
 
 
 def junk_rows(S, b, au):
@@ -1435,7 +1436,7 @@ def want(A, S, b, hit, w, ys, st, row=''):
     if own_ or not ga and one and not w: put('genres', genres2710(A, S, own_, ladders(A, one)) if one and not w else own_, 'kept + Audible')  # with the ordinary edition here nothing comes to them (F1986)
     if w: put('genres', w['genres'], lib)
     if au and 'genres' not in v:
-        g_ = [g for g in S.rebuild_genres([], ladders(A, au[0]), A.GENRE_MAX or 6) or [] if isinstance(g, str)]; gk = {S.genre_key(g) for g in g_}
+        g_ = [g for g in S.rebuild_genres([], ladders(A, au[0], ga), A.GENRE_MAX or 6) or [] if isinstance(g, str)]; gk = {S.genre_key(g) for g in g_}
         put('genres', g_ + [g for q in ps[:1] for x in re.split(r'\s*,\s*', q['genre']) if (g := S.canonical_genre(x)) and g != 'Graphic Novel' and not any(S.genre_key(g).rstrip('s') == y.rstrip('s') for y in gk)], 'Audible + publisher')
     if ps and 'genres' not in v: put('genres', [g for x in re.split(r'\s*,\s*', ps[0]['genre']) if (g := S.canonical_genre(x)) and g != 'Graphic Novel'], 'publisher')
     formed_ = lambda g: name(S.canonical_genre(g) or g) in FORM2710
@@ -1532,16 +1533,18 @@ def covers(A):
     return out
 
 
-VALUES2545 = 2  # F2545: raise it when `old_values` finds more
+VALUES2545 = 3  # F2545: raise it when `old_values` finds more
 
 
 def old_values(e):
     """F2545: what F2540, F2541, F2544 decide otherwise than this step wrote it: looked at once, not when the answers are 90 days old."""
     import abs_series as S
     if e.get('kind') != 'ga' or e.get('vals') == VALUES2545 or not e.get('w'): return False
+    w, l = e['w'], (e.get('hit') or {}).get('label') or {}; g = w.get('genres') or ''; g = g if isinstance(g, str) else ', '.join(map(str, g)); s = str(w.get('series') or '')
+    if 'Audible' in str((e.get('src') or {}).get('genres')) and 'drama' in g.lower().split(', '): return True  # version 3: F3022
+    if e.get('vals') == 2: return False
     if respelt2830(e): return True
     if e.get('vals') == 1: return False  # version 2 adds only F2830
-    w, l = e['w'], (e.get('hit') or {}).get('label') or {}; g = w.get('genres') or ''; g = g if isinstance(g, str) else ', '.join(map(str, g)); s = str(w.get('series') or '')
     return 'classics' in g.lower() and S.modern_book(((e.get('years') or {}).get('book') or {}).get('y')) or bool(re.search(RE_ASIDE.pattern[:-1] + r'(?:#|$)', s)) or not s and bool(l.get('series') and any(p.get('series') for p in e['hit'].get('aud') or []))
 
 
