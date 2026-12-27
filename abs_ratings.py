@@ -4301,7 +4301,7 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
         updates = guard867(key, updates, old_meta or {}, title, source)
         if not updates and tags is None: return source != 'folder_number'  # F1500: the folder ('11 - The Lost Stories') names another book's number: not written, and no 'number set' in the log of every run
     if key in TO.STATE and updates.get('description') and not (updates := TO.guard(sys.modules[__name__], key, updates, old_meta or {}, source)) and tags is None: return True  # F2630
-    if key in SP.STATE and not (updates := SP.guard(sys.modules[__name__], key, updates, old_meta or {}, source)) and tags is None: return True  # F1610
+    if (key in SP.STATE or updates.get('series')) and not (updates := SP.guard(sys.modules[__name__], key, updates, old_meta or {}, source)) and tags is None: return True  # F1610
     if not str(source).startswith(('applied:', 'manual', 'review', 'book_page')):
         if TYPO1403 and isinstance(updates.get('authors'), list) and source != 'author_typo1403':  # F1403: the folder's / Audible's misspelling does not come back over the right name
             n_ = lambda x: str((x.get('name') if isinstance(x, dict) else x) or ''); old_ = [n_(x) for x in (old_meta or {}).get('authors') or []]
@@ -8805,6 +8805,8 @@ def _match_author(abs_authors, web_author, fold=fold_accents):
             if len(a_list) >= 2 and len(w_list) >= 2 and a_list[-1] == w_list[-1] and a_list[0] != w_list[0] and (
                     (len(a_list[0]) == 1 and w_list[0].startswith(a_list[0])) or (len(w_list[0]) == 1 and a_list[0].startswith(w_list[0]))):
                 return True  # 'R. Rowe' = 'Rob Rowe' (initial + same last name; other evidence still has to confirm)
+            if len(a_list) == len(w_list) == 2 and a_list[0] == w_list[0] and len(a_list[0]) >= 3 and sorted((min(len(a_list[1]), 2), min(len(w_list[1]), 2))) == [1, 2] and a_list[1][0] == w_list[1][0] and not {a_list[1], w_list[1]} & _NAME_SUFFIX_TOK:
+                return True  # F2859: 'Lars M.' = 'Lars Machm\u00fcller', the same the other way round
     return False
 
 def find_rating_recursive(obj):
@@ -12121,6 +12123,7 @@ def hc_acceptable(targets, authors, book, min_score, abs_series=(), extra_names=
         hm_ = normalize_title_text(html_lib.unescape(str(book['title']).split(':')[0]))
         if hm_ and any(':' not in str(t or '') and normalize_title_text(t) == hm_ for t in targets) and hm_ not in {normalize_title_text(str(n or '')) for n in [*(n for n, _ in abs_series or ()), (fs.get('series') or {}).get('name')] if n}: score = max(score, 0.9)
     if pure and authors and score < min_score and HC_CTX.get('lang') != 'German' and FP.main_rest2111(targets, book.get('title'), abs_series or HC_CTX.get('series2110') or (), (fs.get('series') or {}).get('name') or ''): score = 0.9  # F2111
+    if pure and authors and score < min_score and FP.behind2851(targets, book.get('title'), [(fs.get('series') or {}).get('name'), *(n_ for n_, *_ in abs_series or ())]): score = 0.9  # F2851
     if pure and authors and score < min_score and stories_title1102(targets, book, abs_series): score = 0.9  # F1102
     if not HC_CTX.get('ebook') and (veto_ := hc_veto762(targets, book, abs_series, extra_names)): return False, score, veto_  # F762
     # Series numbers often differ between ABS and Hardcover (reading order, part/volume schemes), so a different
@@ -12235,7 +12238,8 @@ def hc_other_work(targets, book, abs_series=()):
     tn = [t for t in dict.fromkeys(normalize_title_text(x) for t in targets or [] if t for x in (t, clean_title(t))) if t]
     if not hn or not tn or hn in tn: return ''
     if (m := RE_HC_SPINOFF.search(h)) and not any(RE_HC_SPINOFF.search(str(t or '')) for t in targets or []):
-        return f"spin-off ('{m.group(0)}')"
+        head_, _, tail_ = h.partition(':')  # F2855 ('Wicked Ways: An Iron Kingdoms Chronicles Anthology'): the line behind our whole title says what kind of book it is
+        if not (m.group(0).lower() == 'anthology' and re.fullmatch(r"(?i)\s*an?\s+[^:]*\banthology\s*", tail_) and normalize_title_text(head_) in tn): return f"spin-off ('{m.group(0)}')"
     nz = lambda xs: {str(float(x)).rstrip('0').rstrip('.') for x in xs if re.fullmatch(r'\d+(\.\d+)?', str(x)) and float(x) < 1000}
     h_n = nz(extract_volume(h))
     base = lambda s: re.sub(r'\s+', ' ', re.sub(r'\d+', ' ', s)).strip()
@@ -12671,6 +12675,7 @@ def year690(iid, key, title, meta, tags, titles, authors, aud_year, hc_year, wri
         elif FK.before_series2073(a2072_[0], cur_, *a2072_[1:], p2072_, aud_year, series_neighbour_years(key.split('_', 1)[0], key, (meta or {}).get('series'))[0]):
             with IO_LOCK: UNCLEAR840.add(key)
             log_(f"        ℹ️ First publication unclear (Hardcover's {hc_year} lies before the volume in front of it, one or two editions are all it has) - the year {cur_} stays"); return False
+    if not y_ and src_ != 'unclear840' and key.split('_', 1)[0] not in LIBRARY_IDS and not hc_weak and (y_ := YS.reprint2854(cur_, hc_year, (HC_CACHE.get(key) or {}).get('ey'), e_)): src_, why_ = 'year_hc_ol', f"Open Library's {y_}, Hardcover has {hc_year}; {cur_} is only the file's"  # F2854
     if not y_:
         if 'wd' in e_: log_(f"        ℹ️ First publication: {why_} - Hardcover / Audible decide")
         return False

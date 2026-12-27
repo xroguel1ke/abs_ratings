@@ -250,3 +250,51 @@ def plan2410(rows, same, key, fixed, dropped=lambda k, n: False):
         miss = sorted({works[w][0]['t'] for w in works if w not in g and ours[w] and who(w) & kin and named(w)})
         if miss and len(miss) <= 2 * len(beside): lines_.append(f"'{name}' stands beside another series on {len(beside)} books, not on {len(miss)} that seem to belong to it: {', '.join(miss[:6])}{' ...' if len(miss) > 6 else ''}")
     return out, sorted(lines_)
+
+
+# F2862 (owner's decision 2026-12-27): one main row over all works of a world whose sources only count its parts. name, author, {part: (what is added to its number, its last volume or None)}: 'Memory, Sorrow & Thorn' #4 is a half of the third book in another edition, not the fourth place. The e-book files of 'The Witchwood Crown' and 'Empire of Grass' said 'Osten Ard Saga' #4 and #5 and
+# volumes 1-3 are the first trilogy: the second part counts on by three, 0.5 = 3.5. A work that stands in no part (the prequels, where the sources give 0, 0.6, 0.75, 2.5, 3.75) has its place there without a number.
+WHOLE2862 = [('Osten Ard', 'tad williams', {'Memory, Sorrow & Thorn': (0, 3), 'The Last King of Osten Ard': (3, None)})]
+
+
+OURS2862 = ('manual:series-fix', 'manual:fl10-r2-20261208')  # our own batches in the journal, no value of the owner's
+
+
+def held2862(A, E, k): return E.left_alone915(k) and str((A.journal_last(k, 'series') or {}).get('source') or '') not in OURS2862
+
+
+def whole2862(r, ser):
+    """r: a row of series_proofs.rows_of(); ser: its series as the other rules want them -> the series with the main row first, or None. A volume that has only the main row gets its part from Hardcover, by a whole number only (0.75 is how it squeezes a prequel in). English books only."""
+    if r['w'][2] != 'english': return None
+    f = lambda n: ' '.join(w for w in core(n).split() if w != 'and')
+    for name, who, parts in WHOLE2862:
+        if not any(''.join(_W(a)) == who.replace(' ', '') for a in r['au']) or not any(f(n) in {f(x) for x in (name, *parts)} for n, _ in ser): continue
+        part = lambda n: next((p for p in parts if f(p) == f(n)), None); rest = [(n, q) for n, q in ser if f(n) != f(name)]
+        if not any(part(n) for n, _ in rest):
+            hc = {(part(n), number(q)) for n, q in [*r['hc'], *(r.get('l') or ())] if part(n) and RE_INT.fullmatch(number(q) or '')}
+            if len(hc) == 1: rest = [next(iter(hc)), *rest]
+        on = next(((parts[part(n)], q) for n, q in rest if part(n)), None); q = ''
+        if on and re.fullmatch(r'\d+(?:\.\d+)?', on[1] or '') and not (on[0][1] and float(on[1]) > on[0][1]): q = f'{float(on[1]) + on[0][0]:g}'
+        return [(name, q), *rest]
+    return None
+
+
+def guard2862(A, E, k, up, old):
+    """The same for what any other step writes: a new volume stands right with its first write, the folder's number ('01 - The Splintered Sun', '02.5 - Brothers of the Wind') does not come back."""
+    s = up.get('series')
+    if not k or not isinstance(s, list) or not s or not all(isinstance(x, dict) for x in s) or str(k).split('_', 1)[0] not in (*A.LIBRARY_IDS, *A.EBOOK_LIBRARY_IDS): return up
+    au = up.get('authors') or old.get('authors') or E.author_list732(old.get('authorName')) or []; ser, was = ([(str(x.get('name') or ''), E.num(x.get('sequence')) or '') for x in L or () if isinstance(x, dict)] for L in (s, old.get('series')))
+    f = lambda n: ' '.join(w for w in core(n).split() if w != 'and'); parts = {f(p) for w in WHOLE2862 for p in w[2]}; r = {'au': [str((a.get('name') if isinstance(a, dict) else a) or '') for a in au], 'w': ('', '', E.lang_of(up.get('language') or old.get('language'))), 'hc': ()}
+    if whole2862(r, ser) and not any(f(n) in parts and q for n, q in ser) and (had := [(n, q) for n, q in was if f(n) in parts and q]):  # a list with the main row alone ('Osten Ard' #4), or the part without its number, says nothing against the place the book has
+        ser = [*had, *((n, q) for n, q in ser if f(n) not in parts)]
+    got = whole2862(r, ser)
+    if not got or got == [(str(x.get('name') or ''), E.num(x.get('sequence')) or '') for x in s] or held2862(A, E, k): return up
+    new = [{**next((x for x in s if x.get('name') == n), {'name': n}), 'sequence': q or None} for n, q in got]; low = lambda L: [(str(x.get('name')).lower(), E.num(x.get('sequence')) or '') for x in L or [] if isinstance(x, dict)]
+    return {f: v for f, v in up.items() if f != 'series'} if low(new) == low(old.get('series')) else {**up, 'series': new}
+
+
+def page2861(q, own, online, hc, taken):
+    """F2861 ('Stormbringer', the single novel, 'Book Sixth of the Elric Saga'): the book's own page and Audible's list of the series name one and the same number, ours is another one. q: ours, own: the page's, online: {numbers Audible's lists give this title of this author}, hc: Hardcover's,
+    taken(number): another work here has the place. Hardcover's record is that of a collected edition ('4, 9, 5, 6') when another work here stands on its number; else it speaks, too. -> the number or ''"""
+    if not own or online != {own} or q == own or not RE_INT.fullmatch(own) or taken(own): return ''
+    return own if hc in ('', own) or taken(hc) else ''

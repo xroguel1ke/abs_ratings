@@ -24,7 +24,7 @@ def test_the_library_shows_how_a_row_counts():
 
 def test_only_the_author_or_the_kind_beside_the_name():
     for n in ("Ann Author's Tarn Hill", 'Detective Tarn Hill', 'Tarn Hill Thrillers', "Tarn Hill's Saga"): assert fix(n, '5', 'Tarn Hill') == [('Tarn Hill', '5')], n
-    for n in ('Adventures of Tarn Hill', 'The Tarn Hill Novellas', 'Heritage of Tarn Hill', 'Tarn Hill: The Wizards', "Bo Else's Tarn Hill"): assert fix(n, '5', 'Tarn Hill') == [('Tarn Hill', '')], n
+    for n in ('Adventures of Tarn Hill', 'The Tarn Hill Novellas', 'Heritage of Tarn Hill', 'Tarn Hill: The Wizards', "Bo Else's Tarn Hill", 'New Tarn Hill', 'Tarn Hill Stories', 'Tarn Hill: New Tales', 'The Tarn Hill Adventures'): assert fix(n, '5', 'Tarn Hill') == [('Tarn Hill', '')], n
 
 
 def test_what_the_sources_say_is_read_from_the_listing(monkeypatch):

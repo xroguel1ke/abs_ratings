@@ -298,6 +298,17 @@ def main_rest2111(titles, title, series, hc_series=''):
     return False
 
 
+def behind2851(titles, title, series=()):
+    """F2851 ('Guardians of the Galaxy: Rocket Raccoon & Groot Steal the Galaxy!' for 'Rocket Raccoon and Groot Steal the Galaxy!', title score 0.73): behind the first colon of the source's title stands our whole title, four words or more, '&' = 'and'. The caller has checked the author.
+    In front stands a known franchise or the name of the book's series, and the title is no series itself: 'The Slime Diaries: That Time I Got Reincarnated as a Slime, Vol. 2', 'How to Get Married: The School of Life' are other books (5 of 33 pairs in the kept answers)."""
+    import html
+    n = lambda t: ' '.join(re.findall(r'[^\W_]+', re.sub(r'[\u2019\']', '', html.unescape(str(t or '')).replace('&', ' and ')).lower())); h, c, x = str(title or '').partition(':')
+    if not c or len(n(x).split()) < 4 or not any(n(t) == n(x) for t in titles or [] if t): return False
+    import abs_series as Q, final_check as F
+    rows = {n(re.sub(r'(?i)^(?:the|der|die|das)\s+', '', str(s))) for s in series or [] if s}; h_, x_ = (n(re.sub(r'(?i)^(?:the|der|die|das)\s+', '', y.strip())) for y in (h, x))
+    return not any(f' {r} ' in f' {x_} ' or f' {x_} ' in f' {r} ' for r in rows if r) and (h_ in rows or F.brand2850(h) or n(h) in Q._FRANCH810 or bool(Q.franchise_series692(h)))
+
+
 def titled2110(head, lib=None):
     """A volume of the library's series <head> is called like the series ('Jane Eyre', 'The Wandering Inn')."""
     A = FR.mod(); b = ' '.join(_bare(head))

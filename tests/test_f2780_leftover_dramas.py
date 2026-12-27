@@ -126,4 +126,4 @@ def test_one_author_with_and_without_his_middle_initial(w, hc):
     assert not f('John A. Smith', 'John B. Smith') and not f('J. R. Ward', 'J. Ward') and not f('Mary Ann Quill', 'Mary Quill') and not f('John A. Smith', 'Joan Smith') and not f('', '')
     w.prods = [prod('1648791883', 'I Travel By Hill [Dramatized Adaptation]', 182, authors=('Ada Quill',), rel='2020-10-28', c='(P)2014 Graphic Audio, LLC')]
     drama(w, 'I Travel By Hill [Dramatized Adaptation]'); w.its['a']['media']['metadata'].update(authors=[{'name': 'Ada R. Quill'}], asin='1648791883'); w.its['a']['media']['duration'] = 181 * 60; w.its['a']['relPath'] = w.its['a']['path'] = 'Ada R. Quill/I Travel By Hill [Dramatized Adaptation] {Full Cast}'
-    w.run(); m = w.m('a'); assert m['title'] == 'I Travel By Hill' and m['publisher'] == 'GraphicAudio' and m['publishedYear'] == '2014' and [a['name'] for a in m['authors']] == ['Ada R. Quill']
+    w.run(); m = w.m('a'); assert m['title'] == 'I Travel by Hill' and m['publisher'] == 'GraphicAudio' and m['publishedYear'] == '2014' and [a['name'] for a in m['authors']] == ['Ada R. Quill']

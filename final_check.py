@@ -125,6 +125,24 @@ RE_NAMED2744 = re.compile(r'(?i)([^()\[\]:;/]+?)[.,]\s+(?:book|volume|vol\.?|ban
 RE_NONAME2744 = re.compile(r'(?i)^(?:an?|eine?|and|und)\s|\blit ?rpg\b|\w(?:geschichten|serie|reihe|roman|romane)\b|\b(?:guide|experiences|collection|edition|ausgabe|saga|academy|chroni(?:cles?|ken?)|trilog(?:y|ie)|duolog(?:y|ie)|series|cycle|zyklus|files|legends|universe|universum)\b')  # review of 292: 'The Iron Druid Chronicles, Book 2' names a row
 
 
+# F2850: names of franchises and characters: many authors write books called 'Batman: ...' (counted over the kept answers), the name alone is never the title
+BRANDS2850 = frozenset(' '.join(words(x)) for x in ('Batman', 'Superman', 'Wonder Woman', 'Spider-Man', 'Spider Man', 'X-Men', 'The Avengers', 'Avengers', 'New Avengers', 'Iron Man', 'Captain America', 'Captain Marvel', 'Wolverine', 'Deadpool', 'Daredevil', 'Black Panther',
+                       'Black Widow', 'Ant-Man', 'Doctor Strange', 'Fantastic Four', 'Guardians of the Galaxy', 'The Incredible Hulk', 'Harley Quinn', 'Justice League', 'Justice League of America', 'Teen Titans', 'Green Lantern', 'Green Arrow', 'The Flash', 'Hellboy', 'Judge Dredd', 'Red Sonja',
+                       'Buffy the Vampire Slayer', 'Stranger Things', 'Tomb Raider', 'Pirates of the Caribbean', 'Assassin\'s Creed', 'World of Warcraft', 'Warcraft', 'StarCraft', 'Diablo', 'Mass Effect', 'Dragon Age', 'Resident Evil', 'The Walking Dead', 'Planet of the Apes', 'Teenage Mutant Ninja Turtles'))
+
+
+def brand2850(name): return ' '.join(words(name)) in BRANDS2850
+
+
+def bare_brand2850(b):
+    """F2850 ('Batman' - 'The Stone King', the check's own split): the title is only the franchise or its hero, the subtitle is the book, and a source writes both as the title: they belong together again."""
+    if b.sub and b.brand(b.t) and not RE_VOL.search(b.sub) and any(same(x['t'], f'{b.t}: {b.sub}') for x in b.out): return 'title+subtitle', (f'{b.t}: {b.sub}', ''), 'the title was only the franchise, the source has the book behind it'
+    return None
+
+
+RE_LINE2850 = re.compile(r"(?i)(?:an?|or|how|why|what|when|ein|eine|oder|wie|warum)\s")
+
+
 def title_names_nothing(b):
     """F2660 ('An Kyle Achilles' beside Hardcover's and the folder's 'Pushing Brilliance'; 'The Molly Murphy Band 3'; 'Civil War' #6 for 'Civil War: Fantastic Four'): the title says no more than its series and no source has it.
     Right is the one two witnesses share; or a source's that goes on behind ours, when this is not volume 1 and the source counts it the same."""
@@ -235,8 +253,9 @@ def title_tail(b):
         if listed and (same(head, b.folder.get('t')) or any(same(head, x['t']) for x in b.out)): return 'title+subtitle', (head, b.sub or rest), 'a list of contents behind the title'
         split = [x for x in b.out if same(rest, x['sub']) and (same(head, x['t']) or same(head, _short(x)))]  # F2745: Hardcover writes 'T: S' and S beside it
         whole = [x for x in b.out if same(x['t'], b.t) and not same(rest, x['sub']) and not (x['sub'] and key(re.sub(r'\s*#?\d+$', '', x['sub'])) in {key(n) for n, _ in b.ser})]  # its own line is only the series ('Race and Ethnicity in the American West Series #1'): it had no other place for the subtitle
+        # F2850 ('Batman: The Stone King'): a franchise or its hero is never cut free, and a short line that is no 'A ...' / 'How ...' may be a novel's own name: then a source must have the head alone
         # review of 292: the one source with 'T: S' and S is no witness when S tells the volumes apart ('World of Warcraft: Sylvanas', "Carl Weber's Kingpins: Miami"), when T is the author ('Trish Hinde: Not My Fault') or a quotation mark opens there ('"Brasilien: Sagen, ..."')
-        alone = any(same(head, x['t']) for x in b.out) or len(words(rest)) > 2 and not any(f(head) for f in (b.brand, b.line, b.world)) and not any(words(head) == words(a) for a in b.au) and head.count('"') % 2 == 0 and head.count('„') == head.count('“')
+        alone = not b.brand(head) and any(same(head, x['t']) for x in b.out) or len(words(rest)) > 2 and (len(words(rest)) > 4 or bool(RE_LINE2850.match(rest)) or factual(b, '')) and not any(f(head) for f in (b.brand, b.line, b.world)) and not any(words(head) == words(a) for a in b.au) and head.count('"') % 2 == 0 and head.count('„') == head.count('“')
         if not listed and split and not whole and alone and not b.begins(head): return 'title+subtitle', (head, b.sub or (rest if re.search(r"['’]", rest) and not re.search(r"['’]", split[0]['sub']) else split[0]['sub'])), 'the subtitle hung on the title'
     return None
 
@@ -724,6 +743,15 @@ def title_case(b):
 SMALL2748 = frozenset('of the and to in an a for on at by or'.split())
 
 
+def title_hyphen(b):
+    """F2856 ('The Raven Haired Rogue'): Hardcover writes this very title with a hyphen between a noun and its '-ed' word in front of another word ('Raven-Haired Rogue', 'One-Eyed King'). Only there: 'Commander in Chief', 'Wolf-Speaker' are a matter of taste."""
+    if b.lang != 'english' or '-' in b.t: return None
+    for x in b.out:
+        for t in (str(x['t']), str(x['t']).split(': ')[0]):
+            if x['by'] == 'hardcover' and t.replace('-', ' ') == b.t and re.search(r'\b[A-Z][a-z]+-[A-Z][a-z]+ed [A-Z]', t) and all(re.fullmatch(r'[A-Z][a-z]+-[A-Z][a-z]+ed', w) for w in t.split() if '-' in w): return 'title', t, "the source writes the compound word with its hyphen"
+    return None
+
+
 def subtitle_small(b):
     """F2748 ('A Brief History Of The Twenty First Century'): an English subtitle with every small word large gets them small, as a title (F795). Not one that has a small word right, a name of its own ('and The Man Who Was Thursday') or an 'A' that begins a second line."""
     w = b.sub.split(' ')
@@ -766,6 +794,7 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2706', 'title', 'do the brackets behind it only repeat the series row?', own_brackets),
     ('F2699', 'title', 'does a franchise or the series stand in brackets behind it?', world_behind),
     ('F2694', 'title', 'do sentences of the cover hang on it?', title_sentences),
+    ('F2850', 'title', 'is it only a franchise, and the book stands in the subtitle?', bare_brand2850),
     ('F2660', 'title', 'does the title say more than its series?', title_names_nothing),
     ('F2661', 'title', 'does any source, the file or the folder have this title?', title_known),
     ('F2662', 'title', 'does a subtitle or a list of contents hang on it?', title_tail),
@@ -802,6 +831,7 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2751', 'title', 'does the kind of recording or the season stand behind it?', title_form),
     ('F2754', 'title', 'does a line, its own subtitle or the author hang on it?', title_behind),
     ('F2747', 'title', 'is a main word of an English title small?', title_case),
+    ('F2856', 'title', 'does a compound word lack its hyphen?', title_hyphen),
     ('F2748', 'subtitle', 'are the small words of an English line large?', subtitle_small),
     ('F2839', 'subtitle', "is it only the name of a publisher's row of editions?", subtitle_editions),
     ('F2838', 'subtitle', 'does the line begin small?', subtitle_start),
@@ -939,7 +969,7 @@ def book(A, E, Q, k, it, at, who):
                 shelf=lambda n: sum(z != k for z, _ in at.get(key(n), ())), counted=lambda n: 2 * sum(bool(q) for z, q in at.get(key(n), ()) if z != k) >= sum(z != k for z, _ in at.get(key(n), ())),
                 alike=lambda: any(z != k for z in at.get(('alike', me, words(m.get('subtitle'))), ())),
                 genres=[str(g) for g in m.get('genres') or []], nf=A.library_nonfiction1103(l_), ebook=l_ not in A.LIBRARY_IDS, known=lambda n: next((x for x, _ in at.get(('name', key(n)), collections.Counter()).most_common(1)), ''), refused=lambda line: bool(A.sub_dropped672(k, line)),
-                brand=lambda n: bool(A.franchise_head677(n)) and words(n) != words('sherlock holmes'), writers=lambda n: len({a for z, a in at.get(('by', key(n)), ()) if z != k}), writes=lambda n, x: any(z != k and a == words(x) for z, a in at.get(('by', key(n)), ())),
+                brand=lambda n: bool(A.franchise_head677(n) or brand2850(n)) and words(n) != words('sherlock holmes'), writers=lambda n: len({a for z, a in at.get(('by', key(n)), ()) if z != k}), writes=lambda n, x: any(z != k and a == words(x) for z, a in at.get(('by', key(n)), ())),
                 places=lambda n, x: {q for z, q in at.get(('at', key(n), bare(x)), ()) if z != k},
                 cast=lambda n: list({z: {a for y, a in at.get(('by', key(n)), ()) if y == z} for z, _ in at.get(('by', key(n)), ()) if z != k}.values()), draws=lambda n: drawer(A, E, k, n, at), writer=lambda n: writer_known(A, n),
                 begins=lambda t: any(z != k for z in at.get(('begins', words(t)), ())),

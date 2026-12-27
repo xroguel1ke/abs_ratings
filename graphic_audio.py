@@ -24,7 +24,7 @@ NAME, SUB = 'GraphicAudio', 'Dramatized Adaptation'
 YEAR_SHOWN = (os.getenv('GRAPHIC_AUDIO_YEAR') or os.getenv('AUDIOBOOK_YEAR') or 'audio').strip().lower()
 _NUM = {w: str(i) for i, w in enumerate('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split())}
 RE_PART = re.compile(r'(?i)[\s,:–-]*[(\[]?\s*(?:part\s+)?(\d{1,2})\s+of\s+(\d{1,2})\s*[)\]]?\s*$')
-RE_FORM = re.compile(r'(?i)\s*[(\[{]\s*dramati[sz]ed\s*[)\]}]|[\s:,–-]*[(\[]?\s*(?:a\s+)?(?:dramati[sz]ed\s+adaptation|graphic\s*audio(?:,?\s*llc\.?)?|full[- ]cast(?:\s+edition)?(?!\s+\w)|unabridged|mp3 cd)\s*[)\]]?')
+RE_FORM = re.compile(r'(?i)\s*[(\[{]\s*(?:dramati[sz]ed|binaural(?:\s+(?:audio|edition|version))?)\s*[)\]}]|[\s:,–-]*[(\[]?\s*(?:a\s+)?(?:dramati[sz]ed\s+adaptation|graphic\s*audio(?:,?\s*llc\.?)?|full[- ]cast(?:\s+edition)?(?!\s+\w)|unabridged|mp3 cd)\s*[)\]]?')
 RE_SERNO = re.compile(r'\s*[(\[][^()\[\]]{2,80}?,?\s*#\s*\d+(?:\.\d+)?(?:\s*[-–]\s*\d+)?[)\]]\s*$')  # F2463: 'The Wind in the Willows (The Wind in the Willows #1) (Unabridged)', the tag of a download
 RE_EDITION = re.compile(r"(?i)(?:\s*[:,–(\[-]\s*(?:[\w’'-]+ ){1,5}|\s+\w+ anniversary (?:[\w’'-]+ ){0,2})edition\s*[)\]]?\s*$")  # any edition the publisher names behind the title ('Tenth Anniversary Author's Definitive Edition'): another production, kept in the subtitle
 RE_LINE = re.compile(r'(?i)\s*:\s*(?:an?|the)\s+[\w\'’ ]{2,40}\s(?:novel|adventure|story|novella)\s*$')  # 'Tress of the Emerald Sea: A Cosmere Novel'
@@ -1230,7 +1230,9 @@ def house_rows2733(b, hit):
     Comics are proud to present'). 'Detective Comics', 'Action Comics' are rows. -> the series that stay, else None"""
     says = {key(m[1]) for q in hit.get('pages') or [] if (m := re.search(r'(?i)graphic\s*audio\W*\s+and\s+(.{3,40}?)\s+(?:are|is) proud to present', re.sub(r'<[^>]+>', ' ', str(q.get('text') or ''))))}
     rows = {key(line(x['title'])) for p in hit.get('aud') or [] for x in p.get('series') or [] if x.get('title')}  # review: 'Titan', 'Vault', 'The Hill Press' may be a row: what Audible has as one stays
-    ok = [(s, q) for s, q in b['series'] if q or key(s) not in says and (key(line(s)) in rows or not RE_HOUSE2733.fullmatch(s.strip()))]
+    # F2852 ('Megalodon in Paradise' in the series 'Hunter Shea Adaptation', the file's genre tag): the author's name with 'Adaptation' behind it is no row; Audible's own rows stay
+    by_ = lambda s: any(re.fullmatch(rf'(?i){re.escape(a)}(?:[\'\u2019]s?)?\s+(?:dramati[sz]ed\s+)?(?:adaptations?|dramati[sz]ations?)', y.strip()) for y in (s, line(s)) for a in [*b['authors'], *(a for p in hit.get('pages') or [] for a in p.get('authors') or [])] if a) and key(line(s)) not in rows
+    ok = [(s, q) for s, q in b['series'] if not by_(s) and (q or key(s) not in says and (key(line(s)) in rows or not RE_HOUSE2733.fullmatch(s.strip())))]
     return None if len(ok) == len(b['series']) else [{'name': s, 'sequence': q or None} for s, q in ok]
 
 
@@ -1329,6 +1331,7 @@ def want(A, S, b, hit, w, ys, st, row=''):
         for a in b['authors']: t = t[len(a) + 3:] if t.lower().startswith(a.lower() + ' - ') else t
         if not w: t = small(t, *(bare(p['title'])[0] for p in au), b.get('folder'), b['title'])
         if not w: t = own_writing2735(t, hit)
+        if not w and (t_ := S.small_words795(t)) != t and all(x == y or x != 'The' for x, y in zip(t.split(' '), t_.split(' '))): t = t_  # F2852 ('Megalodon In Paradise'): what spelling_pass790 does later; its 'The' needs the library
         put('title', t + (f", Part {hit['part']} of {hit['of']}" if hit['part'] else ''), lib if w else 'publisher'); put('subtitle', f'{ed}, {SUB}' if ed else SUB, 'form')
         put('publisher', NAME, 'publisher')
     elif w: put('title', w['title'], lib); put('subtitle', w['sub'] if w.get('same') and not b['sub'] else '', lib); put('publisher', w['publisher'] if w.get('same') else '', lib)
@@ -1425,7 +1428,7 @@ def changes(A, b, m, locks, v, last, manual=()):
     for f, x in v.items():
         if f in ('description', 'cover') or LOCK.get(f, 'lock_' + f) in locks or f in manual or mine(b, m, f, last, A): continue
         cur = m.get(f)
-        if A.listing_value(f, cur) != A.listing_value(f, x) or f == 'title' and str(cur).isupper() and cur != x: out[f] = [{'name': n} for n in x] if f == 'authors' else x
+        if A.listing_value(f, cur) != A.listing_value(f, x) or f == 'title' and cur != x and (str(cur).isupper() or str(cur).lower() == str(x).lower() and __import__('abs_series').small_words795(cur) == x): out[f] = [{'name': n} for n in x] if f == 'authors' else x
     return out
 
 

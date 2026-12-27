@@ -314,13 +314,31 @@ def back(ser, e):
     return out + [x for k, x in was.items() if k not in now and k not in here]
 
 
+def bare_(n): return re.sub(r'^the\s+', '', str(n or '').strip().lower())
+
+
+def current(e, names):
+    """F2863 ('Stormbringer', 'Elric Saga' #6): F2800 / F2845 rename a whole row ('The Elric Saga'); the entries made before keep the old name, so the number they settled was no longer held. The entry with the names the book has now. names: its series today."""
+    here = {str(n).lower() for n in names if n}; to = {}
+    for n in {str(x[0]) for f in ('was', 'now') for x in e.get(f, ())} | {str(x) for x in (*e.get('sub', ()), *(e.get('ren') or {}).values())}:
+        hit = {x for x in names if x and bare_(x) == bare_(n)}
+        if n.lower() not in here and len(hit) == 1: to[n] = next(iter(hit))
+    if not to: return e
+    return {**e, **{f: [[to.get(n, n), q] for n, q in e[f]] for f in ('was', 'now') if f in e}, **({'sub': [to.get(n, n) for n in e['sub']]} if e.get('sub') else {}), **({'ren': {a: to.get(b, b) for a, b in e['ren'].items()}} if e.get('ren') else {})}
+
+
 def guard(A, key, up, old, source=''):
     """What run() settled is not written back by a source; your own values (OWN) always count. -> updates"""
+    if not str(source).startswith((*OWN, SOURCE)): up = __import__('series_places').guard2862(A, __import__('ebook_meta'), key, up, old)
     e = STATE.get(key)
     if not e or str(source).startswith((*OWN, SOURCE)): return up
     from ebook_meta import fold, num, same_series859
     if fold(up.get('title') or old.get('title') or e['t']) != e['t']: return up  # another book in this entry now
     if isinstance(up.get('series'), list) and 'now' in e:
+        e = current(e, [x.get('name') for x in old.get('series') or () if isinstance(x, dict)] or [x.get('name') for x in up['series'] if isinstance(x, dict)])
+        # a source that still writes the row without its article ('Elric Saga' #2) means the same row
+        have = {bare_(n): n for n, _ in e['now']}; own_ = {n.lower() for n, _ in (*e['now'], *e['was'])}; up_ = [{**{y: z for y, z in x.items() if y != 'id'}, 'name': have[bare_(x.get('name'))]} if isinstance(x, dict) and str(x.get('name') or '').lower() not in own_ and bare_(x.get('name')) in have else x for x in up['series']]
+        if up_ != up['series']: up = {**up, 'series': up_}
         low = lambda x: str(x.get('name') or '').lower(); seq = lambda x: plain(num, x.get('sequence')); ren = {str(a).lower(): b for a, b in (e.get('ren') or {}).items()}; ent = lambda L: sorted((low(x), seq(x)) for x in L or [] if isinstance(x, dict)); s = []
         now = {n.lower(): q for n, q in e['now']}; gone = [n for n, _ in e['was'] if n.lower() not in now]; nr = {n.lower(): q for n, q in e['was'] if now.get(n.lower(), q) != q}
         for x in up['series']:
@@ -411,11 +429,41 @@ def ask2410(A, E, rows, only, dry):
         if h in got: rows[k]['l'] = [(str(n), E.num(q)) for n, q in got[h][1]]
 
 
+def pages2861(A, E, books, aud, rows, p):
+    """F2861: the e-books whose own first pages count them otherwise than the row here ('Book Sixth of the Elric Saga'), and Audible's kept list has this title of this author with that number. No request. Only for them the kept pages are opened. -> {book: (series, number)}"""
+    P24, C = __import__('series_places'), __import__('ebook_content'); said, held, out = collections.defaultdict(set), collections.defaultdict(set), {}
+    for r in rows.values(): r['pg'] = None
+    lists = A._members_file_cache()
+    for c in lists.values() if isinstance(lists, dict) else ():
+        for m in (c.get('members') if isinstance(c, dict) else None) or ():
+            if m.get('title') and m.get('author') and (q := E.num(m.get('num'))): said[(E.fold(m['title']), A.name_key(str(m['author']).split(',')[0]), E.lang_of(m.get('language')))].add(q)
+    if not said: return out
+    for k, *_ in books:
+        if k not in aud:
+            for n, q in (p.get(k) or rows[k])['ser']: held[(E.fold(n), q)].add(rows[k]['w'])
+    kept = None
+    for k, l_, it, m, _ in books:
+        r = rows[k]; ser = [(n, q) for n, q in (p.get(k) or r)['ser']]
+        if k in aud or len(ser) != 1 or not r['au'] or E.left_alone915(k): continue
+        (n, q), = ser; on = said.get((r['w'][0], r['au'][0], r['w'][2])); hc = {b for a, b in r['hc'] if b and E.same_series859(a, n)}
+        if not on: continue  # Audible's list is not here now: a proof that was written stays
+        if len(on) != 1 or len(hc) > 1 or not P24.page2861(q, *on, on, next(iter(hc), ''), lambda z: bool(held[(E.fold(n), z)] - {r['w']})): r['pg'] = 'other'; continue  # they say otherwise now: the entry goes
+        if kept is None: kept = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}
+        if not (dg := (kept.get(k) or {}).get('dg')): continue
+        try: d = C.unpack(dg); own, _ = C.inside_numbers({**d, 'inside': {}}, {'ser': [(n, None)], 't': r['t'], 'sub': r['sub'], 'au': E.author_list732(m.get('authorName'))}) if d else (None, '')
+        except Exception as e: logging.warning(f"   📚 '{r['t']}': its kept pages are not readable ({type(e).__name__}: {e})"); continue
+        if own is not None and E.num(f'{own:g}') in on: out[k] = (n, next(iter(on)))
+        r['pg'] = out.get(k) or 'other'
+    return out
+
+
 def run(A, E, ebooks, audio, dry, st, only=None):
     """All of it over the listing [(library id, item)]. only: the item ids of a quick run (nothing else is written)."""
     Q = __import__('abs_series'); MF = __import__('main_fields'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; A.journal_last('', 'series')
     books = [(f"{l_}_{it['id']}", l_, it, md(it), [(n, plain(E.num, q)) for n, q in A.split_series_name(md(it).get('seriesName') or '', E.lib_series_names732(l_)) if n]) for l_, it in [*audio, *ebooks]]
     aud = {f"{l_}_{it['id']}" for l_, it in audio}; lead = {A.name_key(x) for *_, m, _ in books for x in E.author_list732(m.get('authorName'))[:1]}
+    for k, *_, ser in books:
+        if k in STATE: STATE[k] = current(STATE[k], [n for n, _ in ser])  # F2863
     rows = {r['k']: r for r in rows_of(A, E, books, aud, helpers1783(A, E, [(k, it, m) for k, _, it, m, _ in books if k not in aud], lead))}
     p = plan(list(rows.values()), E.same_series859, E.fold, Q.umbrella_series692)
     heard = sorted({str(x['name']) for a in list(A.SOURCE_STATE.values()) if isinstance(a, dict) and isinstance(a.get('aud'), dict) and isinstance(z := (a['aud'].get('meta_raw') or {}).get('series'), list) for x in z if isinstance(x, dict) and x.get('name')})
@@ -431,10 +479,13 @@ def run(A, E, ebooks, audio, dry, st, only=None):
     alone = {k: p.get(k) for k in more}  # what the other rules say, when the place has to wait
     for k, x in more.items(): o = p.get(k) or {}; p[k] = {**o, **x, 'by': sorted({*o.get('by', ()), *x['by']}), 'why': [*o.get('why', ()), *x['why']]}
     for t in lines if only is None else (): logging.info(f"   📚 {t}")  # F2414: for you to decide, nothing is written
+    for k, (n_, q_) in pages2861(A, E, books, aud, rows, p).items(): o = p.get(k) or {}; p[k] = {**o, 'ser': [(a, q_ if a == n_ else b) for a, b in (o or rows[k])['ser']], 'by': sorted({*o.get('by', ()), 'p:' + k}), 'why': [*o.get('why', ()), f"'{n_}' #{q_}: the book's own page and Audible's list of the series"]}
     W47 = __import__('series_watch')
     for k, r_ in rows.items():  # F2475: an empty number of a Very Short Introduction, from the fixed list
         if (s_ := W47.fill2475(r_, (p.get(k) or r_)['ser'], E.fold)) and not E.left_alone915(k): o = p.get(k) or {}; p[k] = {**o, 'ser': s_, 'by': o.get('by', []), 'why': [*o.get('why', ()), 'the number on the spine of the Very Short Introductions']}
-    lost = lambda x: (r := rows.get(str(x)[2:])) and not r[{'a': 'a', 'h': 'hc', 't': 'ht', 'b': 'fw', 'l': 'l', 'm': 'mem'}.get(str(x)[0], 'nf')]  # the answer is missing now
+    for k, r_ in rows.items():  # F2862, after all others: the owner decided this row, what stood there was ours ('manual:series-fix')
+        if (s_ := P24.whole2862(r_, (p.get(k) or r_)['ser'])) and s_ != list((p.get(k) or r_)['ser']): o = p.get(k) or {}; more.pop(k, None); p[k] = {**o, 'ser': s_, 'by': o.get('by', []), 'why': [*o.get('why', ()), f"'{s_[0][0]}' counts all its parts"], 'whole': True}
+    lost = lambda x: (r := rows.get(str(x)[2:])) and not r[{'a': 'a', 'h': 'hc', 't': 'ht', 'b': 'fw', 'l': 'l', 'm': 'mem', 'p': 'pg'}.get(str(x)[0], 'nf')]  # the answer is missing now
     new = {k: e for k, e in STATE.items() if k not in rows or k in p or e.get('t') == E.fold(rows[k]['t']) and any(map(lost, e.get('by', ())))}  # a book that is not listed keeps its entry
     for k, l_, it, m, ser in books:  # F1801: a second volume turned up - the first one gets the series back that was taken off
         e = STATE.get(k) or {}
@@ -472,7 +523,7 @@ def run(A, E, ebooks, audio, dry, st, only=None):
             only_sub = x.get('sub') and all(y in x['ser'] for y in ser)  # F2410: the series you set by hand stay as they are, the sub-series goes behind them
             if x.get('sub') and any(y[0] in x['sub'] and (not up or 'series' in up) and P24.label_of(m.get('subtitle'), y, next((q for n, q in x['ser'] if n not in x['sub']), '')) for y in x['ser']): up['subtitle'] = ''
             if 'subtitle' in up and MF.held_(A, Q, k, it, 'subtitle'): up.pop('subtitle')
-            if 'series' in up and E.left_alone915(k) and not only_sub or any(MF.held_(A, Q, k, it, f) for f in up): new.pop(k, None); continue  # your value
+            if 'series' in up and E.left_alone915(k) and not only_sub and not (x.get('whole') and not P24.held2862(A, E, k)) or any(MF.held_(A, Q, k, it, f) for f in up): new.pop(k, None); continue  # your value
             if up:
                 f_ = E.full(it['id']); em = f_['media']['metadata']; tags = f_['media'].get('tags')
                 if em.get('title') != m.get('title') or 'series' in up and sorted((s.get('name'), plain(E.num, s.get('sequence'))) for s in em.get('series') or []) != sorted(ser): continue  # changed since the listing

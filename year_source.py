@@ -252,6 +252,14 @@ def wd_year(cands, max_year=None):
     return None, None
 
 
+def reprint2854(cur, hc_year, eys, e):
+    """F2854 ('The Sword and the Flame' 2011: Hardcover 1983, Open Library 1984; 'Batman: The Stone King' 2011: 2001 / 2002), e-books: Wikidata was asked and knows nothing, Hardcover's first year and Open Library's are one year apart and both five years or
+    more before the year here: that one is the file's. Open Library's is taken: where Wikidata knows the book, it is right in 43 of 49 such pairs, Hardcover's earlier one in 2. -> the year or None"""
+    if not isinstance(e.get('wd'), list) or e['wd'] or not re.fullmatch(r'\d{4}', str(cur or '')) or not str(hc_year or '').isdigit(): return None
+    o = (e.get('ol') or {}).get('y') if isinstance(e.get('ol'), dict) else None; ys = [int(y) for y in eys or [] if str(y).isdigit() and int(y) > 1400]
+    return o if o and int(hc_year) == o - 1 and (not ys or min(ys) == int(hc_year)) and int(cur) - o >= 5 else None
+
+
 def ol_doubt2681(title, subtitle, genres, ol):
     """F2681: why Open Library's year ALONE (year_ol697) is no proof for this book, or ''. Its search is asked with the main title and its answers have no subtitle.
     - 'Stephen Hawking' / 'His Life and Work' (2012): the answer 'Stephen Hawking', 1991, is the same author's 'Quest for a Theory of Everything'. A biography called after its subject is told from another one by its subtitle only;

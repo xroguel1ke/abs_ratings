@@ -137,7 +137,7 @@ def test_f1614_audibles_range_of_a_book_of_novellas(lib):
 
 
 def test_f1614_one_volume_of_the_novels(lib):
-    T = 'Memory, Sorrow & Thorn'; lib.add(AU, 'g', 'To Green Angel Tower', ['Tad Williams'], [(T, '3')], asin='B0G', aud={'title_raw': 'To Green Angel Tower', 'subtitle_raw': 'The Osten Ard Novels, Book Three', **says((T, '3 - 4'))}); assert not run(lib)
+    T = 'Memory, Sorrow & Thorn'; lib.add(AU, 'g', 'To Green Angel Tower', ['Tad Williams'], [(T, '3')], asin='B0G', aud={'title_raw': 'To Green Angel Tower', 'subtitle_raw': 'The Osten Ard Novels, Book Three', **says((T, '3 - 4'))}); assert run(lib) == {(f'{AU}_g', 'series'): [('Osten Ard', '3'), (T, '3')]} and not run(lib)  # F2862: the main row in front, the number stays
 
 
 def test_f1614_the_folder_step_keeps_a_range():

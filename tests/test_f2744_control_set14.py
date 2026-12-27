@@ -19,7 +19,7 @@ def ask(t='', ser=(), out=(), raw=None, folder=None, sub='', au=('Some One',), l
 GOOD = [
     (dict(t=GP, ser=[(GP, '2')], out=[src('audible', GP, [(GP, '2')], 'Fallow, Book 2')], folder={'t': GP, 'no': '02', 'ser': GP}), 'F2660', {'title': 'Fallow'}),
     (dict(t=f'Black Gun, Silver Star: {BASS}', ser=[(RACE, '1')], out=[src('audible', f'Black Gun, Silver Star: {BASS}', sub=f'{RACE} Series #1'), src('hardcover', 'Black Gun, Silver Star', sub=BASS)]), 'F2662', {'title': 'Black Gun, Silver Star', 'subtitle': BASS}),
-    (dict(t="Joe DiMaggio: The Hero's Life", out=[src('audible', "Joe DiMaggio: The Hero's Life", sub='The Heros Life')]), 'F2662', {'title': 'Joe DiMaggio', 'subtitle': "The Hero's Life"}),
+    (dict(t="Joe DiMaggio: The Hero's Life", out=[src('audible', "Joe DiMaggio: The Hero's Life", sub='The Heros Life')], genres=['Biographies & Memoirs']), 'F2662', {'title': 'Joe DiMaggio', 'subtitle': "The Hero's Life"}),
     (dict(t='Money: Who Has How Much and Why', out=[src('audible', 'Money: Who Has How Much and Why', sub='Who Has How Much and Why')]), 'F2662', {'title': 'Money', 'subtitle': 'Who Has How Much and Why'}),
     (dict(t=f'The Journal of Ben Uchida: {UCHIDA} ~ 1942', out=[src('hardcover', f'The Journal of Ben Uchida: {UCHIDA} ~ 1942', sub=f'{UCHIDA}, 1942')]), 'F2662', {'title': 'The Journal of Ben Uchida', 'subtitle': f'{UCHIDA}, 1942'}),
     (dict(t='Die New-York-Trilogie', lang='german', sub=WORKS, ser=[(NY, '1')], out=[src('hardcover', f'Die New-York-Trilogie: {WORKS}', [(NY, '1')], WORKS)]), 'F2746', {'series': [(NY, '1-3')]}),
