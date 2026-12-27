@@ -1214,6 +1214,10 @@ def twin_up1092(lid, it, em, am, akey, journal, item=None, lang=None):
     key = f"{lid}_{it['id']}"; names = lambda m: [a.get('name') for a in m.get('authors') or [] if a.get('name')]
     if (off_ := A.authors_off917(akey)) and (au_ := [a for a in am.get('authors') or [] if A.name_key(a.get('name')) not in off_]): am = dict(am, authors=au_)  # F1092: a name our own run took off the audiobook (F917: Sharon Gelman)
     up, notes = ebook_updates(em, am, akey, journal, lid, item)
+    if 'series' in up and (k_ := __import__('twin_rows').kept(A, sys.modules[__name__], __import__('abs_series'), key, akey, em, up['series'])) != up['series']:  # F2686
+        notes.append('the numbered sub-series stays')
+        if {(s['name'], str(s['sequence'] or '')) for s in k_} == {(s.get('name'), str(s.get('sequence') or '')) for s in em.get('series') or []}: up.pop('series')
+        else: up['series'] = k_
     if up.get('genres') and (g_ := genres_kept1092(key, akey, lid, em, am, up['genres'])) != up['genres']:
         notes.append(f"genres kept: {', '.join(x for x in g_ if x not in up['genres']) or '-'}, not taken: {', '.join(x for x in up['genres'] if x not in g_) or '-'}"); up['genres'] = g_
         if g_ == list(em.get('genres') or []): up.pop('genres')
@@ -3674,6 +3678,8 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
             except Exception as e: bad1291_ += 1; logging.warning(f"   📚 Series numbers: failed ({type(e).__name__}: {e})")
         try: place_pass2383([(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)], dry, st)  # behind raw_numbers2205, before the steps that make the e-books follow
         except Exception as e: bad1291_ += 1; logging.warning(f"   📚 Place in the franchise: failed ({type(e).__name__}: {e})")
+        try: __import__('twin_rows').run(A, sys.modules[__name__], [(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)], dry, st)  # F2686
+        except Exception as e: bad1291_ += 1; logging.warning(f"   📚 Numbered sub-series: failed ({type(e).__name__}: {e})")
         try: ebook_numbers863([(l_, i_) for l_ in lib_ids for i_ in items(l_)], [(l_, i_) for l_ in A.LIBRARY_IDS for i_ in items(l_)], dry, st)
         except Exception as e: bad1291_ += 1; logging.warning(f"   📕 Series against Hardcover: failed ({type(e).__name__}: {e})")
         try: sub_series1161([(l_, i_) for l_ in lib_ids for i_ in items(l_)], [(l_, i_) for l_ in A.LIBRARY_IDS for i_ in items(l_)], dry, st, only=set(A.ONLY1105 or ()) if new_only else None)

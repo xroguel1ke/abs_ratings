@@ -509,6 +509,7 @@ def text(A, t, lang='English'):
     return out if len(A._plain_text(out)) >= 100 else ''
 
 
+RE_DREW = re.compile(r'(?i)illustrat|mangaka|colou?rist|pencill?er|\binker|letterer|(?:comics?|comic[- ]book|cartoon) (?:\w+ )?artist|cartoonist')  # F2688, review: the trades of a comic; a namesake who paints says nothing about its writer
 RE_ART, RE_PEN = re.compile(r'(?i)illustrat|painter|artist|designer|mangaka'), re.compile(r'(?i)writer|novelist|author|poet|journalist|screenwriter')
 
 
@@ -779,6 +780,43 @@ def no_adapter(A, b, one, authors):
     ad = {name(m[1]) for m in RE_ADAPTER.finditer(A._plain_text(str(one.get('publisher_summary') or '')))}; return [a for a in authors if name(a) not in ad] or authors
 
 
+RE_COMIC = re.compile(r"(?i)\bcomics?\b|\bgraphic novels?\b")
+RE_COMIC_TEXT = re.compile(r"(?i)\badapted (?:directly )?from the (?:\w+ ){0,3}(?:issues|graphic novels?|comics?)\b")
+
+
+def near(x, y):
+    """One person in two spellings: 'Magadalene Visaggio' (file) = 'Magdalene Visaggio' (publisher)."""
+    a, b = str(x).split(), str(y).split(); return name(x) == name(y) or len(a) > 1 and len(b) > 1 and name(a[-1]) == name(b[-1]) and name(a[0])[:1] == name(b[0])[:1] and difflib.SequenceMatcher(None, name(x), name(y)).ratio() >= 0.9
+
+
+def comic(hit):
+    return any(RE_COMIC.search(str(q.get('genre') or '')) or RE_COMIC_TEXT.search(str(q.get('text') or '')) for q in hit.get('pages') or []) or any(RE_COMIC_TEXT.search(str(p.get('publisher_summary') or '')) for p in hit.get('aud') or [])
+
+
+def comic_writers(A, st, b, hit, names_):
+    """F2688 ('The Mask': Christopher Cantwell wrote it, the publisher's product also names Patric Reynolds and Lee Loughridge, who drew and coloured it): the product of a comic lists everybody of its cover without a role, Audible some of them. When the
+    file or the importer's folder names somebody of the list, only those; when it names nobody, the first; when it names others only, nothing is said. An author who stands there and is in no product stays. -> names or None
+    Review: whoever drew it (the text, Wikidata) is never the one, also not as the first name or the file's only one: then the first of the others that is known to write; a file that names somebody but not the first of the list, and nothing is known of him: nothing is said."""
+    t = b.get('tags') or {}; top = str(b.get('path') or '').split('/'); said = [n.strip() for x in (t.get('tagAlbumArtist'), t.get('tagArtist'), top[0] if len(top) > 1 else '') for n in re.split(r'\s*(?:[,;/&]|\band\b)\s*', str(x or '')) if n.strip() and not nobody(n.strip())]
+    text_ = html.unescape(re.sub(r'<[^>]+>', ' ', ' '.join(str(x or '') for x in (*(q.get('text') for q in hit.get('pages') or []), *(p.get('publisher_summary') for p in hit.get('aud') or [])))))
+    drew = lambda n: re.search(rf"(?i)\b(?:art(?:work|ist)?|illustrat\w+|pencils?|inks?|colou?r\w*|letter\w*)(?: (?:and|&) \w+)? (?:by )?{re.escape(n)}", text_)
+    wrote = lambda n: re.search(rf"(?i)\b(?:writ\w+|script\w*|story|stories|words)(?: (?:and|&) \w+)? by {re.escape(n)}", text_); drew_ = lambda n: re.search(rf"(?i){re.escape(n)} \([^()]*\b(?:art|artist|illustrator|colou?rist|inker|letterer)\b[^()]*\)", text_)
+    off = {}  # name -> True (he drew it), False, None (Wikidata did not answer)
+    def out(n):
+        if n not in off:
+            off[n] = False if len(names_) < 2 or wrote(n) else True if drew(n) or drew_(n) else None if artist(A, st, n) is None else (any(RE_DREW.search(x) for x in st['people'].get(name(n)) or []) and not any(RE_PEN.search(x) for x in st['people'].get(name(n)) or []))
+        return off[n]
+    pen = lambda n: wrote(n) or any(RE_PEN.search(x) for x in st['people'].get(name(n)) or [])
+    got = [n for n in names_ if any(near(n, x) for x in said)]
+    if said and not got: return None
+    got_ = [n for n in got if out(n) is False]
+    if None in off.values(): return None
+    if got_: got = got_ if got_[0] == names_[0] or pen(got_[0]) or out(names_[0]) else None  # the first of the list is missing in the file, and nothing says why
+    else: got = (got if len(names_) < 2 else [n for n in names_ if out(n) is False and pen(n)][:1]) if got else names_[:1] if out(names_[0]) is False else [n for n in names_ if out(n) is False and pen(n)][:1]
+    if None in off.values(): return None
+    return [*got, *(a for a in b['authors'] if not nobody(a) and not any(near(a, n) for n in names_))] if got else None
+
+
 def want(A, S, b, hit, w, ys, st, row=''):
     """-> ({field: value}, {field: where from}); only what is proven."""
     v, src = {}, {}; ps, au = hit['pages'], hit['aud']; ga = hit['kind'] == 'ga'; l = hit.get('label') or {}
@@ -801,14 +839,21 @@ def want(A, S, b, hit, w, ys, st, row=''):
     if w: put('authors', w['authors'], lib)
     elif ps or ga and au:
         a_, s_ = (ps[0]['authors'], 'publisher') if ps else ([a['name'] for a in au[0]['authors'] if not nobody(a['name']) and not re.search(r'\s[-–]\s', a['name'])], 'Audible')  # F2202: 'Graphic Audio LLC.' would stay when the publisher's page is gone; 'X - translator'
-        art = [False, *(artist(A, st, a) for a in a_[1:])]
+        all_ = {name(a) for a in a_}
+        if ga and comic(hit): a_ = comic_writers(A, st, b, hit, a_) or []  # F2688
+        art = [False, *(name(a) in all_ and artist(A, st, a) for a in a_[1:])]
         if a_ and None not in art: put('authors', [a for a, x in zip(a_, art) if not x], s_)
+    both_ = ga and l.get('series') and any(key(line(x['title'])) == key(aside(l['series'])) for p in au for x in p.get('series') or [] if x.get('title'))
     if w: put('series', [{'name': s, 'sequence': q or None} for s, q in w['series']], lib)
     elif (sn := series_of(hit, b))[1]:
         n = row or next((s for s in (*(bare(x['title'])[0] for p in au for x in p.get('series') or [] if x.get('title')), *(s for s, _ in b['series'])) if key(s) == key(sn[0])), sn[0]); put('series', [{'name': aside(n), 'sequence': sn[1]}], sn[2])  # row: F2195
     elif ga and (x := glued(b)): put('series', x, 'folder')
-    elif ga and l.get('series') and any(key(line(x['title'])) == key(aside(l['series'])) for p in au for x in p.get('series') or [] if x.get('title')) and key(aside(l['series'])) not in {key(s) for s, _ in b['series']}:
+    elif both_ and key(aside(l['series'])) not in {key(s) for s, _ in b['series']}:
         put('series', [{'name': aside(l['series']), 'sequence': None}], 'publisher + Audible')  # F2544 ('The Reigateway to Another World', a story of 'Warlock Holmes'): both name the series, neither a number
+    if ga and not w and l.get('series') and not both_ and 'title' in v and not v.get('series') and not any(q for _, q in b['series']):
+        # F2687 ('Living with the Dead: A Zombie Bromance', 'The Mask: I Pledge Allegiance to the Mask'): the words in front are cut only for a series that is written; no source gives one here, so the title stays whole as the sources have it (both_, review: F2544 wrote the series in the first look, it stands there in the second: the title went back and forth)
+        f_ = next((x for t_ in (*(q.get('title') for q in ps), *(p.get('title') for p in au), b['title'], b.get('album')) if key(x := bare(t_)[0]) == key(f"{l['series']}: {l.get('title') or ''}")), '')
+        if f_: v['title'] = f_ + (f", Part {hit['part']} of {hit['of']}" if hit.get('part') else '')
     c = spelled(st, [x for q in ps for x in q['cast']]); c = [x for i, x in enumerate(c) if name(x) not in {name(y) for y in c[:i]}]
     if ga: put('narrators', cast(c), 'publisher'); put('narrators', cast(spelled(st, [n for p in au for n in told(p)])), 'Audible')
     elif w and w.get('same'): put('narrators', [x for x in w['cast'] if x], lib)

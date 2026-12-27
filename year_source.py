@@ -252,6 +252,17 @@ def wd_year(cands, max_year=None):
     return None, None
 
 
+def ol_doubt2681(title, subtitle, genres, ol):
+    """F2681: why Open Library's year ALONE (year_ol697) is no proof for this book, or ''. Its search is asked with the main title and its answers have no subtitle.
+    - 'Stephen Hawking' / 'His Life and Work' (2012): the answer 'Stephen Hawking', 1991, is the same author's 'Quest for a Theory of Everything'. A biography called after its subject is told from another one by its subtitle only;
+    - 'The White Wolf' (the omnibus of 2022): 'The White Wolf's Son', 2005."""
+    head, _, tail = str(title or '').partition(':'); a, b = fold(head), fold((ol or {}).get('t')); sub_ = str(subtitle or '').strip() or tail.strip()
+    if a and re.match(rf"{re.escape(a)} s \S", b) and not re.match(rf"{re.escape(a)} s \S", fold(f'{title} {subtitle or ""}')): return f"'{ol.get('t')}' is another title"
+    if sub_ and a == b and any('biograph' in str(g).lower() or 'biografi' in str(g).lower() for g in genres or []) and re.fullmatch(r"[^\W\d_a-z][\w.'’-]*(?: (?:the|de|van|von|of|da|la) | )(?:[^\W\d_a-z][\w.'’-]*)(?: [^\W\d_a-z][\w.'’-]*)?", head.strip()):
+        return f"a biography named after its subject, Open Library does not say which one ('{sub_}')"
+    return ''
+
+
 def ol_parse(data, title, authors):
     """Open Library search -> {'y': first_publish_year, 't': title} of the top doc with the same title and a matching author, else None."""
     sns, ft = surnames(authors), fold(title)

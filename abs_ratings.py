@@ -4234,7 +4234,7 @@ def year_later1573(key, cur, new, source, meta=None):
     - Open Library alone (F697) over the year of the weak Hardcover entry: one source against another proves nothing ('The Tiger's Wrath' 2020 -> 2019 on the audiobook, 2020 again on the e-book). A new book gets it as before.
     What the book itself or the original's volume says (F851, F877, F1107) and what is only put back is not asked."""
     cur, new, src = str(cur or '').strip(), str(new or '').strip(), str(source)
-    if not cur.isdigit() or not new.isdigit() or cur == new or src.startswith(('year_imprint1107', 'year_pair877', 'year_origin851', *BR.RESTORE)): return ''
+    if not cur.isdigit() or not new.isdigit() or cur == new or src.startswith(('year_imprint1107', 'year_pair877', 'year_origin851', 'year_ol_refused2682', *BR.RESTORE)): return ''
     j_ = journal_last(key, 'publishedYear') or {}; last_ = str(j_.get('source') or '') if str(j_.get('new') or '').strip() == cur else ''
     if int(new) < int(cur): return f"Open Library alone against Hardcover's {cur}" if src == 'year_ol697' and last_ in ('book_year', 'year_hc767') and key not in NEW_PENDING else ''
     c_ = YS.cached(key) if src in ('book_year', 'year_hc767') else {}
@@ -11644,13 +11644,17 @@ def hc_authors(book):
     cs = [c for c in (book.get('contributions') or []) if (c or {}).get('contribution') in (None, '', 'Author')]
     return [n_ for c in cs if (n_ := ((c or {}).get('author') or {}).get('name'))] or book.get('author_names') or []  # F234: null authors left out
 
+RE_WROTE2685 = re.compile(r'(?i)(?:contributor|contributing (?:author|writer)|(?:co-?)?(?:author|writer|autor)|short stor(?:y|ies))(?:\s*[,/&]\s*(?:contributor|(?:co-?)?(?:author|writer|autor)))*')  # F2685: who wrote a story of an anthology is 'Contributor' at Hardcover, no illustrator. The whole word (review): 'Foreword Writer', 'Contributor/Translator', 'Contributor (Illustrations)' are roles
+
 def hc_learn_roles(book):
     """Names Hardcover lists with ANOTHER role than author on a verified book -> role names (REMOVE_ROLE_CREDITS removes them from the ABS
     author field when a real author remains; a name that is somewhere the first author is never removed)."""
     authors = {author_key_s(a) for a in hc_authors(book) if a}
+    # review of pkg283: 'Contributor' alone is also the illustrator of a light novel (Tsukasa Kiryu, 'So I'm a Spider'); from five of them on (658 kept records looked through) it is an anthology and they wrote its stories
+    many = len({((c or {}).get('author') or {}).get('name') for c in book.get('contributions') or [] if str((c or {}).get('contribution') or '').strip().lower() == 'contributor'}) >= 5
     for c in book.get('contributions') or []:
         role, name = (c or {}).get('contribution'), ((c or {}).get('author') or {}).get('name')
-        if name and role and role != 'Author' and author_key_s(name) not in authors:
+        if name and role and role != 'Author' and (not RE_WROTE2685.fullmatch(str(role).strip()) or str(role).strip().lower() == 'contributor' and not many) and author_key_s(name) not in authors:
             ROLE_NAMES.add(name)
 
 def author_key_s(n):
@@ -12574,6 +12578,14 @@ def origin_year851(key, title, cur=None, hand=False):
     return None if listing_value('publishedYear', e_['y']) in _UNDONE_VAL.get((key, 'publishedYear'), ()) else e_['y']
 
 
+def refused_year2682(key, cur, title, subtitle, genres, ol, *known):
+    """F2682 ('The White Wolf', the omnibus of 2022: 2005 since 2026-12-17, the year of 'The White Wolf's Son'): the year that stands here was written from Open Library alone and F2681 refuses that answer today. What stood before comes back when
+    another source names it (known: Hardcover's year and editions, Audible's release). -> that year or None"""
+    j_ = journal_last(key, 'publishedYear') or {}; old_ = str(j_.get('old') or '').strip(); cur = str(cur or '').strip()
+    if j_.get('source') != 'year_ol697' or not cur or str(j_.get('new') or '').strip() != cur or str((ol or {}).get('y') or '') != cur or not old_.isdigit() or old_ == cur: return None
+    return old_ if old_ in {str(x) for x in known if x} and YS.ol_doubt2681(title, subtitle, genres, ol) else None
+
+
 def year690(iid, key, title, meta, tags, titles, authors, aud_year, hc_year, write_ok, outside=False, update=None, hc_weak=None, contributions=None, live=True, _ask=None):
     """F690: the first-publication year step. True = decided (written, or already that year, or refused by your undo): the Hardcover year
     steps leave the year alone. False = no answer (or a library book while YEAR_WD_LIBRARY is off): the existing logic decides."""
@@ -12610,6 +12622,10 @@ def year690(iid, key, title, meta, tags, titles, authors, aud_year, hc_year, wri
     dec_ = lambda c_: YS.decide(e_.get('wd'), hc_year, e_.get('ol'), aud_year, hc_weak=hc_weak, eds=eds840(key, title, (meta or {}).get('genres'), (meta or {}).get('language'), contributions), cur=c_)
     y_, src_, why_ = dec_(cur_)  # F697: a weak Hardcover match yields to an earlier Open Library year
     if _ask is not None and y_ and dec_(None)[0] != y_: return False  # F2243: a year that is right only because it stands there (F1211, F2070) proves nothing about itself
+    if src_ == 'year_ol697' and (d81_ := YS.ol_doubt2681((meta or {}).get('title') or title, (meta or {}).get('subtitle'), (meta or {}).get('genres'), e_.get('ol'))): y_, src_, why_ = None, 'unclear840', f"{why_}: {d81_}"  # F2681
+    if _ask is None and write_ok and (not y_ or str(y_) == cur_) and (r82_ := refused_year2682(key, cur_, (meta or {}).get('title') or title, (meta or {}).get('subtitle'), (meta or {}).get('genres'), e_.get('ol'), hc_year, aud_year, *((HC_CACHE.get(key) or {}).get('ey') or ()))) \
+            and (update or abs_update)(iid, key, title, {'publishedYear': r82_}, meta, 'year_ol_refused2682'):
+        logging.info(f"        📅 Year: '{cur_}' -> '{r82_}' (Open Library's {cur_} belongs to another book, the year before it comes back){' (DRY_RUN, not saved)' if DRY_RUN else ''}"); meta['publishedYear'] = r82_; return True
     if src_ == 'unclear840' and cur_:
         with IO_LOCK: UNCLEAR840.add(key)
         log_(f"        ℹ️ First publication unclear ({why_}) - the year {cur_} stays"); return False
@@ -12641,7 +12657,7 @@ def year690(iid, key, title, meta, tags, titles, authors, aud_year, hc_year, wri
 
 def listing_facts690(it):
     md_ = (it.get('media') or {}).get('metadata') or {}
-    return {'genres': md_.get('genres'), 'language': md_.get('language'), 'id': it['id'], 'title': str(md_.get('title') or '').strip(), 'year': md_.get('publishedYear'), 'tags': sorted(item_tags(it)),  # F690
+    return {'genres': md_.get('genres'), 'language': md_.get('language'), 'id': it['id'], 'title': str(md_.get('title') or '').strip(), 'subtitle': md_.get('subtitle'), 'year': md_.get('publishedYear'), 'tags': sorted(item_tags(it)),  # F690
             'authors': [a.strip() for a in str(md_.get('authorName') or '').split(',') if a.strip()], 'added': float(it.get('addedAt') or 0) / 1000}
 
 
@@ -12681,6 +12697,11 @@ def year_backfill690(update, only=None):
         # F1050: an Open Library year this step wrote against an entry with an edition label is judged again by the present rule (any other one stays as it is)
         wk_ = hc_weak697({'title': (HC_CACHE.get(k_) or {}).get('t'), 'count': 9}, f_.get('language')) if hy_ and (j_ := journal_last(k_, 'publishedYear') or {}).get('source') == 'year_ol697' and str(j_.get('new')) == cur_ else ''
         y_, src_, why_ = YS.decide(e_.get('wd'), hy_, e_.get('ol'), ay_, hc_weak=wk_ if 'edition / franchise label' in wk_ else None, eds=eds840(k_, f_['title'], f_.get('genres'), f_.get('language')), cur=cur_)
+        if src_ == 'year_ol697' and YS.ol_doubt2681(f_['title'], f_.get('subtitle'), f_.get('genres'), e_.get('ol')): y_ = None  # F2681, here too
+        if (not y_ or str(y_) == cur_) and (r82_ := refused_year2682(k_, cur_, f_['title'], f_.get('subtitle'), f_.get('genres'), e_.get('ol'), hy_, ay_, *((HC_CACHE.get(k_) or {}).get('ey') or ()))):  # F2682: also a finished book
+            if update(f_['id'], k_, f_['title'], {'publishedYear': r82_}, {'title': f_['title'], 'publishedYear': f_['year']}, 'year_ol_refused2682'):
+                logging.info(f"   📅 {f_['title']}: year '{cur_}' -> '{r82_}' (Open Library's {cur_} belongs to another book, the year before it comes back){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
+            continue
         if not y_ or str(y_) == cur_ or year_later1573(k_, cur_, y_, src_, {'title': f_['title'], 'genres': f_.get('genres'), 'language': f_.get('language')}): continue  # F1573: neither planned nor logged
         # F828 review: the book's own step keeps a REAL lone early edition (light novel, a recording of that year) - no moving back and forth
         if src_ == 'year_hc_ol' and cur_ and cur_ == str((HC_CACHE.get(k_) or {}).get('yr') or ''): continue
@@ -13388,6 +13409,14 @@ FILM2453 = tuple(re.compile(x, re.I) for x in (
     rf"the (?:epic )?(?:saga|book|novel) that inspired the {_NET2050} (?:original )?series [\w ]{{3,30}}",
     r"soon to be adapted into an? (?:major )?(?:motion picture|film|(?:tv |television )?series)[^.!?]{0,60}",
 ))
+# F2689 ('Worth Dying For' begins 'OUT APRIL 2025! The iconic bestseller <i>Prisoners of Geography</i>, updated with brand new content ...'): the release of ANOTHER book as the first sentences of a text. Only at the very start; behind the date a
+# title in italics is needed that the rest of the text does not name.
+_MONTH2689 = r"(?:january|february|march|april|may|june|july|august|september|october|november|december)"
+# Review: never a sentence that tells something ('Coming June 2024, the thrilling sequel to <i>Fourth Wing</i> follows Violet ...', 'Out in April 1912, the liner <i>Titanic</i> ...', 'Get ready for book two, in which Ann learns that winter is coming in March ...'):
+# between the date and the title in italics (put in as \x01) stand only words of praise, behind it only what is new about the edition; the order of a series names the next title in capitals between two commas.
+_PRAISE2689 = r"(?:iconic|international|global|worldwide|instant|major|huge|beloved|classic|acclaimed|award-winning|million-copy|multi-million|no\.? ?1|#1|number[- ]one|sunday|new|york|times|usa|today|brand|latest|next|best-?sell(?:er|ing)|best sell(?:er|ing)|book|novel|phenomenon)"
+OTHER2689 = (re.compile(rf"(?i)(?:out|available|coming|on sale) (?:on |in |from )?(?:\d{{1,2}}(?:st|nd|rd|th)? )?{_MONTH2689} 20\d\d\W+(?:the|an?) (?:{_PRAISE2689},? ){{0,8}}\x01(?:,? (?:(?:now|fully|newly|completely) ){{0,2}}(?:updated|revised|expanded|reissued)\b[^.!?]{{0,160}})?"),
+             re.compile(rf"(?i)get ready for (?:audio ?)?book \w+, (?-i:[A-Z])[^,.!?]{{2,80}}, coming (?:in |on )?{_MONTH2689}(?: \d{{1,2}}(?:st|nd|rd|th)?)?(?:,? 20\d\d)?(?:,? by (?:listening to|reading|catching up)\b[^.!?]{{0,160}})?"))
 _LOOSE2050 = ANNOUNCE2050[4:5] + ANNOUNCE2050[13:18] + ANNOUNCE2050[18:21]  # their own words ('is', 'these', 'novels', 'this edition') are in _STORY2050
 RE_ERA2050 = re.compile(r"(?i)a new (?:era|chapter)\b[\w' ]{0,40} begins")  # nothing by itself, beside an announcement part of it ('A new era of Hogwarts begins. The HBO Original Series ... is coming this Christmas to HBO Max.')
 # F2053 the shouting line: only the list, the copies, 'best book of the year'. A literary award is information and stays (review, 2026-12-25), only a film's (BAFTA, Oscar) goes with the film. A word outside of it ('..., a landmark biography of George Washington') and it stays
@@ -13613,7 +13642,15 @@ def strip_promo_tail(html, par=promo_par2050):
 def film_lead2453(html):
     """F2453: the announcement of a film or series as ONE sentence (or one part of a line with •) of the first two lines, and as the last one of the text: only that sentence goes. Whole sentences alone ('..., now a major motion picture' at the end of
     a sentence about the book stays), and only the film patterns: an order, a prize or a list of bestsellers beside the text stays."""
-    if not html or not re.search(r"(?i)series|picture|film|season|streaming|out now|anniversary|seen on|movie|documentary", html): return html
+    if not html or not re.search(rf"(?i)series|picture|film|season|streaming|out now|anniversary|seen on|movie|documentary|{_MONTH2689}", html): return html
+    def other(p, x, y, at):
+        """F2689"""
+        t = p[x:y].replace('’', "'").strip(' *•|–—-').rstrip(' .!').rstrip()
+        if OTHER2689[1].fullmatch(t): return True
+        for m in re.finditer(r'(?is)<(i|em)>(.{4,80}?)</\1>', out[at[x]:at[y - 1] + 1]):
+            k = _plain_text(m[2]).replace('’', "'").strip()
+            if k and t.count(k) == 1 and k.lower() not in p[y:].replace('’', "'").lower() and OTHER2689[0].fullmatch(t.replace(k, '\x01')): return True
+        return False
     say = lambda x: (x := x.replace('’', "'").replace('‘', "'").strip(' *•|–—-').rstrip(' .!').rstrip()) and not re.search(r'[“”"]', x) and (
         any(pt.fullmatch(x) for pt in (*FILM2453, *PROMO_SENTENCES[2:4])) or any(pt.fullmatch(x) for pt in ANNOUNCE2050[:5]) and announce2050(x))
     out = html
@@ -13627,7 +13664,7 @@ def film_lead2453(html):
             for i, x in enumerate(stops[:-1]):
                 for y in stops[i + 1:i + 4]:
                     last = not p[y:].strip()
-                    if (n < 2 and not (n == 1 and x - a > 700) or last) and say(p[x:y]):
+                    if (n < 2 and not (n == 1 and x - a > 700) or last) and say(p[x:y]) or n == 0 and x == a and other(p, x, y, at):
                         if RE_ERA2050.fullmatch(p[a:x].strip().rstrip('.!')): continue  # 'A new era of Hogwarts begins.' in front of it: the paragraph as a whole (strip_promo_lead / _tail)
                         if re.search(r"(?i)^\W*the \w+ (?:for|behind) the .*(?:picture|film|series)\W*$", p[x:y]) and (z := next((q for q in stops if q > y), 0)) and re.fullmatch(r"\s*(?:[A-ZÄÖÜ][A-Z'’-]+\s*){1,4}", p[y:z]): y = z  # 'THE INSPIRATION FOR THE MAJOR MOTION PICTURE' + 'OPPENHEIMER' in print of its own
                         after = p[y:b].lstrip(' •|*'); before = p[a:x].rstrip()
@@ -21637,7 +21674,7 @@ def ebook_series_task754(update, kinds):
         'genre_cleanup': False, 'book_languages': [], 'remove_empty_authors': REMOVE_EMPTY_AUTHORS, 'role_names': sorted(ROLE_NAMES),
         'aud_authors': {}, 'journal': journal_change, 'author_seed': author_seed769(LIBRARY_IDS, 2),  # F769: the audiobooks' spelling counts double
         'audible_series_names': set(SERIES_ASINS), 'franchise_members': franchise_members692(),
-        'lead_editors': MF.lead_editors(sys.modules[__name__]), 'hc_facts': hc_facts, 'twin_kinds': kinds,  # F924 / F1081
+        'lead_editors': MF.lead_editors(sys.modules[__name__]), 'role_proofs': __import__('role_proofs').Proofs(sys.modules[__name__]).names, 'hc_facts': hc_facts, 'twin_kinds': kinds,  # F924 / F2685 / F1081
         'genre_max': GENRE_MAX, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3), 'extra': {},
     })
     logging.info(f"   📕 E-book series & author task: {json.dumps({k_: v_ for k_, v_ in (eb_res_ or {}).items() if isinstance(v_, (int, str, bool))}, ensure_ascii=False)[:300]}")
@@ -21944,7 +21981,7 @@ def main():
                 'products': {k_: (a_.get('asin'), [(x_.get('name'), x_.get('part')) for x_ in (a_.get('meta_raw') or {}).get('series') or [] if isinstance(x_, dict)], a_.get('runtime_sec')) for k_, v_ in SOURCE_STATE.items() if isinstance(v_, dict) and isinstance(a_ := v_.get('aud'), dict)},  # F1117
                 'journal': journal_change,
                 'audible_series_names': set(SERIES_ASINS),
-                'lead_editors': MF.lead_editors(sys.modules[__name__]),  # F924
+                'lead_editors': MF.lead_editors(sys.modules[__name__]), 'role_proofs': __import__('role_proofs').Proofs(sys.modules[__name__]).names,  # F924 / F2685
                 'library_nf': lambda l_: not library_fiction756(l_),  # F1103; ABS did not say which kind it is: 'History' stays
                 'kinds_out': kinds1081_, 'kinds_done': kinds_done1081_,  # F1081
                 'franchise_members': franchise_members692(),  # F692

@@ -4777,6 +4777,11 @@ def series_genre_fill(ctx, records):
     hcfix_ = {k[len(HCFIX_PREFIX):]: list(v) for k, v in (ctx.get('genre_series_drops') or {}).items()
               if isinstance(k, str) and k.startswith(HCFIX_PREFIX) and isinstance(v, (list, tuple, set))}
     for k_, v_ in hcfix_.items(): sdrops.setdefault(k_, set()).update(str(x).lower() for x in v_)
+    # F2680 ('Circe', 2026-12-25: +Mythology from Hardcover's readers, -Mythology a minute later, at every look): 'Classics' of a modern book went only after the rebuild below, which had put it in from Audible's categories and pushed the last genre
+    # of a full list out. The book step never counts it (classics_modern646), so it is no place in the list here either. Not when nothing else would be left (F87)
+    for r in records:
+        if isinstance(r.get('genres'), list) and any(isinstance(g, str) and genre_key(g) != 'classics' and genre_key(g) not in PLACEHOLDER_GENRES643 for g in r['genres']) and not r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'} \
+                and classics_modern646(r.get('year'), *((ctx.get('classics_years646') or {}).get(key_(r)) or (None, None))): sdrops.setdefault(key_(r), set()).add('classics')
     # F688 (live rerun 2026-12-15: Second Foundation 'Thriller' / 'Technothrillers', One Word Kill / Dispel Illusion 'Romance', The Lost World
     # 'Short Stories' - written by this step's rebuild from Audible's cross-listings before the book step's filters dropped them, then kept
     # as 'existing' genres by both steps): the book step's mark (xlist_gone688, new books) blocks those genres like a series drop - unless
@@ -6897,6 +6902,8 @@ def remove_role_credits(ctx, records, known_roles=()):
         if ctx.get('lead_editors'): plain_ |= ctx['lead_editors'].get(__import__('ebook_meta').core_title(r['title'])) or set()  # F924: the editors of this very anthology are its authors
         drop = [a for i, a in enumerate(r['authors']) if is_role_credit(a) or (i > 0 and author_key(a) in roles and author_key(a) not in first
                                                                       and author_key(a) not in plain_ and mid_key1370(author_key(a)) not in {mid_key1370(p) for p in plain_})]  # F1370: Audible's 'Kerrie Hughes - editor' is our 'Kerrie L. Hughes'
+        if ctx.get('role_proofs') and (doubt_ := [a for a in drop if not is_role_credit(a)]):  # F2685: he wrote THIS book, whatever he did elsewhere
+            wrote_ = {mid_key1370(author_key(a)) for a in ctx['role_proofs'](r, doubt_)}; drop = [a for a in drop if a not in doubt_ or mid_key1370(author_key(a)) not in wrote_]
         keep = [a for a in r['authors'] if a not in drop]
         if drop and not keep and all(EDITOR_ROLE_RE.search(a) for a in drop) and new_rule_ok(ctx, r):
             # audit 2026-11-28 ('Ellen Datlow - author/editor', the only name of an anthology): the editor IS the book's author - the name
