@@ -8489,11 +8489,16 @@ def folder_title800(title, path, authors, series, lang=None):
     return new if new != t and len(new) >= 2 else None
 
 
-def small_words795(title):
+NO_OWNER2749 = frozenset("it's that's what's who's where's here's there's how's when's let's she's he's".split())
+
+
+def small_words795(title, known=None):
     """F795 (full check 2026-12-21, 30 English titles as Audible writes them: 'Streets Of Laredo', 'This Is How You Lose The Time War'): small
-    words inside an English title are small. Not the first or last word, nothing after ':' (titles inside titles), a comma or a number."""
+    words inside an English title are small. Not the first or last word, nothing after ':' (titles inside titles), a comma or a number.
+    F2749: 'The' begins another title and stays behind an owner ("Jeff Wayne's The War of the Worlds") and behind 'and' when known(head, rest) says that both are titles of their own ('Red Dragon and The Silence of the Lambs')."""
     head, sep, tail = str(title or '').partition(':')
     w = head.split(' ')
     for i in range(1, len(w) - 1):
+        if w[i] == 'The' and (re.search(r"(?:\w['\u2019]s|s['\u2019])$", p_ := w[i - 1]) and p_[:1].isupper() and p_.lower().replace('\u2019', "'") not in NO_OWNER2749 or known and p_.lower() in ('and', '&') and known(' '.join(w[:i - 1]), ' '.join(w[i:]))): continue
         if w[i] in SMALL795 and re.search(r"[A-Za-z'\u2019]$", w[i - 1]): w[i] = SMALL795[w[i]]
     return ' '.join(w) + sep + tail

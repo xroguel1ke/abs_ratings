@@ -7,7 +7,7 @@ A volume counts as present when ANY library book of the series holds its number 
 fine), or a library book has its ASIN or its title. Never listed: numberless entries, ranges and box sets ('1-3', 'Books 1-3',
 'Box Set'), dramatized / full-cast / GraphicAudio editions when the library series is the plain edition, another language,
 fractional numbers (novellas, 0.5 / 2.5) unless with_novellas. A volume released in the future is listed with its date."""
-import re, unicodedata
+import difflib, re, unicodedata
 from datetime import date
 
 BOX_RE = re.compile(r"\b\d+\s*[-–]\s*\d+\b|\b(box\s*set|boxed set|omnibus|sammelband|gesamtausgabe|bundle|publisher.?s pack|complete (series|collection)|"
@@ -25,6 +25,30 @@ def num_of(q):
     return float(q) if re.fullmatch(r"\d+(\.\d+)?", q) else None
 
 
+def proof(books, members, same):
+    """F2770 (R. A. Salvatore's 'Homecoming' got the volumes 4 and 5 of Orson Scott Card's): is this Audible list the series of these library books, or another one of the same name? 2 = it holds one of them (its ASIN, or its title by its author),
+    1 = its author is one of theirs, 0 = nothing speaks for it. books: rows with 'authors' (all of them; 'author_name' / 'author' = the first); members: rows with 'author' ('' = not known, that proves nothing); same(list, 'A, B') = the caller's comparison of names."""
+    names = lambda b: [a.strip() for a in str(b.get('authors') or b.get('author_name') or b.get('author') or '').split(',') if a.strip() and not NOBODY2770.fullmatch(a.strip())]
+    asins = {b['asin'] for b in books if b.get('asin')}
+    if any(m.get('asin') in asins for m in members or []): return 2
+    by = {}
+    for b in books:
+        if t := norm_title(b.get('title')): by.setdefault(t, []).extend(names(b))
+    if any(m.get('author') and by.get(norm_title(m.get('title'))) and same(by[norm_title(m.get('title'))], m['author']) for m in members or []): return 2
+    own = list(dict.fromkeys(a for b in books for a in names(b)))
+    return int(bool(own) and any(same(own, w) for w in dict.fromkeys(m['author'] for m in members or [] if m.get('author'))))
+
+
+def ours(member, authors, same):
+    """F2771: a volume of a kept list has the title of one of our books: is it that book? Its author says so. A list kept before F2770 (no 'author' at all) is believed as it was; the task asks it once more.
+    The same name in another writing is he, too: 'C Forester', 'Kenneth Graham' (one or two letters), '理不尽な孫の手' (Rifujin na Magonote; another script cannot be compared and is no contradiction)."""
+    a = member.get('author')
+    if a is None: return True
+    own = [str(x).strip() for x in authors or [] if x and not NOBODY2770.fullmatch(str(x).strip())]; key = lambda n: re.sub(r'[^a-z0-9]', '', unicodedata.normalize('NFKD', n).lower())
+    return bool(a and own) and (bool(same(own, a)) or any(not key(w) or any(not key(x) or difflib.SequenceMatcher(None, key(x), key(w)).ratio() >= 0.9 for x in own) for w in a.split(',') if w.strip()))
+
+
+NOBODY2770 = re.compile(r"(?i)various(?: authors)?|diverse(?: autoren)?|anonym(?:ous|us)?|unknown(?: author)?|unbekannt|div\.?|n/?a|full cast")
 COMPLETE_RE = re.compile(r"\b(complete|definitive|collected|gesamtausgabe|all (the )?(novels|stories))\b", re.I)
 
 
@@ -71,5 +95,5 @@ def compare(lib_books, members, lib_variant=frozenset(), language=None, with_nov
         rel = str(m.get('release') or '')[:10]
         announced = rel >= '2100'  # Audible's placeholder date for an announced volume without a release date
         by_num[n] = {'num': (str(int(n)) if n == int(n) else str(n)), 'title': m.get('title') or '', 'asin': m.get('asin'),
-                     'release': '' if announced else rel, 'upcoming': announced or bool(rel and rel > today)}
+                     'release': '' if announced else rel, 'upcoming': announced or bool(rel and rel > today), **({'author': m['author']} if m.get('author') else {})}  # F2770: the volume's own author
     return [v for k, v in sorted(by_num.items()) if v]

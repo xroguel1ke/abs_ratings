@@ -182,7 +182,7 @@ def test_f955_the_series_search_is_kept(monkeypatch, tmp_path):
     eb = [{'id': 'e1', 'media': {'metadata': {'title': 'The Goblin Horde', 'seriesName': 'Tower of Power #2', 'authorName': 'Ivan Kal', 'language': 'English'}}}]; asked, ans = [], {'v': 'S1'}
     monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); A.rw_json(str(tmp_path / 'ebook_only_series.json'), ['Tower of Power'])
     monkeypatch.setattr(E, 'items', lambda lid: eb if lid == 'EB' else []); monkeypatch.setattr(E, 'find_series_asin730', lambda n, b, h: asked.append(h) or ans['v'])
-    monkeypatch.setattr(A, 'series_members_full', lambda h, sa, c: [{'num': '1', 'title': 'Guild Master', 'asin': 'X1', 'release': '2020-01-01', 'language': 'English'}] if sa == 'S1' else None)
+    monkeypatch.setattr(A, 'series_members_full', lambda h, sa, c: [{'num': '1', 'title': 'Guild Master', 'asin': 'X1', 'release': '2020-01-01', 'language': 'English', 'author': 'Ivan Kal'}] if sa == 'S1' else None)
     cache = {}; run = lambda: E.ebook_series_gaps730(A, ['EB'], ['AU'], cache); one = run()
     assert asked == ['api.audible.com'] and run() == one and len(one[0]) == 1 and len(asked) == 1
     key = next(iter(cache)); assert not key.startswith('v2|'); cache[key]['t'] -= A.SERIES_LIST_DAYS * 86400 + 5; assert run() == one and len(asked) == 2  # as old as Audible's lists may be

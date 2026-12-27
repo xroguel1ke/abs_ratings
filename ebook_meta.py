@@ -15,6 +15,7 @@ import cover_text as CT
 import pulse as PU, hand_covers as HC2620  # F2621, F2620
 
 import apple_text  # F1310
+import missing_series as MS  # F2771
 import recording_isbns as RI  # F2310
 import main_fields as MF
 import series_proofs as SP
@@ -4741,8 +4742,9 @@ def ebook_series_gaps730(mod, ebook_ids, audio_ids, cache, with_novellas=False):
         if not sa: st['unknown' if sa == '' else 'no_audible'] += 1; continue
         members = A.series_members_full(host, sa, cache)
         if not members: continue
+        author = next((b['author'] for b in books if b.get('author') and MS.proof([b], members, A.match_author)), None)  # F2770: two series of this name among the e-books - the list is this author's
+        if not author: st.setdefault('unchecked', []).append({'lib': lid, 'series': name, 'author': books[0].get('author'), 'list': sa, 'list_author': next((m['author'] for m in members if m.get('author')), '')}); continue  # nobody known in the list: no proof either
         miss = MS.compare([], members, series_variant(name), lang.capitalize(), with_novellas)
-        author = books[0].get('author')
         miss = [m for m in miss if m.get('asin') not in audio_asins and (fold(m.get('title')), surname(author)) not in audio_titles
                 and not RE_COMPANION730.search(m.get('title') or '')]  # user: no companion books
         if miss:
@@ -5308,9 +5310,12 @@ def spelling_pass790(stock, st, dry=False):
         if md(it).get('publisher') and md(it).get('authorName'): who_.setdefault(S.spell_key790(md(it)['publisher']), set()).add(fold(str(md(it)['authorName']).split(', ')[0]))
     m['houses'] = sorted(k for k, a in who_.items() if k and len(a) > 1)
     if not dry and not A.DRY_RUN: A.rw_json(A.SPELL790_FILE, m); S.set_typos909(m)
-    done = 0
+    done = 0; titles_, rows_ = {}, set()  # F2749: title -> the authors of the books here called so; the names of the series ('Artemis Fowl and the Arctic Incident' is one title)
     for lid, it in stock:
-        ns = [n for n in str(md(it).get('narratorName') or '').split(', ') if n]
+        rows_ |= {fold(n) for n, _ in A.split_series_name(md(it).get('seriesName'), lib_series_names732(lid))} if md(it).get('seriesName') else set()
+        for a in author_list732(md(it).get('authorName')): titles_.setdefault(A.normalize_title_text(md(it).get('title') or ''), set()).add(fold(a))
+    for lid, it in stock:
+        ns = [n for n in str(md(it).get('narratorName') or '').split(', ') if n]; own_ = {fold(a) for a in author_list732(md(it).get('authorName'))}
         want = S.apply_spellings790({'publisher': md(it).get('publisher'), 'narrators': ns}, m, audio=lid in A.LIBRARY_IDS)
         # F981: no publisher at all - on an audiobook it goes here (Audible's fills the empty field), an e-book gets its ISBN edition's (run_task)
         if lid in A.LIBRARY_IDS and want.get('publisher') and (pub_none981(lid, it) or RE_PUB_NONE921.match(want['publisher'])): want = dict(want, publisher='')
@@ -5319,7 +5324,7 @@ def spelling_pass790(stock, st, dry=False):
         back_ = ''  # F2314: a subtitle this step took off and keeps now
         if lid in A.LIBRARY_IDS and not md(it).get('subtitle') and (j_ := A.journal_last(f"{lid}_{it['id']}", 'subtitle') or {}).get('source') == 'spelling790' and not j_.get('new') and re.search(r'\d{4}\s*[-–—]\s*\d\d', str(j_.get('old') or '')) \
                 and not sub_series761(j_['old'], [{'name': n} for n, _ in A.split_series_name(md(it).get('seriesName'), lib_series_names732(lid))]): back_ = j_['old']
-        ti_ = S.small_words795(md(it).get('title')) if A.map_language(md(it).get('language') or '') == 'English' else md(it).get('title')  # F795
+        ti_ = S.small_words795(md(it).get('title'), lambda head, rest: fold(head) not in rows_ and all(own_ & titles_.get(A.normalize_title_text(y), set()) for y in (head, rest))) if A.map_language(md(it).get('language') or '') == 'English' else md(it).get('title')  # F795
         if not fields and not sub_ and not back_ and ti_ == md(it).get('title'): continue
         key = f"{lid}_{it['id']}"
         if dry: done += 1; logging.info(f"   📚 '{md(it).get('title')}': " + (f"subtitle '{back_}' back " if back_ else '') + (f"subtitle '{md(it)['subtitle']}' removed " if sub_ else '') + (f"title -> '{ti_}' " if ti_ != md(it).get('title') else '') + ', '.join(f"{f} {md(it).get('publisher') if f == 'publisher' else ns} -> {want[f]}" for f in fields)); continue
@@ -5430,7 +5435,7 @@ def _witness2152(k, r):
     v = [str(x or '') for x in (((A.RESULTS.get(k) or {}).get('compare') or {}).get('Reihe') or ())[1:]]; t = core_title(r['title'])
     out = {num(q) for x in (*v, b[-1] if b else '', h.get('series') if isinstance(h.get('series'), str) else '') for _, q in source_series859(x)} | ({num(sp[1])} if isinstance(sp, (list, tuple)) and len(sp) > 1 and sp[1] is not None else set())
     for s in r['series']: out |= label_no1524(r['title'], s['name']) | label_no1524(r.get('subtitle'), s['name'])
-    for e in A._members_file_cache().values(): out |= {num(x.get('num')) for x in (e.get('members') or [] if isinstance(e, dict) else ()) if isinstance(x, dict) and x.get('title') and core_title(x['title']) == t}
+    for e in A._members_file_cache().values(): out |= {num(x.get('num')) for x in (e.get('members') or [] if isinstance(e, dict) else ()) if isinstance(x, dict) and x.get('title') and core_title(x['title']) == t and MS.ours(x, r.get('authors'), A.match_author)}
     return out
 
 
@@ -5948,7 +5953,7 @@ def first_number1524(k, it, name, rows, sub='', facts=lambda k: {}, hc=()):
     add('folder', [folder_number858(it)]); add('subtitle', label_no1524(sub, name))
     for e in A._members_file_cache().values():
         ms = [(num(x.get('num')), core_title(x['title'])) for x in e.get('members') or [] if isinstance(x, dict) and x.get('title')] if isinstance(e, dict) else []
-        if any(x[1] == t for x in ms) and any((x[1], x[2]) in ms for x in rows): add('list of the volumes', (q for q, y in ms if y == t))
+        if any(x[1] == t for x in ms) and any((x[1], x[2]) in ms for x in rows): add('list of the volumes', (num(x.get('num')) for x in e['members'] if isinstance(x, dict) and x.get('title') and core_title(x['title']) == t and MS.ours(x, author_list732(m.get('authorName')), A.match_author)))  # F2771
     if not says and k.split('_')[0] not in A.LIBRARY_IDS: add('file', label_no1524((file_opf871(it) or {}).get('t'), name))  # opened only when all others are silent, kept afterwards
     # the folder alone, and the book's own text names one of the later volumes: 'Four Past Midnight' in '01 - Four Past Midnight' holds 'The Library Policeman' (#3), it is #1-4
     d = f" {' '.join(FR._k(re.sub(r'<[^>]+>', ' ', str(m.get('description') or ''))))} "
@@ -8264,11 +8269,13 @@ def number_pass880(books, dry, st, only=None):
             for c, e in A._members_file_cache().items():
                 for x in (e.get('members') or []) if isinstance(e, dict) and str(c).startswith('v2|') else ():
                     for y, d in ((x.get('asin'), lists['a']), *((fold(z), lists['t']) for z in {str(x.get('title') or ''), str(x.get('title') or '').partition(': ')[2]})):
-                        if y: d.setdefault(y, {}).setdefault(c.rsplit('|', 1)[-1], set()).add(num(x.get('num')))
+                        if y: d.setdefault(y, {}).setdefault(c.rsplit('|', 1)[-1], []).append(x)
         m = by[k]['media']['metadata']; t = str(m.get('title') or ''); a = (A.SOURCE_STATE.get(k) or {}).get('aud') or {}; a = a if (A.RESULTS.get(k) or {}).get('status') == 'ok' and a.get('asin') and a['asin'] == m.get('asin') else {}; v = {}
         for x in (a.get('meta_raw') or {}).get('series') or []: v.setdefault(x.get('asin') or fold(x.get('name')), set()).add(num(x.get('part')))
-        for d in (lists['a'].get(m.get('asin')) or {}, *(lists['t'].get(fold(z)) or {} for z in {t, t.partition(': ')[2] if series_key732(t.partition(': ')[0]) == series_key732(n) else t})):
-            for s, z in d.items(): v.setdefault(s, set()).update(z)
+        au_ = author_list732(m.get('authorName'))
+        for i, d in enumerate((lists['a'].get(m.get('asin')) or {}, *(lists['t'].get(fold(z)) or {} for z in {t, t.partition(': ')[2] if series_key732(t.partition(': ')[0]) == series_key732(n) else t}))):
+            for s, z in d.items():
+                if z := {num(x.get('num')) for x in z if not i or MS.ours(x, au_, A.match_author)}: v.setdefault(s, set()).update(z)  # F2771: by the title only this author's
         h = hc_(k, {series_key732(n)}, True)
         return {**{s: next(iter(z - {''}), '') for s, z in v.items() if len(z - {''}) < 2}, **({'hardcover': num(h)} if h else {})}
     id_ = lambda k: A.hc_facts(k).get('id')
@@ -8855,8 +8862,8 @@ def zero1414(it, em, series, key):
         # what the series pass has kept about the book ('Pern (Chronological Order)' without a number for 'Rescue Run') is newer than a position 0 noted before hc_position1414, and all there is for an old entry
         b = (answer_get855(key863(h['id'])) or {}).get('b') if h.get('id') else None; p = A.place849(h); no_ = bool(b) and not re.search(r'#\d', str(b[-1]))
         if not h.get('id') or not (h.get('t') or b) or (not no_ or any(p.values())) and (p or b and not no_): return None
-        t = core_title(em.get('title'))
-        if any(num(m.get('num')) == '0' and core_title(m.get('title')) == t for e in A._members_file_cache().values() if isinstance(e, dict) for m in e.get('members') or []): return None
+        t = core_title(em.get('title')); au = [a['name'] for a in em.get('authors') or [] if isinstance(a, dict) and a.get('name')] or author_list732(em.get('authorName'))
+        if any(num(m.get('num')) == '0' and core_title(m.get('title')) == t and MS.ours(m, au, A.match_author) for e in A._members_file_cache().values() if isinstance(e, dict) for m in e.get('members') or []): return None
     return [(n, '' if num(q) == '0' else q) for n, q in series]
 
 

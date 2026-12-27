@@ -120,7 +120,7 @@ def test_f730_ebook_only_series_gaps(monkeypatch):
     ebooks = [li('e1', 'The Goblin Horde', 'Tower of Power #2'), li('e2', 'The Grand Tournament', 'Tower of Power #3'), li('e3', 'The Well of Ascension', 'Mistborn #2', 'Brandon Sanderson')]
     monkeypatch.setattr(E, 'items', lambda lid: audio if lid == 'AU' else ebooks)
     monkeypatch.setattr(E, 'find_series_asin730', lambda name, books, host: 'S1' if name == 'Tower of Power' else None)
-    members = [{'num': str(n), 'title': t, 'asin': f'X{n}', 'release': '2020-01-01', 'language': 'English'} for n, t in ((1, 'Guild Master'), (2, 'The Goblin Horde'), (3, 'The Grand Tournament'))]
+    members = [{'num': str(n), 'title': t, 'asin': f'X{n}', 'release': '2020-01-01', 'language': 'English', 'author': 'Ivan Kal'} for n, t in ((1, 'Guild Master'), (2, 'The Goblin Horde'), (3, 'The Grand Tournament'))]
     monkeypatch.setattr(A, 'series_members_full', lambda h, sa, c: members)
     lst = os.path.join(A.SCRIPT_DIR, 'ebook_only_series.json')
     if os.path.exists(lst): os.remove(lst)

@@ -1309,7 +1309,7 @@ class Check:
     def kept(self):
         """F1540: titles that are certainly books though the library does not have them: the gap list of the series and the kept Hardcover answers. No request; without them only the library counts."""
         B = []
-        try: B += [{'id': f"gap {x.get('asin') or x.get('title')}", 't': str(x.get('title') or ''), 'sub': '', 'ser': [(g['series'], x.get('num'))], 'au': self.E.author_list732(g.get('author'))} for g in (self.A.rw_json(os.path.join(self.A.REPORT_DIR, 'missing_in_series.json'), track=False) or {}).get('series') or [] for x in g.get('missing') or []]
+        try: B += [{'id': f"gap {x.get('asin') or x.get('title')}", 't': str(x.get('title') or ''), 'sub': '', 'ser': [(g['series'], x.get('num'))], 'au': self.E.author_list732(x.get('author') or g.get('author'))} for g in (self.A.rw_json(os.path.join(self.A.REPORT_DIR, 'missing_in_series.json'), track=False) or {}).get('series') or [] for x in g.get('missing') or []]
         except Exception as x: logging.debug(f"Gap list not read ({type(x).__name__}: {x})")
         try:
             for k, (_, v) in list(self.E.answers1044().items()):   # expired ones too: a book stays a book, the verdict does not change with the age of the answer

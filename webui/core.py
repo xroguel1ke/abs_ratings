@@ -423,7 +423,7 @@ def library_series(force=False):
     # hidden volumes / series stay in the data (flag 'hidden'): the series page can show them again; counts leave them out
     miss = {(m.get('lib'), m.get('series')): dict(m, missing=[dict(x, hidden=x.get('asin') in hid_v) for x in m.get('missing') or []])
             for m in rep.get('series') or []}
-    known = set(rep.get('checked') or [])
+    known = set(rep.get('checked') or []); other = {(x.get('lib'), x.get('series')): x for x in rep.get('unchecked') or [] if isinstance(x, dict)}  # F2770
     out = []
     for lib in [x.strip() for x in str(s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if x.strip()]:  # F347
         try: res = abs_get(s, f'/api/libraries/{lib}/series?limit=5000&minified=1', timeout=60).json().get('results') or []
@@ -451,7 +451,7 @@ def library_series(force=False):
                         'missing_hidden': sum(1 for x in mm.get('missing') or [] if x['hidden']) + (len(mm.get('missing') or []) if s_hidden else 0),'name': name, 'lib': lib, 'author': books[0]['author'] if books else '', 'books': books,
                         'langs': sorted({b['lang'] for b in books if b['lang']}), 'mixed': len({b['lang'] for b in books if b['lang']}) > 1, 'dups': sorted(n for (n, _l), t in nums.items() if len(t) > 1),
                         'missing_rel': sum(1 for x in vis if not x.get('upcoming')),
-                        'missing_up': sum(1 for x in vis if x.get('upcoming')), 'known': name in known or bool(mm),
+                        'missing_up': sum(1 for x in vis if x.get('upcoming')), 'known': (name in known and (lib, name) not in other) or bool(mm), 'other_list': (other.get((lib, name)) or {}).get('list_author') if (lib, name) in other else None,
                         'store': mm.get('store') or 'www.audible.com',
                         # books and missing volumes in one list, in number order: the series page shows the gaps where they are
                         'entries': sorted([dict(b, kind='book') for b in books] + [dict(x, kind='missing') for x in mm.get('missing') or [] if x.get('asin') or x.get('title')],

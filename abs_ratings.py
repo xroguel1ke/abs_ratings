@@ -2938,7 +2938,7 @@ def series_by_membership(lib, asin, host, book_authors, title=None, all_hits=Fal
         if l_ != lib or not (v['authors'] & me) or v['n'] < (1 if all_hits else 2) or non_latin_name(v['name']): continue
         for s_asin in set().union(*[set(a) for t, a in list(SERIES_ASINS.items()) if _k(v['name']) in (_k(t), _k(lib_series818(t, lib)))] or [set()]):
             for a, q, t in (_series_members(host, s_asin) or []):
-                if a == asin or (nt and normalize_title_text(t or '') == nt): hits.append((v['name'], q))
+                if a == asin or (nt and normalize_title_text(t or '') == nt and MS.ours({'author': _ASIN_AUTHOR2771.get((host, a))}, book_authors, match_author)): hits.append((v['name'], q))  # F2771: the same title in another author's series of this name is no proof
     hits = list(dict.fromkeys(h for h in hits if h[1]))
     if all_hits:  # one number per series, else that series is ambiguous
         by = {}
@@ -3726,6 +3726,7 @@ def series_seq_conflict(abs_series, cand_series):
         if hits and not any(cn == an for cn in hits) and not any(rng.get(ck) and rng[ck][0] <= an <= rng[ck][1] for ck, _ in raw_): return True
     return False
 
+_ASIN_AUTHOR2771 = {}  # (host, asin) -> 'A, B' from the kept series lists
 _SERIES_SEQ, _ASIN_TITLE = {}, {}  # (host, series asin) -> [(child asin, sequence)]; (host, asin) -> title (cached per run)
 
 _MEMBERS_CACHE = {}
@@ -3796,6 +3797,7 @@ def _series_members(host, series_asin):
             with IO_LOCK:
                 for m in c_['members']:
                     if m.get('asin') and m.get('title'): _ASIN_TITLE.setdefault((host, m['asin']), m['title'])
+                    if m.get('asin') and 'author' in m: _ASIN_AUTHOR2771[(host, m['asin'])] = m['author']
     if (host, series_asin) not in _SERIES_SEQ:
         hdr = {"User-Agent": FIXED_USER_AGENT, "Accept": "application/json"}
         throttle('audible_api', host)
@@ -4418,7 +4420,8 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
                     if not updates and tags is None: return True
         if isinstance(updates.get('title'), str) and map_language(updates.get('language') or (old_meta or {}).get('language') or '') == 'English':
             from abs_series import small_words795 as _sw795
-            if (t795_ := _sw795(updates['title'])) != updates['title']:
+            low2749_ = _sw795(updates['title']) != (old_meta or {}).get('title')  # F2749: 'and The ...' is decided in spelling_pass790, which knows the titles here; what it made small stays so
+            if (t795_ := _sw795(updates['title'], lambda head, rest: low2749_)) != updates['title']:
                 updates = dict(updates, title=t795_) if t795_ != (old_meta or {}).get('title') else {k_: v_ for k_, v_ in updates.items() if k_ != 'title'}
                 if not updates and tags is None: return True
         if isinstance(updates.get('description'), str) and 'hardcover.app' in updates['description']:  # F2645: no step writes a stray record's line
@@ -14531,7 +14534,7 @@ def note_listing_item(lib_id, it):
         if sn_ and not __import__('abs_series').umbrella_series692(sn_):  # F692: no missing volumes of a franchise umbrella
             SERIES_BOOKS.setdefault((lib_id, sn_.lower()), []).append({'num': q_, 'title': md_.get('title'), 'asin': md_.get('asin'), 'key': key, 'subtitle': md_.get('subtitle'),
                                                                      'lang': map_language(md_.get('language')), 'author': _first_author(md_.get('authorName')), 'name': sn_,
-                                                                     'author_name': str(md_.get('authorName') or '').split(',')[0].strip(),
+                                                                     'author_name': str(md_.get('authorName') or '').split(',')[0].strip(), 'authors': str(md_.get('authorName') or ''),  # F2770: all of them
                                                                      'year': md_.get('publishedYear'), 'narr': md_.get('narratorName'),  # F623: series_neighbour_years; F629: narrators
                                                                      'added': float(it.get('addedAt') or 0) / 1000})  # F664: label_title_siblings(skip_new)
             f_ = SERIES_FACTS.setdefault((lib_id, sn_.lower()), {'n': 0, 'authors': set(), 'folders': set(), 'name': sn_, 'langs': {}})
@@ -16325,13 +16328,22 @@ def sst_record(key, source, status, hits=None, aud_facts=None):
 CANARY_REUSE_MIN = float(os.getenv('CANARY_REUSE_MIN', 60) or 0)  # a passed source check is reused this long (0 = check every run)
 SERIES_MEMBERS_FILE = os.path.join(SCRIPT_DIR, 'series_members.json')  # {host|series asin: {'ts', 'members'}}, 7 days
 
+def list_fresh2770(c):
+    """A kept series list that need not be asked again: young enough, and with the authors of its volumes (F2770; the lists kept before that have none and are asked once more)."""
+    try: return datetime.now(timezone.utc) - datetime.fromisoformat(c['ts']) < timedelta(days=SERIES_LIST_DAYS) and all('author' in m for m in c['members'])
+    except (KeyError, ValueError, TypeError): return False
+
+
+def authors2770(p):
+    """'A, B' of an Audible product, without translators and writers of forewords ('Jane Roe - translator')."""
+    return ', '.join(n for a in p.get('authors') or [] if (n := str(a.get('name') or '').strip()) and ' - ' not in n)
+
+
 def series_members_full(host, sasin, cache):
     """Audible series list with number, title, release date and language of every volume (cached SERIES_LIST_DAYS). None = unknown."""
     ck = f"v2|{host}|{sasin}"
     c = cache.get(ck)
-    try:
-        if c and datetime.now(timezone.utc) - datetime.fromisoformat(c['ts']) < timedelta(days=SERIES_LIST_DAYS): return c['members']
-    except (KeyError, ValueError): pass
+    if list_fresh2770(c): return c['members']
     hdr = {"User-Agent": FIXED_USER_AGENT, "Accept": "application/json"}
     if (host, sasin) in _SERIES_REL_PREFETCH: rel = _SERIES_REL_PREFETCH.pop((host, sasin))  # I5: from the bulk request
     else:
@@ -16349,14 +16361,14 @@ def series_members_full(host, sasin, cache):
     for i in range(0, len(kids), 50):
         throttle('audible_api', host)
         try:
-            r = requests.get(f"https://{host}/1.0/catalog/products", params={"asins": ",".join(a for a, _ in kids[i:i + 50]), "response_groups": "product_desc,product_attrs"},
+            r = requests.get(f"https://{host}/1.0/catalog/products", params={"asins": ",".join(a for a, _ in kids[i:i + 50]), "response_groups": "product_desc,product_attrs,contributors"},
                              headers=hdr, timeout=20)
             prods = (r.json().get('products') or []) if r.status_code == 200 else None
         except (requests.RequestException, ValueError): prods = None
         if prods is None: return None
         for p in prods: info[p.get('asin')] = p
     members = [{'asin': a, 'num': q, 'title': (info.get(a) or {}).get('title') or '', 'release': (info.get(a) or {}).get('release_date') or '',
-                'language': map_language((info.get(a) or {}).get('language')), 'sort': sort692_.get(a, '')} for a, q in kids_]
+                'language': map_language((info.get(a) or {}).get('language')), 'sort': sort692_.get(a, ''), 'author': authors2770(info.get(a) or {})} for a, q in kids_]
     cache[ck] = {'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'members': members}
     return members
 
@@ -16369,10 +16381,7 @@ def prefetch_series_relationships(pairs, cache):
     Audible answers 50 series products per request with the same relationships; a product the bulk answer lacks is asked singly as before."""
     by_host = {}
     for h, sa in pairs:
-        c = cache.get(f"v2|{h}|{sa}")
-        try:
-            if c and datetime.now(timezone.utc) - datetime.fromisoformat(c['ts']) < timedelta(days=SERIES_LIST_DAYS): continue
-        except (KeyError, ValueError): pass
+        if list_fresh2770(cache.get(f"v2|{h}|{sa}")): continue
         by_host.setdefault(h, []).append(sa)
     hdr = {"User-Agent": FIXED_USER_AGENT, "Accept": "application/json"}
     for h, lst in by_host.items():
@@ -16392,7 +16401,7 @@ def prefetch_series_relationships(pairs, cache):
         for i in range(0, len(kids_), 50):
             throttle('audible_api', h)
             try:
-                r = requests.get(f"https://{h}/1.0/catalog/products", params={"asins": ",".join(kids_[i:i + 50]), "response_groups": "product_desc,product_attrs"}, headers=hdr, timeout=30)
+                r = requests.get(f"https://{h}/1.0/catalog/products", params={"asins": ",".join(kids_[i:i + 50]), "response_groups": "product_desc,product_attrs,contributors"}, headers=hdr, timeout=30)
                 prods = (r.json().get('products') or []) if r.status_code == 200 else []
             except (requests.RequestException, ValueError): prods = []
             for p in prods:
@@ -16438,7 +16447,7 @@ def missing_in_series_task():
             old_ = [t for t in SERIES_ASINS if _k(t) != _k(name) and str(clean_(t)).lower() == name.lower() and by_key.get(_k(t))]
         return set().union(*[by_key[_k(o)] for o in old_]) if old_ else by_key.get(_k(name)) or set()
     hosts = {'German': ['api.audible.de'], 'English': ['api.audible.com', 'api.audible.co.uk']}
-    out, asked, checked, kept_ = [], 0, [], 0
+    out, asked, checked, kept_, foreign_ = [], 0, [], 0, []
     NEW_ASINS_ = set()
     hid_ = rw_json(os.path.join(SCRIPT_DIR, 'missing_hidden.json'), track=False) or {}
     hidden_v_, hidden_s_ = set(hid_.get('volumes') or []), set(hid_.get('series') or [])  # F244
@@ -16477,20 +16486,22 @@ def missing_in_series_task():
         unknown_ = False
         # F336 (parallel review round 8): series names with the same key ('The Inheritance Cycle' / 'The Inheritance Trilogy', 'Die Zwerge
         # Saga' / 'Die Zwerge') pool their lists - a list sharing NO book with the library series is used only when no other one does
-        lib_asins_ = {b.get('asin') for b in books if b.get('asin')}
-        lib_titles_ = {MS.norm_title(b.get('title')) for b in books if b.get('title')}
-        overlap_ = lambda m_: any(x.get('asin') in lib_asins_ or MS.norm_title(x.get('title')) in lib_titles_ for x in m_ or [])
-        fallback_ = None
+        # F2770 (Salvatore's 'Homecoming' 1-3, the only list of that name was Orson Scott Card's): and then only when its author is ours (missing_series.proof), also when it is the only list. Without proof no gap; the series stands under 'unchecked'
+        fallback_, others_ = None, []
         for h, sa in cands:
             m = series_members_full(h, sa, cache); asked += 1
-            if m and (overlap_(m) or len(cands) == 1): members, store = m, h.replace('api.', 'www.'); break
-            if m and fallback_ is None: fallback_ = (m, h.replace('api.', 'www.'))
+            p_ = MS.proof(books, m, match_author) if m else 0
+            if p_ == 2: members, store = m, h.replace('api.', 'www.'); break
+            if p_ and fallback_ is None: fallback_ = (m, h.replace('api.', 'www.'))
+            if m and not p_: others_.append((sa, m))
             unknown_ = unknown_ or m is None
         if not members and fallback_: members, store = fallback_
         if not members:
-            if unknown_ and (old_ := prev_by.get((lib, name))):
-                out.append(old_); kept_ += 1
-            if unknown_ and name in prev_checked: checked.append(name)
+            old_ = prev_by.get((lib, name)) if unknown_ else None
+            if old_ and {x.get('asin') for x in old_.get('missing') or []} & {x.get('asin') for _, m in others_ for x in m}: old_ = None  # F2770: the last entry came from the other author's list (a second, dead list keeps the series 'unknown' in every run)
+            if old_: out.append(old_); kept_ += 1
+            if others_ and not old_: foreign_.append({'lib': lib, 'series': name, 'author': books[0].get('author_name') or books[0].get('author'), 'list': others_[0][0], 'list_author': next((x['author'] for x in others_[0][1] if x.get('author')), '')})
+            elif unknown_ and name in prev_checked: checked.append(name)
             continue
         checked.append(name)  # Audible knows this series: the series page can show 'complete'
         miss = MS.compare(books, members, _v(name), lang, MISSING_NOVELLAS)
@@ -16514,14 +16525,15 @@ def missing_in_series_task():
     if EBOOK_LIBRARY_IDS and EBOOK_SERIES_AUDIO and USE_AUDIBLE_API:  # F730: series held only as e-books - their audiobooks are wanted too
         try:
             import ebook_meta, sys as sys_
-            eb_out_, _ = ebook_meta.ebook_series_gaps730(sys_.modules[__name__], EBOOK_LIBRARY_IDS, LIBRARY_IDS, cache, MISSING_NOVELLAS)
+            eb_out_, eb_st_ = ebook_meta.ebook_series_gaps730(sys_.modules[__name__], EBOOK_LIBRARY_IDS, LIBRARY_IDS, cache, MISSING_NOVELLAS)
             out += [x for x in eb_out_ if f"{x['lib']}|{x['series']}" not in hidden_s_ and x['series'] not in hidden_s_]
-            checked += [x['series'] for x in eb_out_]
+            checked += [x['series'] for x in eb_out_]; foreign_ += eb_st_.get('unchecked') or []
         except Exception as e: logging.warning(f"Missing volumes of e-book-only series skipped ({type(e).__name__}: {e})")
     rw_json(SERIES_MEMBERS_FILE, cache)
-    rw_json(os.path.join(REPORT_DIR, 'missing_in_series.json'), {'generated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'series': out, 'checked': sorted(set(checked))})
+    rw_json(os.path.join(REPORT_DIR, 'missing_in_series.json'), {'generated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'series': out, 'checked': sorted(set(checked)), 'unchecked': foreign_})
     logging.info(f"📚 Missing volumes: {sum(len(x['missing']) for x in out)} in {len(out)} series (series lists checked: {asked})"
                  + (f" - {kept_} series kept from the last report (Audible list not loadable this run)" if kept_ else ''))
+    if foreign_: logging.info(f"📚 Not checked, Audible's list of that name belongs to another author ({len(foreign_)}): " + '; '.join(f"{x['series']} by {x['author']} (list: {x['list_author'] or 'author unknown'})" for x in foreign_[:20]) + (' ...' if len(foreign_) > 20 else ''))  # F2770
 
 def source_down(source, why):
     """Switch a source off for the rest of the run (failed check / tripped breaker): no misses, no writes from it, alert in the summary."""

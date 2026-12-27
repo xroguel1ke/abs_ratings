@@ -440,7 +440,7 @@ add({  # page tour 2026-11-08
     'Every series with its books. Completeness counts released volumes only.': 'Alle Reihen mit ihren Büchern. Vollständigkeit zählt nur erschienene Bände.',
     'Filter series': 'Reihen filtern', 'All': 'Alle', 'Incomplete': 'Unvollständig', 'Complete': 'Vollständig', 'Problems': 'Auffällig', 'Reload': 'Neu laden',
     '%(n)s books': '%(n)s Bücher', 'Same number twice': 'Gleiche Nummer doppelt', '%(n)s missing': '%(n)s fehlen',
-    'Audible does not list this series': 'Audible kennt diese Reihe nicht', 'Rename this series on all its books? (can be undone in the History)': 'Diese Reihe bei allen Büchern umbenennen? (im Verlauf rückgängig machbar)',
+    'Audible does not list this series': 'Audible kennt diese Reihe nicht', 'Not checked: Audible only has a series of this name by another author': 'Nicht geprüft: Audible hat unter diesem Namen nur eine Reihe eines anderen Autors', 'Rename this series on all its books? (can be undone in the History)': 'Diese Reihe bei allen Büchern umbenennen? (im Verlauf rückgängig machbar)',
     'Rename / merge': 'Umbenennen / zusammenführen', 'An existing name merges the series.': 'Ein bestehender Name führt die Reihen zusammen.', 'No series found.': 'Keine Reihen gefunden.',
     'Select all': 'Alle auswählen', 'Apply selected': 'Auswahl übernehmen', 'Discard selected': 'Auswahl verwerfen', 'Select': 'Auswählen',
     'Keys: J/K next/previous · A apply · D discard · X select': 'Tasten: J/K weiter/zurück · A übernehmen · D verwerfen · X auswählen',

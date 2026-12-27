@@ -27,7 +27,7 @@ RE_BOX = re.compile(r'(?i)\b(?:box(?:ed)?[ -]?set|omnibus|(?:the )?complete (?:s
 RE_REMARK = re.compile(r'(?i)\s*[(\[](?:(?:un)?abridged|(?:un)?gekürzt|various|(?:german|english) edition|deutsche ausgabe)[)\]]$|\s+[-–]\s+(?:hörbuch|hörspiele?|audiobook)$')
 RE_FORMAT = re.compile(r'(?i)\s+(?:hörbuch|hörspiel|audiobook|audio book|ebook|e-book)$')
 RE_NOFOLDER = re.compile(r'(?i)\b(?:\d+ ?kbps|mp3|m4[ab]|flac|epub|retail|tie-?in|(?:un)?abridged|(?:un)?gekürzt|[\w-]+ (?:edition|ausgabe))\b')  # a folder that tells the file or the edition, not the book
-FORMAT2677 = frozenset('book a and the edition with cassette cassettes cd cds audio audiobook hardcover paperback softcover kindle ebook mp3 unabridged abridged print library binding taschenbuch hoerbuch hoerspiel gebunden'.split())
+FORMAT2677 = frozenset('book a and the edition with cassette cassettes cd cds audio audiobook hardcover paperback softcover kindle ebook mp3 unabridged abridged print library binding taschenbuch hoerbuch hoerspiel gebunden pop up board'.split())  # F2752: 'A Pop-up Book' on Winnie-the-Pooh
 KINDS2673 = frozenset('roman romane historischer historische psychothriller thriller krimi kriminalroman regionalkrimi liebesroman fantasy fantasyroman abenteuer abenteuerroman ein eine und erzaehlung erzaehlungen novelle a an novel'.split())
 WORDS = {  # words that carry a sentence
     'english': frozenset('the of and to for with how your is from by on you what why we are not this that my his her their our it an at into who when all be was were or life in'.split()),
@@ -113,6 +113,11 @@ RE_NOBOOK2723 = re.compile(r"(?i)(?:.*[\s-])?(?:hörbuch|hörspiel|light novels?
 RE_FIRST2719 = re.compile(r'(?i)\s*[:,–-]\s+(?:book|band|buch)\s+#?0*(?:1|one|eins)$|\s+#?0*1$')
 
 
+# F2744 ('The Green Princess Trilogy' - 'Fallow, Book 2'): not volume 1, there the title may be the book ('A Darker Shade of Magic' - 'Shades of Magic, Book 1'); not what kind of book it is ('Ein apokalyptischer LitRPG-Roman Band 2', 'Chilling True Stories, Volume 3')
+RE_NAMED2744 = re.compile(r'(?i)([^()\[\]:;/]+?)[.,]\s+(?:book|volume|vol\.?|band|buch|teil)\s*#?0*(\d+)')
+RE_NONAME2744 = re.compile(r'(?i)^(?:an?|eine?|and|und)\s|\blit ?rpg\b|\w(?:geschichten|serie|reihe|roman|romane)\b|\b(?:guide|experiences|collection|edition|ausgabe|saga|academy|chroni(?:cles?|ken?)|trilog(?:y|ie)|duolog(?:y|ie)|series|cycle|zyklus|files|legends|universe|universum)\b')  # review of 292: 'The Iron Druid Chronicles, Book 2' names a row
+
+
 def title_names_nothing(b):
     """F2660 ('An Kyle Achilles' beside Hardcover's and the folder's 'Pushing Brilliance'; 'The Molly Murphy Band 3'; 'Civil War' #6 for 'Civil War: Fantastic Four'): the title says no more than its series and no source has it.
     Right is the one two witnesses share; or a source's that goes on behind ours, when this is not volume 1 and the source counts it the same."""
@@ -122,6 +127,8 @@ def title_names_nothing(b):
     for x in b.out if not b.sub else ():  # the source's title says no more either, but its subtitle is the book: 'Das Lied von Eis und Feuer 04' - 'Die Saat des goldenen Löwen', 'Nancy Drew 55', 'Doctor Who' - 'Technophobia'
         s_ = str(x['sub'] or '').strip(' -–:'); h = s_.split(': '); s_ = h[0] if len(h) == 2 and same(*h) else s_
         if (v := re.match(r'(?i)(.*?\b(?:vol\.?|volume|band|book)\s*(\d+)):\s+(\S.+)$', s_)) and not b.says(b.t) and not b.says(v[1]) and b.says(v[3]) and same(_short(x), b.t) and number(v[2]) in {number(q) for _, q in b.ser} and not RE_KINDLINE.fullmatch(v[3]) and not RE_LIST.search(v[3]) and not foreign(v[3], b.lang): return 'title', v[3], 'the title only named the series, behind the source\'s number stands the book'  # F2705: 'Doctor Who' - 'The Twelfth Doctor, Vol. 6: Sonic Boom'
+        if (v := RE_NAMED2744.fullmatch(s_)) and not b.says(b.t) and b.says(v[1]) and same(_short(x), b.t) and float(v[2]) > 1 and any(number(q) == number(v[2]) and key(n) == key(b.t) for n, q in b.ser) \
+                and len(words(v[1])) <= 6 and not RE_NONAME2744.search(v[1]) and not RE_STORY.search(v[1]) and not RE_NOBOOK2723.fullmatch(v[1]) and not foreign(v[1], b.lang) and not b.shelf(v[1]): return 'title', v[1], "the title only named the series, the volume's own name stands before the source's number"  # F2744
         if not s_ or len(words(s_)) > 9 or not b.says(s_) or RE_KINDLINE.fullmatch(s_) or RE_NOBOOK2723.fullmatch(s_) or RE_VOL.search(s_) or RE_LIST.search(s_) or not same(re.sub(r'\b0+(?=\d)', '', _short(x)), b.t) or foreign(s_, b.lang): continue
         m = re.search(r'\s(\d+(?:\.\d+)?)$', b.t)
         if not b.says(b.t) and m and not RE_VOL.search(b.t) and any(number(q) == number(m[1]) for _, q in b.ser): return 'title', s_, 'the title only named the series and the number, the source has the book behind it'
@@ -206,7 +213,11 @@ def title_tail(b):
         if not rest or not listed and not b.says(head): continue
         if not listed and label(rest, b) or not listed and RE_VOL.search(rest): continue  # a label is no subtitle: F2667 / F2671
         if listed and (same(head, b.folder.get('t')) or any(same(head, x['t']) for x in b.out)): return 'title+subtitle', (head, b.sub or rest), 'a list of contents behind the title'
-        if not listed and any(same(head, x['t']) and same(rest, x['sub']) for x in b.out) and not any(same(x['t'], b.t) for x in b.out) and not b.begins(head): return 'title+subtitle', (head, b.sub or rest), 'the subtitle hung on the title'
+        split = [x for x in b.out if same(rest, x['sub']) and (same(head, x['t']) or same(head, _short(x)))]  # F2745: Hardcover writes 'T: S' and S beside it
+        whole = [x for x in b.out if same(x['t'], b.t) and not same(rest, x['sub']) and not (x['sub'] and key(re.sub(r'\s*#?\d+$', '', x['sub'])) in {key(n) for n, _ in b.ser})]  # its own line is only the series ('Race and Ethnicity in the American West Series #1'): it had no other place for the subtitle
+        # review of 292: the one source with 'T: S' and S is no witness when S tells the volumes apart ('World of Warcraft: Sylvanas', "Carl Weber's Kingpins: Miami"), when T is the author ('Trish Hinde: Not My Fault') or a quotation mark opens there ('"Brasilien: Sagen, ..."')
+        alone = any(same(head, x['t']) for x in b.out) or len(words(rest)) > 2 and not any(f(head) for f in (b.brand, b.line, b.world)) and not any(words(head) == words(a) for a in b.au) and head.count('"') % 2 == 0 and head.count('„') == head.count('“')
+        if not listed and split and not whole and alone and not b.begins(head): return 'title+subtitle', (head, b.sub or (rest if re.search(r"['’]", rest) and not re.search(r"['’]", split[0]['sub']) else split[0]['sub'])), 'the subtitle hung on the title'
     return None
 
 
@@ -398,7 +409,8 @@ def subtitle_world(b):
 
 def subtitle_edition(b):
     """F2677 ('... and Make the Competition Irrelevant Unabridged'): the kind of recording is no part of the line."""
-    if words(b.sub) and all(y in FORMAT2677 for y in words(b.sub)) and set(words(b.sub)) - {'book', 'a', 'and', 'the', 'edition', 'with'}: return 'subtitle', '', 'only the kind of file or print'  # 'Book and Cassette'
+    if RE_BEFORE2753.fullmatch(b.sub.strip()): return 'subtitle', '', 'only where it was published before'
+    if words(b.sub) and all(y in FORMAT2677 for y in words(b.sub)) and set(words(b.sub)) - {'book', 'a', 'and', 'the', 'edition', 'with', 'up', 'board'}: return 'subtitle', '', 'only the kind of file or print'  # 'Book and Cassette'
     m = re.fullmatch(r'(?i)(.*?\w[^\w\s]*?)[\s,;:–(\[-]+(?:(?:complete (?:and|&) )?unabridged|ungekürzt|ungekürzte (?:lesung|ausgabe)|unabridged (?:edition|audiobook))[\s)\].]*', b.sub or '')
     return ('subtitle', m[1].rstrip(' .,;:'), 'the kind of recording stood in it') if m else None
 
@@ -621,6 +633,85 @@ def subtitle_lost(b):
     return None
 
 
+RE_BEFORE2753 = re.compile(r'(?i)[(\[]?\s*(?:originally|first|previously|formerly)\s+(?:published|released|titled|appeared)\s+(?:in|as|by|under|with)\b[^:;|]*')  # '(Originally published in the e-book anthology THREE WEDDINGS AND A MURDER)'
+RE_ROMAN2754 = re.compile(r'(?i)(?:an?|eine?)\s+(?:[\w-]+\s+){0,3}?[\w-]*(?:roman|novel|krimi|thriller|liebesgeschichte|romance|erzählung|mystery)\b.*')
+
+
+def title_behind(b):
+    """F2754 ('Herbststürme | Ein bewegender Roman über Familie, ...'): the line behind '|' tells the kind of book. F2756 ('Sacred economics money, gift, & society in the age of transition'): the title ends with the book's own subtitle. F2757 ('Franz Kafka, Die Verwandlung'):
+    the author's full name before the title; not when the book is about him ('Malcolm X, A Life')."""
+    p = re.split(r'\s+\|\s+', b.t)
+    if len(p) == 2 and b.says(p[0]) and RE_ROMAN2754.fullmatch(p[1]): return 'title', p[0], 'the line behind it tells the kind of book'
+    s, w = words(b.sub), words(b.t)
+    if len(s) > 3 and w[-len(s):] == s and len(w) > len(s):
+        m = [x for x in re.finditer(r'[^\W_]+(?:[\'’][^\W_]+)*|&', b.t)]; head = b.t[:m[len(w) - len(s)].start()] if len(m) == len(w) else ''; head = head.strip() if re.search(r'\w\s+$', head) else ''  # only a blank between them: 'Sherlock Holmes: A Study in Scarlet' stays
+        if head and words(head) == w[:-len(s)] and w[len(w) - len(s) - 1] not in SMALL and not re.search(r'(?i)\b(?:by|in|for|to|with|from|on|von|mit|für|zu|im|am|summary|guide)$', head): return 'title', head, 'its own subtitle hung on the title'
+    if len(b.au) == 1 and len(words(b.au[0])) > 1 and (m := re.fullmatch(re.escape(b.au[0]) + r',\s+((?:Der|Die|Das|Ein|Eine|The|An)\s+\S.*)', b.t)) and not re.search(r'(?i)\b(?:life|story|biograph\w*|leben|man|woman|mann|frau|portr\w+|years|jahre|collection|essential|complete|best|works|novels|werk\w*|letters?|briefe?|diar(?:y|ies)|journals?|tagebuch|tagebücher|(?:auto)?biogra\w*|memoirs?|erinnerungen|interviews?|speeches|reden|poems?|poetry|gedichte|girl|boy|mädchen|junge|stories|erzählungen|legend|legende)\b', m[1]):
+        return 'title', m[1], "the author's name stood before the title"
+    return None
+
+
+RE_SET2746 = re.compile(r'(?i)trilog|duolog|dilog|tetralog|quartet|collection|sammlung|omnibus|sammelband|gesamtausgabe')
+
+
+def set_first(b):
+    """F2746 ('Die New-York-Trilogie' - 'Stadt aus Glas / Schlagschatten / Hinter verschlossenen Türen', Hardcover: 'New York Trilogy' #1): the title is the series' own name, the line below lists its works: that is no volume 1. The works' own places here, '1-3' for a trilogy
+    with three works, else no number."""
+    works = [y for y in re.split(r'\s+/\s+|\s*;\s+', b.sub) if bare(y)]
+    if len(works) < 2 or not RE_SET2746.search(b.t): return None
+    for i, (n, q) in enumerate(b.ser):
+        if number(q) != '1' or key(n) != key(b.t) or b.line(n): continue
+        p = [b.places(n, y) for y in works]; v = sorted(int(y) for x in p if len(x) == 1 for y in x if y.isdigit())
+        new = f'{v[0]}-{v[-1]}' if len(v) == len(works) and v == list(range(v[0], v[0] + len(v))) else '1-3' if re.search(r'(?i)trilog', b.t) and len(works) == 3 else ''
+        if not new and RE_SET2746.search(n): continue  # review of 292: the row counts sets ('The Agatha Christie Collection' #1 with three novels)
+        return 'series', [*b.ser[:i], (n, new), *b.ser[i + 1:]], 'all works of the series stand in it, that is no volume 1'
+    return None
+
+
+# F2751 ('Die Betrogene – Das ungekürzte Hörspiel'): what kind of recording it is, no part of the title
+RE_FORM2751 = re.compile(r'(?i)\s+[-–—]\s+(?:(?:das|die|eine?)\s+)?(?:(?:(?:un)?gekürzte[sn]?|original)[\s-]*)+(?:hörspiel|hörbuch|lesung)$')
+ROMAN2751 = re.compile(r'\s+[-–—]\s+(?=[IVX]+$)(X{0,2})(IX|IV|V?I{0,3})$')
+
+
+def title_form(b):
+    """F2751: the kind of recording behind the title; the season as a Roman numeral when a source's line names the season ('Verborgener Mond - IX' - 'Warrior Cats, Staffel 9: ...')."""
+    if (m := RE_FORM2751.search(b.t)) and b.says(b.t[:m.start()]): return 'title', b.t[:m.start()], 'the kind of recording is no part of the title'
+    if (m := ROMAN2751.search(b.t)) and b.says(b.t[:m.start()]):
+        no = 10 * len(m[1]) + (ROMAN.get(m[2].lower(), 0) if m[2] else 0)
+        if any(int(z) == no for y in [b.sub, *(x['sub'] for x in b.out)] for z in re.findall(r'(?i)\b(?:staffel|season)\s+(\d+)\b', str(y or ''))): return 'title', b.t[:m.start()], 'the number of the season stood behind the title'
+    return None
+
+
+LOW2747 = frozenset('with from into over upon than that when then your this like near until about after before behind between under without through against among around during beyond across onto till have been does them they'.split())
+
+
+def title_case(b):
+    """F2747 ('Atomic habits' - 'An Easy & Proven Way to Build Good Habits & Break Bad Ones'): an English title with a small main word; a source writes the same words large, or its own subtitle does and is written large throughout."""
+    w = b.t.split()
+    if b.lang != 'english' or len(w) < 2 or re.search(r'[:(\[]|\s[-–—]\s', b.t) or not w[0][:1].isupper() or w[0].isupper() and len(w[0]) > 3: return None
+    at = [i for i, y in enumerate(w) if i and re.fullmatch(r"[a-z]{4,}[,!?.]?", y) and y.strip(',!?.') not in LOW2747]
+    if not at or any(re.search(r'[^\x00-\x7f’–—]', y) for y in w): return None
+    for x in b.out:
+        o = _short(x).split()
+        if len(o) == len(w) and words(' '.join(o)) == words(b.t) and all(o[i][:1].isupper() and not o[i].isupper() for i in at): return 'title', ' '.join(o[i] if i in at else y for i, y in enumerate(w)), f"{x['by']} writes its main words large"
+    main = [y for y in re.findall(r"(?<![\w'’])[A-Za-z][A-Za-z'’]*", b.sub) if len(y) >= 4 and y.lower() not in LOW2747]; mixed = any(re.match(r'[a-z]', y) and i not in at and y.lower() not in SMALL2748 | LOW2747 for i, y in enumerate(w))  # 'dplyr', 'say', 'mini-guide'
+    if len(main) >= 4 and not mixed and all(fold(w[i]) in {fold(y) for y in main} for i in at) and all(y[0].isupper() and not y.isupper() for y in main) and language(b.sub) == 'english': return 'title', ' '.join(y[0].upper() + y[1:] if i in at else y for i, y in enumerate(w)), 'its subtitle has every main word large'
+    return None
+
+
+SMALL2748 = frozenset('of the and to in an a for on at by or'.split())
+
+
+def subtitle_small(b):
+    """F2748 ('A Brief History Of The Twenty First Century'): an English subtitle with every small word large gets them small, as a title (F795). Not one that has a small word right, a name of its own ('and The Man Who Was Thursday') or an 'A' that begins a second line."""
+    w = b.sub.split(' ')
+    if b.lang != 'english' or len(w) < 4 or b.sub.isupper() or re.search(r'\s[-–—]\s|[:;|/(\[+]|\.\s', b.sub) or language(b.sub) != 'english': return None
+    at = [i for i, y in enumerate(w) if 0 < i < len(w) - 1 and y.lower() in SMALL2748]
+    if len(at) < 2 or any(w[i] == w[i].lower() for i in at): return None
+    if any(y[:1].islower() for y in w) or any(re.search(r'[^\w\'’]$', w[i - 1]) and w[i] != 'And' or w[i] == 'The' and w[i - 1] == 'And' or w[i] in ('A', 'An') and w[i - 1].lower() not in SMALL2748 | LOW2747 or w[i] == 'A' and w[i + 1].lower() == 'to' for i in at) or sum(y.isupper() and len(y) > 3 for y in w) > 1: return None
+    return 'subtitle', ' '.join(y.lower() if i in at else y for i, y in enumerate(w)), 'the small words of an English line are small'
+
+
 QUESTIONS = (  # rule, field asked, question, function. The order counts: a later question sees what an earlier one repaired
     ('F2690', 'title', 'is it a set, and only its first work is left?', set_lost),
     ('F2692', 'title', 'does a number stand there twice?', number_twice),
@@ -645,6 +736,7 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2675', 'series', "is the row's number nobody's, and two agree on another?", number_against_all),
     ('F2676', 'series', 'does the title name the volume the row lacks?', number_in_title),
     ('F2700', 'series', 'do the works in its title stand here at other places?', set_places),
+    ('F2746', 'series', 'does a set of all its works stand there as volume 1?', set_first),
     ('F2665', 'series', 'has a number gone that two witnesses had?', number_lost),
     ('F2666', 'title', 'has the number of the volume gone everywhere?', volume_lost),
     ('F2663', 'subtitle', "is the subtitle in the book's language?", subtitle_language),
@@ -658,6 +750,10 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2709', 'authors', 'is one of them the artist?', author_draws),
     ('F2703', 'authors', 'does a note stand behind a name?', author_mark),
     ('F2670', 'authors', 'is a name the wrong way round?', author_turned),
+    ('F2751', 'title', 'does the kind of recording or the season stand behind it?', title_form),
+    ('F2754', 'title', 'does a line, its own subtitle or the author hang on it?', title_behind),
+    ('F2747', 'title', 'is a main word of an English title small?', title_case),
+    ('F2748', 'subtitle', 'are the small words of an English line large?', subtitle_small),
 )
 
 

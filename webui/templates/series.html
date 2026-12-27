@@ -38,7 +38,7 @@
    {% if s.langs|length > 1 %}<span class="badge warn">{{ s.langs|join(' + ') }}</span>{% endif %}
    {% if s.missing_new %}<span class="badge ok">{{ _('new') }}</span>{% endif %}
    {% if s.missing_rel %}<a class="badge err" href="{{ url_for('series_page', view='list', f='inc') }}#s-{{ s.name|urlencode }}">{{ _('%(n)s missing', n=s.missing_rel) }}</a>
-   {% elif s.known %}<span class="badge ok" title="{{ _('Complete') }}">{{ icon('check', 14) }}</span>{% else %}<span class="badge" title="{{ _('Audible does not list this series') }}">–</span>{% endif %}
+   {% elif s.known %}<span class="badge ok" title="{{ _('Complete') }}">{{ icon('check', 14) }}</span>{% elif s.other_list is defined and s.other_list is not none %}<span class="badge" title="{{ _('Not checked: Audible only has a series of this name by another author') }}{{ ': ' ~ s.other_list if s.other_list }}">?</span>{% else %}<span class="badge" title="{{ _('Audible does not list this series') }}">–</span>{% endif %}
    {% if s.missing_up %}<span class="badge" title="{{ _('announced') }}">+{{ s.missing_up }}</span>{% endif %}
   </span>
  </summary>
