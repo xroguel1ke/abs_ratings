@@ -28,7 +28,7 @@ def test_the_authors_are_counted_later(monkeypatch):
 
 @pytest.mark.parametrize('g, want', [
     (['Space Opera', 'Science Fiction', 'Adventure'], ['Science Fiction', 'Space Opera', 'Adventure']),
-    (['Adventure', 'Epic Fantasy', 'Fantasy', 'High Fantasy'], ['Adventure', 'Fantasy', 'Epic Fantasy', 'High Fantasy']),
+    (['Adventure', 'Epic Fantasy', 'Fantasy', 'High Fantasy'], ['Fantasy', 'Adventure', 'Epic Fantasy', 'High Fantasy']),
     (['Fantasy', 'Epic Fantasy'], None), (['Space Opera'], None), (['Horror', 'Space Opera', 'Fantasy'], None), ([], None), (None, None)])
 def test_the_main_genre_first(g, want): assert S.main_first3174(g) == (want or g) and (not g or S.places_last1245(g) == (want or g))
 

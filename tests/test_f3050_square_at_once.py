@@ -64,7 +64,7 @@ def test_the_front_is_compared_with_the_book_cover_inside_our_square(monkeypatch
 def test_genres_beside_the_ordinary_edition():
     w = lambda *g: {'title': 'Zero Hill', 'authors': ['A B'], 'series': [], 'genres': list(g), 'year': '', 'sub': '', 'cast': [], 'publisher': ''}; f = lambda own, *g: want({'genres': own}, w=w(*g))['genres']
     book = ('Fantasy', 'Short Stories', 'Epic Fantasy'); assert f(['Action & Adventure', 'Short Stories'], *book) == list(book) == f(list(book), *book)         # no main genre in common; the same in the next run
-    assert f(['Classics'], 'Classics', 'Fantasy', 'Animal Fiction') == ['Classics', 'Fantasy', 'Animal Fiction']                                                # only a part of the book's
+    assert f(['Classics'], 'Classics', 'Fantasy', 'Animal Fiction') == ['Fantasy', 'Classics', 'Animal Fiction']                                                # only a part of the book's
     for own, g in ((['Fantasy', 'Dark Fantasy'], ('Fantasy', 'Epic Fantasy')), (['Epic Fantasy', 'Fantasy'], ('Fantasy', 'Epic Fantasy')), (['Horror'], ('Short Stories',)), (['Horror'], ())): assert set(f(own, *g)) == set(own)   # its own stay
 
 

@@ -664,6 +664,7 @@ def work(E, b, hit, idx):
     l = hit.get('label') or {}; asin = hit['aud'][0]['asin'] if len(hit['aud']) == 1 else ''
     if asin and (w := [x for x in idx if x['asin'] == asin]): return {**exact(E, w[0]), 'same': True, 'ids': [x['id'] for x in w][:4]}
     ks = {key(x) for t in (l.get('title'), *([] if l.get('title') else [no_call3154(bare(b['title'])[0])])) if t for x in (t, RE_LINE.sub('', t), RE_EDITION.sub('', t))} - {''} | ({hit['key']} if hit.get('key') and not l.get('title') else set()); aus = [*{name(a): a for a in [*(a for q in hit['pages'] for a in q['authors']), *b['authors']]}.values()]
+    if hit['kind'] == 'other' and len(hit['aud']) == 1: ks |= {key(bare(hit['aud'][0].get('title') or '')[0])} - {''}  # F3242 ('Die Therapie: Das Hörspiel zur Prime Video Serie ...' of the folder): Audible's own title in the first run, not in the second one only
     cand = [x for x in idx if writers2789(x['authors'], aus)]; ser = {(key(s), str(q)) for s, q in [*b['series'], (l.get('series') or '', l.get('no') or ''), series_of(hit, b)[:2], *filter(None, [hit['kind'] == 'ga' and place(b)])] if s and q}  # F2204: Audible's or the folder's number too, else the title is found in the second run only (when the series stands in ABS)
     r = [x for x in cand if x['key'] in ks] or [x for x in cand if len(x['key']) > 5 and any(k.endswith(' ' + x['key']) for k in ks) and {(key(s), q) for s, q in x['series']} & ser] or [x for x in cand if {(key(s), str(q)) for s, q in x['series']} & ser and any(misprint3152(k, x['key']) for k in ks)]
     if not r: return None
@@ -750,6 +751,14 @@ def rows_follow(A, E, S, st, libs, idx=(), only=None):
     return n
 
 
+def row_wins3241(own, others):
+    """F3241 ('The Peach Blonde Bomber', Nuclear Bombshell 0: Audible files it under 'Fantasy > Epic', its sisters are all 'Mystery, Science Fiction, Humorous'): three other volumes and more (two parts of one volume count once) have the same genres without exception, this one lacks one of theirs and is of a kind
+    (Fantasy, Science Fiction, Horror ...) none of them is: it gets the row's genres. More or fewer sub-genres alone are no contradiction. -> the row's genres or None"""
+    from genre_order import KINDS; from abs_series import genre_key
+    s = {tuple(sorted(map(genre_key, x))) for _, x in others}; mine = {genre_key(x) for x in own}
+    return list(others[0][1]) if len({q for q, _ in others}) >= 3 and len(s) == 1 and (r := set(next(iter(s)))) - mine and (mine - r) & set(KINDS) and r & set(KINDS) else None
+
+
 def level2832(st):
     """F2832 ('The Boys: Volume 2' only 'Literary Fiction', five of the others 'Fantasy' first): the volumes of one row by one author have the same first genre, as in the book libraries: of those that stand first anywhere the one most volumes have at all (more than half, three at least).
     A volume that has it moves it to the front, one that shares nothing with any other volume takes the genres most of them have; the rest gets it in front of its own. Only GraphicAudio's productions without an ordinary edition here; judged from every book's own genres, so the result does not depend on the order. -> {key: genres}
@@ -764,6 +773,8 @@ def level2832(st):
         g = {k: st['books'][k]['own_g'] for k in ks}; n = Counter(x[0] for x in g.values()); all_ = Counter(y for x in g.values() for y in set(x)); top = max(n, key=lambda y: (all_[y], n[y], y)); c = all_[top]
         if len({no[k] for k in ks}) < 3 or c < 3 or 2 * c <= len(ks) or r_[2] == 'other' and c < len(ks): continue
         most = [y for y in dict.fromkeys(y for k in sorted(ks) for y in g[k]) if 2 * all_[y] > len(ks) and y != top]
+        for k in ks if r_[2] == 'ga' else ():
+            if (x := row_wins3241(g[k], [(no[q], g[q]) for q in sorted(ks) if no[q] != no[k]])) and k not in out: out[k] = main_first([top, *(y for y in x if y != top)]) if top in x else x
         for k, x in g.items():
             if x[0] == top or k in out: continue
             alone = not any(set(x) & set(o) for q, o in g.items() if q != k)
@@ -1430,7 +1441,8 @@ def no_adapter(A, b, one, authors):
     # Only when the text names another of the authors as the writer: 'written by', 'by writer', "NAME's"
     w = {a: re.escape(a).replace(r'\ ', r'\s+') for a in authors}; wrote = {a for a in authors if re.search(rf"(?i:\b(?:written|created|penned|series|novels?|comics?|books?) by(?: [\w'’-]+){{0,4}}? ){w[a]}\b|\b{w[a]}['’]s\b", t)}
     does = {a for a in authors if re.search(rf"(?i:\badapted(?: for \w+)?,?(?: and| &) (?:directed|produced|dramati[sz]ed) by )(?:(?!\bby\b)[^.;:!?]){{0,80}}?\b{w[a]}\b|\b{w[a]} (?:adapts|dramati[sz]es)\b", t)}
-    ad |= {name(a) for a in does if wrote - does}; return [a for a in authors if name(a) not in ad] or authors
+    ad |= {name(a) for a in does if wrote - does}
+    return [a for a in authors if name(a) not in ad] or authors
 
 
 RE_COMIC = re.compile(r"(?i)\bcomics?\b|\bgraphic novels?\b")

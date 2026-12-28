@@ -56,6 +56,19 @@ def sums(hc, votes):
     return {**hc, 'Fantasy': n} if n >= 2 and not hc.get('Fantasy') else hc
 
 
+FORMS = ('adventure', 'classics', 'shortstories')  # what a book is like, not its kind
+
+
+def forms3243(genres, votes=None, again=False):
+    """F3243 (coordinator 2026-12-28; 'Dragonsteel Prime': Adventure, Fantasy, Epic Fantasy; 'Foundation': Classics, Science Fiction): Fantasy / Science Fiction in front of 'Adventure', 'Classics' and 'Short Stories'; an audience, 'Humorous' or 'Dystopian' between them
+    does not count. A book whose own kind is another one ('Dracula': Classics, Horror, Thriller, Fantasy) keeps its order. again: 'Literary Fiction' behind the form is judged by `order`, with the readers' votes ('The Hobbit'). Only the order."""
+    from abs_series import genre_key, AUDIENCE_GENRES
+    g = list(genres or ()); k = lambda x: genre_key(x) if isinstance(x, str) else ''; n = next((i for i, x in enumerate(g) if k(x) not in FORMS), len(g))
+    if not n or n == len(g): return g
+    head, rest = g[:n], order(g[n:], votes) if again else g[n:]; i = next((i for i, x in enumerate(rest) if k(x) not in {*FORMS, *AUDIENCE_GENRES, 'childrensbooks', 'humorous', 'dystopian'}), None)
+    return [rest[i], *head, *rest[:i], *rest[i + 1:]] if i is not None and k(rest[i]) in ('fantasy', 'sciencefiction') else g
+
+
 def order(genres, votes=None):
     """The same genres; 'Literary Fiction' / 'Thriller' in front goes behind the fantasy / science fiction ones."""
     from abs_series import genre_key
@@ -132,7 +145,7 @@ def _tidy(genres, names=(), votes=None, most=6):
     from abs_series import genre_key
     g = period(universe(genres, names, most), votes); ks = [genre_key(x) if isinstance(x, str) else '' for x in g]
     if ks and eerie(ks): g = order(g, votes)
-    return order(g if own_world(names) else kind(g, votes), votes)
+    return forms3243(order(g if own_world(names) else kind(g, votes), votes), votes, True)
 
 
 def own_world(names): return any(RE_40K.search(str(n or '')) or RE_SW.search(str(n or '')) for n in names or ())

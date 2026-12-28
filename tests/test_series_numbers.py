@@ -266,7 +266,7 @@ def test_genre_loop_cleanup():
     c, calls = ctx()
     S.normalize_genres(c, [r, g, o])
     new = [x for x in calls if x[0] == 1][0][3]['genres']
-    assert new == ['Adventure', 'Fantasy', 'Dark Fantasy']  # F3174: the main genre before its own; 'Acción y aventura, Cyberpunk' goes as a whole (foreign part); 'Action & Adventure' = 'Adventure'
+    assert new == ['Fantasy', 'Adventure', 'Dark Fantasy']  # F3174, F3243: the main genre before its own and before the form; 'Acción y aventura, Cyberpunk' goes as a whole (foreign part); 'Action & Adventure' = 'Adventure'
     assert not [x for x in calls if x[0] == 2]  # a German book keeps German genres
 
 

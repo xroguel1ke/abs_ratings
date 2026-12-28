@@ -2098,7 +2098,9 @@ def apply_merges(ctx, merges):
     aliases = ctx.setdefault('aliases', {})
     changed = 0
     for m in merges:
-        tgt = m['target']
+        tgt = m['target']; au_ = [x.get('name') if isinstance(x, dict) else x for r, _ in tgt.entries for x in r.get('authors') or []]; fix_ = __import__('franchise_place').fixed3240(tgt.name, au_)
+        if fix_ and fix_ != tgt.name and (s_ := next((s for s in m['members'] if s.name == fix_), None)):  # F3240: the name the owner decided is the one that stays
+            tgt.relation = getattr(tgt, 'relation', None) or s_.relation; m = {**m, 'target': s_, 'members': [tgt, *(s for s in m['members'] if s is not s_)]}; tgt = s_
         all_seqs = tgt.seqs + [x for s in m['members'] for x in s.seqs]
         logging.info(f"   🔗 MERGE{' (DRY_RUN)' if dry else ''}: into '{tgt.name}' ({len(tgt.entries)} books, #{fmt_seqs(tgt.seqs)})")
         for s in m['members']:
@@ -2124,7 +2126,7 @@ def apply_merges(ctx, merges):
             first = [x for x in r['series'] if x['name'] not in case_names]
             logging.info(f"        ✏️ '{r['title']}': leaves '{next(x['name'] for x in r['series'] if x['name'] in case_names)}' first (ABS ignores upper/lower case in names)")
             mid = next((mid_of[x['name']] for x in r['series'] if x['name'] in mid_of), None)
-            if abs_update(r['id'], f"{r['lib']}_{rid}", r['title'], {'series': first}, {'series': r['series']}, 'series_merge',
+            if abs_update(r['id'], f"{r['lib']}_{rid}", r['title'], {'series': first}, {'series': r['series'], 'authors': [x if isinstance(x, dict) else {'name': x} for x in r.get('authors') or []]}, 'series_merge',
                           extra={'merge_id': mid} if mid else None) or dry:
                 orig_[rid] = r['series']; r['series'] = first  # F341: write 2 journaled old=orig -> an applied dry run dropped the book
         for rid, r in group_records.items():
@@ -2151,7 +2153,7 @@ def apply_merges(ctx, merges):
             if new_tags is not None: what.append("+tag lock_series")
             logging.info(f"        ✏️ '{r['title']}': {' | '.join(what)}")
             mid = next((mid_of[x['name']] for x in r['series'] if x['name'] in mid_of), None)
-            if abs_update(r['id'], key, r['title'], updates, {'series': r['series']}, 'series_merge',
+            if abs_update(r['id'], key, r['title'], updates, {'series': r['series'], 'authors': [x if isinstance(x, dict) else {'name': x} for x in r.get('authors') or []]}, 'series_merge',
                           tags=new_tags, old_tags=r['media_tags'] if new_tags is not None else None,
                           extra={'merge_id': mid} if mid else None, **({'written': (w1900_ := {})} if ctx.get('written') else {})):
                 if ctx.get('written'):  # F1900: held back by a rule = not merged
@@ -3075,7 +3077,7 @@ def main_first3174(genres):
     for big, subs in (('fantasy', FANTASY_SUBGENRES), ('sciencefiction', SF_SUBGENRES)):
         i = ks.index(big) if big in ks else 0; j = next((n for n, k in enumerate(ks[:i]) if k in subs), None)
         if j is not None: g.insert(j, g.pop(i)); ks.insert(j, ks.pop(i))
-    return g if g != list(genres or []) else genres
+    g = GO.forms3243(g); return g if g != list(genres or []) else genres
 
 
 LEAF3214 = {'fantasy': 'Contemporary Fantasy', 'romance': 'Contemporary Romance'}
@@ -7907,7 +7909,7 @@ def franchise_books692(ctx, records):
         first = [x for x in r['series'] if (r['lib'], x['name']) not in case_]
         logging.info(f"   ✏️ FRANCHISE{' (DRY_RUN)' if dry else ''}: '{r['title']}' leaves "
                      f"'{next(x['name'] for x in r['series'] if (r['lib'], x['name']) in case_)}' first (ABS ignores upper/lower case in series names)")
-        if abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'series': first}, {'series': r['series']}, 'franchise692') or dry:
+        if abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {'series': first}, {'series': r['series'], 'authors': [x if isinstance(x, dict) else {'name': x} for x in r.get('authors') or []]}, 'franchise692') or dry:
             orig_[r['id']] = r['series']; r['series'] = first
     for r, t, st, ser, notes in plans:
         tags = r['tags']

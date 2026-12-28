@@ -16,9 +16,9 @@ def _want(year, sure, kind='ga', genres=('Classics', 'Fantasy')):
 
 
 def test_classics_only_for_old_books():
-    assert _want('2013', False) == ['Fantasy'] and _want('1908', True) == ['Classics', 'Fantasy'] and _want('1988', True) == ['Classics', 'Fantasy'] and _want('', False) == ['Classics', 'Fantasy']
+    assert _want('2013', False) == ['Fantasy'] and _want('1908', True) == ['Fantasy', 'Classics'] and _want('1988', True) == ['Fantasy', 'Classics'] and _want('', False) == ['Fantasy', 'Classics']
     assert _want('2013', True, genres=['Classics']) == ['Classics']
-    assert _want('2013', False, kind='other') == ['Classics', 'Fantasy'] and _want('2013', True, kind='other') == ['Fantasy']   # another house: a new translation's (C) says nothing
+    assert _want('2013', False, kind='other') == ['Fantasy', 'Classics'] and _want('2013', True, kind='other') == ['Fantasy']   # another house: a new translation's (C) says nothing
 
 
 def test_lent_classics(monkeypatch):

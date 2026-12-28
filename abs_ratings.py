@@ -2777,7 +2777,7 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
                 out.remove(x); notes.append(f"'{n}' removed (Audible does not list it; the book is in {', '.join(repr(y['name']) for y in others)})")
         elif not aud_series and others_ok and fact(n)['n'] == 1 and not (folder and same(n, folder)):
             out.remove(x); notes.append(f"'{n}' removed (single-book series; the book is in its folder series)")
-        elif (NEW_RULES_LIBRARY or recent_sc) and not aud_series and not others and fact(n)['n'] == 1 and not (folder and same(n, folder)) and not volumes2211(hc_facts(f"{lib}_{item_data.get('id')}"), n, x.get('sequence')) \
+        elif (NEW_RULES_LIBRARY or recent_sc) and not aud_series and not others and fact(n)['n'] == 1 and not (folder and same(n, folder)) and not __import__('franchise_place').fixed3240(n, book_authors) and not volumes2211(hc_facts(f"{lib}_{item_data.get('id')}"), n, x.get('sequence')) \
                 and not (recent_sc and re.fullmatch(r"0*(?:[2-9]|[1-9]\d{1,3})(?:\.\d+)?", str(x.get("sequence") or "").strip())) \
                 and normalize_title_text(((item_data.get('media') or {}).get('metadata') or {}).get('title') or '') in (
                     {normalize_title_text(n)} | {normalize_title_text(p_) for p_ in re.split(r'\s+[/&]\s+', n)[:1] if re.search(r'\s[/&]\s', n)}):
@@ -4402,9 +4402,15 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
             if [(x.get('name'), str(x.get('sequence') or '')) for x in ser692_] == [(x['name'], str(x['sequence'] or '')) for x in old692_]:
                 updates = {k_: v_ for k_, v_ in updates.items() if k_ != 'series'}
                 if not updates and tags is None: return True
-        if source in SERIES_CASE_SOURCES901:
+        if not str(source).startswith(('applied:', 'review', 'manual', 'series_page', 'book_page')):  # F3240: a name the owner decided, from every source; before F842, which compares the names
+            au_ = [x_.get('name') if isinstance(x_, dict) else x_ for x_ in updates.get('authors') or (old_meta or {}).get('authors') or []] or [x_.strip() for x_ in str((old_meta or {}).get('authorName') or '').split(',')]
+            if (s3240_ := __import__('franchise_place').series3240(updates['series'], au_)) is not updates['series']:
+                n_ = lambda v_: [(x_.get('name'), str(x_.get('sequence') or '')) for x_ in v_ or [] if isinstance(x_, dict)]
+                updates = {k_: v_ for k_, v_ in updates.items() if k_ != 'series'} if n_(s3240_) == n_((old_meta or {}).get('series')) else dict(updates, series=s3240_)
+                if not updates and tags is None: return True
+        if isinstance(updates.get('series'), list) and source in SERIES_CASE_SOURCES901:
             for x in updates['series']: LIB_SERIES_CASE.get(str(key).split('_', 1)[0], {})[str(x.get('name') or '').strip().lower()] = {str(x.get('name') or '').strip()}
-        elif not str(source).startswith(('applied:', 'review', 'manual', 'series_page', 'book_page')):
+        elif isinstance(updates.get('series'), list) and not str(source).startswith(('applied:', 'review', 'manual', 'series_page', 'book_page')):
             s901_ = held_series901(str(key).split('_', 1)[0], updates['series'], updates.get('language') or (old_meta or {}).get('language'))
             if s901_ != updates['series']:
                 updates = dict(updates, series=s901_); n901_ = lambda v_: [(x.get('name'), str(x.get('sequence') or '')) for x in v_ or [] if isinstance(x, dict)]
