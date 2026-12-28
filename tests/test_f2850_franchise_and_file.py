@@ -63,7 +63,7 @@ def test_f2852_other_rows_stay():
 
 # ---- F2853
 @pytest.mark.parametrize('old,gva,gone', [
-    (['Juvenile Fiction', 'Fantasy & Magic'], [['Fantasy', 1], ['Young Adult', 1], ['Juvenile Fiction', 1]], True),
+    (['Juvenile Fiction', 'Fantasy & Magic'], [['Fantasy', 1], ['Young Adult', 2], ['Juvenile Fiction', 1]], True), (['Juvenile Fiction', 'Fantasy & Magic'], [['Young Adult', 1]], False),
     (['Juvenile Fiction', 'Fantasy & Magic'], [['Young Adult', 3], ['Middle Grade', 1]], False),      # somebody says it is for children
     (['Juvenile Fiction', 'Fantasy & Magic'], [['Fantasy', 1]], False), (['Juvenile Fiction'], [], False),   # nobody says anything
     (["Children's Books", 'Juvenile Fiction'], [['Young Adult', 1]], False)])                                 # the file itself has the word

@@ -4506,7 +4506,7 @@ def audience_off1450(own, others, votes=None, wide=()):
     Audible's ladders of its own product, others = those of the other numbered volumes of ONE series by the same author (without a volume's shelf this rule refuted), wide = those of the volumes other
     writers gave to a series of exactly this name (X-Wing: Allston and Stackpole; not for F1451), votes = Hardcover's readers. -> set of genre keys.
     F1451 Audible files the book under teens AND children: Young Adult is the narrower one (F474 only kept the children's genre from being added). One of three proofs, and never when the readers say children more often than
-          teens: (a) three teen shelves or more for each children's one ('Brisingr', 4 : 1); (b) three or more other volumes, three quarters of those with shelves, have more teen shelves than children's ones ('The Hunger
+          teens: (a) three teen shelves or more for each children's one ('Brisingr', 4 : 1) and two readers or more who say Young Adult with one word (F3298); (b) three or more other volumes, three quarters of those with shelves, have more teen shelves than children's ones ('The Hunger
           Games', 'Unsouled'); (c) at least as many teen shelves, and four readers or more say Young Adult with one word, at most a quarter as many children ('The Book Thief', 'Winter'). 2 : 1 or 4 : 2 alone is
           no proof: 'The Rithmatist' and 'Akata Witch' are read from ten years on.
     F1452 one children's shelf beside at least one for adults, and four or more other volumes with shelves: none for children, three quarters of them for adults ('Solo Command': 'Action & Adventure'; Mushoku Tensei 18 / 22
@@ -4531,7 +4531,7 @@ def audience_off1450(own, others, votes=None, wide=()):
     if not k or not AUDIBLE_NAMED1451: return set()
     if t:
         more_, say_ = sum(1 for s in oth if s[1] > s[0]), max((c for t_, c in vs if RE_TEENVOTE1450.search(t_)), default=0)
-        return {kid} if vk <= vt and (t >= 3 * k and nk <= max(nt, more_) or more_ >= 3 and 4 * more_ >= 3 * n or t >= k and say_ >= TEENS1451 and 4 * vk <= say_) else set()
+        return {kid} if vk <= vt and (t >= 3 * k and nk <= max(nt, more_) and say_ >= 2 or more_ >= 3 and 4 * more_ >= 3 * n or t >= k and say_ >= TEENS1451 and 4 * vk <= say_) else set()
     oth += [s for s in map(shelves1450, wide or []) if s[0] or s[1] or s[2]]; n = len(oth)
     if k > 1 or not a or vk or any('Growing Up & Facts of Life' in l_ for l_ in own or [] if l_): return set()
     return {kid} if n >= 4 and not any(s[3] for s in oth) and 4 * sum(1 for s in oth if s[2]) >= 3 * n else set()

@@ -1695,6 +1695,26 @@ def page_proof3294(A, E, ebooks, dry, st, only=None):
         m['publisher'] = p; st['page_proof3294'] = st.get('page_proof3294', 0) + 1; logging.info(f"   📕 '{em.get('title')}': publisher '{was}' -> '{p}' ({why})")
 
 
+RE_US3300 = re.compile(r'^978(?:0312|0765|08125|14299|14668|1250)')  # number blocks of the American Macmillan houses (St. Martin's, Tor, their e-books)
+
+
+def american_tor3300(A, E, ebooks, dry, st, only=None):
+    """F3300 ('Ender in Exile', 'Lord of Chaos'): 'Tor' alone is the British house here (HOUSES980), the American one is 'Tor Books'. An e-book with 'Tor' and a number from an American block, or whose own page names Tom Doherty Associates beside a number
+    that is not British (978-0-230 / 0-330 / 1-4472 / 1-5098 / 1-5290 / 1-0350: Pan Macmillan) -> 'Tor Books'. Never when the page names Pan Macmillan. An owner's value and a lock stay. No request."""
+    Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; todo = [(l_, it) for l_, it in ebooks if (only is None or it['id'] in only) and str(md(it).get('publisher') or '').strip() == 'Tor']
+    if not todo: return
+    read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}
+    for l_, it in todo:
+        k, m, p = f"{l_}_{it['id']}", md(it), 'Tor Books'; e = read_.get(k) or {}; i13 = str(E.isbn13_755(m.get('isbn')) or ''); np_ = [str(h) for q, h in e.get('np') or () if q != 'o'] if e.get('v') in (None, 'right') and not e.get('many') else []
+        if any(re.search(r'(?i)pan ?macmillan|\btor uk\b', h) for h in np_): continue
+        why = 'its number is one of the American house' if RE_US3300.match(i13) else 'its own copyright page names Tom Doherty Associates' if i13 and not re.match(r'978(?:0230|0330|14472|15098|15290|10350)', i13) and any(re.search('(?i)tom doherty', h) for h in np_) else ''
+        if not why or E.foreign_pub824(p, i13) or A.yours981(k, 'publisher', 'Tor') or held_(A, Q, k, it, 'publisher'): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']
+        if str(em.get('publisher') or '').strip() != 'Tor' or em.get('title') != m.get('title') or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or A.undone_before(k, 'publisher', p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
+        if not (dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publisher': p}, em, 'american_tor3300')): continue
+        m['publisher'] = p; st['american_tor3300'] = st.get('american_tor3300', 0) + 1; logging.info(f"   📕 '{em.get('title')}': publisher 'Tor' -> '{p}' ({why})")
+
+
 def self_published3292(A, E, m, e, eds):
     """Published by the author himself, by proof: an own number 979-8, KDP / CreateSpace / 'Independently published' on the page or at Hardcover, the author's name as publisher there or on the page; or a serial from the web. Its field stays empty."""
     Q = __import__('abs_series'); sk = lambda p: Q.spell_key790(Q.house980(p)); au = {sk(a) for a in E.author_list732(m.get('authorName'))} - {''}
@@ -1906,7 +1926,7 @@ def publishers(A, E, ebooks, audio, dry, st, only=None):
             return not file_isbn1164(A, k) and (here_[me, g_] > 1 or any(j_ and j_ != i and l2_ == g_ for j_, l2_ in more_.get(((A.HC_CACHE.get(k) or {}).get('id'), me), ())))
         for k, (p, why_) in odd_houses1844(rows_, voice_, other_).items():
             l_, it = at_[k]; was = md(it)['publisher']
-            if only is not None and it['id'] not in only or page_stands3304(A, k, was, page_) or A.publisher_by3304(k, was) == SRC_ROW3292 or held_(A, Q, k, it, 'publisher') or A.yours981(k, 'publisher', was) or none(md(it))(p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
+            if only is not None and it['id'] not in only or page_stands3304(A, k, was, page_) or A.publisher_by3304(k, was) in ('american_tor3300', SRC_ROW3292) or held_(A, Q, k, it, 'publisher') or A.yours981(k, 'publisher', was) or none(md(it))(p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
             if write(l_, it, {'publisher': p}, SRC_ODD1844, why_, was): wrong.pop(k, None)
     except Exception as e: logging.warning(f"   📚 Publishers against their series: failed ({type(e).__name__}: {e})")
     for l_, it in ebooks:  # F1014
@@ -1953,4 +1973,6 @@ def publishers(A, E, ebooks, audio, dry, st, only=None):
     except Exception as e: logging.warning(f"   📕 Imprints instead of groups: failed ({type(e).__name__}: {e})")
     try: row_house3292(A, E, ebooks, dry, st, only)  # F3292: where the page names nobody; after all rules that read the page
     except Exception as e: logging.warning(f"   📕 Publisher from the other volumes: failed ({type(e).__name__}: {e})")
+    try: american_tor3300(A, E, ebooks, dry, st, only)
+    except Exception as e: logging.warning(f"   📕 The American 'Tor Books': failed ({type(e).__name__}: {e})")
     return st

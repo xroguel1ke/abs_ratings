@@ -23,7 +23,7 @@ def named_stays(monkeypatch): monkeypatch.setattr(S, 'AUDIBLE_NAMED1451', False)
 
 @pytest.mark.parametrize('own, others, votes, wide, want', [
     # F1451 teens AND children: (a) three teen shelves for each children's one
-    (Y * 3 + K, [], None, (), kid), (Y * 4 + K, [K, Y], [['Young Adult', 2], ['Juvenile Fiction', 2]], (), kid),   # Seraphina, Brisingr
+    (Y * 3 + K, [], [['Young Adult', 2]], (), kid), (Y * 3 + K, [], None, (), set()), (Y * 3 + K, [], [['Young Adult', 1], ['Teen', 1]], (), set()), (Y * 4 + K, [K, Y], [['Young Adult', 2], ['Juvenile Fiction', 2]], (), kid),   # Seraphina, Brisingr
     (Y * 3 + K, [K, K, Y], None, (), set()), (Y * 3 + K, [], [['Young Adult', 2], ['Children', 3]], (), set()),    # a series for children; the readers say children
     (Y * 2 + K, [], [['Young Adult', 2], ['Teen & Young Adult', 1]], (), set()),       # The Rithmatist: 2 : 1 is no proof, nor are three votes
     (Y * 4 + K * 2, [Y * 3] * 2, [['Fantasy', 3], ['Young Adult', 2]], (), set()),     # Akata Witch: 4 : 2, two volumes, two readers
@@ -249,7 +249,7 @@ def test_the_book_step_with_the_switch_off(named_stays, monkeypatch):
 def test_every_series_of_the_book_has_to_say_it():
     j = lambda *g, own=SOLO, same=(): S.audience_judge1450(own, [{i: (L, True) for i, L in enumerate(x)} for x in g], None, same)
     assert j([SF] * 5) == kid and j([SF] * 5, []) == kid and j([SF] * 5, [K]) == set() and j([SF] * 5, [[]]) == set() and j() == set()   # a small series of its own nobody knows anything about
-    assert j([SF] * 5, same=[K]) == set() and j([SF] * 5, same=[SF]) == kid and j(own=Y * 3 + K) == kid
+    assert j([SF] * 5, same=[K]) == set() and j([SF] * 5, same=[SF]) == kid and j(own=Y * 3 + K) == set() and S.audience_judge1450(Y * 3 + K, [], [['Young Adult', 2]], ()) == kid   # F3298: its own shelves alone need two readers
 
 
 def test_the_book_step_judges_like_the_series_step(lib, monkeypatch):

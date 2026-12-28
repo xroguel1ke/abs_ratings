@@ -8117,6 +8117,14 @@ def told_caps2449(t, desc):
     return None
 
 
+def loud_words3301(t, lang):
+    """F3301 ('(Totally not an) EVIL OVERLADY'; the cover: 'Totally Not an Evil Overlady'): two words or more in capitals side by side, four letters each, and every other word with small letters, an English title -> title case. One word in capitals is a name ('ANIMA', '86—EIGHTY-SIX'). -> title or None"""
+    t = str(t or '').strip(); ws = t.split(); up = [len(re.findall(r'[^\W\d_]', w)) > 3 and w == w.upper() and '-' not in w and '—' not in w for w in ws]; low = [w for w, u in zip(ws, up) if not u and re.search(r'[^\W\d_]{2}', w)]
+    if sum(up) < 2 or up != sorted(up) and up != sorted(up, reverse=True) or len(low) < 2 or any(w == w.upper() for w in low) or re.search(r'\d', t): return None
+    if any(not re.search(r'[AEIOUY]', w) or re.sub(r'\W', '', w).lower() in A._ACRONYMS654 for w, u in zip(ws, up) if u): return None
+    return A.caps_title654(t.upper(), lang)
+
+
 def clean_titles_pass879(books, dry, st, raw=()):
     # raw (F1382): the e-books whose first run this is
     A.journal_last('', 'title'); Q = __import__('abs_series'); path = os.path.join(A.SCRIPT_DIR, 'clean_title879.json'); kept = A.rw_json(path, track=False) or {}; rows, by, oth, own_ = [], {}, {}, {}
@@ -8136,7 +8144,7 @@ def clean_titles_pass879(books, dry, st, raw=()):
         except Exception as e: logging.debug(f"F879 {k}: {e}"); continue
         if not t_:
             a43_ = ((A.SOURCE_STATE.get(k) or {}).get('aud') or {}).get('title_raw') if (A.RESULTS.get(k) or {}).get('status') == 'ok' else ''
-            t_ = first_label2443(m.get('title'), ser, sum(len(own_.get((l_, series_key732(n)), set()) - {fold(m.get('title'))}) for n, _ in ser), a43_, hc.get('t'), hc.get('slug')) or told_caps2449(m.get('title'), A.strip_rating_block(m.get('description') or ''))
+            t_ = first_label2443(m.get('title'), ser, sum(len(own_.get((l_, series_key732(n)), set()) - {fold(m.get('title'))}) for n, _ in ser), a43_, hc.get('t'), hc.get('slug')) or told_caps2449(m.get('title'), A.strip_rating_block(m.get('description') or '')) or (loud_words3301(m.get('title'), m.get('language')) if l_ not in A.LIBRARY_IDS else None)
         if not t_: t_ = named2590(k, l_, m, ser, hc, sum(len(own_.get((l_, series_key732(n)), set()) - {fold(m.get('title'))}) for n, _ in ser))
         try:
             if l_ not in A.LIBRARY_IDS and (r_ := tail1320(l_, by[k], t_ or m.get('title'), ser, str(m.get('subtitle') or '').strip(), hc)):  # F1320, now with Hardcover's book
@@ -10728,7 +10736,7 @@ def cover_due765(s_):
     return bool(cv and cv[1] and time.time() - cv[0] >= CV_DAYS765[min(cv[1], len(CV_DAYS765)) - 1] * 86400)
 
 
-CP3190 = 4  # F3250 ('Eyes Like Stars'); F3190 ('Street Magic', 2026-12-28: searched at 01:06, calibre's style 'Blocks' known since 06:55, next search in a week): the number of the rules for placeholders; raised with each new one, every waiting cover is looked at once more
+CP3190 = 5  # F3305 ('Cold Fire': searched at its import, before the shelf was known at another place); F3250 ('Eyes Like Stars'); F3190 ('Street Magic', 2026-12-28: searched at 01:06, calibre's style 'Blocks' known since 06:55, next search in a week): the number of the rules for placeholders; raised with each new one, every waiting cover is looked at once more
 
 
 def again1030(all_, state, faulty=(), cap=1500):
@@ -10737,7 +10745,7 @@ def again1030(all_, state, faulty=(), cap=1500):
     n = 0; t0 = time.monotonic(); new_ = lambda x: -float(((state.get(x[1]['id']) or {}).get('cv') or [0])[0] or 0)
     for l_, i_ in sorted(all_, key=new_):  # F3251 ('Street Magic' waited behind 1,500 others for its look, 25 s in each run): the book searched last comes first, so today's imports are not behind the stock
         s_ = state.get(i_['id']) or {}; cv = s_.get('cv')
-        if cv and cv[1] and s_.get('cp') not in (2, 3, CP3190) and not shown_cover857(i_.get('media')) and volume_of1174(l_, i_): s_.update(cp=CP3190, cv=[0, 1]); continue  # F1174: the volume counts now: once at once
+        if cv and cv[1] and s_.get('cp') not in (2, 3, 4, CP3190) and not shown_cover857(i_.get('media')) and volume_of1174(l_, i_): s_.update(cp=CP3190, cv=[0, 1]); continue  # F1174: the volume counts now: once at once
         if not cv or not cv[1] or s_.get('cp') == CP3190 or cover_due765(s_) or f"{l_}_{i_['id']}" in faulty or not shown_cover857(i_.get('media')): continue
         if {'lock_all', 'lock_cover'} & __import__('abs_series').expand_locks(A.item_tags(i_)): continue
         if s_.get('cp') and not str(i_['media'].get('coverPath')).startswith('/metadata/'): s_['cp'] = CP3190; continue  # in the book's folder: looked at before, no second read from the array
@@ -11824,7 +11832,28 @@ def calibre_old1030(im):
     w, h = im.size
     if not 1.15 < h / max(w, 1) < 1.45: return False
     a = im.convert('L').crop((int(w * .03), int(h * .22), int(w * .97), int(h * .85))).resize((16, 16), 4).tobytes()
-    return sum(abs(x - y) for x, y in zip(a, __import__('base64').b85decode(CALIBRE1030))) / 256 <= 14
+    return sum(abs(x - y) for x, y in zip(a, __import__('base64').b85decode(CALIBRE1030))) / 256 <= 14 or shelf3305(im) <= SHELF3305
+
+
+SHELF3305 = 9
+
+
+def shelf3305(im):
+    """F3305 ('Cold Fire', 'Shatterglass', 2026-12-28; calibre 0.8.20): the same shelf (CALIBRE1030) in another place: calibre 0.7 - 0.8 puts it below the title and makes it smaller when the title takes more lines, so at the one fixed place it was 27 grey steps away (limit 14), at its
+    own place 3. The shelf alone is looked for, in the middle, in every size and height; title and version line do not count. -> the distance at the best place (99: no page of this kind: calibre leaves the edges white)."""
+    w, h = im.size
+    if min(w, h) < 90 or not 1.2 < h / max(w, 1) < 1.45: return 99
+    H = round(120 * h / w); g = im.convert('L').resize((120, H), 4); px = g.load()
+    if sum(px[x, y] >= 235 for x in (0, 1, 118, 119) for y in range(H)) < 0.97 * 4 * H: return 99
+    want = __import__('base64').b85decode(CALIBRE1030); best = (99, 0, 0)
+    def at(s, t):
+        b = s * 0.8475
+        if s > 120 or t < 0 or t + b > H: return 99
+        return sum(abs(x - y) for x, y in zip(g.resize((16, 16), 4, ((120 - s) / 2, t, (120 + s) / 2, t + b)).tobytes(), want)) / 256
+    for s in range(56, 121, 4):
+        for t in range(10, H, 3): best = min(best, (at(s, t), s, t))
+    if best[0] > 40: return best[0]
+    return min(at(s, t) for s in range(best[1] - 4, best[1] + 5) for t in range(best[2] - 3, best[2] + 4))
 
 
 def calibre_blocks3130(im):
@@ -13549,8 +13578,37 @@ def juvenile2853(key, cur, lid):
     if len([g for g in cur if gk(g) not in KIDS845]) == len(cur) or not [g for g in cur if gk(g) not in KIDS845]: return False
     j = A.journal_last(key, 'genres') or {}; old = [str(g).lower() for g in j.get('old') or []] if isinstance(j.get('old'), list) else []
     if j.get('source') != 'ebook_fields733' or list(j.get('new') or []) != list(cur) or not any('juvenile fiction' in g for g in old) or any(re.search(r"child|kids|middle grade", g) for g in old): return False
-    said = [str(g[0]).lower() for g in (A.HC_CACHE.get(key) or {}).get('gva') or [] if g and len(g) > 1 and (g[1] or 0) > 0]
-    return any('young adult' in g for g in said) and not any(re.search(r"child|kids|middle grade|picture book|chapter book", g) for g in said)
+    gva_ = (A.HC_CACHE.get(key) or {}).get('gva') or []
+    return teens3298(gva_) and not any(re.search(r"child|kids|middle grade|picture book|chapter book", str(g[0]).lower()) for g in gva_ if g and len(g) > 1 and (g[1] or 0) > 0)  # F3298 asks for two readers on top; one who says 'for children' still keeps it
+
+
+def teens3298(votes):
+    """F3298 ('The Monsters of Morley Manor', a children's book: one single reader said 'Young Adult' and "Children's Books" went): two readers or more under ONE name for Young Adult, and more than all names for children together ('Juvenile Fiction', 'Children ...', 'Middle Grade')."""
+    import abs_series as S
+    vs = [(str(v[0]), int(v[1])) for v in votes or [] if isinstance(v, (list, tuple)) and len(v) > 1 and str(v[1]).isdigit()]; ya = max((n for t, n in vs if S.RE_TEENVOTE1450.search(t)), default=0)
+    return ya >= 2 and ya > sum(n for t, n in vs if S.RE_KIDVOTE1450.search(t) or re.search(r'(?i)\bkids\b|chapter book', t))
+
+
+def kids_back3298(key, cur):
+    """F3298: a children's genre the file proves and one vote took off comes back: the journal's last line of the genres is that removal (genre_pass985 took nothing but it), or the restoring of such a state after the file was read anew, with the file's 'Juvenile Fiction'
+    beside it. The genres, or None. The caller asks the series and your removals."""
+    from abs_series import KIDS845, genre_key as gk
+    j = A.journal_last(key, 'genres') or {}; old = j.get('old'); ks = lambda gs: {gk(g) for g in gs or [] if isinstance(g, str)}
+    if not isinstance(old, list) or list(j.get('new') or []) != list(cur) or ks(cur) & KIDS845 or teens3298((A.HC_CACHE.get(key) or {}).get('gva')): return None
+    if j.get('source') == 'ebook_moved803' and any('juvenile fiction' in str(g).lower() for g in old): old = ebook_genres752(old)
+    elif j.get('source') != 'ebook_genres985': return None
+    return list(old) if ks(old) - ks(cur) and ks(old) - ks(cur) <= KIDS845 and ks(cur) <= ks(old) else None
+
+
+def fantasy_only3299(books, it, lid, votes):
+    """F3299 ('Harry Potter and the Cursed Child', 'Fantasy' and 'Science Fiction', no source says so): F3101 and F3260 look only at books without 'Fantasy'. Five readers or more say Fantasy, none Science Fiction, and four other volumes of its row or more are Fantasy, not one of them Science Fiction."""
+    S = __import__('abs_series'); md = lambda i_: (i_.get('media') or {}).get('metadata') or {}; f, s = S.big_votes3101(votes)
+    if f < 5 or s or any(S.genre_key(S.canonical_genre(str(v[0])) or str(v[0])) in S.SF_SUBGENRES or re.search(r'(?i)scien\w* ?fict|sci-?fi', str(v[0])) for v in votes or () if v): return False
+    rows = lambda i_: {series_key732(n) for n, _ in A.split_series_name(md(i_).get('seriesName') or '', lib_series_names732(lid))}; au = lambda i_: {S.author_key(x) for x in author_list732(md(i_).get('authorName'))}
+    for r_ in rows(it):
+        gs = [{S.genre_key(g) for g in md(i_).get('genres') or [] if isinstance(g, str)} for l_, i_ in books if l_ == lid and i_['id'] != it['id'] and md(i_).get('genres') and au(i_) & au(it) and r_ in rows(i_)]
+        if len(gs) >= 4 and all('fantasy' in g and 'sciencefiction' not in g for g in gs): return True
+    return False
 
 
 def genre_pass985(books, dry, st):
@@ -13575,10 +13633,15 @@ def genre_pass985(books, dry, st):
                 votes_ = A.votes1167() if votes_ is None else votes_
                 off = off | audience_now1450(key, [], A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)), author_list732(m.get('authorName')), votes_.get(key))
             if not tw and juvenile2853(key, cur, lid): off = off | S.KIDS845
+            alone_ = not tw and not _same_twin(m, {}, _AUDIO_BY750, {}, it.get('path'))[0] and not hc_twin834(key, m)
             if not tw and lent_classics2542(key, m, cur) and (A.journal_last(key, 'genres') or {}).get('source') == 'ebook_series_genres761': off = off | {'classics'}
             if 'childrensaudiobooks' in off: off = off | S.KIDS845  # the e-book's own name: "Children's Books"
             new = [S.canonical_genre(g) if S.genre_key(g) in S.RENAMED983 else g for g in cur if isinstance(g, str) and S.genre_key(g) not in off]
             new = [g for g in dict.fromkeys(new) if not (S.genre_key(g) in ('education', 'biographicalfiction') and A.genre_blocked756(g, lid))]; why = 'one name per genre / like its audiobook'
+            if alone_ and new == cur and 'litrpg' not in gk_(new) and (b_ := kids_back3298(key, cur)) and not (off | set(A.user_dropped(key, 'genres')) | audience_now1450(key, [], A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)), author_list732(m.get('authorName')), (votes_ := A.votes1167() if votes_ is None else votes_).get(key))) & (S.KIDS845 | {'childrensaudiobooks'}): new, why = b_, "the file's children's genre; one reader's 'Young Adult' is no proof against it"
+            if alone_ and new and not gk_(new) & (S.KIDS845 | {'litrpg'}) and A.journal_last(key, 'kids_file3303') and not teens3298((A.HC_CACHE.get(key) or {}).get('gva')) and not (off | set(A.user_dropped(key, 'genres')) | audience_now1450(key, [], A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)), author_list732(m.get('authorName')), (votes_ := A.votes1167() if votes_ is None else votes_).get(key))) & (S.KIDS845 | {'childrensaudiobooks'}):
+                new, why = [new[0], "Children's Books", *new[1:]][:A.GENRE_MAX or None], "its own file says it is for children"  # F3303 ('The Rogue Crew', 'The Artemis Fowl Files')
+            if alone_ and {'fantasy', 'sciencefiction'} <= gk_(new) and fantasy_only3299(books, it, lid, (A.HC_CACHE.get(key) or {}).get('gva')): new, why = [g for g in new if S.genre_key(g) != 'sciencefiction' and S.genre_key(g) not in S.SF_SUBGENRES], 'its readers and all other volumes of its series say Fantasy only'
             if (j_ := A.journal_last(key, 'genres') or {}).get('source') in ('ebook_fields733', 'ebook_moved803') and not tw and new == cur and list(j_.get('new') or []) == cur and isinstance(j_.get('old'), list) and joined2312(j_['old']) != j_['old']:
                 drop = A.user_dropped(key, 'genres'); g_ = [x for x in ebook_genres752(j_['old']) if not A.genre_blocked756(x, lid) and S.genre_key(x) not in drop and x.lower() not in drop and S.genre_key(x) not in off]
                 if gk_(g_) > gk_(cur): new, why = g_, "the file's subject line put together"  # F2312

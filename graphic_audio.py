@@ -16,7 +16,7 @@ FILE, SRC = 'graphic_audio1970.json', 'graphic_audio1970'
 SITE = 'https://www.graphicaudio.net/'  # sends visitors from Europe to graphicaudiointernational.net, same pages
 UA = 'Mozilla/5.0 (compatible; book-metadata-check/1.0)'
 GAP, CATALOG_DAYS, OPEN_DAYS, PAGE_DAYS = 1.1, 7, 2, 180
-RULES2264 = 5  # F2264: raise it with every change that makes `find` prove more: the books without proof are then looked at once in the next full run
+RULES2264 = 6  # F2264: raise it with every change that makes `find` prove more: the books without proof are then looked at once in the next full run
 PER_RUN, PER_QUICK, SAVE_EVERY = 300, 100, 25  # books looked up in one run (about 3 s each), the rest in the next one; the state is saved in between
 CAST_MAX = 12  # readers per book: the publisher's order (narrator and leading roles first); F2505: 'Full Cast' only when nobody is named
 NAME, SUB = 'GraphicAudio', 'Dramatized Adaptation'
@@ -142,6 +142,7 @@ def facts(item):
     return {'title': m.get('title') or '', 'sub': m.get('subtitle') or '', 'album': tag.get('tagAlbum') or '', 'folder': path.split('/')[-1], 'path': path, 'series': ser, 'rows': raw_, 'part': part_, 'authors': own,
             'readers': [str(n) for n in m.get('narrators') or []], 'asin': m.get('asin') or '', 'min': float(me.get('duration') or 0) / 60, 'tags': tag, 'say': say, 'ga': bool(RE_DRAMA.search(f"{path} | {m.get('title')} | {m.get('subtitle')} | {tag.get('tagTitle')} | {tag.get('tagAlbum')} | {m.get('publisher')} | {say}")),
             'shop': bool(RE_SHOP.search(f"{path} | {m.get('title')} | {m.get('subtitle')} | {tag.get('tagTitle')} | {tag.get('tagAlbum')} | {m.get('publisher')} | {say}")), 'text': m.get('description') or '', 'lang': m.get('language') or '', 'genres': list(m.get('genres') or []),
+            'marks': [float(c.get('end') or 0) - float(c.get('start') or 0) for c in (fs[0].get('chapters') or [])] if len(fs) == 1 else [float(f.get('duration') or 0) for f in fs],  # F3302: of the file itself, never ABS's list (that may be Audible's)
             'size': [round(float(me.get('duration') or 0)), len(fs), path]}
 
 
@@ -614,14 +615,42 @@ def asked2737(A, b, st, h, t):
     return ask(A, st, re.split(r'[:.] ', t)[0], b['authors'][0] if b['authors'] else '', h, lambda p: p['asin'] == b['asin'] or close(b['min'], p['runtime_length_min']), f"{b['min']:.0f}")
 
 
+def parts3302(lens, durs, tail=45, short=10):
+    """F3302 ('Battlefield Earth', Galaxy Audio, its own ASIN, +95 of 2753 min): 248 files, each with music behind its chapter that Audible does not have. The marks of the file are Audible's chapters from the first to the last (up to four of them under one mark, a mark
+    up to 45 s longer, one in a hundred an extra), and the first two and the last one are the same to the second: another reader's announcement and credits are not. The same proof as the importer's (label_check.parts_with_tails). The cast is NO proof: the importer
+    writes Audible's names into the file. -> matching marks or 0"""
+    n = len(durs)
+    if n < 20 or len(lens) < 20 or durs[-1] < 20 or abs(durs[-1] - lens[-1]) > 1: return 0
+    i = fit = extra = 0
+    for k, d in enumerate(durs):
+        best, t = None, 0.0
+        for m in range(1, min(4, len(lens) - i) + 1):
+            t += lens[i + m - 1]; long_ = sum(1 for x in lens[i:i + m] if x > 30)
+            if -short <= d - t <= tail * max(1, long_) and (best is None or abs(d - t) < best[0]): best = (abs(d - t), m)
+        if k < 2 and (best is None or best[0] > 1 or d < 20): return 0
+        if best is None:
+            extra += 1
+            if extra > n // 100: return 0
+            continue
+        i += best[1]; fit += 1
+    return fit if i == len(lens) else 0
+
+
+def same_parts3302(A, b, p):
+    """The marks inside the file against the chapters of its own ASIN, only for a file up to 5 % longer. -> matching marks or 0"""
+    m = p.get('runtime_length_min') or 0
+    if not m or not 0 < b['min'] - m <= 0.05 * m or len(b.get('marks') or []) < 20: return 0
+    aud = A.audible_chapters(p['asin'], str(p.get('host') or 'api.audible.com').replace('api.', 'www.')); return parts3302([c[1] for c in aud[0]], b['marks']) if aud else 0
+
+
 def other(A, b, st):
     """Not GraphicAudio: the product of its own ASIN, or of the same title, author and length (1 %, 3 min) with a common name."""
     german = bool(re.search(r'(?i)h[öo]e?rspiel|\bder\b|\bdie\b|\bund\b', b['title'])); t = RE_FORM.sub('', b['title']).strip()
     if b['asin']:  # its own product, wherever it is sold ('His Dark Materials Part 1: Northern Lights' in Britain only)
         for h in ('api.audible.com', 'api.audible.co.uk', 'api.audible.de'):
             for p in ask(A, st, '', b['asin'], h):
-                if close(b['min'], p['runtime_length_min']) and writers2789([a['name'] for a in p['authors']], b['authors']) and any(n in key(p['title']) for n in names(b)):
-                    return {'kind': 'other', 'part': None, 'of': 1, 'pages': [], 'aud': [p], 'why': f"length {b['min']:.0f} = {p['runtime_length_min']} min at Audible, its ASIN", 'label': None}
+                if writers2789([a['name'] for a in p['authors']], b['authors']) and any(n in key(p['title']) for n in names(b)) and ((near_ := close(b['min'], p['runtime_length_min'])) or (fit := same_parts3302(A, b, p))):
+                    return {'kind': 'other', 'part': None, 'of': 1, 'pages': [], 'aud': [p], 'why': f"length {b['min']:.0f} {'=' if near_ else '~'} {p['runtime_length_min']} min at Audible, its ASIN" + ('' if near_ else f", {fit} of its {len(b['marks'])} marks are Audible's chapters"), 'label': None}
     for h in (('api.audible.de', 'api.audible.com') if german else ('api.audible.com', 'api.audible.co.uk')):
         ps = asked2737(A, b, st, h, t)
         for p in ps:
@@ -1460,6 +1489,14 @@ def near(x, y):
     a, b = str(x).split(), str(y).split(); return name(x) == name(y) or len(a) > 1 and len(b) > 1 and name(a[-1]) == name(b[-1]) and name(a[0])[:1] == name(b[0])[:1] and difflib.SequenceMatcher(None, name(x), name(y)).ratio() >= 0.9
 
 
+def spelling3306(a, here, aud):
+    """F3306 ('Stalag-X': GraphicAudio's page writes 'Kevin. J. Anderson', the file and Audible 'Kevin J. Anderson'): a spelling of the publisher's page that differs from the present one or Audible's only by punctuation or spaces replaces neither. What stands here stays when the page or
+    Audible writes it, too; else Audible's. A full stop behind a whole first name ('Kevin.') or at the end ('These Savage Shores': 'Ram V.', at Audible 'Ram V'; not 'Jr.') is a slip of the page and never wins."""
+    bare_ = lambda n: re.sub(r'[\W_]+', '', str(n or '')); slip = lambda n: bool(re.match(r"\s*(?!(?:Prof|Capt|Chas|Thos|Benj|Alex|Saml|Robt|Matt|Fred)\.)[^\W\d_]{4,}\.\s", str(n))) or bool(re.search(r'\.\s*$', str(n)) and not re.search(r'(?i)\b\w\.\s?\w\.\s*$|\b(?:[js]r|esq|ph\. ?d|phd|m\. ?d|m\. ?a|b\. ?a)\.\s*$', str(n)))
+    forms = [x for x in (*aud, a) if bare_(x) == bare_(a)]; ok = [x for x in forms if not slip(x)]
+    return next((x for x in here if x in ok), None) or (ok[0] if ok else next((x for x in here if bare_(x) == bare_(a) and not slip(x)), a))
+
+
 def comic(hit):
     return any(RE_COMIC.search(str(q.get('genre') or '')) or RE_COMIC_TEXT.search(str(q.get('text') or '')) for q in hit.get('pages') or []) or any(RE_COMIC_TEXT.search(str(p.get('publisher_summary') or '')) for p in hit.get('aud') or [])
 
@@ -1485,6 +1522,10 @@ def comic_writers(A, st, b, hit, names_):
     if got_: got = got_ if got_[0] == names_[0] or pen(got_[0]) or out(names_[0]) else None  # the first of the list is missing in the file, and nothing says why
     else: got = (got if len(names_) < 2 else [n for n in names_ if out(n) is False and pen(n)][:1]) if got else names_[:1] if out(names_[0]) is False else [n for n in names_ if out(n) is False and pen(n)][:1]
     if None in off.values(): return None
+    if got:  # F3306 ('Stalag-X': 'veteran screenwriter, Steven L. Sears', on the cover and at Audible; the file names Kevin J. Anderson alone): another author of the publisher's list whom Audible names, too, and whose writing the text tells. Not by Wikidata: page and Audible list everybody of a comic's cover, and an inker can have a namesake who writes (review)
+        aud_ = {name(x['name']) for p in hit.get('aud') or [] for x in p.get('authors') or []}
+        told_ = lambda n: wrote(n) or re.search(rf"(?i)\b(?:screen ?|script ?|play|comics? |co-?)?(?:writers?|novelists?|authors?|playwrights?),? {re.escape(n)}\b", re.sub(r'\s+', ' ', text_))
+        got = [n for n in names_ if n in got or name(n) in aud_ and not drew(n) and not drew_(n) and told_(n)]
     return [*got, *(a for a in b['authors'] if not nobody(a) and not any(near(a, n) for n in names_))] if got else None
 
 
@@ -1517,6 +1558,7 @@ def want(A, S, b, hit, w, ys, st, row=''):
     elif ps or ga and au:
         a_, s_ = (ps[0]['authors'], 'publisher') if ps else ([a['name'] for a in au[0]['authors'] if not nobody(a['name']) and not re.search(r'\s[-–]\s', a['name']) and not (name(a['name']) == name(au[0].get('publisher_name')) and len(au[0]['authors']) > 1 and RE_HOUSE2733.fullmatch(a['name'].strip()))], 'Audible')  # F2202: 'Graphic Audio LLC.' would stay when the publisher's page is gone; 'X - translator'
         a_ = [next((x for x in b['authors'] if name(x) != name(a) and writer2789(x, a)), a) for a in a_]  # F2789: the way the owner's library writes him, no second author
+        a_ = [spelling3306(a, b['authors'], [x['name'] for p in au for x in p.get('authors') or []]) for a in a_] if ps else a_
         all_ = {name(a) for a in a_}
         if ga and comic(hit): a_ = comic_writers(A, st, b, hit, a_) or []  # F2688
         art = [False, *(name(a) in all_ and artist(A, st, a) for a in a_[1:])]

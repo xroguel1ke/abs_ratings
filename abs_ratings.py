@@ -16286,6 +16286,12 @@ def own_write_refused689(field, last, cur, lib_id=None, key=None, series=None):
     return None
 
 
+def kids_file3303(gs):
+    """F3303: do the genres of an e-book's own file say it is for children: "Children's Fantasy" / "Children's Fiction", or "children's" beside a school grade ('grade 6-9')? The bare word alone is no proof here (it may be ours)."""
+    low = [str(g).strip().lower().replace('’', "'") for g in gs if isinstance(g, str)] if isinstance(gs, list) else []
+    return any(re.fullmatch(r"children'?s (?:fantasy|fiction)", g) for g in low) or any(re.fullmatch(r"children'?s?(?: books?)?", g) for g in low) and any(re.fullmatch(r'grades? ?\d{1,2}(?: ?(?:-|–|to) ?\d{1,2})?', g) for g in low)
+
+
 # F3304: who may write over whom in the field publisher, the ONE order. Your value and a lock stand above all. 1. the book's own page (this list); 2. a number, Hardcover, the series against one odd book (publisher_house1164, _self1785, _hc1012, _isbn1011, _market1240,
 # _swap1780, _series1844, ebook_isbn_pub755); 3. the row where the page names nobody (row_house3292: writes only into an empty field, a group or its own value). spelling790 and ebook_moved803 carry a value on, they are nobody's word.
 PUB_PAGE3304 = frozenset(('page_author3279', 'page_house3271', 'page_proof3294', 'imprint3070', 'copyright_page2530'))
@@ -16354,6 +16360,7 @@ def journal_last(key, field):
                         else: off_ -= back_ | {('F2132', x_) for x_ in back_}  # you / the co-author rule put the name back
                     if e.get('field') == 'genres' and not off1044_:  # F1092; the library's own steps (series, cleanup, LitRPG) are no source
                         _genre_source1092(e)
+                        if e.get('source') in ('ebook_fields733', 'ebook_moved803') and kids_file3303(e.get('old')): _JOURNAL_LAST[(e.get('key'), 'kids_file3303')] = e
                         if e.get('source') == 'ebook_fill812': _GENRES_EB1092.add(e.get('key'))
                         elif str(e.get('source') or '').startswith(('audible_meta', 'hardcover_meta', *_TOOL_SRC_DENY689)): _GENRES_EB1092.discard(e.get('key'))
                     if e.get('field') not in REAPPLY_FIELDS + ('cover', 'asin', 'genres', 'chapters', 'subtitle', 'publishedYear', 'publisher', 'language', 'isbn'): continue  # F2568: + cover (cover_done1121, a cover you chose, before2562: until now the answer was always None); F689: + subtitle (own_write_refused689); F691: + year / publisher / language (tag_origin691)  # genres / chapters: who decided them last (F59)
