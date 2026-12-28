@@ -289,6 +289,13 @@ def gone2302(yr, rows):
     return int(b), 'the page of the present file does not name the year any more, the one from before is back'
 
 
+def year_before3131(yr, hc, ey):
+    """F3131: the page says only 'first published y' (no copyright of the author's), Hardcover and most of at least three editions say y + 1: Wikidata decides."""
+    a = answer(yr); n = [int(v) for v in ey or () if str(v).isdigit()]
+    return bool(a) and a[1] == 'first' and a[0] in (yr.get('f') or ()) and not yr.get('c') and not yr.get('o') and set(hc) == {a[0] + 1} and n.count(a[0] + 1) >= 3 and 2 * n.count(a[0] + 1) >= len(n)
+
+
+
 def settle(yr, cur, wd=(), ol=(), hc=(), ey=(), aud=0, omnibus=False, revised=False, asked=True, novelized=False, before=0):
     """The first publication when the imprint can choose between the years the sources name -> (year, why) or None. cur: the years of the editions here (0 = empty), wd / ol / hc: years Wikidata, Open Library
     and Hardcover state, ey: Hardcover's edition years, aud: Audible's release of the recording.
@@ -317,6 +324,9 @@ def settle(yr, cur, wd=(), ol=(), hc=(), ey=(), aud=0, omnibus=False, revised=Fa
     # F1241 ("Merlin's Tour of the Universe", 'Revised and Updated', 2024 everywhere, "first published 1989" in the file): the sources know only the revised edition - its own page names the first one
     if only1840(yr, S := cur | wd | ol | hc | set(c), before) and asked and not wd & cur: return y, 'the imprint: first published and copyright, the sources know later editions'
     if y not in S and not (revised and grade == 'first' and y < min(S)): return None
+    # F3131 ('The Wonderful Wizard of Oz': "first published 1899" on a print-on-demand file's page and at Open Library is the year it was registered; out in May 1900): the line alone, without a copyright of the author, the year before the one Wikidata, Hardcover and most of its
+    # editions have. More years apart, or where only one of them says otherwise, the page is right ('A Good Marriage' 2010, 'Spinning Silver' 2018, 'The Radium Girls' 2016)
+    if grade == 'first' and hc == wd == {y + 1} and main == y + 1 and y in (yr.get('f') or ()) and not yr.get('c') and not yr.get('o'): return y + 1, "Wikidata, Hardcover and most editions; the imprint's 'first published' is the year before"
     for x in (cur | wd) - {y}:
         if x not in cur and cur == {y} and grade in ('first', 'print'): ok = True   # only Wikidata says otherwise ("Spinning Silver": the short story of 2016)
         elif y < x:

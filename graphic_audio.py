@@ -167,7 +167,8 @@ RE_ASIDE = re.compile(r'(?i)\s*\([^()]*\b(?:prequels?|sequels?|spin-?offs?|side 
 
 def aside(n):
     """F2540: a series' name without the shop's explanation: 'The Reawakening Trilogy (Shadow Ops Prequel)'. 'Harry Potter (Full-Cast Editions)' is a name."""
-    n = RE_ASIDE.sub('', str(n)) or str(n); n = re.sub(r'(?i)(?<=\w)\s+series$', '', n) if key(n) not in ('series', '') else n; return re.sub(r'(?i)(?<=\w)\s+novel$', '', n) if re.match(r'(?i)(?!an? |the )\S+\s+\S+.*\snovel$', n) and not re.search(r'(?i)\b(?:graphic|light|visual|web) novel$', n) else n  # F2742: Audible's 'Janitors of the Post-Apocalypse Series'; F2783: its 'Rylee Adamson Novel' ('The Kingsbridge Novels' is a name)
+    n = RE_ASIDE.sub('', str(n)) or str(n); n = __import__('ebook_meta').clean_series818(n) if re.match(r'(?i)(?!an? |the ).+\s(?:mystery|thriller)$', n) else n  # F3132 ('Ishmael Jones Mystery'): one rule for the e-book and the drama
+    n = re.sub(r'(?i)(?<=\w)\s+series$', '', n) if key(n) not in ('series', '') else n; return re.sub(r'(?i)(?<=\w)\s+novel$', '', n) if re.match(r'(?i)(?!an? |the )\S+\s+\S+.*\snovel$', n) and not re.search(r'(?i)\b(?:graphic|light|visual|web) novel$', n) else n  # F2742: Audible's 'Janitors of the Post-Apocalypse Series'; F2783: its 'Rylee Adamson Novel' ('The Kingsbridge Novels' is a name)
 
 
 def makers(hit): return {name(a) for q in hit.get('pages') or [] for a in q.get('authors') or []} | {name(a['name']) for p in hit.get('aud') or [] for a in p.get('authors') or []}

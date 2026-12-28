@@ -5680,6 +5680,10 @@ def abs_set_chapters(iid, key, title, new, old, source):
     if not str(source).startswith(('applied:', 'review', 'manual', 'book_page')) and (n1251_ := chapter_names1251(key, new)) is not new:
         new = n1251_  # F1251: also what comes from Audible / the file, else both wrote in turn
         if same_chapters(new, old, tol=0.001) and all(abs(float(a.get('end') or 0) - float(b.get('end') or 0)) <= 0.001 for a, b in zip(new, old)): return None
+    if source in ('audible_chapters', 'audible_chapters_audio', 'chapter_check') and (f3136_ := __import__('chapter_audio').finer3136(old, new)):  # F3136
+        if same_chapters(f3136_, old, tol=4.0):
+            logging.info(f"        📑 Chapters of '{title}' kept: Audible's list is coarser than the book's {len(old)} marks"); return None
+        logging.info(f"        📑 Audible's {len(new)} chapters of '{title}' joined with the book's finer marks: {len(f3136_)}"); new = f3136_
     # big run 2026-11-28 (HWFM 10: 'Opening Credits' 0 -> -21.8 s): a list with a negative time, an end before its start or starts that go
     # back is never written
     if not new or any(float(c.get('start') or 0) < 0 or float(c.get('end') or 0) < float(c.get('start') or 0) for c in new) \

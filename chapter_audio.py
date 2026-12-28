@@ -100,6 +100,40 @@ def coarse_parts(abs_chs, n_new, dur):
     return n >= 2 and bool(dur) and dur / n >= 1800 and n_new >= 2 * n
 
 
+RE_EXTRA3136 = re.compile(r"(?i)credits|^\W*(?:intro|outro|opening|closing|vorspann|abspann|copyright|dedication|widmung|epigraph)\b")
+RE_PLAIN3136 = re.compile(r"(?i)^\W*(?:(?:chapter|kapitel|track|part|teil|section|cd|disc)?\W*(?:\d+|[ivxlc]+))\b[\W\d]*$")
+
+
+def tracks3136(chs):
+    """F3136: the marks are the tracks of a CD, no chapters: twenty or more, short (median up to ten minutes), at least 60 % of them within a fifth of the median, and none with a name of its own (numbers, or the same words on each).
+    'When Breath Becomes Air': 60 marks, median 4.8 min, 75 % near it. 'The Institute' (196, 4.9 min): 22 %, 'End of Watch' (114, 4.6 min): 18 %, 'The Bazaar of Bad Dreams' (87, 6.6 min): 7 % - those follow the text."""
+    if len(chs) < 20: return False
+    l = [float(c.get('end') or 0) - float(c.get('start') or 0) for c in chs]; m = sorted(l)[len(l) // 2]; ts = [str(c.get('title') or '').strip().lower() for c in chs]
+    return m <= 600 and sum(abs(x - m) <= 0.2 * m for x in l) >= 0.6 * len(l) and (len(set(ts)) == 1 or all(not t or RE_PLAIN3136.match(t) for t in ts) or numbered_parts(chs))
+
+
+def finer3136(old, new):
+    """F3136 ('The Wonderful Wizard of Oz': four marks gave way to Audible's credits and one chapter of 4.5 hours; 'The Institute': 196 to 11, 'Elfenkönig': 23 to 11, one of five hours): what is written instead of Audible's list `new` over the book's own marks `old`.
+    None = `new` as it is; `old` itself = nothing is gained, the book keeps its marks; else both together: every mark of the book, Audible's names on Audible's starts, 'Escape (2)', 'Escape (3)' ... on those between.
+    Only a division that follows the book counts: ALL of Audible's story chapters (three or more) start at a mark of the book (4 s), the book has more marks, Audible's longest chapter has 90 minutes or more ('Small Steps': tracks of five minutes in chapters of 17 help nobody) and one and a half times the book's, and the marks are not cut evenly (file parts, tracks of a
+    CD: 'Cleopatra' 01 - 12 of 75 min each). Audible's single chapter is no division at all: it never takes the place of two or more marks that are not cut evenly."""
+    f = lambda c, k: float(c.get(k) or 0); o = [c for c in old or [] if isinstance(c, dict)]; n = [c for c in new or [] if isinstance(c, dict)]
+    if len(o) < 2 or not n or tracks3136(o): return None
+    real = [c for c in n if not RE_EXTRA3136.search(str(c.get('title') or ''))]; ol = [f(c, 'end') - f(c, 'start') for c in o]; nl = [f(c, 'end') - f(c, 'start') for c in real]
+    if min(ol) < 0 or any(f(b, 'start') < f(a, 'start') for a, b in zip(o, o[1:])) or abs(f(o[-1], 'end') - f(n[-1], 'end')) > 30: return None  # broken, or the marks of another file
+    inner = ol[:-1]; mean = sum(inner) / len(inner); cv = (sum((x - mean) ** 2 for x in inner) / len(inner)) ** 0.5 / mean if mean else 0
+    if len(real) <= 1: return old if len(o) >= 3 and cv >= 0.15 and max(nl, default=0) > 1.5 * max(ol) else None
+    if len(real) < 3 or len(o) <= len(n) or cv < 0.3 or max(nl) < max(5400, 1.5 * max(ol)) or not all(min(abs(f(c, 'start') - f(q, 'start')) for q in o) <= 4 for c in real[1:]): return None
+    out = [dict(c) for c in n]; times = [f(c, 'start') for c in n]; k = {}
+    for q in o:
+        s = f(q, 'start')
+        if min(abs(s - t) for t in times) <= 10: continue
+        i = max(j for j, t in enumerate(times) if t < s); own = str(q.get('title') or '').strip(); k[i] = k.get(i, 1) + 1
+        out.append({'start': s, 'title': own if own and not RE_PLAIN3136.match(own) and not numbered_parts(o) else f"{str(n[i].get('title') or '').strip()} ({k[i]})"})
+    out.sort(key=lambda c: f(c, 'start')); end = f(n[-1], 'end')
+    return [{'id': i, 'start': f(c, 'start'), 'end': f(out[i + 1], 'start') if i + 1 < len(out) else end, 'title': c['title']} for i, c in enumerate(out)]
+
+
 def duplicate_audio(item):
     """F168 (2026-12-02, 'Seventh Realm Part 1' after a folder rename + library scan): ABS listed the SAME audio file (same inode) twice -
     duration and size doubled, the chapters 'ended long before the file', the book went to the chain for a redownload. Returns the

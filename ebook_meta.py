@@ -4264,7 +4264,7 @@ RE_PUB_UNKNOWN755 = re.compile(r'(?i)^\s*(?:unknown|n/?a|none|null|-|\?+|publish
 # e-book; and words that are no publisher: a converter's program, a file-share name, 'anonymous', the series' own name ('Hell Divers Series, 5')
 RE_PUB_NONE921 = re.compile(r'(?i)^\s*(?:(?:san val|paw prints|turtleback|perfection learning|tandem library|demco media)\b.*|baker & taylor, cats|anonymous|not avail(?:able)?\.?|thriller|\* clean text|'
                             r'acrobat distiller\b.*|a cognizant original\b.*|chenjin5\.com\b.*|cj5(?:_\d+)?|.+\bseries, \d+|'
-                            r'smashwords\b.*|draft2digital\b.*|royal ?road(?:\.com)?|perseus books(?: group)?(?:,? (?:llc|inc)\.?)?|publishdrive\b.*|lightning source\b.*|mobileread|netseeker|\[[^\[\]]*\])\s*$')  # F981: distributors, a print shop, file-share names, a catalogue's place; F2460: the web site a story began on, the distributor of Greystone and Night Shade
+                            r'smashwords\b.*|draft2digital\b.*|kdp(?: print.*)?|kindle direct publishing.*|amazon digital services\b.*|royal ?road(?:\.com)?|perseus books(?: group)?(?:,? (?:llc|inc)\.?)?|publishdrive\b.*|lightning source\b.*|mobileread|netseeker|\[[^\[\]]*\])\s*$')  # F981: distributors, a print shop, file-share names, a catalogue's place; F2460: the web site a story began on, the distributor of Greystone and Night Shade
 _PUB_NAMES761 = {}  # F761: publisher key -> the spelling most e-books use ('Del-Rey' / 'Del Rey', 'ORION' / 'Orion')
 
 
@@ -5184,6 +5184,8 @@ def clean_series818(name, titles=()):
         x = m[1] if not (b_ := re.fullmatch(r'((?:The )?(?!The )\S+ .*\w) Book', m[1])) or RE_KIND1913.search(b_[1]) or any(str(t or '').lower().startswith(m[1].lower()) for t in titles) else b_[1]
         if x.startswith('The ') and len(x) > 7 and not __import__('franchise_place').held2801(getattr(A, 'SERIES_ALIASES', None), x) and not any(str(t or '').lower().startswith(x.lower()) for t in titles): x = x[4:]
     if (m := re.fullmatch(r'An? (.+\w) (?:Novel|Mystery|Thriller)s?', x)) and not bound2160(m[1], True): x = m[1]
+    # F3132 ('Rylee Adamson Novel', 'Ishmael Jones Mystery'): the same label without its article. One volume is a novel, no series is ('The Kingsbridge Novels', 'Accidental Alchemist Mysteries' are names, 'The Origin Mystery' and 'Magic & Mystery', too)
+    elif (m := re.fullmatch(r"(?!(?:The|An?) )([^\W\d_][\w'’.-]* .*\w) (?:Novel|Mystery|Thriller)", x)) and not re.search(r'(?i)(?:[&,:]|\b(?:and|of|the|an?|in|for|my|your|his|her|to))$', m[1]) and not bound2160(m[1], True) and not any(str(t or '').lower().startswith(x.lower()) for t in titles): x = m[1]
     x = re.sub(r'(?<=\w)--(?=\w)', '—', x)
     return x if len(re.sub(r'\W', '', x)) >= 3 and not re.fullmatch(r'(?i)(?:the )?(?:light|web|graphic|book|novel|mystery|short|original|new|main|first|second)', x) else n
 
@@ -7597,6 +7599,9 @@ def imprint_plan1107(books, kept, content):
         if any(x['own'] for x in E_): said.setdefault(E_[-1]['k'], []).append((None, [])); continue
         yr_ = lambda f: [int(x[f]) for x in E_ if re.fullmatch(r'\d{4}', str(x[f] or ''))]
         ey_ = max((x['ey'] for x in E_), key=len)
+        if YI.year_before3131(c['yr'], yr_('hc'), ey_) and not any('wd' in x['q'] for x in E_) and (au3_ := author_list732(m.get('authorName'))):
+            # F3131: Wikidata's answer lay with the audiobook of Oz, which went to the dramas: the e-book alone had one witness too few. Another book's answer for the same title and author counts (shared815), else it is asked for within the budget
+            q3_ = A.YS.vol840(A.YS.lookup(k, [m.get('title')], au3_, want_ol=True, live=A.YS.budget_left() > 0 and not A.DRY_RUN)[0]); E_[0].update(asked='wd' in q3_, q=q3_, wd=A.YS.wd_year(q3_.get('wd'))[0], ol=(q3_.get('ol') or {}).get('y'))
         r = YI.settle(c['yr'], [int(x['cur']) if re.fullmatch(r'\d{4}', x['cur'] or '') else 0 for x in E_], yr_('wd'), yr_('ol'), yr_('hc'), ey_, min(yr_('aud'), default=0),
                       any(RE_OMNI759.search(str(x['m'].get('title') or '')) or '/' in str(x['m'].get('title') or '') for x in E_) or any(re.search(r'\d\s*[-–&,]\s*\d', q) for q in num), any(x['rev'] for x in E_),
                       asked=any(x['asked'] for x in E_), novelized=any(YI.RE_NOVELIZED1270.search(str(x['m'].get('description') or '')) for x in E_), before=max((y for s, q in volume(m) for p, y in row1840.get(s, ()) if p < q), default=0))
@@ -11435,6 +11440,14 @@ def stock_waits3103():
     return bool(A.embed_waits1330())
 
 
+def row_sf3134(books, it, lid):
+    """F3134: most other volumes of the e-book's series are Science Fiction and not Fantasy: F3101 leaves it alone there, as on the audiobooks."""
+    S = __import__('abs_series'); rows = lambda l_, i_: {series_key732(n) for n, _ in A.split_series_name(((i_.get('media') or {}).get('metadata') or {}).get('seriesName') or '', lib_series_names732(l_))}; mine = rows(lid, it); n = 0
+    for l_, i_ in books if mine else ():
+        if i_['id'] != it['id'] and mine & rows(l_, i_): g_ = {S.genre_key(g) for g in ((i_.get('media') or {}).get('metadata') or {}).get('genres') or [] if isinstance(g, str)}; n += ('sciencefiction' in g_) - ('fantasy' in g_)
+    return n > 0
+
+
 def small_covers2362(all_, state, dry, st, faulty=()):
     """F2362: the stock, smallest first. State 'ch' = height of the cover that waits, 'cx' = when the further sources are asked again (asked2362: after 30, then 90 days). Review: not 'cf', that is F1174's; a book that is not searched (locked,
     chosen by you, held by the brake) waits a week, else the smallest ones stand in front in every run; new books go first; at 60 % of what the brake allows the rule in a day it stops (over it all covers of the rule are held for a week)."""
@@ -11653,6 +11666,21 @@ def calibre_old1030(im):
     return sum(abs(x - y) for x, y in zip(a, __import__('base64').b85decode(CALIBRE1030))) / 256 <= 14
 
 
+def calibre_blocks3130(im):
+    """F3130 ('Street Magic', 2026-12-28: 'Tamora Pierce - The Circle Opens Quartet Vol. 2 - Street Magic', 'Admin 1'): the cover calibre 1 and later draws in its style 'Blocks', in any two colours: a strip down the left edge and, from it to the right edge, a block with
+    round corners behind the title, both of ONE flat colour, the rest of the page of the other one. 3 : 4 like all of calibre's."""
+    w, h = im.size
+    if min(w, h) < 90 or not 1.31 < h / max(w, 1) < 1.36: return False
+    a = im.convert('RGB').resize((90, 120), 4).load(); near = lambda p, q: max(abs(x - y) for x, y in zip(p, q)) <= 8
+    A_, B_ = a[2, 100], a[80, 60 if near(a[80, 112], a[80, 60]) else 112]
+    if near(A_, B_): return False
+    share = lambda xs, ys, c: sum(near(a[x, y], c) for x in xs for y in ys) / (len(xs) * len(ys))
+    if share(range(0, 6), range(120), A_) < 0.99 or share(range(9, 90), range(0, 6), B_) < 0.99: return False
+    ys = [y for y in range(120) if near(a[86, y], A_)]
+    if len(ys) < 10 or not 6 <= ys[0] <= 11 or ys[-1] - ys[0] + 1 != len(ys) or ys[-1] > 80: return False
+    return share((8, 9, 84, 85, 86), range(ys[0] + 2, ys[-1] - 1), A_) >= 0.97 and share(range(9, 90), range(ys[-1] + 3, 100), B_) >= (0.99 if ys[-1] < 60 else 0.9)
+
+
 def cut_off2277(im):
     """F2277 ('The Rithmatist': the lower third is grey, the file broke off on its way and was closed cleanly afterwards, so it opens without an error): the lowest twelfth or more is one even middle grey from edge to edge -
     what a JPEG decoder puts where nothing came (128, 128, 128). 10,900 covers: this one; 61 others end in a plain strip of another colour, their design."""
@@ -11671,7 +11699,7 @@ def cover_verdict853(data, im=None):
     if im is None or cut_off2277(im): return 'broken'
     w, h = im.size
     if w > h * 1.12: return 'landscape'  # a map, a video thumbnail, a double page
-    if calibre_old1030(im): return 'calibre placeholder'
+    if calibre_old1030(im) or calibre_blocks3130(im): return 'calibre placeholder'
     if default_picture1170(im): return 'default picture'
     s = im.resize((60, max(1, round(60 * h / w))), 4); px = list(s.getdata())  # 4 = box filter
     white = sum(min(p) >= 232 for p in px) / len(px)
@@ -13383,7 +13411,8 @@ def genre_pass985(books, dry, st):
                     and any(_SER_GENRES761.get(series_key732(n)) for n in ns_) and not any(vols2916(n, m, _SER_GENRES761) for n in ns_ if series_key732(n) in _SER_GENRES761):  # F2916: lent by another author's row
                 drop = A.user_dropped(key, 'genres')
                 if g_ := [x for x in ebook_genres752(votes_genres985((A.HC_CACHE.get(key) or {}).get('gva')) or drama_genres2916(m, lid)) if not A.genre_blocked756(x, lid) and S.genre_key(x) not in drop and x.lower() not in drop]: new, why = g_, "not those of another author's series"
-            if not tw and not _same_twin(m, {}, _AUDIO_BY750, {}, it.get('path'))[0] and not hc_twin834(key, m) and 'fantasy' not in A.user_dropped(key, 'genres') and (f_ := S.fantasy3101(new, (A.HC_CACHE.get(key) or {}).get('gva'))):
+            if not tw and not _same_twin(m, {}, _AUDIO_BY750, {}, it.get('path'))[0] and not hc_twin834(key, m) and (f_ := S.fantasy3101(new, (A.HC_CACHE.get(key) or {}).get('gva')) or S.mystery3135(new, (A.HC_CACHE.get(key) or {}).get('gva'), f"{m.get('title')} {m.get('subtitle') or ''} {m.get('description') or ''}")) \
+                    and not (gk_(f_) - gk_(new)) & set(A.user_dropped(key, 'genres')) and not row_sf3134(books, it, lid):
                 new, why = f_, "Hardcover's readers against the file's Science Fiction"  # F3101; one with an audiobook follows that
             if back.get(key): new += [g for g in back[key] if S.genre_key(g) not in A.user_dropped(key, 'genres')][:max(0, (A.GENRE_MAX or 6) - len(new))]
             if tw and off & {'fantasy', 'historicalthriller', 'historicalmystery'} and not any(S.genre_key(g) == 'historicalfiction' for g in new) and any(S.genre_key(g) == 'historicalfiction' for g in md(tw[1]).get('genres') or []): new = ['Historical Fiction', *new]  # F1016

@@ -79,6 +79,16 @@ def tags_of(d):
     return expand_locks({t.strip() for t in raw if isinstance(t, str)})
 
 
+FINER3136 = 10  # books per check that get their finer chapters back (each one is embedded again)
+
+
+def finer_back3136(key, chs):
+    """F3136: the book still has the list of Audible's we wrote last, and it was coarser than the marks it replaced -> what stands there with the rule of today, or None."""
+    j = A.journal_last(key, 'chapters') or {}
+    if j.get('source') not in ('audible_chapters', 'audible_chapters_audio') or not A.same_chapters(j.get('new'), chs, tol=1.0): return None
+    new = CA.finer3136(j.get('old'), chs); return new if new and not A.same_chapters(new, chs, tol=4.0) else None
+
+
 def classify(abs_chs, dur, aud):
     """What a book needs: ('ok', why) = its marks already sit at Audible's chapter starts / nothing to compare; ('audio', why) = only the
     file's pauses can decide."""
@@ -412,6 +422,9 @@ def main():
                 flag(key, d, 'chapters', f"the file plays its parts in the wrong order (chapters = merged part files out of order; Audible's "
                      f"lengths fit the sorted order {po[1]}/{po[2]}, the current one {po[0]}/{po[2]})", f"{title} [{len(chs0)} chapters]")
                 continue
+            if not changed and key not in replaced and (b3136_ := finer_back3136(key, chs0)) and st.get('finer', 0) < FINER3136:  # F3136
+                w_ = A.abs_set_chapters(d['id'], key, title, b3136_, chs0, 'chapters_finer3136')
+                if w_: st['finer'] = st.get('finer', 0) + 1; logging.info(f"{title}: 📑 {'would get' if A.DRY_RUN else 'got'} the finer chapters back: {len(chs0)} -> {len(b3136_)}"); continue
             what, why = classify(chs0, dur, aud)
             # F536 (round 74): a file only re-tagged (embed, m4b conversion) has another size but the same length - 'replaced' (realign of
             # the old chapters, 'replaced_file' review entry) only when the old chapters did fit before (marks at Audible's starts) or the

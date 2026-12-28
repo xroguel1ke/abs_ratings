@@ -244,6 +244,7 @@ def drawn(im):
     import numpy as np
     w, h = im.size
     if not 1.325 < h / max(w, 1) < 1.342: return False
+    if E.calibre_blocks3130(im): return True  # F3130
     a = np.asarray(im.convert('RGB').resize((90, 120), 4), np.int16); d = np.abs(a - np.median(a, 1, keepdims=True)).max(2)
     ground = np.median(a, 1); bands = np.abs(np.diff(ground, axis=0)).max()  # a publisher's cover made of bands ('A Short History of Nearly Everything') changes its ground at once
     if (d <= 6).mean() >= 0.8 and bands <= 24: return True
