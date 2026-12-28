@@ -109,7 +109,7 @@ def test_a_number_of_another_book(lib, monkeypatch):   # noqa: F811
 
 
 def test_old_books_are_read_once_more_only_where_something_is_missing():
-    it = lambda i, **m: ('L', {'id': i, 'media': {'metadata': {'title': i, **m}}}); c = C.Check.__new__(C.Check); c.items = {'L_a': it('a', publisher='Tor'), 'L_b': it('b', publisher='Tor', isbn=B)}; c.sig = lambda i: [1, 1]
+    it = lambda i, **m: ('L', {'id': i, 'media': {'metadata': {'title': i, **m}}}); c = C.Check.__new__(C.Check); c.recs = {}; c.items = {'L_a': it('a', publisher='Tor'), 'L_b': it('b', publisher='Tor', isbn=B)}; c.sig = lambda i: [1, 1]
     e = {'s': [1, 1], 'v': 'right', 'ver': C.VERSION, 'o': 1, 'yv': YI.VERSION, 'mv': C.SEVERAL, 'nw': 9}; c.books = {'L_a': dict(e), 'L_b': dict(e)}
     assert c.due('L_a') == 'names' and c.due('L_b') == ''
     c.books['L_a'].update(hf=1, hw=time.time()); assert c.due('L_a') == ''; c.books['L_a'].update(hw=0); assert c.due('L_a') == 'names'; c.books['L_a']['nv'] = YI.NAMES; assert c.due('L_a') == ''
@@ -170,7 +170,7 @@ def test_a_list_of_the_series_owns_no_number(two):
 
 
 def test_contested_and_marked_books_are_read_once():
-    it = lambda i, **m: ('L', {'id': i, 'media': {'metadata': {'title': i, **m}}}); c = C.Check.__new__(C.Check); c.sig = lambda i: [1, 1]
+    it = lambda i, **m: ('L', {'id': i, 'media': {'metadata': {'title': i, **m}}}); c = C.Check.__new__(C.Check); c.recs = {}; c.sig = lambda i: [1, 1]
     c.items = {'L_a': it('a', publisher='Tor', isbn=B), 'L_b': it('b', publisher='Tor'), 'L_c': it('c', publisher='Independently published', isbn=X), 'L_d': it('d', publisher='Tor', isbn=P)}
     e = {'s': [1, 1], 'v': 'right', 'ver': C.VERSION, 'o': 1, 'yv': YI.VERSION, 'mv': C.SEVERAL, 'nw': 9}; c.books = {k: dict(e) for k in c.items}; c.books['L_b'].update(nv=YI.NAMES, ni=[[B, 'e']])
     assert {k: c.due(k) for k in c.items} == {'L_a': 'names', 'L_b': '', 'L_c': 'names', 'L_d': ''}

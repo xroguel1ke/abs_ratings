@@ -13449,7 +13449,7 @@ def genre_pass985(books, dry, st):
             if got: keep_ = [g for g in new if S.genre_key(g) not in gk_(got)]; new = [*(got[:max(1, A.GENRE_MAX - len(keep_))] if A.GENRE_MAX else got), *keep_]; why = w_
         if A.library_fiction756(lid):  # F2457, F2458: with the votes of its audiobook - both of a pair in the same order
             votes_ = A.votes1167() if votes_ is None else votes_; tv_ = votes_.get(f"{tw[0]}_{tw[1]['id']}") if tw else votes_.get(key)
-            new = S.GO.tidy(S.main_first3174(new), [] if 'sciencefiction' in A.user_dropped(key, 'genres') else [m.get('title'), *(n for n, _ in A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)))], tv_, A.GENRE_MAX or 6, heads_.get(series_key732(main2647(m, lid))))  # F2647
+            new = S.GO.tidy(S.leaf3214(new, A.GENRE_MAX or 6, A.user_dropped(key, 'genres')), [] if 'sciencefiction' in A.user_dropped(key, 'genres') else [m.get('title'), *(n for n, _ in A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)))], tv_, A.GENRE_MAX or 6, heads_.get(series_key732(main2647(m, lid))))  # F2647
         new = S.places_last1245(new)
         if not new or new == cur or 'genres' in (A.MANUAL_FIELDS.get(key) or {}) or cur and A.yours981(key, 'genres', cur): continue
         f_ = full(it['id']); em = f_['media']['metadata']; tags = S.expand_locks({t.strip() for t in f_['media'].get('tags') or [] if isinstance(t, str)})

@@ -3078,6 +3078,25 @@ def main_first3174(genres):
     return g if g != list(genres or []) else genres
 
 
+LEAF3214 = {'fantasy': 'Contemporary Fantasy', 'romance': 'Contemporary Romance'}
+
+
+def leaf3214(genres, n=6, drop=()):
+    """F3214 (Dante Valentine: 'Contemporary', 'Fantasy' of the file's 'Fiction / Fantasy / Contemporary'; "Messenger's Legacy": only 'Epic Fantasy', 'Against the Odds': only 'Space Opera'): 'Contemporary' beside Fantasy or Romance, not both, is the shelf below it;
+    a list that begins with a sub-genre of Fantasy / Science Fiction and nowhere has the main genre gets it in front. Then main_first3174. drop: the genres you or an earlier step took off (key or name in lower case); none of them is added."""
+    drop = {str(x).lower() for x in drop or ()}; may = lambda x: genre_key(x) not in drop and x.lower() not in drop
+    g = list(genres or []); ks = [genre_key(x) if isinstance(x, str) else '' for x in g]; up = [k for k in LEAF3214 if k in ks]
+    if 'contemporary' in ks and len(up) == 1 and may(LEAF3214[up[0]]):
+        i = ks.index('contemporary'); x = LEAF3214[up[0]]
+        if genre_key(x) in ks: del g[i]
+        else: g[i] = x
+        ks = [genre_key(x) if isinstance(x, str) else '' for x in g]; j = ks.index(up[0]); i = ks.index(genre_key(LEAF3214[up[0]]))
+        if i < j: g.insert(i, g.pop(j)); ks.insert(i, ks.pop(j))
+    for big, name, subs in (('fantasy', 'Fantasy', FANTASY_SUBGENRES - {'fairytales', 'fantasyromance'}), ('sciencefiction', 'Science Fiction', SF_SUBGENRES)):
+        if ks and ks[0] in subs and big not in ks and may(name): g = [name, *g][:max(n, len(g))]; break
+    g = main_first3174(g); return g if g != list(genres or []) else genres
+
+
 def places_last1245(genres):
     """F1245 ('Great Britain', 'Historical Fiction'): the first genre says what kind of book it is, a place stands behind the others. Only when one is in front: nothing else changes its order."""
     genres = main_first3174(genres); g = list(genres or []); p = [x for x in g if only_places1245([x])]
@@ -3096,6 +3115,7 @@ def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None, names=()):
         if fb_: return [fb_]
     if 'sciencefiction' not in {str(x).lower() for x in extra_drop or ()}: res = GO.universe(res, names, gmax)
     res = GO.period(res) if 'historicalfiction' not in {genre_key(g) for g in cur or [] if isinstance(g, str)} else res  # F2638: one that stands there is judged with the readers' votes
+    res = leaf3214(res, gmax or 6, extra_drop)  # before the comparison: else Audible's order would stand over the readers' one
     if sorted(map(str, res)) == sorted(map(str, cur or [])): return list(cur)  # F2639: the same genres - their order is judged with the readers' votes (normalize_genres), Audible's comes back in no run
     if first_ not in GO.LATER: res = GO.order(res)  # F2457: Audible's order puts it in front again; a book that has it there is judged with the readers' votes (normalize_genres)
     return places_last1245(res)
@@ -4350,8 +4370,8 @@ def _rebuild_genres_core(cur, ladders, gmax=6, extra_drop=None, hc=None):
         return True
     # Fantasy / Science Fiction always in front (an old 'Fantasy' cut off at the end came back in front one run later: ping-pong)
     out = list(mains) + big_old
-    if 'fantasy' not in fm and 'sciencefiction' not in fm and any(genre_key(g) in FANTASY_SUBGENRES for g in spec + keep):
-        out.append('Fantasy'); fm = fm | {'fantasy'}  # F252 (parallel review round 4): ok() saw no Fantasy yet - 'Space Opera' went one pass later
+    if 'fantasy' not in fm and 'sciencefiction' not in fm and 'fantasy' not in {str(x).lower() for x in extra_drop or ()} and any(genre_key(g) in FANTASY_SUBGENRES for g in spec + keep):
+        out.append('Fantasy'); fm = fm | {'fantasy'}  # F3231: not when it was taken off this book; F252 (parallel review round 4): ok() saw no Fantasy yet - 'Space Opera' went one pass later
     one_ = {genre_key(g) for g in (single_step_genre(l_) for l_ in ladders or []) if g}  # F423
     out += [g for g in spec if ok(g) and genre_key(g) not in one_] + [g for g in keep if ok(g)] + old_mains
     # F470: a single-step leaf only where it fits the rest (no Sagas on a fantasy book, no shop shelf); one the book already has stays
@@ -5523,7 +5543,7 @@ def normalize_genres(ctx, records, only=None):
                 keep_ = set(sorted(out, key=lambda g: (cls_(g) if isinstance(g, str) else 1, 0 if isinstance(g, str) and genre_key(g) in aud_g else 1,
                                                        -cnt_all.get(genre_key(g) if isinstance(g, str) else '', 0)))[:gmax])
                 out = [g for g in out if g in keep_]  # the book's own order
-        out = GO.tidy(main_first3174(out), GO.names_of(r) if not (ctx.get('library_nf') and ctx['library_nf'](r.get('lib'))) else (), votes_.get(f"{r['lib']}_{r['id']}"), gmax, heads_.get(hkey_(next((s_.get('name') if isinstance(s_, dict) else s_ for s_ in r.get('series') or ()), ''))))  # F2457, F2458, F2647
+        out = GO.tidy(leaf3214(out, gmax or 6, (ctx.get('user_genre_drops3214') or (lambda k: ()))(f"{r['lib']}_{r['id']}")), GO.names_of(r) if not (ctx.get('library_nf') and ctx['library_nf'](r.get('lib'))) else (), votes_.get(f"{r['lib']}_{r['id']}"), gmax, heads_.get(hkey_(next((s_.get('name') if isinstance(s_, dict) else s_ for s_ in r.get('series') or ()), ''))))  # F2457, F2458, F2647
         props.append((r, places_last1245(out)))
     if gmax:
         # rarity on the RESULT (a genre left on one book after the cap goes now, not one run later - stable in one run)

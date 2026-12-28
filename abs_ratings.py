@@ -4854,7 +4854,7 @@ def genres_late1332():
         import abs_series, ebook_meta
         ebook_meta.A = sys.modules[__name__]
         n_ = abs_series.genres_again1332({'session': abs_session, 'abs_url': ABS_URL, 'abs_update': abs_update, 'dry_run': DRY_RUN, 'genre_max': GENRE_MAX, 'audible_genres': AUD_GENRES, 'genre_ladders': GENRE_LADDERS, 'genre_de_en': de_genre_en,
-            'genre_votes1167': votes1167(), 'genre_heads2647': genre_heads2647, 'genre_blocked': genre_blocked756, 'library_nf': lambda l_: not library_fiction756(l_), 'user_tag_drops': {k_: v_.get('tags') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('tags')}},
+            'genre_votes1167': votes1167(), 'genre_heads2647': genre_heads2647, 'genre_blocked': genre_blocked756, 'library_nf': lambda l_: not library_fiction756(l_), 'user_genre_drops3214': lambda k_: user_dropped(k_, 'genres'), 'user_tag_drops': {k_: v_.get('tags') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('tags')}},
             [(l_, i_) for l_ in LIBRARY_IDS for i_ in ebook_meta.items(l_)], only_)
         logging.info(f"   🏷️ Genres of {len(only_)} new book(s) looked at once more: {n_} changed")
         return n_
@@ -22142,6 +22142,7 @@ def main():
                 'journal': journal_change,
                 'audible_series_names': set(SERIES_ASINS),
                 'lead_editors': MF.lead_editors(sys.modules[__name__]), 'role_proofs': __import__('role_proofs').Proofs(sys.modules[__name__]).names,  # F924 / F2685
+                'user_genre_drops3214': lambda k_: user_dropped(k_, 'genres'),
                 'library_nf': lambda l_: not library_fiction756(l_),  # F1103; ABS did not say which kind it is: 'History' stays
                 'kinds_out': kinds1081_, 'kinds_done': kinds_done1081_,  # F1081
                 'franchise_members': franchise_members692(),  # F692
