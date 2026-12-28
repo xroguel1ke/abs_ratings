@@ -1528,6 +1528,37 @@ RE_GROUP3070 = re.compile(r"(?i)\bgroup\b|^tom doherty associates|^hachette (?:u
 WIDE3070 = re.compile(r'(?i)^(?:berkley|new american library|nal|bantam dell|penguin|hachette|macmillan|harpercollins|simon)\b')  # 'Published by Berkley' stands in the books of Ace, 'New American Library' in those of Roc and Signet: true, but no imprint of the book
 
 
+def row_house3254(A, E, ebooks, dry, st, only=None):
+    """F3254 ('See Also Deception': 'Prometheus Books', its page "Published by Seventh Street Books, an imprint of Prometheus Books"; volumes 1 and 3 'Seventh Street Books'): the field holds the parent. The own page names one house and not the one that stands there,
+    and all other volumes of the author's row, two or more, have that house -> it.
+    F3257 ('Strong at the Break', the only volume of Caitlin Strong without the line 'A Forge Book'): 'Tom Doherty Associates' is the company behind Forge, Tor and Orb: a page that names no house of its own, three other volumes or more, all of one of them -> it. A value or lock of yours stays. No request."""
+    Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; pub = lambda it: str(md(it).get('publisher') or '').strip(); hk = lambda p: house_key1011(p); rows = {}
+    for l_, it in ebooks:
+        for n, _ in A.split_series_name(md(it).get('seriesName') or '', E.lib_series_names732(l_)):
+            for a in E.author_list732(md(it).get('authorName'))[:1]: rows.setdefault((l_, E.series_key732(n), Q.author_key(a)), {})[it['id']] = (l_, it)
+    read_ = None
+    for r in rows.values():
+        ps = {i: pub(it) for i, (_, it) in r.items()}
+        if len(r) < 3 or len({hk(p) for p in ps.values() if p}) != 2: continue
+        for i, (l_, it) in r.items():
+            was, k, m = ps[i], f"{l_}_{i}", md(it); rest = [p for j, p in ps.items() if j != i]
+            if only is not None and i not in only or not was or len({hk(p) for p in rest}) != 1 or hk(rest[0]) in ('', hk(was)): continue
+            if A.yours981(k, 'publisher', was) or held_(A, Q, k, it, 'publisher'): continue
+            if read_ is None: read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}
+            e = read_.get(k) or {}; np_ = {hk(h) for q, h in e.get('np') or () if q != 'o'} - {''}; p = max(sorted(set(rest)), key=rest.count)
+            if e.get('v') != 'right' or e.get('many') or RE_GROUP3070.search(p) or WIDE3070.match(p): continue   # never from the house to the company ('Strong Enough to Die')
+            if re.match(r'(?i)tom doherty associates', was): ok = len(rest) >= 3 and 'nd' in e and np_ <= {hk(was)} and family1164(p) == 'Macmillan'
+            else:
+                # the edition here has to be the one the page speaks of: its number is printed there or belongs to that house, and is not one of the house that stands there ('The Eye of Zoltar': the Canadian HarperCollins, its page names the first, British publisher)
+                n_ = E.isbn13_755(m.get('isbn')); of_ = {hk(h) for h in [*(str((x.get('publisher') or {}).get('name') or '') for _, x in E.RI.numbers(A, E).get(n_, ())), *map(str, (E.RI.owners(A).get(n_) or [])[3:4])]} - {''} if n_ else set()
+                ok = np_ == {hk(p)} and any(q in 'eupl' for q, h in e.get('np') or () if hk(h) == hk(p)) and (hk(p) in of_ or (not n_ or n_ in {str(x[0]) for x in e.get('ni') or ()}) and (hk(was) not in of_ or bool(RE_GROUP3070.search(was))))
+            if not ok: continue
+            f_ = E.full(i); em = f_['media']['metadata']
+            if str(em.get('publisher') or '').strip() != was or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or A.undone_before(k, 'publisher', p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
+            if not (dry and not A.DRY_RUN or A.abs_update(i, k, em.get('title'), {'publisher': p}, em, 'imprint3070')): continue
+            m['publisher'] = p; st['imprint3070'] = st.get('imprint3070', 0) + 1; logging.info(f"   📕 '{em.get('title')}': publisher '{was}' -> '{p}' (all other volumes of the row have it{', the other one is the company behind it' if re.match('(?i)tom doherty', was) else ' and its own copyright page names it'})")
+
+
 def imprint3070(A, E, ebooks, dry, st, only=None):
     """F3070 (M29 of the checklist; 'The Bear and the Nightingale' with 'Random House Publishing Group', its page says "Del Rey, an imprint of Random House"): an e-book shows the group, its own copyright page names the house -> the house.
     Only when the page names ONE house (page_house2530, the group's own names left out), it belongs to the group that stands there (family1164), three other e-books here have it, and the other volumes of the series name no other house of that group,
@@ -1538,6 +1569,8 @@ def imprint3070(A, E, ebooks, dry, st, only=None):
     Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; sk = lambda p: Q.spell_key790(Q.house980(p)); pub = lambda it: str(md(it).get('publisher') or '').strip()
     wide = lambda p: bool(RE_GROUP3070.search(p) or WIDE3070.match(p)); rows = lambda l_, it: {E.series_key732(n) for n, _ in A.split_series_name(md(it).get('seriesName') or '', E.lib_series_names732(l_)) if n}
     todo = [(l_, it) for l_, it in ebooks if (only is None or it['id'] in only) and RE_GROUP3070.search(pub(it)) and family1164(pub(it)) and not A.yours981(f"{l_}_{it['id']}", 'publisher', pub(it)) and not held_(A, Q, f"{l_}_{it['id']}", it, 'publisher')]
+    try: row_house3254(A, E, ebooks, dry, st, only)
+    except Exception as x: logging.warning(f"   📕 Publishers of one row: failed ({type(x).__name__}: {x})")
     if not todo: return
     read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}; uses, spelt, near = Counter(), {}, {}
     for l_, it in ebooks:

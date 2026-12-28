@@ -5873,6 +5873,8 @@ def export_review():
                 if k not in out and isinstance(v, dict):
                     out[k] = dict({a_: b_ for a_, b_ in v.items() if a_ != 'p'}, fix='download', updated=v.get('since'), narrators=[], asin=None,
                                   review=[{'kind': v.get('kind'), 'reason': v.get('reason'), 'candidate': 'ebook'}])
+            for k, v in (rw_json(os.path.join(SCRIPT_DIR, 'ebook_doubt.json'), track=False) or {}).items():  # F3261: no order, a question to the chain
+                if k not in out and isinstance(v, dict): out[k] = dict(v, fix='look', updated=v.get('since'), narrators=[], asin=None, review=[{'kind': v.get('kind'), 'reason': v.get('reason'), 'candidate': 'ebook'}])
         rw_json(REVIEW_EXPORT_FILE, out)
 
 def redownload_clear(key, kinds=None):

@@ -20,6 +20,7 @@ from collections import Counter
 import brake, year_imprint as YI
 
 FILE = 'ebook_content.json'
+DOUBT_FILE, DOUBT3261 = 'ebook_doubt.json', 20000   # F3261 ('Arabian Nights: Volume 1', a drama's title, held another translation): a whole book that names somebody else and never our author, not proven: the chain hears of it (kind 'ebook_doubtful_file'), nothing is ordered
 FAN_FILE = 'ebook_fan.json'   # F1153: {key: order for the chain, with 'p' = [size, time] of the file it was seen in}
 VERSION = 3            # of the judgement: books that were not 'right' are read again under a new one
 JUDGE = 10              # 9: F2950, for F2870 and F2890. A new rule in judge() or verdict() needs a new number, else it reaches new books only. Of judge() alone: the books with a digest ('wrong', new 'unclear' ones) are judged again from it, no file is read (F1133)
@@ -1545,7 +1546,7 @@ class Check:
         try: yr = YI.years(d['imp'], b['au'])
         except Exception as x: yr = {}; logging.warning(f"   📕 '{b['t']}': imprint not understood ({type(x).__name__}: {x})")
         if yr: e['yr'] = yr
-        e['nv'] = YI.NAMES   # F2530: the houses and numbers the page names
+        e['nv'], e['nd'] = YI.NAMES, 1   # F3257; F2530: the houses and numbers the page names
         for x in ('np', 'ni', 'hf', 'hw'): e.pop(x, None)
         try:
             h, n = YI.names(d['imp']); n += [[y, 'r'] for x in d.get('ids') or [] if (y := _isbn13(x))]
@@ -1682,6 +1683,7 @@ class Check:
         if e.get('rv') != RECORD3210 and (e['v'] == 'unclear' or e['v'] == 'right' and self.other3210(k)) and e.get('mf', 0) < 3 and time.time() - e.get('mw', 0) > 86400: return 'several'
         if e['v'] in ('right', 'unclear') and e.get('yv') != YI.VERSION: return 'years' if e.get('yf', 0) < 3 and time.time() - e.get('yw', 0) > 86400 else ''   # F1107: only its imprint was never read (that pass looks for F1290, too)
         if e['v'] in ('right', 'unclear') and (e.get('mv') != SEVERAL or e.get('many') and e.get('mj') != JUDGE and 'dg' not in e): return 'several' if e.get('mf', 0) < 3 and time.time() - e.get('mw', 0) > 86400 else ''
+        if e['v'] in ('right', 'unclear') and 'nd' not in e and e.get('hf', 0) < 3 and time.time() - e.get('hw', 0) > 86400 and re.match(r'(?i)tom doherty associates', str(((self.items[k][1].get('media') or {}).get('metadata') or {}).get('publisher') or '')): return 'names'   # F3257: read before the line 'A Forge Book' counted
         cut73_ = lambda x: bool(x) and bool(__import__('main_fields').RE_CUT2873.fullmatch(str(x)))
         if e['v'] in ('right', 'unclear') and (e.get('nv') != YI.NAMES or any(cut73_(h) for _, h in e.get('np') or ()) and ((p73_ := str(((self.items[k][1].get('media') or {}).get('metadata') or {}).get('publisher') or '').strip()) == '' or cut73_(p73_))) and e.get('hf', 0) < 3 and time.time() - e.get('hw', 0) > 86400:   # F2530: only where something is missing
             m = (self.items[k][1].get('media') or {}).get('metadata') or {}; A_ = __import__('main_fields')
@@ -1825,7 +1827,7 @@ class Check:
     def orders(self, known, now_iso=''):
         """{key: download order for the chain (kind 'ebook_wrong_file')} + the review list ('text', 'several', 'omnibus', 'unreadable'). A changed file has no finding until it is read
         again; lock_all or 'ignore' on the book = you have looked at it."""
-        out = {}
+        out = {}; self.doubt = {}
         for k, (l_, it) in self.items.items():
             e = self.books.get(k) or {}; m = (it.get('media') or {}).get('metadata') or {}; on = MODE != 'off' and e.get('s') == self.sig(it)
             if on and (e.get('v') in ('wrong', 'unreadable') or e.get('miss') or e.get('many') or e.get('part') or e.get('f', 0) >= 3) and ('lock_all' in __import__('abs_series').expand_locks({t.strip() for t in it['media'].get('tags') or [] if isinstance(t, str)}) or (self.A.OVERRIDES.get(k) or {}).get('ignore')): on = False
@@ -1836,6 +1838,8 @@ class Check:
             self.E.review758(k, 'several', f"probably not this book alone, {e['many']}" if on and e.get('many') else None, m.get('title'))   # F1290
             self.E.review758(k, 'omnibus', f"collection incomplete? not found in the file: {', '.join(e['miss'])}" if on and e.get('miss') else None, m.get('title'))
             self.E.review758(k, 'unreadable', f"the text cannot be checked: {e.get('bad') or 'ABS does not deliver the file'}" if on and (e.get('v') == 'unreadable' or e.get('f', 0) >= 3) else None, m.get('title'))
+            if on and e.get('v') == 'unclear' and e.get('nw', 0) >= DOUBT3261 and 'our author is nowhere in it, it names ' in str(e.get('why')) and k not in known:   # F3261
+                self.doubt[k] = {'item_id': it['id'], 'title': m.get('title'), 'authors': [a for a in str(m.get('authorName') or '').split(', ') if a], 'path': it.get('path'), 'media': 'ebook', 'kind': 'ebook_doubtful_file', 'since': now_iso, 'reason': f"perhaps another book: {e['why']}"}
             if wrong and not stop and not held and k not in known:
                 out[k] = {'item_id': it['id'], 'title': m.get('title'), 'authors': [a for a in str(m.get('authorName') or '').split(', ') if a], 'path': it.get('path'), 'media': 'ebook', 'kind': 'ebook_wrong_file',
                           'since': now_iso, 'reason': f"{'' if several_ else 'wrong text: '}{why_}: load this book's e-book"}

@@ -78,6 +78,7 @@ class Book:
         self.labelled = lambda n: 0  # labelled(series) -> other volumes here with 'Book 2', 'Vol. 3' in their title
         self.labels = lambda n: []  # labels(series) -> the titles of those volumes
         self.filed = ''  # the title inside the e-book's file: its own, or the one of the e-book in the same folder and language (F3019)
+        self.own_edition = False  # the e-book's copyright page has a year, but no publishing house and no ISBN: the author published it himself (F3258)
         self.printed = ''  # the title in the file's record and on its pages, when ours is a misprint of it (F2890)
         self.world = lambda n: False  # world(series) -> a listed franchise, or a series three writers or more have books in here ('World of Warcraft')
         self.held, self.people, self.line, self.shelf, self.counted, self.begins, self.alike = lambda n, q: [], lambda n: 0, lambda n: False, lambda n: 0, lambda n: True, lambda t: False, lambda: False
@@ -893,6 +894,36 @@ def set_single(b):
     return 'series', [(n, f'{v[0]}-{v[-1]}' if len(v) == len(works) and v == list(range(v[0], v[0] + len(v))) else '')], 'a set of several works has not the place of one volume'
 
 
+def own_edition3258(e):
+    e = e or {}; yr = e.get('yr') or {}; return e.get('v') == 'right' and e.get('nv') is not None and bool(yr.get('c') or yr.get('p')) and not yr.get('t') and not yr.get('o') and not e.get('np') and not e.get('ni')
+
+
+def spelled3258(b):
+    """F3258 ('Judgement Day', the folder's name; the e-book's file and Hardcover: 'Judgment Day'): an e-book, one word is one letter off, the file's own record and Hardcover write it the same way, and no source writes it like us -> theirs."""
+    if not b.ebook or not b.filed: return None
+    t = re.sub(r'\s*[(\[][^()\[\]]*[)\]]\s*$', '', b.filed).strip(); a, c = words(b.t), words(t)
+    if len(a) != len(c) or len(d := [(x, y) for x, y in zip(a, c) if x != y]) != 1 or min(map(len, d[0])) < 6 or any(z.isdigit() for z in d[0]) or t.isupper() or t.islower(): return None
+    x, y = d[0]
+    if sum(max(i2 - i1, j2 - j1) for o, i1, i2, j1, j2 in difflib.SequenceMatcher(None, x, y, autojunk=False).get_opcodes() if o != 'equal') != 1 or x + 's' == y or y + 's' == x: return None
+    # a British original and its American edition differ just so, and Hardcover's record is that of the same edition: no second witness. Only the author's own edition is the original: its copyright page names no house and no number ('Judgment Day' 2014)
+    way = lambda w: ''.join(__import__('functools').reduce(lambda s, r: re.sub(r[0], r[1], s), __import__('ebook_content')._WAYS2890, w).split())
+    if way(x) == way(y) and not b.own_edition: return None
+    if any(words(z['t']) == a for z in b.out) or not (h := next((z['t'] for z in b.out if z['by'] == 'hardcover' and words(z['t']) == c), '')): return None
+    return 'title', h, "the file's own record and Hardcover write it so"
+
+
+def row_form3262(b):
+    """F3262 ('The Perfect Planet', the folder's name; the file: 'Astronuts Mission Three: The Perfect Planet', volume 2 here: 'AstroNuts Mission Two: The Water Planet'): the file's record has our title behind the row's name, one word and this very number, and a volume next to it stands here in that form -> the
+    same form, the row's name written as it is here."""
+    if not b.ebook or ':' in b.t: return None
+    for n, q in b.ser:
+        m = re.match(rf'(?i)\s*{re.escape(n)}\s+([^\W\d_]+)\s+(\w+)\s*:\s+(\S.*)$', b.filed or '')
+        if not m or not str(q).isdigit() or number(m[2]) != number(q) or words(re.sub(r'\s*\([^()]*\)\s*$', '', m[3])) != words(b.t): continue
+        near_ = [t for z in (int(q) - 1, int(q) + 1) for t, _ in b.held(n, str(z)) if (y := re.match(rf'{re.escape(n)}\s+{re.escape(m[1])}\s+(\w+)\s*:\s+\S', t)) and number(y[1]) == str(z)]
+        if near_: return 'title', f'{n} {m[1]} {m[2]}: {b.t}', "the file's own title, in the form of the volume next to it"
+    return None
+
+
 QUESTIONS = (  # rule, field asked, question, function. The order counts: a later question sees what an earlier one repaired
     ('F2690', 'title', 'is it a set, and only its first work is left?', set_lost),
     ('F2692', 'title', 'does a number stand there twice?', number_twice),
@@ -901,6 +932,8 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2694', 'title', 'do sentences of the cover hang on it?', title_sentences),
     ('F2850', 'title', 'is it only a franchise, and the book stands in the subtitle?', bare_brand2850),
     ('F2890', 'title', 'is it a misprint of the title in the file?', misprinted),
+    ('F3258', 'title', 'do the file and Hardcover write one word otherwise?', spelled3258),
+    ('F3262', 'title', 'does the volume next to it carry the name of the row and its number?', row_form3262),
     ('F2892', 'title', 'is it only the label of a part?', label_only),
     ('F2660', 'title', 'does the title say more than its series?', title_names_nothing),
     ('F2931', 'title', "does the record count the first volume behind the row's name?", first_named),
@@ -1086,7 +1119,7 @@ def book(A, E, Q, k, it, at, who):
     r = {x: FIRST.get((k, x)) for x in FIELDS}
     now = {'title': str(m.get('title') or ''), 'subtitle': str(m.get('subtitle') or ''), 'authors': E.author_list732(m.get('authorName')), 'series': [(n, str(q or '')) for n, q in (A.split_series_name(m['seriesName'], E.lib_series_names732(l_)) if m.get('seriesName') else ())]}
     raw = {'title': r['title'] or now['title'], 'subtitle': r['subtitle'] or '', 'authors': names_(r['authors']) or now['authors'], 'series': rows_(r['series']) or ([] if (k, 'series') in FIRST else now['series'])}
-    return Book(key=k, filed=(at.get(('files',)) or {}).get(k) or (at.get(('files',)) or {}).get((E.folder_key739(it.get('path')), lang)) or '', printed=str((TEXTS2890.get(k) or {}).get('tt') or ''), lang=lang, t=now['title'], sub=now['subtitle'], au=now['authors'], ser=now['series'], raw=raw, out=facts(A, E, k, it),
+    return Book(key=k, filed=(at.get(('files',)) or {}).get(k) or (at.get(('files',)) or {}).get((E.folder_key739(it.get('path')), lang)) or '', printed=str((TEXTS2890.get(k) or {}).get('tt') or ''), own_edition=own_edition3258(TEXTS2890.get(k)), lang=lang, t=now['title'], sub=now['subtitle'], au=now['authors'], ser=now['series'], raw=raw, out=facts(A, E, k, it),
                 folder={'au': p[-3] if len(p) > 3 and (f[0] or no) else p[-2] if len(p) > 2 else '', 't': E.folder_title854(it), 'no': no[1] if no else '', 'ser': f[0] or (p[-2] if no and len(p) > 2 else '')},
                 held=lambda n, q: [(t, x) for z, t, x in at.get((key(n), number(q)), ()) if z != k], people=lambda n: len({t for z, t in who.get(words(n), ()) if z != k and t != me}),
                 shelf=lambda n: sum(z != k for z, _ in at.get(key(n), ())), counted=lambda n: 2 * sum(bool(q) for z, q in at.get(key(n), ()) if z != k) >= sum(z != k for z, _ in at.get(key(n), ())),

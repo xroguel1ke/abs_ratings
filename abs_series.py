@@ -3105,9 +3105,13 @@ def places_last1245(genres):
     return [x for x in g if x not in p] + p if p and g[0] in p and len(p) < len(g) else genres
 
 
+NO_SHELF3259 = 'fantasyshelf3259'  # among the marks of a book: Audible's shelf 'Fantasy' is refuted (other_kind3259)
+
+
 def rebuild_genres(cur, ladders, gmax=6, extra_drop=None, hc=None, names=()):
     """See _rebuild_genres_core. F643: plus the 'nothing left' fallback (keep_dropped_genre643). names (F2458): the book's series and title."""
     first_ = next((genre_key(g) for g in cur or [] if isinstance(g, str)), '')
+    if NO_SHELF3259 in {str(x) for x in extra_drop or ()}: ladders = [l for l in ladders or [] if not (isinstance(l, (list, tuple)) and 'Fantasy' in map(str, l))] or ladders  # refuted for this book: it may not push Science Fiction out, either
     res = _rebuild_genres_core(cur, ladders, gmax, extra_drop, hc)
     res = glued_genres664(res, ladders)  # F664: a glued entry the rebuild kept next to the genres Audible gave
     if any(g in _SENT664_BACK for g in res or [] if isinstance(g, str)): res = [_SENT664_BACK.get(g, g) if isinstance(g, str) else g for g in res]
@@ -4592,6 +4596,31 @@ def mystery3135(genres, votes, text=''):
     return list(dict.fromkeys(top[0] if genre_key(g) == 'sciencefiction' else g for g in genres if isinstance(g, str) and genre_key(g) not in SF_SUBGENRES | SF_ALSO3135))
 
 
+RE_BEYOND3259 = re.compile(r"(?i)dragon|fair(?:y|ies)|\bfae\b|witch|wizard|sorcer|warlock|\bel(?:f|ves|ven)\b|dwar[fv]|goblin|troll|giant|folk|legend|epic|epos|demon|devil|angel|\bgods?\b|goddess|deit|monster|creature|werewol|wolves|shape.?shift|unicorn|mermaid|spirit|afterlife|reincarn|surreal|weird|uncanny|strange|occult|superhero|super.?power|wonder|enchant|spell|curse|prophe|immortal|undead|zombie|imagin|\bquest|sword|mystic|miracle|gothic|"
+                            r"drache|hexe|m[äa]rchen|\bsagen?\b|zauber|d[äa]mon|engel|g[öo]tter|geist|[üu]bernat|wunder|conte|f[ée]e|merveil|cuento|hada|fant|魔|幻|神|ファンタ")
+# said of a story beyond the real world, in the readers' own words; wide on purpose: a word too many only leaves a book as it is
+
+
+def other_kind3259(genres, votes, ladders):
+    """F3259: an audiobook with Fantasy and no Science Fiction, where two voices speak against the Fantasy. -> its genres without it, None = as it is.
+    1. 'The Moon Is a Harsh Mistress': Audible files it under 'Fantasy > Epic' AND 'Science Fiction > Adventure', the readers say Science Fiction 3 : 1 -> Science Fiction in that place.
+    2. 'The Secret Garden': the readers use eight names and more, 15 votes and more, and not one of them speaks of anything beyond the real world. Few names prove nothing ('Dracula': Horror 28; a manga's 'Fiction').
+    3. 'Musashi': Fantasy came from the file's tags; Audible names nothing of the kind, the book is Historical Fiction and the readers say so more often than Fantasy (one vote at most)."""
+    ks = [genre_key(g) for g in genres or [] if isinstance(g, str)]
+    if 'fantasy' not in ks or 'sciencefiction' in ks or 'litrpg' in ks: return None
+    f, s = big_votes3101(votes); lads = [[str(x) for x in l] for l in ladders or () if isinstance(l, (list, tuple)) and l]; v = {}
+    for x in (votes.items() if isinstance(votes, dict) else votes or ()):
+        try: v[str(x[0])] = int(x[1] or 0)
+        except (TypeError, ValueError, IndexError): continue
+    less = lambda new=None: list(dict.fromkeys(new if new and genre_key(g) == 'fantasy' else g for g in genres if isinstance(g, str) and genre_key(g) not in FANTASY_SUBGENRES and (new or genre_key(g) != 'fantasy')))
+    if s >= 3 and s >= 3 * f and any(l[:2] == ['Science Fiction & Fantasy', 'Science Fiction'] for l in lads): return less('Science Fiction')
+    beyond = any(RE_SPEC3135.search(x) or RE_BEYOND3259.search(x) for x in v)
+    hist = max((n for x, n in v.items() if genre_key(canonical_genre(x) or x) == 'historicalfiction'), default=0)
+    if len(v) >= 8 and sum(v.values()) >= 15 and not beyond or lads and hist > f <= 1 and hist >= 2 and 'historicalfiction' in ks and not any(RE_SPEC3135.search(x) or 'Occult' in x for l in lads for x in l) and not any(RE_SPEC3135.search(x) for x in v if genre_key(x) != 'fantasy'):
+        return less() or None
+    return None
+
+
 NO_SF3101 = {'sciencefiction'} | SF_SUBGENRES
 SF_THEMES3102 = ('First Contact', 'Genetic Engineering', 'Space Exploration')  # Audible's categories under Science Fiction
 
@@ -4902,15 +4931,19 @@ def series_genre_fill(ctx, records):
         if key_(r) not in ctx['genre_votes984'] and max((int(v[1] or 0) for v in v_), default=0) < 2: v_ = None  # F1245 ('Thud!' was 'Romance'): its own entry has only the sums, the e-book's the names; single votes say nothing
         gone_ = lone_genres984(r, oth_, lad984_, v_)
         if gone_ and (not r['genres'] or any(isinstance(g, str) and genre_key(g) not in gone_ and canonical_genre(g) for g in r['genres'])): lone984_[key_(r)] = gone_  # never its only genre
+    o3259_ = None
     for r in records if ctx.get('genre_votes1167') else ():  # F3101; the mark (as F476's) keeps the rebuild and the book step from bringing Audible's category back
         if not isinstance(r.get('genres'), list) or r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'} \
-                or not (f_ := fantasy3101(r['genres'], ctx['genre_votes1167'].get(key_(r))) or mystery3135(r['genres'], ctx['genre_votes1167'].get(key_(r)), f"{r.get('title')} {r.get('subtitle') or ''} {r.get('description') or ''}")): continue
+                or not (f_ := fantasy3101(r['genres'], ctx['genre_votes1167'].get(key_(r))) or (o3259_ := other_kind3259(r['genres'], ctx['genre_votes1167'].get(key_(r)), lad984_.get(key_(r)))) or mystery3135(r['genres'], ctx['genre_votes1167'].get(key_(r)), f"{r.get('title')} {r.get('subtitle') or ''} {r.get('description') or ''}")): continue
         # not in a series Audible files under Science Fiction rather than Fantasy: series_check below would take the Fantasy off again and leave neither
         oth_ = list({id(o): o for x in r['series'] if x.get('name') for o in by_series[(r['lib'], series_key(x['name']))] if o is not r and key_(o) in lads_all and sib_ok669(r, o, series_key(x['name']))}.values())
-        if sum(1 for o in oth_ if named950(o, 'sciencefiction')) > sum(1 for o in oth_ if named950(o, 'fantasy')): continue
+        if f_ is o3259_ and any(any(genre_key(g) == 'fantasy' for g in o.get('genres') or [] if isinstance(g, str)) for o in oth_): continue  # F3259: a row stays one kind ('Dragonsong')
+        if f_ is not o3259_ and sum(1 for o in oth_ if named950(o, 'sciencefiction')) > sum(1 for o in oth_ if named950(o, 'fantasy')): continue
         mod_ = ctx.get('mod')
-        if 'genres' in ((getattr(mod_, 'MANUAL_FIELDS', None) or {}).get(key_(r)) or {}) or mod_ and callable(getattr(mod_, 'yours981', None)) and mod_.yours981(key_(r), 'genres', r['genres']) or {genre_key(g) for g in f_} - {genre_key(g) for g in r['genres'] if isinstance(g, str)} & set((ctx.get('genre_drops') or {}).get(key_(r)) or ()): continue
-        off_ = NO_SF3101 | {genre_key(g) for g in r['genres'] if isinstance(g, str)} - {genre_key(g) for g in f_}
+        if 'genres' in ((getattr(mod_, 'MANUAL_FIELDS', None) or {}).get(key_(r)) or {}) or mod_ and callable(getattr(mod_, 'yours981', None)) and mod_.yours981(key_(r), 'genres', r['genres']) or f_ is not o3259_ and {genre_key(g) for g in f_} - {genre_key(g) for g in r['genres'] if isinstance(g, str)} & set((ctx.get('genre_drops') or {}).get(key_(r)) or ()): continue
+        if f_ is o3259_ and {genre_key(g) for g in f_} & sdrops.get(key_(r), set()): continue  # yours; 'genre_drops' only says that the book step chose Audible's other shelf ('The Moon Is a Harsh Mistress')
+        off_ = ({'fantasy', 'occult', 'paranormal', 'supernatural', NO_SHELF3259} | FANTASY_SUBGENRES if f_ is o3259_ else NO_SF3101) | {genre_key(g) for g in r['genres'] if isinstance(g, str)} - {genre_key(g) for g in f_}
+        if f_ is o3259_ and 'sciencefiction' not in {genre_key(g) for g in f_}: off_ |= {genre_key(g) for g in rebuild_genres([], lad984_.get(key_(r)) or [], 99, off_) if isinstance(g, str)} - {genre_key(g) for g in f_}  # nothing moves up into the free place: 'A Prayer for Owen Meany' got 'Occult'
         r['genres'] = f_; hcfix_[key_(r)] = sorted({str(x) for x in hcfix_.get(key_(r)) or ()} | off_); sdrops.setdefault(key_(r), set()).update(off_)
     # F1450: an audience genre that is proven wrong goes, and the mark keeps every step from bringing it back. Your own values, locks and decisions win
     aud1450_ = audience_wrong1450(records, {k_: (v_.get('ladders') if isinstance(v_, dict) else v_) for k_, v_ in lads_all.items()} if isinstance(lads_all, dict) else {}, ctx.get('genre_votes1167') or ctx.get('genre_votes984'), key_)

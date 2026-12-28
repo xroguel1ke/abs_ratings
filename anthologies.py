@@ -22,6 +22,7 @@ RE_STRONG = re.compile(r'(?i)\bantholog(?:y|ie)\b|\bcontributors\b|\bcontributio
 RE_LOOKS = re.compile(r"(?i)antholog|\bstories\b|\btales\b|edited by|herausgegeben|erzählungen|geschichten|contributors|contributions? (?:by|from)|short[- ]stor|authors of|writers of")
 
 
+def no_end3252(t): return t and re.sub(r'(?s)<!--copyright page at the end-->.*?(?=<!--dc:description-->|$)', '', t)  # F3252: these questions were measured on the first pages
 def plain(s): return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', html.unescape(str(s or '')))).strip()
 
 
@@ -108,7 +109,7 @@ def pages(A, E, it, k, eds):
     key = f"ant1351p:{k}:{it.get('size')}:{'|'.join(eds)}"; d = E.answer_get855(key)
     if d is None:
         if str(it['media'].get('ebookFormat') or 'epub').lower() != 'epub' or not (E.fresh1190(it) or E.night1190()): return False
-        t = E.epub_text889(it['id']); d = {'v': '' if t is None else 'no'}; t = plain(t)
+        t = no_end3252(E.epub_text889(it['id'])); d = {'v': '' if t is None else 'no'}; t = plain(t)
         if RE_ANTHOLOGY.search(t) and not collected(E.author_list732(it['media']['metadata'].get('authorName'))[0], '', t) and any(re.search(rf"(?i)\b(?:edited|herausgegeben)\s+(?:by|von)\s+(?:[\w.'’-]+[\s,&]+){{0,4}}?{re.escape(e.split()[-1])}(?!\w)", t) for e in eds): d = {'v': 'yes'}
         E.answer_put855(key, d)
     return d.get('v') == 'yes'
@@ -151,7 +152,7 @@ def editors1652(A, E, it, k, ours, title):
     key = f"ant1652:{k}:{it.get('size')}:{hashlib.sha1(f'{title}|{ours}'.encode()).hexdigest()[:8]}"; d = E.answer_get855(key)
     if d is None:
         if str(it['media'].get('ebookFormat') or 'epub').lower() != 'epub' or not (E.fresh1190(it) or E.night1190()): return []
-        t = E.epub_text889(it['id'])
+        t = no_end3252(E.epub_text889(it['id']))
         if t is None: return []  # ABS gave no file: no answer, asked again
         d = {'v': 'yes', 'e': e} if (e := titled1652(title, ours, t.partition(E.DESC889)[0], E.same_person889)) else {'v': 'no'}; E.answer_put855(key, d)
     return d.get('e') or []

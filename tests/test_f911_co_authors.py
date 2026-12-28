@@ -55,4 +55,4 @@ def test_f911_reading_order():
 def test_f911_read_once_more(monkeypatch, tmp_path):
     from test_f889_co_authors import _stock
     run, by, log = _stock(monkeypatch, tmp_path, ['Scott Kelly'], ['Scott Kelly'], ['Scott Kelly', 'Ann Dean'], '<p>nothing</p>'); E._OPF871['d']['1']['tp'] = {'dean a': 0}
-    run(); assert log == [('page', '1')] and E._OPF871['d']['1']['tp'] == {'dean a|911': 0}; run(); assert not log
+    run(); assert log == [('page', '1')] and E._OPF871['d']['1']['tp'] == {'dean a|3252': 0}; run(); assert not log

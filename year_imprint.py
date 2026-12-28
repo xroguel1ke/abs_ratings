@@ -323,6 +323,8 @@ def settle(yr, cur, wd=(), ol=(), hc=(), ey=(), aud=0, omnibus=False, revised=Fa
     if (w := agreed2300(yr, y, grade, cur, wd, ol, hc, c)) and not (aud and w[0] > int(aud)): return w
     # F1241 ("Merlin's Tour of the Universe", 'Revised and Updated', 2024 everywhere, "first published 1989" in the file): the sources know only the revised edition - its own page names the first one
     if only1840(yr, S := cur | wd | ol | hc | set(c), before) and asked and not wd & cur: return y, 'the imprint: first published and copyright, the sources know later editions'
+    # F3253 ("Merian C. Cooper's King Kong": copyright 2005, 'First Edition: October 2005'; 2025 is the only edition Hardcover has, a reissue by another house): the page says it twice, nobody but that one later edition has a year
+    if asked and grade == 'print' and y not in S and not wd | ol and sum(c.values()) == 1 and y <= min(S) - 2 and not yr.get('t') and not yr.get('o') and not any(int(v) < y for q in ('c', 'p', 's', 'b') for v in yr.get(q) or ()): return y, 'the imprint: copyright and first edition; the only edition known is a later one'
     if y not in S and not (revised and grade == 'first' and y < min(S)): return None
     # F3131 ('The Wonderful Wizard of Oz': "first published 1899" on a print-on-demand file's page and at Open Library is the year it was registered; out in May 1900): the line alone, without a copyright of the author, the year before the one Wikidata, Hardcover and most of its
     # editions have. More years apart, or where only one of them says otherwise, the page is right ('A Good Marriage' 2010, 'Spinning Silver' 2018, 'The Radium Girls' 2016)
@@ -370,6 +372,13 @@ def _tidy(x):
     x = RE_BYEND.sub('', x).strip(' .,:;-–*'); y = RE_FIRM.sub('', x).strip(' .,'); return y if 2 <= len(y) <= 50 and re.search(r'[^\W\d_]{2}', y) and len(y.split()) <= 7 else ''
 
 
+RE_LINE3257 = re.compile(r'^\W*An?\s+(Forge|Tor|Orb|Tor Teen|Starscape|Tordotcom)\s+Books?\W*$', re.I)
+def line3257(t, x):
+    """F3257 (Caitlin Strong 2-11 'Tom Doherty Associates', volume 1 'Forge Books'): 'A Forge Book / Published by Tom Doherty Associates': the line names the house, the other one the company behind it -> 'Forge Books' or ''."""
+    m = RE_LINE3257.match(x) if re.search(r'(?i)tom doherty associates', t) else None
+    return '' if not m else {'forge': 'Forge Books', 'tor': 'Tor Books', 'orb': 'Orb Books', 'tor teen': 'Tor Teen', 'starscape': 'Starscape', 'tordotcom': 'Tordotcom'}[re.sub(r'\s+', ' ', m[1].lower())]
+
+
 RE_CUT2873 = re.compile(r'(?i)(?:.*\s)?(?:st|dr|mt|mr|ms|mrs|ft|wm|geo|chas)\.?')  # F2873 ('St' for "St. Martin's Press"): read up to the full stop of an abbreviation, no house
 
 
@@ -390,6 +399,7 @@ def names(imp):
                 k = 'o' if re.search(r'original|japan|korea|\bkadokawa', w + a + m['x'][:60].lower()) else 'e' if re.search(r'e-?book|digital|electronic', w) else 'f' if 'first' in w else ''
                 k = k or ('u' if re.search(r'united states|\bu\.?\s?s\b|america', a) else 'k' if re.search(r'brit|kingdom|\bu\.?\s?k\b|england|austral|zealand|ireland|india|canada|german', a) else 'p')
                 H.append([k, h])
+            if h := line3257(t, x): H.append(['l', h]); continue
             if m := RE_LABEL.match(x) or RE_ARM.match(x): H.append(['l', _tidy(m[m.lastindex])])
             elif (m := RE_HOLDER.match(x)) and RE_HOUSE.search(m[1]): H.append(['c', _tidy(m[1])])
             elif len(x) <= 45 and RE_HOUSE.search(x) and not re.search(r'(?i)\b(?:by|also|other|more|book\s*(?:\d+|[a-z]+)|my|your|the author|contents?|page|series|cover|edition|imprint|note|club|since|works?|library|group\s+\w+|an? .* (?:books?|publications?))\b|[?!:“”"#]', x) and re.search(rf'(?i)\w\W+{_HOUSE}\b\W*(?:l\.?l\.?c|inc|ltd|limited|ulc|co|corp|gmbh|ag)?\W*$|\w{{3}}verlag\W*$', x) and (x.isupper() or RE_FIRM.search(x) or x.istitle()): H.append(['a', _tidy(x)])
