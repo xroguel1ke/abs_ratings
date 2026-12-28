@@ -2031,6 +2031,9 @@ def hc_subtitle_fill666(hc, title, series=None, lang=None):
     if RE_KINDS1706.fullmatch(hs_):
         logging.info(f"        ⏭️ Hardcover's subtitle '{hs_}' not taken: only the names of genres")
         return None
+    if __import__('abs_series').RE_CALL3100.fullmatch(hs_):
+        logging.info(f"        ⏭️ Hardcover's subtitle '{hs_}' not taken: a call to the reader, on any book (F3100)")
+        return None
     if RE_PRINT2247.fullmatch(hs_):
         logging.info(f"        ⏭️ Hardcover's subtitle '{hs_}' not taken: the line of an edition")
         return None
@@ -12861,7 +12864,7 @@ def hc_audio_asin(hc, abs_dur, authors, targets, narrators, lang):
             return asin, ['hardcover-edition-asin', 'author', 'runtime', 'title' if t_abs >= 0.85 else 'title-via-hardcover-isbn'], p
     return None
 
-def hc_replacement_isbn(hc, asin, abs_dur, abs_lang="English"):
+def hc_replacement_isbn(hc, asin, abs_dur, abs_lang="English", own=None):
     """ISBN-13 of a PRINT edition of the (verified) Hardcover book, in the SAME language as the book (user decision 2026-11-04: the ISBN
     field holds the normal book's ISBN; the audiobook is identified by its ASIN). Audio editions (with an ASIN or an audio length) are
     skipped; no Polish ISBN for an English audiobook. Returns (isbn, how) or None.
@@ -12869,7 +12872,8 @@ def hc_replacement_isbn(hc, asin, abs_dur, abs_lang="English"):
     language-less ones dropped and a print edition whose 'asin' is its ISBN-10 (Amazon lists print books so) taken for audio. Now (live
     query; recordings keep the old one): only non-audio editions, the most read first (users_count); an ISBN-10 'asin' that is neither
     this book's nor another library book's ASIN counts as print; second stage: an edition WITHOUT a language whose ISBN group fits the
-    book language (978-0/1, 979-8 English; 978-3 German)."""
+    book language (978-0/1, 979-8 English; 978-3 German).
+    own (F3071): title, subtitle and genres of the book here; Hardcover's title carries more words ('86 (Light Novel), Vol. 8: Gun Smoke on the Water') and would let a number through that our title refuses: off, on, off."""
     if (recorder.RECORD_DIR or recorder.REPLAY_DIR) and os.getenv("HC_FULL_QUERY") != "1":  # HC_FULL_QUERY: see HC_BOOK_FIELDS
         q_ = "query($id:Int!){ editions(where:{book_id:{_eq:$id}, isbn_13:{_is_null:false}}, limit:25){ isbn_13 asin audio_seconds language{ language } } }"
     else:
@@ -12886,7 +12890,7 @@ def hc_replacement_isbn(hc, asin, abs_dur, abs_lang="English"):
         if e.get('reading_format_id') in (2, 4): return False  # F442 review: Hardcover's format 2 = audiobook, 4 = ebook (1 = physical)
         return not a_ or bool(re.fullmatch(r'\d{9}[\dX]', a_) and a_ != own_ and not ASIN_OWNERS.get(a_))
     eds = [(normalize_isbn(e.get('isbn_13')), e) for e in ((data or {}).get('editions') or []) if isinstance(e, dict)]
-    eds = [(i, e) for i, e in eds if i and isbn_checksum_ok(i) and print_(e) and not RI.other(i, {'title': hc.get('title')}) and not RI.block(i)]  # F2310, F2311
+    eds = [(i, e) for i, e in eds if i and isbn_checksum_ok(i) and print_(e) and not RI.other(i, {'title': hc.get('title')}) and not RI.block(i) and not any(RI.another3071(sys.modules[__name__], __import__('ebook_meta'), i, m_) for m_ in ({'title': hc.get('title')}, own) if m_)]  # F2310, F2311, F3071: what the audiobook step took off does not come back
     eds.sort(key=lambda x: (bool(x[1].get('asin')), -int(x[1].get('users_count') or 0)))  # an edition without any ASIN first (surely print)
     lang_ = lambda e: str(((e.get('language') or {}).get('language')) or '').strip().lower()
     same_lang = [(i, e) for i, e in eds if lang_(e) == str(abs_lang or '').lower()
@@ -13893,6 +13897,9 @@ def marks940(d):
     d = re.sub(rf'((?:<br\s*/?>|</p>|<p>|^)\s*)(?:-{{3,}}|_{{4,}})(?={_BR940}|</p>|$){_BR940}*', lambda m: m.group(1), d)
     d = re.sub(r'(?<=[.!?…])\s+-{3,}\s+(?=[A-Z])', '<br><br>', d)
     # labels and notes of a shop / a library catalogue
+    # F3072 ('River Marked': '... will need their help... Watch a Video', 'Silver Borne': 'View our feature on Patricia Briggs's Silver Borne.' in front): the captions of Barnes & Noble's links
+    d = re.sub(r"(?<=[.!?…\"'”’»>])(?:\s|<br\s*/?>)*(?:<(?:b|i|p|strong)>\s*)*\bWatch a Video\b[.!]?(?:\s*</(?:b|i|strong)>)*\s*((?:</p>)?)\s*$", r'\1', d)
+    d = re.sub(r"^((?:<p>)?)\s*(?:<(b|strong)>\s*)?View our feature on (?:(?!<br|</p>|[.!?](?:\s|<|$)).){3,160}[.!?]\s*(?(2)</\2>)(?:\s|<br\s*/?>)*", r'\1', d)
     d = re.sub(r'^((?:\s|<(?:p|b|strong|i|br)\s*/?>)*)(?:EDITORIAL REVIEW|SUMMARY|Summary)\s*:\s*|^((?:<p>)?\s*)Overview(?=[A-Z][a-z])', r'\1', d)
     d = re.sub(rf'(?i)^((?:<p>)?\s*)(?:hardcover|paperback|kindle edition|mass market paperback), \d+ pages{_BR940}+(?:published \d{{4}}[^.<]{{0,40}}?(?:\(\d{{4}}\)|<br\s*/?>){_BR940}*)?', r'\1', d)
     d = re.sub(r'(?i)^((?:<p>)?\s*)[^.<>!?]*\bcover for this ISBN\b[^.<>]*\.\s*', r'\1', d)
@@ -19035,6 +19042,7 @@ def process_queue(work_queue, history, failed, recheck):
                         if 'Cozy' in th_ and __import__('abs_series').cozy_classic706(abs_updates.get('publishedYear') or meta.get('publishedYear'), (HC_CACHE.get(key) or {}).get('year')):
                             th_ = [t_ for t_ in th_ if t_ != 'Cozy']  # F706: no 'Cozy' on a book first published before 1980
                         th_ = [t_ for t_ in th_ if not __import__('abs_series').tiein_litrpg823(t_, meta.get('genres'), abs_updates.get('genres'), [c.get('name') for c in md_raw.get('categories') or []])]
+                        if __import__('abs_series').no_sf3102(GENRE_SERIES_DROPS, key, abs_updates.get('genres') or meta.get('genres')): th_ = [t_ for t_ in th_ if t_ not in __import__('abs_series').SF_THEMES3102]  # F3102
                         if 'lock_tags' in tags: th_ = []  # code loop 2026-12-01 (F130): lock_tags kept Hardcover's themes and the tag cleanup away, not these
                         journal_last(key, 'asin')
                         th_ = [t_ for t_ in th_ if t_.lower() not in (_UNDONE_TAGS.get(key) or set())]  # F186: what abs_update would drop anyway
@@ -20811,7 +20819,7 @@ def process_queue(work_queue, history, failed, recheck):
                     add_ = hc_fill_genres(g_now, hc_data.get('genre_votes'), GENRE_MAX or 6, map_language(meta.get('language') or lang), known_genre_keys(),
                                           GENRE_LADDERS.get(key)) if 'lock_genres' not in tags else []  # F626: the ladders judge audience genres
                     from abs_series import genre_key as _gk2
-                    add_ = [g for g in add_ if _gk2(g) not in user_dropped(key, 'genres') and _gk2(g) not in __import__('abs_series').audience_marks1450(GENRE_SERIES_DROPS, key, GENRE_LADDERS.get(key))]  # F128, F1450
+                    add_ = [g for g in add_ if _gk2(g) not in user_dropped(key, 'genres') | __import__('abs_series').hcfix3101(GENRE_SERIES_DROPS, key) and _gk2(g) not in __import__('abs_series').audience_marks1450(GENRE_SERIES_DROPS, key, GENRE_LADDERS.get(key))]  # F128, F1450, F3101: the series step would take it off again
                     if add_:
                         upd_['genres'] = g_now + add_
                         with IO_LOCK: AUD_GENRES.update(add_)  # like Audible's: never removed as 'only this book has it' (no ping-pong)
@@ -20839,6 +20847,7 @@ def process_queue(work_queue, history, failed, recheck):
                     th2_ = [t for t in th2_ if t.lower() not in user_dropped(key, 'tags')]  # F128
                     if 'Cozy' in th2_ and __import__('abs_series').cozy_classic706(meta.get('publishedYear'), hc_data.get('year')): th2_ = [t for t in th2_ if t != 'Cozy']  # F706
                     th2_ = [t for t in th2_ if not __import__('abs_series').tiein_litrpg823(t, meta.get('genres'), upd_.get('genres'))]
+                    if __import__('abs_series').no_sf3102(GENRE_SERIES_DROPS, key, upd_.get('genres') or g_now): th2_ = [t for t in th2_ if t not in __import__('abs_series').SF_THEMES3102]  # F3102: the tag clean-up would take them off again
                     if th2_ and abs_update(iid, key, title, {}, meta, 'theme_tags', tags=t_now + th2_, old_tags=t_now):
                         logging.info(f"        🔖 Tags: +{th2_} (themes from Hardcover's genres){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                     if upd_ and abs_update(iid, key, title, upd_, meta, 'hardcover_meta'):
@@ -21086,7 +21095,7 @@ def process_queue(work_queue, history, failed, recheck):
                     if 'lock_isbn' in tags:
                         if bad_isbn: logging.info(f"        🔒 ISBN '{meta.get('isbn')}' looks wrong ({bad_isbn}) but is locked")
                     elif verified:
-                        try: fix = hc_replacement_isbn(hc_data, asin, abs_dur, isbn_lang_)
+                        try: fix = hc_replacement_isbn(hc_data, asin, abs_dur, isbn_lang_, own=meta)
                         except SourceBlockedException: fix = None
                         if fix and fix[0] == old_isbn_:
                             # F389 (round 29): Hardcover names exactly this ISBN as the verified book's print edition - it is THIS book's

@@ -1486,12 +1486,13 @@ def respelt2813(S, cur, hit):
 
 
 def changes(A, b, m, locks, v, last, manual=()):
-    """The fields to write: {field: new}. A value the book has and no source proves stays - but not one of another recording (asin / isbn, see run)."""
+    """The fields to write: {field: new}. A value the book has and no source proves stays - but not one of another recording (asin / isbn, see run).
+    F3073 ('Dark Moon', ten new imports of 2026-12-26 / 27): the importer writes 'english', every other book has 'English'; ABS shows two languages in its filter."""
     out = {}
     for f, x in v.items():
         if f in ('description', 'cover') or LOCK.get(f, 'lock_' + f) in locks or f in manual or mine(b, m, f, last, A): continue
         cur = m.get(f)
-        if A.listing_value(f, cur) != A.listing_value(f, x) or f == 'title' and cur != x and (str(cur).isupper() or str(cur).lower() == str(x).lower() and __import__('abs_series').small_words795(cur) == x): out[f] = [{'name': n} for n in x] if f == 'authors' else x
+        if A.listing_value(f, cur) != A.listing_value(f, x) or f == 'language' and cur != x or f == 'title' and cur != x and (str(cur).isupper() or str(cur).lower() == str(x).lower() and __import__('abs_series').small_words795(cur) == x): out[f] = [{'name': n} for n in x] if f == 'authors' else x
     return out
 
 

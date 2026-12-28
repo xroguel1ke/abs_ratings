@@ -81,7 +81,9 @@ OWNERS = 'isbn_owners2456.json'  # number -> [title, [authors], when, publisher 
 RE_LARGE = re.compile(r'978(?:07366|07862|14104|159413|07394)')
 RE_ABROAD = re.compile(r'978(?:2|4|7|80|83|84|85|86|87|88|90|91|94)|9791')
 RE_ENGLISH_ABROAD = re.compile(r'(?i)magic dome|\bbrill\b|elsevier|springer|kluwer|benjamins|amsterdam university')
-RE_RETOLD = re.compile(r"(?i)\bclassic starts\b|\bgreat illustrated classics\b|\boxford bookworms\b|\bpenguin readers\b|\bsparknotes\b|\bcliffs ?notes\b|\byork notes\b|\bstudy guide\b")
+RE_RETOLD = re.compile(r"(?i)\bclassic starts\b|\bgreat illustrated classics\b|\boxford bookworms\b|\bpenguin readers\b|\bsparknotes\b|\bcliffs ?notes\b|\byork notes\b|\bstudy guide\b|\bliterature guide\b")
+# F3071 (level check 2026-12-27): numbers of the comic of the same name on nine light novels ('Spice and Wolf, Vol. 14' with that of 'Spice and Wolf, Vol. 14 (manga)') and of another volume ('Mother of Learning Arc 2' with that of 'ARC 1').
+RE_COMIC3071 = re.compile(r'(?i)\bmanga\b|\bgraphic novel\b|(?:^|[.:,(\[-]\s*)comics?\W*$')
 _OWN = {'path': None, 'd': {}}
 
 
@@ -213,12 +215,24 @@ def numbers(A, E):
     return _NUMBERS['d']
 
 
+def another3071(A, E, i13, m):
+    """F3071: the number belongs to the comic of our prose book, or to another volume of it, by Open Library's card of this very number -> what it is, or ''. Our book is no comic by title, subtitle and genres. Another volume: both titles are the same but for the
+    numbers in them, none of theirs is ours, and Hardcover's kept lists do not have the number on our title ('The Echoes Saga' and its second row count the same book differently: other words in the title, so nothing)."""
+    v = owners(A).get(i13 or ''); m = m or {}; t = str(m.get('title') or '')
+    if not v or not v[0] or not t: return ''
+    if RE_COMIC3071.search(v[0]) and not re.search(r'(?i)\bmanga\b|graphic novel|\bcomics?\b', ' | '.join([t, str(m.get('subtitle') or ''), *map(str, m.get('genres') or [])])): return f"the comic '{v[0]}'"
+    split = lambda x: (re.sub(r'\W+', '', re.sub(r'\b(?:volume|vol|book|part|arc|band|teil|the|a)\b|\d+(?:\.\d+)?', ' ', E.fold(x))), {float(n) for n in re.findall(r'(?<![\w.])\d{1,3}(?:\.\d+)?(?![\w.])', E.fold(x))}); (w1, n1), (w2, n2) = split(t), split(v[0])
+    if len(w1) < 5 or w1 != w2 or not n1 or not n2 or n1 & n2 or any(e.get('title') and split(e['title']) == (w1, n1) for _, e in numbers(A, E).get(i13, ())): return ''
+    return f"another volume, '{v[0]}'"
+
+
 def edition(A, i13, m):
     """F2634: what kind of edition has this number, when it is none of the e-book here, or ''."""
     m = m or {}; lang = A.map_language(m.get('language')) if m.get('language') else None
     if RE_LARGE.match(i13) and not (i13.startswith('97807394') and re.search(r'(?i)random house|book club', str(m.get('publisher') or ''))): return 'a large-print, cassette or book-club edition'
     if lang in ('English', 'German') and RE_ABROAD.match(i13) and not RE_ENGLISH_ABROAD.search(str(m.get('publisher') or '')): return 'an edition in another language'
     v = owners(A).get(i13)
+    if x := another3071(A, __import__('ebook_meta'), i13, m): return x
     return 'a retelling or a study guide' if v and RE_RETOLD.search(v[0]) and not RE_RETOLD.search(f"{m.get('title')} {m.get('subtitle') or ''}") else ''
 
 
@@ -259,7 +273,7 @@ def audio_strangers(A, E, audio, dry, st, only=None):
     for k, it, m in rows:
         i13 = E.isbn13_755(m.get('isbn')); hid = str(A.hc_facts(k).get('id') or '')
         if not i13: continue
-        got = numbers(A, E).get(i13, ()); why_ = stranger(A, E, i13, m)
+        got = numbers(A, E).get(i13, ()); why_ = stranger(A, E, i13, m) or another3071(A, E, i13, m)  # F3071
         if not why_ and hid and got and all(str(h) != hid and e.get('title') and E.other_title761(e['title'], m.get('title')) and E.other_title761(e['title'], f"{m.get('title')} {m.get('subtitle') or ''}") for h, e in got) \
                 and not any(E.fold(m.get('title')) in E.fold(e['title']) for _, e in got): why_ = f"'{got[0][1]['title']}'"
         if not why_ or held_(A, Q, k, it, 'isbn') or str((A.journal_last(k, 'isbn') or {}).get('source') or '').startswith(('applied:', 'manual', 'review', 'book_page')): continue

@@ -3404,7 +3404,8 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
             # F2370: another book's or a foreign picture, then what is no cover of this book at all, then a bad picture of the right cover, then the black-and-white ones
             own_ = [({'WRONG': 0, 'LANGUAGE': 0, 'AUDIO': 1, 'MARK': 1, 'DEFAULT': 1, 'PLAIN': 1, 'BROKEN': 1, 'VOLUME': 1, 'STRIP': 1, 'GREY': 3}.get(e_['code'], 2), k_, i_) for l_, i_ in all_ if isinstance(e_ := cover_list1121().get(k_ := f"{l_}_{i_['id']}"), dict) and e_.get('by') == 'F1180' and e_['code'] not in ('FRAME', 'LINE') and k_ not in faulty_]
             cuts_ = sorted(k_ for l_, i_ in all_ if isinstance(e_ := cover_list1121().get(k_ := f"{l_}_{i_['id']}"), dict) and e_.get('by') == 'F1180' and e_['code'] in ('FRAME', 'LINE') and k_ not in faulty_); room_ = cover_room2370()  # review: cuts and searches together stay below the brake
-            _COVERLIST763['wait'] = CT.portion([k_ for _, k_, i_ in sorted(own_, key=lambda x: x[:2]) if cover_list_due954(state.get(i_['id']), k_, i_)], {k_ for no_, k_, _ in own_ if not no_}, None if room_ is None else room_ - len(cuts_)) | set(() if room_ is None else cuts_[room_:])
+            listed_ = [k_ for _, k_, i_ in sorted(own_, key=lambda x: x[:2]) if cover_list_due954(state.get(i_['id']), k_, i_)]
+            _COVERLIST763['wait'] = (set(listed_) if stock_waits3103() else CT.portion(listed_, {k_ for no_, k_, _ in own_ if not no_}, None if room_ is None else room_ - len(cuts_))) | set(() if room_ is None else cuts_[room_:])
             if _COVERLIST763['wait']: logging.info(f"   🖼️ {len(_COVERLIST763['wait'])} listed covers are searched in the next runs ({CT.PER_RUN} per run, {CT.PER_DAY} per day, twice as many as long as one was never searched; today {((CT.store().get('n') or ['', 0])[1] if (CT.store().get('n') or [''])[0] == time.strftime('%Y-%m-%d') else 0)}" + (f", room below the brake {room_}" if room_ is not None else '') + ')')
             CT.save(dry)
     except Exception as e: logging.warning(f"   📕 Lettering of the covers: check failed ({type(e).__name__}: {e})")
@@ -11428,9 +11429,16 @@ def waits2563(cx):
     return bool(cx) and cx[0] > time.time() and (not cx[1] or len(cx) > 3 and cx[3] == SMALL2563)
 
 
+def stock_waits3103():
+    """F3103 ('The Wonderful Wizard of Oz', 2026-12-28 00:32: imported, its values ready at 00:33:38, in the file at 00:45:04): the searches for better covers of the STOCK (100 s for the listed, 195 s for the small ones, the first share of the day) stood
+    between a new audiobook and its embedding. While one waits they are left to the next run without an import (one an hour); nothing is counted or noted, the share of the day stays."""
+    return bool(A.embed_waits1330())
+
+
 def small_covers2362(all_, state, dry, st, faulty=()):
     """F2362: the stock, smallest first. State 'ch' = height of the cover that waits, 'cx' = when the further sources are asked again (asked2362: after 30, then 90 days). Review: not 'cf', that is F1174's; a book that is not searched (locked,
     chosen by you, held by the brake) waits a week, else the smallest ones stand in front in every run; new books go first; at 60 % of what the brake allows the rule in a day it stops (over it all covers of the rule are held for a week)."""
+    if stock_waits3103(): return 0
     t0 = time.monotonic(); due = []; n = k = idle = mute = 0; ask_ = __import__('types').SimpleNamespace(A=A, asked_=[time.time() - 60, False])
     for l_, i_ in all_:
         s_ = state.get(i_['id']) or {}; cv = s_.get('cv')
@@ -12813,6 +12821,25 @@ def own_first3016(key, em, cur, e):
     return None
 
 
+RE_SAYS3074 = re.compile(r"(?i)an? (?:[\w'’-]+[ /,]+){0,6}(?:novel|novella|adventure|story|tale|series|saga|thriller|mystery|romance|epic)\W*")
+_WORDS3074 = (('Dark Fantasy', r'dark fantasy'), ('Epic Fantasy', r'epic (?:progression )?fantasy'), ('Urban Fantasy', r'urban fantasy'), ('Fantasy', r'fantasy'), ('Space Opera', r'space opera'), ('Science Fiction', r'science fiction|sci-?fi|space opera'), ('LitRPG', r'litrpg'), ('Horror', r'horror'))
+
+
+def subtitle_genres3074(m, books=()):
+    """F3074 ('Spectral Arena: A Dark Fantasy LitRPG Light Novel': no votes, no reading, no series): what the book's own subtitle calls it, and nothing but that: 'A <words> novel / adventure / story ...', the whole subtitle. The main genre first; without one
+    ('A LitRPG Adventure') nothing. Two main genres = nothing. Only where every other source is silent, and never alone: Audible files 'Shattered Glory: A Fantasy LitRPG Adventure' under
+    Science Fiction (14 of 127 such subtitles in two series). So three or more other books of this author must stand here (books: [(library, item)]) and all of them have this main genre."""
+    s = str(m.get('subtitle') or '').strip()
+    if not RE_SAYS3074.fullmatch(s): return []
+    g = [n for n, r in _WORDS3074 if re.search(rf'(?i)\b(?:{r})\b', s)]; main = [x for x in ('Fantasy', 'Science Fiction', 'Horror') if x in g]
+    if len(main) != 1: return []
+    au = {person_key871(a) for a in author_list732(m.get('authorName'))} - {''}; t = {}
+    for _, it in books:
+        x = (it.get('media') or {}).get('metadata') or {}
+        if x is not m and x.get('genres') and fold(x.get('title')) != fold(m.get('title')) and au & {person_key871(a) for a in author_list732(x.get('authorName'))}: t.setdefault(fold(x.get('title')), []).append(main[0] in x['genres'])
+    return [*main, *(x for x in g if x not in main)] if len(t) >= 3 and all(all(v) for v in t.values()) else []
+
+
 def drama_genres2916(m, lid):
     """F2916 ('The Culling Trials, Book 2': no votes, no audiobook, its first volume stands here as a drama): the genres the dramas of this very row and author share."""
     if _DRAMA2916[0] is None:
@@ -13356,6 +13383,8 @@ def genre_pass985(books, dry, st):
                     and any(_SER_GENRES761.get(series_key732(n)) for n in ns_) and not any(vols2916(n, m, _SER_GENRES761) for n in ns_ if series_key732(n) in _SER_GENRES761):  # F2916: lent by another author's row
                 drop = A.user_dropped(key, 'genres')
                 if g_ := [x for x in ebook_genres752(votes_genres985((A.HC_CACHE.get(key) or {}).get('gva')) or drama_genres2916(m, lid)) if not A.genre_blocked756(x, lid) and S.genre_key(x) not in drop and x.lower() not in drop]: new, why = g_, "not those of another author's series"
+            if not tw and not _same_twin(m, {}, _AUDIO_BY750, {}, it.get('path'))[0] and not hc_twin834(key, m) and 'fantasy' not in A.user_dropped(key, 'genres') and (f_ := S.fantasy3101(new, (A.HC_CACHE.get(key) or {}).get('gva'))):
+                new, why = f_, "Hardcover's readers against the file's Science Fiction"  # F3101; one with an audiobook follows that
             if back.get(key): new += [g for g in back[key] if S.genre_key(g) not in A.user_dropped(key, 'genres')][:max(0, (A.GENRE_MAX or 6) - len(new))]
             if tw and off & {'fantasy', 'historicalthriller', 'historicalmystery'} and not any(S.genre_key(g) == 'historicalfiction' for g in new) and any(S.genre_key(g) == 'historicalfiction' for g in md(tw[1]).get('genres') or []): new = ['Historical Fiction', *new]  # F1016
         else:
@@ -13371,6 +13400,7 @@ def genre_pass985(books, dry, st):
             if not new: new, why = ok(votes_genres985((A.HC_CACHE.get(key) or {}).get('gva'))), "Hardcover's readers"
             if not new: new, why = ok([S.canonical_genre(g) for g in drama_genres3015(it['id'])]), 'of the drama of this very book'  # F3015
             if not new: new, why = ok(drama_genres2916(m, lid)), 'of the dramas of its series'  # F2916
+            if not new: new, why = ok(subtitle_genres3074(m, books)), 'its own subtitle and the author\'s other books say so'  # F3074
             if not tw and why != "Hardcover's readers" and gk_(new) & aud_:  # F1454: lent now, taken off in the next run
                 votes_ = A.votes1167() if votes_ is None else votes_; off = audience_now1450(key, [], A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)), author_list732(m.get('authorName')), votes_.get(key))
                 new = [g for g in new if S.genre_key(g) not in (off | S.KIDS845 if 'childrensaudiobooks' in off else off)] or new

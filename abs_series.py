@@ -176,8 +176,14 @@ def slogan2168(sub, ladders):
     return len(p) > 1 and ''.join(p) == s and not _SAYS2168.search(s) and all(1 < len(x.split()) <= 8 for x in p) and len(p) <= 5 and not re.search(r'(?:^|\s)\S{1,3}\.\s(?=\S)', s.replace('nie. ', '').replace('dir. ', ''))
 
 
+# F3100 ('The Wonderful Wizard of Oz' with Hardcover's 'Rediscover The Magic!'): a call to the reader that would fit on any book. The whole line, a fixed verb and a fixed noun; 'Discover Your Strengths', 'Uncovering the New World ...', 'Enter Trunks' say something
+RE_CALL3100 = re.compile(r"(?i)\W*(?:(?:re-?)?discover|(?:re-?)?live|experience|re-?experience|feel|share|unlock|unleash|enter|join|celebrate|enjoy|embrace)\s+(?:the|a)\s+(?:(?:real|true|original|timeless|classic|whole|new|epic|great)\s+){0,2}"
+                         r"(?:magic|adventures?|wonders?|excitement|thrill|fun|joy|legend|story|classic|enchantment|fantasy|fairy ?tale)(?:\s+(?:again|today|now|once more|anew|for yourself))?\W*")
+
+
 def sub_junk640(sub):
     """F640: every part of the subtitle (split at ' | ' / ' - ') is such a shop line."""
+    if RE_CALL3100.fullmatch(str(sub or '')): return True
     if len(ks_ := [x.strip(' .') for x in str(sub or '').split(',')]) > 1 and all(_KINDS2168.fullmatch(x) for x in ks_) or re.fullmatch(r'(?i)\w+ische\s+spannung', str(sub or '').strip()): return True  # F2168
     parts = [p for p in re.split(r'\s*\|\s*|\s+[-–]\s+', str(sub or '').strip()) if p.strip()]
     return bool(parts) and all(RE_SUB_JUNK640.match(p) for p in parts)
@@ -4513,6 +4519,39 @@ def audience_marks1450(drops, key, ladders, rejudged=False):
     return m - (named - {'childrensaudiobooks'} if AUDIBLE_NAMED1451 and not rejudged else named)
 
 
+def big_votes3101(votes):
+    """F3101: (readers' votes for Fantasy, for Science Fiction) out of 'gva' ([[name, n], ...]) or 'gv' ({name: n}): the highest of the names of each."""
+    out = {'fantasy': 0, 'sciencefiction': 0}
+    for v in (votes.items() if isinstance(votes, dict) else votes or ()):
+        try: k, n = genre_key(canonical_genre(str(v[0])) or str(v[0])), int(v[1] or 0)
+        except (TypeError, ValueError, IndexError): continue
+        if k in out: out[k] = max(out[k], n)
+    return out['fantasy'], out['sciencefiction']
+
+
+def fantasy3101(genres, votes):
+    """F3101 ('The Wonderful Wizard of Oz': Audible files its drama only under 'Science Fiction > Adventure / Dramatizations / First Contact', the readers say Fantasy 8 : 2): five or more votes for Fantasy and four times those for Science Fiction, the book
+    has Science Fiction and no Fantasy -> its genres with Fantasy in that place, without the sub-genres of Science Fiction; None = as it is. Stock 2026-12-28: of 972 books with such votes 967 have Fantasy, 3 both, 2 were wrong (Oz, the e-book 'The Lord of the Rings').
+    NOT the other way round: 'The Gunslinger' and 'Dragonflight' have 5 : 0 and 7 : 0 for Science Fiction and are filed under Fantasy by Audible, their series too."""
+    f, s = big_votes3101(votes); ks = [genre_key(g) for g in genres or [] if isinstance(g, str)]
+    if f < 5 or f < 4 * max(1, s) or 'sciencefiction' not in ks or 'fantasy' in ks: return None
+    return list(dict.fromkeys('Fantasy' if genre_key(g) == 'sciencefiction' else g for g in genres if isinstance(g, str) and genre_key(g) not in SF_SUBGENRES))
+
+
+NO_SF3101 = {'sciencefiction'} | SF_SUBGENRES
+SF_THEMES3102 = ('First Contact', 'Genetic Engineering', 'Space Exploration')  # Audible's categories under Science Fiction
+
+
+def hcfix3101(drops, key):
+    """The genre keys F476 / F3101 refuted for this book for good."""
+    return {str(x) for x in (drops or {}).get(HCFIX_PREFIX + str(key)) or ()}
+
+
+def no_sf3102(drops, key, genres=()):
+    """F3102: Science Fiction is refuted for this book (F3101's mark) and it does not carry it (you may have put it back): the tags that came from Audible's categories below it are, too."""
+    return 'sciencefiction' in hcfix3101(drops, key) and 'sciencefiction' not in {genre_key(g) for g in genres or () if isinstance(g, str)}
+
+
 def series_drops1450(drops, key, ladders, rejudged=False):
     """genre_series_drops of the book without the audience marks that do not count any more (audience_marks1450); what another rule put there (F476) stays."""
     old = {str(x) for x in (drops or {}).get(AUD1450_PREFIX + key) or ()} - audience_marks1450(drops, key, ladders, rejudged)
@@ -4809,6 +4848,14 @@ def series_genre_fill(ctx, records):
         if key_(r) not in ctx['genre_votes984'] and max((int(v[1] or 0) for v in v_), default=0) < 2: v_ = None  # F1245 ('Thud!' was 'Romance'): its own entry has only the sums, the e-book's the names; single votes say nothing
         gone_ = lone_genres984(r, oth_, lad984_, v_)
         if gone_ and (not r['genres'] or any(isinstance(g, str) and genre_key(g) not in gone_ and canonical_genre(g) for g in r['genres'])): lone984_[key_(r)] = gone_  # never its only genre
+    for r in records if ctx.get('genre_votes1167') else ():  # F3101; the mark (as F476's) keeps the rebuild and the book step from bringing Audible's category back
+        if not isinstance(r.get('genres'), list) or r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'} or not (f_ := fantasy3101(r['genres'], ctx['genre_votes1167'].get(key_(r)))): continue
+        # not in a series Audible files under Science Fiction rather than Fantasy: series_check below would take the Fantasy off again and leave neither
+        oth_ = list({id(o): o for x in r['series'] if x.get('name') for o in by_series[(r['lib'], series_key(x['name']))] if o is not r and key_(o) in lads_all and sib_ok669(r, o, series_key(x['name']))}.values())
+        if sum(1 for o in oth_ if named950(o, 'sciencefiction')) > sum(1 for o in oth_ if named950(o, 'fantasy')): continue
+        mod_ = ctx.get('mod')
+        if 'genres' in ((getattr(mod_, 'MANUAL_FIELDS', None) or {}).get(key_(r)) or {}) or mod_ and callable(getattr(mod_, 'yours981', None)) and mod_.yours981(key_(r), 'genres', r['genres']) or 'fantasy' in ((ctx.get('genre_drops') or {}).get(key_(r)) or ()): continue
+        r['genres'] = f_; hcfix_[key_(r)] = sorted({str(x) for x in hcfix_.get(key_(r)) or ()} | NO_SF3101); sdrops.setdefault(key_(r), set()).update(NO_SF3101)
     # F1450: an audience genre that is proven wrong goes, and the mark keeps every step from bringing it back. Your own values, locks and decisions win
     aud1450_ = audience_wrong1450(records, {k_: (v_.get('ladders') if isinstance(v_, dict) else v_) for k_, v_ in lads_all.items()} if isinstance(lads_all, dict) else {}, ctx.get('genre_votes1167') or ctx.get('genre_votes984'), key_)
     for r in records if aud1450_ else ():
@@ -4866,6 +4913,7 @@ def series_genre_fill(ctx, records):
             for big, subs in (('fantasy', FANTASY_SUBGENRES), ('sciencefiction', SF_SUBGENRES)):
                 for r in grp:
                     if not isinstance(r.get('genres'), list) or r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'}: continue
+                    if big == 'fantasy' and no_sf3102({HCFIX_PREFIX + key_(r): hcfix_.get(key_(r))}, key_(r), r['genres']): continue  # F3101: the series grew since; it would have neither
                     if key_(r) not in lads_all: continue  # 2026-11-17: Audible's ladders of this book unknown -> nothing removed (partial runs flipped books)
                     # only volumes Audible files under Fantasy or Science Fiction at all count (German Eragon: only the umbrella category)
                     oth = [o for o in big1044_ if o is not r and sib_ok669(r, o, sk_)]
@@ -5551,6 +5599,7 @@ def manage_tags(ctx, records, only=None):
         fc = bool(FULL_CAST_RE.search(marker)) or bool(RE_DESC_FULL_CAST703.search(r.get('description') or '')) or len({unicodedata.normalize('NFC', n).strip().lower() for n in r['narrators'] if n and n.strip()}) >= 5
         if 'Cozy' in new and cozy_classic706(r.get('year')): new.remove('Cozy')  # F706
         new = [t for t in new if not tiein_litrpg823(t, r['genres'])]
+        if no_sf3102(ctx.get('genre_series_drops'), f"{r['lib']}_{r['id']}", r['genres']): new = [t for t in new if t not in SF_THEMES3102]
         if fc and 'Full Cast' not in new: new.append('Full Cast')
         elif not fc and 'Full Cast' in new: new.remove('Full Cast')
         if new != cur and abs_update(r['id'], f"{r['lib']}_{r['id']}", r['title'], {}, {}, 'tag_cleanup', tags=new, old_tags=cur):

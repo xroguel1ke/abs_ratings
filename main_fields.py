@@ -378,6 +378,7 @@ def tagline1863(sub):
 def blurb993(sub):
     """F993 (import 2026-12-23 'The Story of Russia' with "'An excellent short study'" from Audible): the subtitle is nothing but a quoted line of praise, with or without the
     paper that wrote it. A name in quotation marks stays ('"The Music Room"', '"The Magnificent Seven"'), so does a quotation inside a subtitle ("A Prequel to 'Vicious'"). -> bool"""
+    if __import__('abs_series').RE_CALL3100.fullmatch(str(sub or '')): return True  # F3100
     if pitch1261(sub) or RE_AD1786.match(str(sub or '')) or RE_NTH1862.match(str(sub or '')) or tagline1863(sub): return True  # F1786, F1862, F1863
     m = RE_QUOTE993.match(str(sub or ''))
     if not m: return False
@@ -1505,6 +1506,45 @@ def page_names2530(A, E, ebooks, dry, st, only=None):
         m_ = m.get('isbn'); m.update(up); st['page2530'] = st.get('page2530', 0) + 1; logging.info(f"   📕 '{em.get('title')}': {', '.join(f'{f} {v!r}' for f, v in up.items())} (its own copyright page" + (f"; {m_} is the number of '{stray[it['id']]}'" if 'isbn' in up and it['id'] in stray else '') + ")")
 
 
+RE_GROUP3070 = re.compile(r"(?i)\bgroup\b|^tom doherty associates|^hachette (?:uk|digital|book)|^penguin random house")
+WIDE3070 = re.compile(r'(?i)^(?:berkley|new american library|nal|bantam dell|penguin|hachette|macmillan|harpercollins|simon)\b')  # 'Published by Berkley' stands in the books of Ace, 'New American Library' in those of Roc and Signet: true, but no imprint of the book
+
+
+def imprint3070(A, E, ebooks, dry, st, only=None):
+    """F3070 (M29 of the checklist; 'The Bear and the Nightingale' with 'Random House Publishing Group', its page says "Del Rey, an imprint of Random House"): an e-book shows the group, its own copyright page names the house -> the house.
+    Only when the page names ONE house (page_house2530, the group's own names left out), it belongs to the group that stands there (family1164), three other e-books here have it, and the other volumes of the series name no other house of that group,
+    nor does Hardcover's or Open Library's edition with this very ISBN ('Artemis': the page Crown, the number Ballantine). Against those two sources, 2026-12-28: 40 the same house, 13 only the group, 16 not known.
+    Page, Hardcover and Open Library all name it: then also against the other volumes ('Illidan': Del Rey). The two sources without the page are NO proof: over all e-books with a house they agree with the page 107 : 26, some 5 % are really wrong; the ISBN's prefix does not settle it either.
+    An owner's value and a lock stay. No request, no file: 'np' of ebook_content.json."""
+    from collections import Counter
+    Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; sk = lambda p: Q.spell_key790(Q.house980(p)); pub = lambda it: str(md(it).get('publisher') or '').strip()
+    wide = lambda p: bool(RE_GROUP3070.search(p) or WIDE3070.match(p)); rows = lambda l_, it: {E.series_key732(n) for n, _ in A.split_series_name(md(it).get('seriesName') or '', E.lib_series_names732(l_)) if n}
+    todo = [(l_, it) for l_, it in ebooks if (only is None or it['id'] in only) and RE_GROUP3070.search(pub(it)) and family1164(pub(it)) and not A.yours981(f"{l_}_{it['id']}", 'publisher', pub(it)) and not held_(A, Q, f"{l_}_{it['id']}", it, 'publisher')]
+    if not todo: return
+    read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}; uses, spelt, near = Counter(), {}, {}
+    for l_, it in ebooks:
+        if not (p := pub(it)) or wide(p): continue
+        for h in {sk(p), house_key1011(p)} - {''}: uses[h] += 1; spelt.setdefault(h, Counter())[p] += 1
+        for r in rows(l_, it): near.setdefault(r, {})[it['id']] = p
+    def spell(h):
+        c, s = E.publisher_clean755(h); c = c if s == 'ok' else ''; k_ = next((x for x in (sk(c), house_key1011(c)) if x and uses[x] >= 3), None) if c else None
+        return spelt[k_].most_common(1)[0][0] if k_ else c
+    for l_, it in todo:
+        k, m, was = f"{l_}_{it['id']}", md(it), pub(it); e = read_.get(k) or {}; g = family1164(was)
+        i13 = E.isbn13_755(m.get('isbn')); one = lambda h: bool(h) and not wide(h) and family1164(h) == g and house_key1011(h) not in ('', house_key1011(was)); own_ = e.get('v') == 'right' and not e.get('many')
+        hc_ = [h for _, x in E.RI.numbers(A, E).get(i13, ()) if one(h := str((x.get('publisher') or {}).get('name') or ''))] if i13 else []; ol_ = [h for h in map(str, (E.RI.owners(A).get(i13) or [])[3:4]) if one(h)] if i13 else []
+        said = {house_key1011(h) for q, h in e.get('np') or () if q in ('e', 'p', 'u', 'l', 'f') and one(h)} if own_ else set()
+        two = hc_ and ol_ and len(ks := {house_key1011(h) for h in hc_ + ol_}) == 1 and ks & said and spell(ol_[0]) or ''
+        p = two or not own_ and '' or page_house2530([(q, h) for q, h in e.get('np') or () if q in ('e', 'p', 'u', 'l', 'f') and not RE_GROUP3070.search(h)], {'authors': E.author_list732(m.get('authorName'))}, spell, lambda h: False)
+        if not p or wide(p) or p == 'Random House' and not any(q == 'u' and sk(h) == sk(p) for q, h in e.get('np') or ()) or family1164(p) != g or max(uses[sk(p)], uses[house_key1011(p)]) < 3: continue
+        if not two and any(family1164(h) == g and house_key1011(h) != house_key1011(p) for r in rows(l_, it) for i, h in near.get(r, {}).items() if i != it['id']): continue
+        if any(house_key1011(h) != house_key1011(p) for h in hc_ + ol_): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']
+        if str(em.get('publisher') or '').strip() != was or em.get('title') != m.get('title') or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or A.undone_before(k, 'publisher', p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
+        if not (dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publisher': p}, em, 'imprint3070')): continue
+        m['publisher'] = p; st['imprint3070'] = st.get('imprint3070', 0) + 1; logging.info(f"   📕 '{em.get('title')}': publisher '{was}' -> '{p}' (the group; {'its copyright page, Hardcover and Open Library name the house' if two else 'its own copyright page names the house'})")
+
+
 def two_houses2891(A, E, books, dry, st, only=None):
     """F2891 ('Mango Media LLC / Podium Publishing', volume 2 'Mango Media LLC'): two houses in one field, the file's record -> one of them: the one the other volumes here have, else the one on the file's copyright page, else the one more books here have, else the first.
     Only with blanks around the stroke: 'Crown/Archetype' is one house. Only e-books: Audible itself has pairs ('tacheles! / Roof Music'), and a pair two books here have is a house, too (review)."""
@@ -1660,4 +1700,6 @@ def publishers(A, E, ebooks, audio, dry, st, only=None):
     here = {f"{l_}_{it['id']}" for l_, it in [*audio, *ebooks] if empty(md(it))} | set(wrong); libs = {l_ for l_, _ in [*audio, *ebooks]}
     state = {k: v for k, v in state.items() if k in here or k.partition('_')[0] not in libs}
     if state != old and not dry and not A.DRY_RUN: A.rw_json(path, state)
+    try: imprint3070(A, E, ebooks, dry, st, only)  # F3070: last, F1164 writes groups, too ('Ravencry' was written twice in one run)
+    except Exception as e: logging.warning(f"   📕 Imprints instead of groups: failed ({type(e).__name__}: {e})")
     return st
