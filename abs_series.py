@@ -2516,6 +2516,7 @@ RE_SAID2550 = re.compile(r"(?i)^\W*(?:(?:also|and|with|und|mit)\s+)?(?:(?:additi
 def reader_name2550(name):
     """F2550 ('Narrated by Michael John Casey' beside 'Michael John Casey', 'Featuring Yasmin Tuazon', 'Additional performances by Scott McCormick'): the name behind such words. What follows has to be a name: 'Read by the author' stays as it is, 'Read by a full cast' is 'Full Cast'."""
     s = n = str(name or '').strip()
+    if re.fullmatch(r'(?i)full[\s-]*cast(?:\W+full[\s-]*cast)+', n): return 'Full Cast'  # F3290 ('Herc', Audible itself: 'Full Cast Full Cast'). No other name said twice: 'Asato Asato' is the pen name of the author of '86'
     for _ in range(3):
         if (c := RE_SAID2550.sub('', n, count=1)) == n: break
         c = c.strip(' ,;:')  # not the full stop: 'Doug Tisdale Jr.'
@@ -8277,7 +8278,7 @@ _HOUSES980 = {
     'Dragonsteel': ['Dragonsteel Entertainment'], 'Dutton': ['Dutton Adult'], 'Dynamite Entertainment': ['Dynamic Forces', 'Dynamic Forces, Incorporated DBA Dynamite Entertainment'],
     'Erick Thiemke': ['AlwaysRollsAOne', 'AlwaysRollsAOne - Erick Thiemke'], 'Fantasy Unlimited Publishing Group': ['Fantasy Unlimited'], 'Fischer Taschenbuch': ['Fischer Taschenbuch Verlag'],
     "G.P. Putnam's Sons": ['Putnam Adult'], 'Goldmann Verlag': ['Goldmann'], 'Grand Central Publishing': ['Grand Central Pub'], 'Hachette Book Group': ['Hachette Book Group USA'],
-    'Harper Voyager': ['HarperVogager'], 'HarperCollins': ['HarperCollins Publishers', 'HarperCollins e-books', 'HarperCollins US', 'Harpercollins Pb', 'HarperCollinPublishers', 'HarperCollinss'],
+    'Harper Voyager': ['HarperVogager', 'Voyager'], 'HarperCollins': ['HarperCollins Publishers', 'HarperCollins e-books', 'HarperCollins US', 'Harpercollins Pb', 'HarperCollinPublishers', 'HarperCollinss'],
     'HarperCollins UK': ['Harper Collins Publ. UK'], 'Henry Holt and Co.': ['Henry Holt and Company', 'Henry Holt & Co.', 'Henry Holt & Company'], 'Heyne Verlag': ['Heyne'],
     'HighBridge Audio': ['HighBridge, a Division of Recorded Books'], 'Hörbuch Hamburg': ['HörbucHHamburg HHV'], 'Houghton Mifflin': ['Houghton Mifflin Co.', 'Houghton Mifflin Company'],
     'Houghton Mifflin Harcourt': ['Houghton Mifflin Harcourt Publishing Company'], 'Hugh Howey': ['H. Howey'], 'Independently published': [], 'Joseph R. Lallo': ['Joseph Lallo', 'Joseph Lallo, via Smashwords'],

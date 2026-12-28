@@ -179,3 +179,27 @@ def test_sigterm_stops_the_mode_first(monkeypatch):
     monkeypatch.setattr(webapp.os, '_exit', lambda code: calls.append(('exit', code)))
     webapp.on_sigterm()
     assert calls == [('stop', 8), ('exit', 0)]
+
+
+def test_a_long_block_is_asked_once_a_day_and_named_with_its_date(monkeypatch, tmp_path):
+    """F3297: at most 24 hours between two attempts; the summary names the block and since when; the first answer ends both. Of the books never asked the newest comes first."""
+    monkeypatch.setattr(A, 'GR_MODE_FILE', str(tmp_path / 'goodreads_mode.json')); monkeypatch.setattr(A, 'GR_MODE_PAUSE_MIN', 15)
+    for n in ('scan_gate', 'refresh_own_fingerprints'): monkeypatch.setattr(A, n, lambda: None)
+    monkeypatch.setattr(A, 'gr_next_due', lambda skip=(): 'L_book'); monkeypatch.setattr(A, '_gr_sleep', lambda sec: A._GR_STOP.set())
+    def go(blocked):
+        monkeypatch.setattr(A, 'rating_only_pass', lambda *a: A.GR_STATE.update(blocked=blocked) or True); A._GR_STOP.clear()
+        try: A.goodreads_background()
+        finally: A._GR_STOP.clear()
+        return A.rw_json(A.GR_MODE_FILE)
+    assert A.gr_block_line3297() == ''
+    A.rw_json(A.GR_MODE_FILE, {'day': '2026-01-01', 'today': 0, 'blocks': 54, 'last_at': '2026-01-01T20:51:54'})
+    st = go(True); wait = dt.datetime.fromisoformat(st['pause_until']) - dt.datetime.now()
+    assert dt.timedelta(hours=23, minutes=58) < wait <= dt.timedelta(hours=24) and st['blocks'] == 55 and st['since'].startswith('2026-01-01')
+    assert 'blocked since 2026-01-01 (55 attempts in a row)' in A.gr_block_line3297()
+    A.rw_json(A.GR_MODE_FILE, dict(st, pause_until=None)); st = go(False)
+    assert st['blocks'] == 0 and not st['pause_until'] and not st['since'] and A.gr_block_line3297() == ''
+
+
+def test_new_books_first(monkeypatch):
+    monkeypatch.setattr(A, 'LIBRARY_IDS', ['L']); monkeypatch.setattr(A, 'RESULTS', {'L_a': {}, 'L_b': {}, 'L_c': {}}); monkeypatch.setattr(A, 'SOURCE_STATE', {})
+    assert A.gr_next_due() == 'L_c' and A.gr_next_due({'L_c'}) == 'L_b'

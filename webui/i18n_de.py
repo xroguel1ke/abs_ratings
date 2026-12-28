@@ -551,7 +551,7 @@ add({  # page tour 2026-11-08
     'With a little jitter. Fewer minutes = faster, but Goodreads blocks sooner': 'Mit etwas Zufallsabweichung. Weniger Minuten = schneller, aber Goodreads sperrt eher',
     'Books per day at most': 'Bücher pro Tag höchstens',
     'Pause after a block (minutes)': 'Pause nach einer Sperre (Minuten)',
-    'Doubles with every block in a row, at most 6 hours': 'Verdoppelt sich mit jeder Sperre in Folge, höchstens 6 Stunden',
+    'Doubles with every block in a row, at most 24 hours': 'Verdoppelt sich mit jeder Sperre in Folge, höchstens 24 Stunden',
     'Seconds between two requests of one book': 'Sekunden zwischen zwei Anfragen zu einem Buch',
     'Ratings in their own background mode: one book every few minutes, apart from the scans': 'Bewertungen im eigenen Hintergrundmodus: ein Buch alle paar Minuten, getrennt von den Scans',
     'Goodreads is not part of a scan: it runs in its own background mode.': 'Goodreads gehört nicht zum Scan: Es läuft in einem eigenen Hintergrundmodus.',

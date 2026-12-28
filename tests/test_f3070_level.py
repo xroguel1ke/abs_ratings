@@ -36,7 +36,7 @@ def test_no_proof(lib, np, pub): assert lib(np, pub=pub) == []   # Bantam: fewer
 
 def test_another_house_speaks_against_it(lib):
     three = [book(f'r{n}', f'Rest {n}', 'Del Rey', author=f'Other {n}') for n in range(3)]
-    assert lib([['u', 'Del Rey']], series='Harbour #2', rest=[*three, book('v', 'Salt Harbour', 'Ballantine Books', series='Harbour #1')]) == []
+    assert [lib([[q, 'Del Rey']], series='Harbour #2', rest=[*three, book('v', 'Salt Harbour', 'Ballantine Books', series='Harbour #1')]) for q in 'fu'] == [[], ['Del Rey']]   # F3293: only 'first published by' needs the row
     assert lib([['u', 'Del Rey']], series='Harbour #2', rest=[*three, book('v', 'Salt Harbour', 'Random House Publishing Group', series='Harbour #1')]) == ['Del Rey']
     n = '9780593135204'; lib.num[n] = [(1, {'title': 'Glass Harbour', 'publisher': {'name': 'Ballantine Books'}})]
     assert lib([['u', 'Del Rey']], isbn=n) == []
@@ -49,7 +49,7 @@ def test_two_sources_need_the_page(lib):
     three = lambda: [*(book(f'r{x}', f'Rest {x}', 'Del Rey', author=f'Other {x}') for x in range(3)), book('v', 'Salt Harbour', 'Ballantine Books', series='Harbour #1')]; row = dict(isbn=n, series='Harbour #2')
     hc('Del Rey'); ol('Del Rey Books'); assert lib([], isbn=n) == [] and lib([['u', 'Bantam Books']], isbn=n) == [] and lib([], isbn=n, pub='Random House Group (Canada)') == []
     assert lib([['u', 'Del Rey']], rest=three(), **row) == ['Del Rey']   # all three
-    ol(''); assert lib([['u', 'Del Rey']], rest=three(), **row) == []
+    ol(''); assert lib([['f', 'Del Rey']], rest=three(), **row) == []
     ol('Ballantine Books'); assert lib([['u', 'Del Rey']], isbn=n) == []
 
 

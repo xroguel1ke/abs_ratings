@@ -379,7 +379,7 @@ GOODREADS_MAX_PER_RUN = int(os.getenv('GOODREADS_MAX_PER_RUN', 25))  # measured 
 GR_BACKGROUND = os.getenv('GR_BACKGROUND', '') == '1'                    # this process IS the background mode
 GR_MODE_MINUTES = float(os.getenv('GR_MODE_MINUTES', 7) or 7)            # pause between two books (+-20 % jitter); 7 = the value the library runs with (2026-11-24)
 GR_MODE_DAILY = int(os.getenv('GR_MODE_DAILY', 300) or 300)              # books per day at most
-GR_MODE_PAUSE_MIN = float(os.getenv('GR_MODE_PAUSE_MIN', 15) or 15)      # pause after a block; doubles with every block in a row, max 6 h
+GR_MODE_PAUSE_MIN = float(os.getenv('GR_MODE_PAUSE_MIN', 15) or 15)      # pause after a block; doubles with every block in a row, max 24 h
 
 # --- HEADERS & CONSTANTS ---
 FIXED_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
@@ -4624,6 +4624,8 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     for field, new in (updates or {}).items():
         journal_change(iid, key, title, field, (old_meta or {}).get(field), new, source, extra)
         if key and not DRY_RUN and _JOURNAL_LAST: SW.note(sys.modules[__name__], key, field, source, (old_meta or {}).get(field), new)  # F2283
+        if key and field == 'publisher' and not DRY_RUN and _JOURNAL_LAST:  # F3304: journal_last knows the journal as it was when the run first asked; a later step of the same run has to know the page wrote this
+            with IO_LOCK: pub_note3304({'key': key, 'source': source, 'old': (old_meta or {}).get(field), 'new': new})
         if field in WATCH_FIELDS and not DRY_RUN:
             with IO_LOCK: LAST_WRITTEN.setdefault(key, {})[field] = {'ours': listing_value(field, new), 'old': listing_value(field, (old_meta or {}).get(field))}
     if tags is not None: journal_change(iid, key, title, 'tags', old_tags, tags, source, extra)
@@ -16284,6 +16286,28 @@ def own_write_refused689(field, last, cur, lib_id=None, key=None, series=None):
     return None
 
 
+# F3304: who may write over whom in the field publisher, the ONE order. Your value and a lock stand above all. 1. the book's own page (this list); 2. a number, Hardcover, the series against one odd book (publisher_house1164, _self1785, _hc1012, _isbn1011, _market1240,
+# _swap1780, _series1844, ebook_isbn_pub755); 3. the row where the page names nobody (row_house3292: writes only into an empty field, a group or its own value). spelling790 and ebook_moved803 carry a value on, they are nobody's word.
+PUB_PAGE3304 = frozenset(('page_author3279', 'page_house3271', 'page_proof3294', 'imprint3070', 'copyright_page2530'))
+
+
+def pub_note3304(e):
+    """One line of the journal: whose word the publisher is that stands there. Kept beside _JOURNAL_LAST as (key, 'publisher_by3304')."""
+    from abs_series import house980, spell_key790
+    k = (e.get('key'), 'publisher_by3304'); src, by = str(e.get('source') or ''), _JOURNAL_LAST.get((e.get('key'), 'publisher_by3304')); new = str(e.get('new') or '').strip()
+    if 'undo' in src: _JOURNAL_LAST.pop(k, None); return
+    sk = lambda p: re.sub(r'^the', '', spell_key790(house980(p)) or '')
+    if by and new and (src == 'spelling790' and str(e.get('old') or '').strip() == by['new'] or sk(new) == sk(by['new']) and (src in ('spelling790', 'ebook_moved803') or by['source'] in PUB_PAGE3304 and src not in PUB_PAGE3304 and not RE_YOURS981.match(src))):
+        _JOURNAL_LAST[k] = {**by, 'new': new}; return
+    _JOURNAL_LAST[k] = {'source': src, 'new': new}
+
+
+def publisher_by3304(key, cur):
+    """The source whose word the present publisher is; '' when it came with the file or is another one than our last."""
+    j = journal_last(key, 'publisher') or {}; by = _JOURNAL_LAST.get((key, 'publisher_by3304')) or j
+    return by.get('source') or '' if by.get('new') and by['new'] == str(cur or '').strip() else ''
+
+
 def journal_last(key, field):
     """Our last real write of this field (changes.jsonl; undone writes don't count). Read once per run."""
     with IO_LOCK:
@@ -16320,6 +16344,7 @@ def journal_last(key, field):
                         _SUB_DROPPED672.setdefault(e.get('key'), set()).add(normalize_title_text(str(e.get('old'))))  # F672
                     if e.get('field') == 'title' and not off1044_: title_note1740(e)
                     if e.get('field') in ('authors', 'publisher') and not off1044_: swap_note1780(e)
+                    if e.get('field') == 'publisher' and not off1044_: pub_note3304(e)
                     if e.get('field') == 'title' and not off1044_ and _RE_LINE1440.search(str(e.get('old') or '')) and not _RE_LINE1440.search(str(e.get('new') or '')) and not str(e.get('source') or '').startswith(_TOOL_SRC_DENY689):
                         _LINE1440[e.get('key')] = str(e['old'])
                     if e.get('field') == 'authors' and isinstance(e.get('new'), list) and e['new'] and not off1044_:  # F917
@@ -16950,7 +16975,7 @@ def gr_next_due(skip=()):
         e = (SOURCE_STATE.get(key) or {}).get('goodreads')
         if not SST.is_due(e, refresh_for(key)): continue
         rank = (0 if not e else 1, (e or {}).get('ts') or '')
-        if best is None or rank < best[0]: best = (rank, key)
+        if best is None or rank < best[0] or not e and rank == best[0]: best = (rank, key)  # F3297: of those never asked the one that came last (results.json keeps the order): new books first
     return best[1] if best else None
 
 
@@ -16970,9 +16995,17 @@ def _gr_sleep(seconds):
     _GR_STOP.wait(max(0.0, seconds))
 
 
+def gr_block_line3297():
+    """F3297: one line for the run's summary while Goodreads blocks the background mode, '' otherwise: whoever misses ratings there sees the reason and since when."""
+    try:
+        st = rw_json(GR_MODE_FILE, track=False) or {}; n = int(st.get('blocks') or 0); since = str(st.get('since') or st.get('last_at') or '')[:10]; nxt = str(st.get('pause_until') or '')[:16].replace('T', ' ')
+        return f"Goodreads: blocked{f' since {since}' if since else ''} ({n} attempts in a row) - new Goodreads ratings wait for that{f', next attempt {nxt}' if nxt else ''}" if n > 0 else ''
+    except Exception: return ''
+
+
 def goodreads_background():
     """User 2026-11-18: Goodreads in its own mode, apart from the scans. One book, then GR_MODE_MINUTES pause; a block pauses
-    the mode (GR_MODE_PAUSE_MIN, doubling up to 6 h; remembered in goodreads_mode.json, so a restart after a scan waits too).
+    the mode (GR_MODE_PAUSE_MIN, doubling up to 24 h (F3297: one attempt a day while the block lasts); remembered in goodreads_mode.json, so a restart after a scan waits too).
     SIGTERM (the web UI starts a scan) ends it after the current book."""
     import signal
     global GR_MAX_COOLDOWNS
@@ -17024,12 +17057,13 @@ def goodreads_background():
             bad.add(key)
         if GR_STATE['blocked']:
             n = int(st.get('blocks') or 0) + 1
-            wait = min(GR_MODE_PAUSE_MIN * 60 * 2 ** (n - 1), 6 * 3600)
+            wait = min(GR_MODE_PAUSE_MIN * 60 * 2 ** min(n - 1, 20), 24 * 3600)
+            if not st.get('since'): st['since'] = (st.get('last_at') if n > 1 else '') or datetime.now().isoformat(timespec='seconds')  # F3297: a block that began before this was kept: the last answer
             st.update(blocks=n, pause_until=(datetime.now() + timedelta(seconds=wait)).isoformat(timespec='seconds'))
             log_pause(None, f"Goodreads blocks requests - background mode pauses ({n}. block in a row)", wait)
             announced = st['pause_until']
         else:
-            st.update(blocks=0, pause_until=None, today=st['today'] + 1, last=key, last_at=datetime.now().isoformat(timespec='seconds'))
+            st.update(blocks=0, pause_until=None, since=None, today=st['today'] + 1, last=key, last_at=datetime.now().isoformat(timespec='seconds'))
             if len(OUR_WRITTEN) > before:
                 written += 1
                 if written % 25 == 0: refresh_own_fingerprints()
@@ -21653,6 +21687,7 @@ def log_run_summary(start_time, series_result):
         f"Author spellings unified: {series_result.get('author_fixes', 0)} ({series_result.get('authors_changed', 0)} books)",
         hc_line,
         f"Errors: {s['failed']}{' | Goodreads blocked' if GR_STATE['blocked'] else ''}{' | ABORTED (rate limit)' if s['aborted_ratelimit'] else ''}",
+        *([g_] if (g_ := gr_block_line3297()) else []),
         *([f"SOURCE PROBLEM: {'; '.join(f'{k}: {v}' for k, v in SOURCE_DOWN.items())}"] if SOURCE_DOWN else []),
         f"Duration: {dur}",
     ]

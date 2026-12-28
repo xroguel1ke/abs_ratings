@@ -3550,6 +3550,8 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
     _EB_NAMES741.clear()
     try: RI.pages(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {})  # F2532: before the ISBN step
     except Exception as e: logging.warning(f"   📕 Numbers of the files' own pages not read ({type(e).__name__}: {e})")
+    try: MF.ebook_lists3295(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], dry, {i_['id'] for _, i_ in all_} if new_only else None)  # F3295: before the sweep asks Hardcover
+    except Exception as e: logging.warning(f"   📕 Hardcover's edition lists for missing publishers: failed ({type(e).__name__}: {e})")
     try: RI.own_numbers(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], dry, st, {i_['id'] for _, i_ in all_} if new_only else None)  # F2646
     except Exception as e: logging.warning(f"   📚 The file's own ISBN: failed ({type(e).__name__}: {e})")
     for l_, it_ in all_:
@@ -4636,6 +4638,7 @@ def isbn_pub_step755(lid, it, dry, st, fails=0, kept=None):
     if cur and other_market830(cur, lang) and 'isbn' in up and up['isbn'] != cur and ('lock_isbn' in locks or not hc_ok):  # F830: Hardcover gave no answer / the ISBN is locked - its publisher stays with it
         up.pop('isbn'); why = [w for w in why if not w.startswith('ISBN ')]
         if publisher_clean755(em.get('publisher'))[1] == 'ok' and up.pop('publisher', None) is not None: why = [w for w in why if not w.startswith('publisher ')]
+    if 'publisher' in up and pub_key761(up['publisher']) != pub_key761(em.get('publisher')) and __import__('main_fields').page_stands3304(A, key, str(em.get('publisher') or '').strip()): up.pop('publisher'); why = [w for w in why if not w.startswith('publisher ')]  # F3304
     # F792 (full check 2026-12-21: one ISBN on 'The Books of Earthsea' AND 'The Fifth Elephant'): a number two books carry stays only on the
     # one whose Hardcover editions name it
     if cur and up.get('isbn', cur) == cur and hc_ok and (oth_ := others792(_EB_ISBN755.get(cur, set()), key, em.get('title'))) \
@@ -11548,6 +11551,18 @@ def near3273(rows, it, lid):
     return list({i: (q, g) for n, _ in (A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)) if au else ()) for i, q, g in rows.get((series_key732(n), person_key871(au[0])), ()) if i != it['id']}.values())
 
 
+TOTALS3291 = frozenset((68689, 350662, 457022, 992699, 1144592))  # Hardcover's numbers of the e-books whose genres were written from the site's totals alone (F3281); closed list, new ones cannot come
+
+
+def unnamed3291(key, genres, own):
+    """F3291 ('Pure Dead Magic', a children's fantasy with 'Science Fiction'): a genre taken from the counts of the whole site goes when the book's real votes are there and nobody names it. own = the journal's last genres are the ones Hardcover's list gave.
+    Asked only when the book's turn comes. No votes = nothing changes; never the last genre. -> the genres that stay"""
+    import abs_series as S
+    c = A.HC_CACHE.get(key) or {}; said = {S.genre_key(g) for g in ebook_genres752([str(v[0]) for v in c.get('gva') or () if v and len(v) > 1 and (v[1] or 0) > 0])}
+    if c.get('id') not in TOTALS3291 or not own or not said: return genres
+    return [g for g in genres if S.genre_key(g) in said] or genres
+
+
 def sf_first3273(genres, votes, near):
     """F3273 ('Kaleidocide', a cyberpunk novel: Audible files it under Fantasy and Science Fiction, volume 1 'Silhouette' is Science Fiction, the two readers say Science Fiction and Dystopian): the book's readers name Science Fiction and nothing of Fantasy or magic,
     and volume 1 of the row is Science Fiction and no Fantasy -> the genres without Fantasy and its branches, Science Fiction first. None = as it is."""
@@ -13581,6 +13596,8 @@ def genre_pass985(books, dry, st):
                 if f_ := sf_first3273(new, gva_, n73_): new, why = f_, 'volume 1 of its series and its readers say so'
                 votes_ = A.votes1167() if votes_ is None else votes_; no_ = set(drop) | off | audience_now1450(key, [], A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)), author_list732(m.get('authorName')), votes_.get(key))
                 if g_ := [x for x in ebook_genres752(told_genres3274(new, gva_, n73_, m.get('publishedYear'), (A.HC_CACHE.get(key) or {}).get('y'))) if not A.genre_blocked756(x, lid) and S.genre_key(x) not in no_ | gk_(new) and x.lower() not in drop][:max(0, (A.GENRE_MAX or 6) - len(new))]: new, why = [*new, *g_], 'its readers and other volumes of its series name them'
+            j_ = A.journal_last(key, 'genres') or {}
+            if not tw and (o_ := unnamed3291(key, new, j_.get('source') == 'ebook_hc725' and list(j_.get('new') or []) == cur)) != new: new, why = o_, "its own readers do not name it"
             if back.get(key): new += [g for g in back[key] if S.genre_key(g) not in A.user_dropped(key, 'genres')][:max(0, (A.GENRE_MAX or 6) - len(new))]
             if tw and off & {'fantasy', 'historicalthriller', 'historicalmystery'} and not any(S.genre_key(g) == 'historicalfiction' for g in new) and any(S.genre_key(g) == 'historicalfiction' for g in md(tw[1]).get('genres') or []): new = ['Historical Fiction', *new]  # F1016
         else:

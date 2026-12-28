@@ -1259,12 +1259,12 @@ def wd_other1080(wd, y):
 
 _FAMILIES1164 = {
     'Penguin Random House': 'penguin|random house|viking|dutton|signet|putnam|berkley|\\bace\\b|\\broc\\b|razorbill|philomel|puffin|plume|riverhead|new american library|\\bnal\\b|del rey|ballantine|bantam|spectra|\\bdell\\b|delacorte|doubleday|crown|broadway books|'
-                            'knopf|vintage|anchor|pantheon|modern library|\\bone world\\b|schocken|lucasbooks|michael joseph|transworld|corgi|hogarth|ebury|del rey uk|yearling|fawcett|\\bivy books|golden books|rhcp|tarcher|avery|\\bdaw\\b|astra',
+                            'knopf|vintage|anchor|pantheon|modern library|\\bone world\\b|schocken|lucasbooks|michael joseph|transworld|corgi|hogarth|ebury|del rey uk|yearling|fawcett|\\bivy books|golden books|rhcp|tarcher|avery|\\bdaw\\b|\\bastra\\b',
     'Hachette': 'hachette|orbit|little,? brown|gollancz|orion|hodder|headline|grand central|virago|basic books|publicaffairs|coronet|sphere|\\bjimmy patterson|redhook|mulholland|gateway|quercus|jo fletcher|back bay|phoenix|new english library|mobius|john murray|piatkus|weidenfeld',
     'Macmillan': '\\btor\\b|tordotcom|tor\\.com|tom doherty|st\\. martin|henry holt|h\\. holt|farrar|macmillan|picador|bramble|roaring brook|square fish|feiwel|minotaur|flatiron|mantle|^pan$|pan books|forge|starscape|orb books|metropolitan books',
     'HarperCollins': 'harper|avon|william morrow|greenwillow|ecco|houghton mifflin|mariner|harlequin|voyager|clarion|walden pond|eos',
     'Simon & Schuster': 'simon|scribner|atria|pocket|saga press|gallery|aladdin|atheneum|margaret k|free press|touchstone|washington square|threshold',
-    'Bloomsbury': 'bloomsbury', 'Wizards of the Coast': 'wizards of the coast|\\btsr\\b', 'Games Workshop': 'games workshop|black library|warhammer', 'Seven Seas': 'seven seas|airship',
+    'Bloomsbury': 'bloomsbury|head of zeus', 'Wizards of the Coast': 'wizards of the coast|\\btsr\\b', 'Games Workshop': 'games workshop|black library|warhammer', 'Seven Seas': 'seven seas|airship',
     'Kadokawa': 'kadokawa|yen on|yen press', 'Disney': 'disney|hyperion', 'Blackstone': 'blackstone', 'Scholastic': 'scholastic|\\bpoint\\b', 'Baen': 'baen', 'Podium': 'podium', 'Norton': 'norton', 'Rebellion': 'rebellion|solaris|abaddon', 'Titan': 'titan',
     'Subterranean': 'subterranean', 'Oxford': 'oxford univ', 'Cambridge': 'cambridge univ', 'Amazon': '47north|skyscape|lake union|thomas & mercer|montlake|amazon', 'Allen & Unwin': 'allen & unwin'}
 _RE_FAM1164 = {k: re.compile('(?i)' + v) for k, v in _FAMILIES1164.items()}
@@ -1592,8 +1592,10 @@ def imprint3070(A, E, ebooks, dry, st, only=None):
         two = hc_ and ol_ and len(ks := {house_key1011(h) for h in hc_ + ol_}) == 1 and ks & said and spell(ol_[0]) or ''
         p = two or not own_ and '' or page_house2530([(q, h) for q, h in e.get('np') or () if q in ('e', 'p', 'u', 'l', 'f') and not RE_GROUP3070.search(h)], {'authors': E.author_list732(m.get('authorName'))}, spell, lambda h: False)
         if not p or wide(p) or p == 'Random House' and not any(q == 'u' and sk(h) == sk(p) for q, h in e.get('np') or ()) or family1164(p) != g or max(uses[sk(p)], uses[house_key1011(p)]) < 3: continue
-        if not two and any(family1164(h) == g and house_key1011(h) != house_key1011(p) for r in rows(l_, it) for i, h in near.get(r, {}).items() if i != it['id']): continue
+        plain_ = own_ and any(q in 'epul' and sk(spell(h)) == sk(p) for q, h in e.get('np') or ())  # F3293 ('The Last Druid': its page "Del Rey" like 20 other volumes, one has 'Ballantine Books'): what the page says plainly needs no agreement of the row
+        if not two and not plain_ and any(family1164(h) == g and house_key1011(h) != house_key1011(p) for r in rows(l_, it) for i, h in near.get(r, {}).items() if i != it['id']): continue
         if any(house_key1011(h) != house_key1011(p) for h in hc_ + ol_): continue
+        if not two and any(q == 'k' and one(h) and house_key1011(h) != house_key1011(p) for q, h in e.get('np') or ()): continue  # 'Troubled Blood': "published in Great Britain by Sphere" (and Sphere's number) beside a line 'Mulholland Books': two editions on one page
         f_ = E.full(it['id']); em = f_['media']['metadata']
         if str(em.get('publisher') or '').strip() != was or em.get('title') != m.get('title') or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or A.undone_before(k, 'publisher', p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
         if not (dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publisher': p}, em, 'imprint3070')): continue
@@ -1657,6 +1659,118 @@ def page_author3279(A, E, ebooks, dry, st, only=None):
         m['publisher'] = p; st['page_author3279'] = st.get('page_author3279', 0) + 1; logging.info(f"   📕 '{em.get('title')}': publisher '{was}' -> '{p}' (the author; {why})")
 
 
+def page_proof3294(A, E, ebooks, dry, st, only=None):
+    """F3294, what F3271 leaves although the page settles it. All of them only in a file read as the right book, with a publisher the page does not name (nor another house of its group; 'originally published by' does not count).
+    a) as F3271, for a house few books here have ('City of Miracles': 'Quercus', page 'Broadway Books', number of Penguin Random House; 'Bilbo's Last Song': Knopf; 'Breach Zone': Headline on a line of its own): page and number agree, so it only has to be a house Hardcover's kept lists know.
+    b) a house of no known group ('The Eagle Has Landed': Open Road; 'The Queen of Nothing': Hot Key Books): the page says it plainly (e, p, u, l) and the number of the book is not the publisher's, either.
+    c) the page names the present publisher, too ('The Fellowship of the Ring': 'Houghton Mifflin' beside "published by HarperCollins"): Hardcover's edition with exactly the number the page calls the e-book's is of a house the page names plainly, the present one it does not name plainly.
+    Never the author's own name; an owner's value and a lock stay. No request."""
+    from collections import Counter
+    Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; sk = lambda p: Q.spell_key790(Q.house980(p)); hk = lambda p: house_key1011(p) or sk(p); pub = lambda it: str(md(it).get('publisher') or '').strip()
+    read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}; blocks = E.RI.blocks3270(A, E, __import__(__name__), ebooks); num = E.RI.numbers(A, E); uses, spelt, there = Counter(), {}, Counter()
+    for _, it in ebooks:
+        if p := pub(it): uses[sk(p)] += 1; spelt.setdefault(sk(p), Counter())[p] += 1
+    for v in num.values():
+        for h in {sk(str((x.get('publisher') or {}).get('name') or '')) for _, x in v} - {''}: there[h] += 1
+    def spell(h):
+        c, s = E.publisher_clean755(h); c = c if s == 'ok' else ''; return spelt[sk(c)].most_common(1)[0][0] if c and sk(c) in spelt else Q.house980(c.title() if c.isupper() and len(c) > 5 else c) if c else ''
+    fam = lambda i, k: {x for _, d in num.get(i, ()) if (x := family1164(str((d.get('publisher') or {}).get('name') or '')))} or {block_family1164(i, k, blocks)} - {''}
+    for l_, it in ebooks:
+        k, m, was = f"{l_}_{it['id']}", md(it), pub(it); e = read_.get(k) or {}; i13 = E.isbn13_755(m.get('isbn')); f = family1164(was)
+        if not was or not i13 or only is not None and it['id'] not in only or e.get('v') != 'right' or e.get('many') or not e.get('np') or not e.get('ni'): continue
+        au = E.author_list732(m.get('authorName')); np_ = [(q, h) for q, h in e['np'] if q != 'o' and not re.search(r'(?i)permission|arrangement', h)]; name = lambda x: page_house2530(x, {'authors': au}, spell, lambda h: False, lambda h: True)
+        own = {q for x, q in e['ni'] if E.isbn13_755(x) == i13 and not E.RI.key3270(x)}; core = lambda p: re.sub(r'\b(?:the|publishing|publishers?|books?|press|usa|uk|us|group|company|inc|ltd|limited)\b|\W', '', E.fold(p)); bad = lambda p: not p or RE_GROUP3070.search(p) and not re.match('(?i)headline', p) or re.match('(?i)(?:the )?(?:berkley|bantam dell)', p) or hk(p) == hk(was) or core(p) == core(was) or any(len(a) > 5 and sk(a) in sk(p) for a in au) or max(uses[sk(p)], there[sk(p)]) < 3; p = why = ''
+        if not any(hk(h) == hk(was) or f and family1164(h) == f for _, h in np_):
+            p = name([(q, h) for q, h in np_ if q in 'epulf']) or name([(q, h) for q, h in np_ if q in 'epulf' and not WIDE3070.match(spell(h))]) or name([(q, h) for q, h in np_ if q == 'a']) if f else ''; g = family1164(p); n_ = {i for x, q in e['ni'] if q == 'e' and not E.RI.key3270(x) and (i := E.isbn13_755(x))} or {i for x, q in e['ni'] if q == '' and not E.RI.key3270(x) and (i := E.isbn13_755(x))}
+            if g and g != f and {f, g} not in _KIN1164 and own & {'e', ''} and i13 in n_ and (fam(i13, it['id']) == {g} or 'e' in own and block_family1164(i13, it['id'], blocks) == g): why = 'its own copyright page names that house and prints its number'
+            else:
+                p = name([(q, h) for q, h in np_ if q in 'epul']); why = 'its own copyright page names that house, the number is not the other one\'s' if f and p and not family1164(p) and (x := fam(i13, it['id'])) and f not in x and not any({f, y} in _KIN1164 for y in x) else ''
+        elif 'e' in own and not any(q in 'epul' and sk(spell(h)) == sk(was) for q, h in np_):
+            hs = {hk(h): h for _, d in num.get(i13, ()) if (h := str((d.get('publisher') or {}).get('name') or ''))}
+            if len(hs) == 1 and hk(was) not in hs and (o := [spell(h) for q, h in np_ if q in 'epul' and hk(h) in hs]): p, why = o[0], "its own copyright page and Hardcover's edition with the number it prints name that house"
+        if not why or bad(p) or RE_GROUP3070.search(was) and family1164(p) == f and WIDE3070.match(p) or A.yours981(k, 'publisher', was) or held_(A, Q, k, it, 'publisher') or E.foreign_pub824(p, i13): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']
+        if str(em.get('publisher') or '').strip() != was or em.get('title') != m.get('title') or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or A.undone_before(k, 'publisher', p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
+        if not (dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publisher': p}, em, 'page_proof3294')): continue
+        m['publisher'] = p; st['page_proof3294'] = st.get('page_proof3294', 0) + 1; logging.info(f"   📕 '{em.get('title')}': publisher '{was}' -> '{p}' ({why})")
+
+
+def self_published3292(A, E, m, e, eds):
+    """Published by the author himself, by proof: an own number 979-8, KDP / CreateSpace / 'Independently published' on the page or at Hardcover, the author's name as publisher there or on the page; or a serial from the web. Its field stays empty."""
+    Q = __import__('abs_series'); sk = lambda p: Q.spell_key790(Q.house980(p)); au = {sk(a) for a in E.author_list732(m.get('authorName'))} - {''}
+    ps = [str((x.get('publisher') or {}).get('name') or '') for x in eds] + [h for _, h in e.get('np') or ()]; ns = [m.get('isbn'), *(x for x, q in e.get('ni') or () if q in ('e', ''))]
+    return '(Web)' in str(m.get('seriesName') or '') or any(str(E.isbn13_755(x) or '').startswith('9798') for x in ns) or any(h and (RE_SELF1011.search(h) or RE_MARK2531.search(h) or RE_POD2530.search(h) or any(a in sk(h) for a in au if len(a) > 5 or a == sk(h))) for h in ps)
+
+
+def ebook_lists3295(A, E, ebooks, dry, only=None):
+    """F3295: Hardcover's edition lists for the e-books without a publisher or with the group's name, of which none is stored: first of all in the normal run, ten books a request, each book once (the book's number in 'publisher_lists3295.json'; asked again when Hardcover's book changes).
+    Not above LISTS3295 requests of the day, not beyond the share for known books (hc_backlog_used). -> books asked"""
+    if dry or A.DRY_RUN or not ebooks or not A.HARDCOVER_ENABLED or A.HC_STATE.get('disabled') or A.hc_backlog_used(): return 0
+    md = lambda it: (it.get('media') or {}).get('metadata') or {}; path = os.path.join(A.SCRIPT_DIR, 'publisher_lists3295.json'); done = A.rw_json(path, track=False) if os.path.exists(path) else {}; done = done if isinstance(done, dict) else {}; have = {str(h) for h, _ in E.kept_editions1011()}; todo = []
+    read_ = None
+    for l_, it in ebooks:
+        k, m = f"{l_}_{it['id']}", md(it); p = str(m.get('publisher') or '').strip(); hid = str((A.HC_CACHE.get(k) or {}).get('id') or '')
+        if only is not None and it['id'] not in only or p and not RE_GROUP3070.search(p) or not hid.isdigit() or str(done.get(k) or '') == hid or hid in have: continue
+        if read_ is None: read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}
+        e = read_.get(k) or {}
+        if not any(q != 'o' and not RE_GROUP3070.search(h) for q, h in e.get('np') or ()) and not self_published3292(A, E, m, e, ()): todo.append((k, hid))  # where the page names a house it decides, no list is needed
+    n = 0
+    for x in range(0, len(todo), 10):
+        if A.HC_STATE.get('disabled') or A.hc_backlog_used() or A.hc_usage_today() >= LISTS3295: break
+        part = todo[x:x + 10]; E.prefetch819([k for k, _ in part], books=False)
+        if not (got := [(k, h) for k, h in part if int(h) in E._EDS766]): break  # no answer: the next run
+        done.update(got); n += len(got)
+    if n: A.rw_json(path, done); logging.info(f"   📕 Hardcover's edition lists for {n} e-books without a publisher's house ({len(todo) - n} left)")
+    return n
+
+
+LISTS3295 = 42000  # requests of the day after which this one question waits (user's coordinator 2026-12-28: the day's 50,000 are for the new books, too)
+SRC_ROW3292 = 'row_house3292'
+
+
+def row_house3292(A, E, ebooks, dry, st, only=None):
+    """F3292: the publisher of an e-book whose own page names no house: empty, or the group instead of the house ('Random House Publishing Group' -> a house of that group). Two proofs, each measured against the pages that name a house (2026-12-28):
+    four or more other volumes of the author's row, all of one house (606 of 613); or Hardcover's e-book editions of this language name exactly one house and it is the one all other volumes have (257 of 259). Hardcover alone (82 %) and the number's record alone (76 %) are none.
+    Never for a self-published book or a web serial, never the author's name, never against the group of the book's own number. 'Tor' alone is the British house here (HOUSES980): where the American company stood it is 'Tor Books'. THE PAGE DECIDES LAST: names it a house, this rule does not write, and its own earlier value gives way to the page's. No request."""
+    from collections import Counter
+    Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; sk = lambda p: Q.spell_key790(Q.house980(p)); hk = lambda p: house_key1011(p) or sk(p); pub = lambda it: str(md(it).get('publisher') or '').strip()
+    house = lambda p: bool(p) and not RE_GROUP3070.search(p) and not RE_POD2530.search(p) and not RE_SELF1011.search(p) and not WIDE3070.match(p) and sk(p) != 'random house'; rows, spelt = {}, {}
+    for l_, it in ebooks:
+        for n, _ in A.split_series_name(md(it).get('seriesName') or '', E.lib_series_names732(l_)):
+            for a in E.author_list732(md(it).get('authorName'))[:1]: rows.setdefault((l_, E.series_key732(n), Q.author_key(a)), {})[it['id']] = it
+        if p := pub(it): spelt.setdefault(sk(p), Counter())[p] += 1; spelt.setdefault(hk(p), Counter())[p] += 1
+    mine = {}
+    for r in rows.values():
+        for i in r: mine.setdefault(i, []).append(r)
+    todo = [(l_, it) for l_, it in ebooks if it['id'] in mine and (only is None or it['id'] in only) and (not pub(it) or RE_GROUP3070.search(pub(it)) or A.publisher_by3304(f"{l_}_{it['id']}", pub(it)) == SRC_ROW3292)]
+    if not todo: return
+    read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}; blocks = E.RI.blocks3270(A, E, __import__(__name__), ebooks); num = E.RI.numbers(A, E); by = {}
+    for h, x in E.kept_editions1011():
+        if not E.edition_audio755(x): by.setdefault(str(h), []).append(x)
+    lang = lambda x: E.lang_of(x) or 'english'; spell = lambda h: (spelt.get(sk(h)) or spelt.get(hk(h)) or Counter({Q.house980(h): 1})).most_common(1)[0][0]
+    for l_, it in todo:
+        k, m, was = f"{l_}_{it['id']}", md(it), pub(it); e = read_.get(k) or {}; ours = bool(was) and A.publisher_by3304(k, was) == SRC_ROW3292
+        if e.get('v') != 'right' or e.get('many') or 'nd' not in e and 'np' not in e and 'nv' not in e or was and not ours and not family1164(was): continue
+        said = [h for q, h in e.get('np') or () if q != 'o' and not RE_GROUP3070.search(h) and not re.search(r'(?i)permission|arrangement', h)]; au = E.author_list732(m.get('authorName')); p = ''
+        if ours:
+            if not said: continue
+            p = page_house2530(e['np'], {'authors': au}, lambda h: spell(c[0]) if (c := E.publisher_clean755(h))[1] == 'ok' else '', lambda h: RE_GROUP3070.search(h)); why = 'its own copyright page names it'
+            if hk(p) == hk(was): continue
+        elif not said:
+            eds = [x for x in by.get(str((A.HC_CACHE.get(k) or {}).get('id') or ''), ()) if lang((x.get('language') or {}).get('language')) == lang(m.get('language'))]
+            if self_published3292(A, E, m, e, eds): continue
+            near = {i: h for r in mine[it['id']] for i, x in r.items() if i != it['id'] and lang(md(x).get('language')) == lang(m.get('language')) and house(h := pub(x))}; c = Counter(map(hk, near.values())); hc = {hk(h) for x in eds if x.get('reading_format_id') == 4 and house(h := Q.house980(str((x.get('publisher') or {}).get('name') or '')))}
+            other = {i: pub(x) for r in mine[it['id']] for i, x in r.items() if i != it['id'] and pub(x)}; alone = any(RE_SELF1011.search(h) or RE_MARK2531.search(h) for h in other.values())  # 'Spellmonger': 19 volumes 'Podium', three 'CreateSpace': he publishes himself, the row proves nothing, whatever Hardcover says of one edition
+            if len(c) == 1 and not alone and (len(near) >= 4 or hc == set(c)) and not any(family1164(h) and family1164(h) != family1164(next(iter(near.values()))) for h in other.values()): p = Counter(near.values()).most_common(1)[0][0]; p = 'Tor Books' if sk(p) == 'tor' and re.match('(?i)tom doherty|tor publishing', was) else p; why = f"all {len(near)} other volumes of the row have it" + (", Hardcover's e-book edition, too" if hc == set(c) else '')
+            i13 = E.isbn13_755(m.get('isbn')); f = family1164(p); has = {str((d.get('publisher') or {}).get('name') or '') for _, d in num.get(i13, ())} - {''} if i13 else set()
+            if p and (was and f != family1164(was) or any(house(h) and hk(h) != hk(p) for h in has) or i13 and (g := {family1164(h) for h in has} - {''} or {block_family1164(i13, it['id'], blocks)} - {''}) and f not in g or i13 and E.foreign_pub824(p, i13) or any(len(sk(a)) > 5 and sk(a) in sk(p) for a in au) or A.publisher_none981(p, {'title': m.get('title'), 'series': [], 'authors': au, 'publishedYear': m.get('publishedYear')})): p = ''
+        if not p or A.yours981(k, 'publisher', was) or held_(A, Q, k, it, 'publisher'): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']
+        if str(em.get('publisher') or '').strip() != was or em.get('title') != m.get('title') or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or A.undone_before(k, 'publisher', p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
+        if not (dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publisher': p}, em, SRC_ROW3292)): continue
+        m['publisher'] = p; st[SRC_ROW3292] = st.get(SRC_ROW3292, 0) + 1; logging.info(f"   📕 '{em.get('title')}': publisher '{was}' -> '{p}' ({why})")
+
+
 def two_houses2891(A, E, books, dry, st, only=None):
     """F2891 ('Mango Media LLC / Podium Publishing', volume 2 'Mango Media LLC'): two houses in one field, the file's record -> one of them: the one the other volumes here have, else the one on the file's copyright page, else the one more books here have, else the first.
     Only with blanks around the stroke: 'Crown/Archetype' is one house. Only e-books: Audible itself has pairs ('tacheles! / Roof Music'), and a pair two books here have is a house, too (review)."""
@@ -1675,6 +1789,15 @@ def two_houses2891(A, E, books, dry, st, only=None):
         m['publisher'] = p; st['publisher2891'] = st.get('publisher2891', 0) + 1; logging.info(f"   📚 '{em.get('title')}': publisher '{was}' -> '{p}' (two houses in one field)")
 
 
+def page_stands3304(A, k, was, read_=None):
+    """F3304 ('Inversions', 'Vicious': page_house3271 wrote the house of the page, publisher_house1164 the house of the number over it, and back, twice in every run): the publisher is the word of the book's own page (PUB_PAGE3304) and that page still
+    speaks: read as the right book, with a house on it (page_author3279 may go by the block of numbers). No other rule writes over it; another reading of the page is the page rules' own matter, they are not asked here."""
+    src = A.publisher_by3304(k, was)
+    if src not in A.PUB_PAGE3304: return False
+    e = ((read_ if read_ is not None else (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}).get(k)) or {}
+    return e.get('v') == 'right' and not e.get('many') and (bool(e.get('np')) or src == 'page_author3279')
+
+
 def publishers(A, E, ebooks, audio, dry, st, only=None):
     """F1010 - F1014 over the listing, only for books whose publisher (e-book: year) is empty; replaced is only an e-book's publisher of another group than its ISBN (F1164). First what is stored: Audible's record of the recording, the blocks of numbers.
     What is left asks Hardcover: 25 audiobooks or 100 ISBNs per request, 300 books per run, again after 30 / 90 / 180 days. only: the new books of a quick run (item ids)."""
@@ -1690,8 +1813,10 @@ def publishers(A, E, ebooks, audio, dry, st, only=None):
     names = lambda m: {sk(n) for n in str(m.get('narratorName') or '').split(', ') if n} - {''}; ser = lambda l_, m: [E.series_key732(n) for n, _ in A.split_series_name(m.get('seriesName') or '', E.lib_series_names732(l_)) if n]
     empty = lambda m, f='publisher': not str(m.get(f) or '').strip(); none = lambda m: lambda p: A.publisher_none981(p, {**m, 'series': [{'name': n} for n, _ in A.split_series_name(m.get('seriesName') or '')], 'authors': E.author_list732(m.get('authorName')), 'narrators': str(m.get('narratorName') or '').split(', ')})
 
+    page_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {} if ebooks else {}
     def write(l_, it, up, src, why, was=''):  # was: the publisher it replaces (F1164)
         k, m = f"{l_}_{it['id']}", md(it); f = next(iter(up))
+        if f == 'publisher' and was and page_stands3304(A, k, was, page_): return False
         em = (f_ := E.full(it['id']))['media']['metadata']
         if held_(A, Q, k, it, f, f_['media'].get('tags')) or held_(A, Q, k, it, 'year', f_['media'].get('tags')) and f == 'publishedYear' or (em.get(f) != was if was else not empty(em, f)) or em.get('title') != m.get('title'): return False
         if not (dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), up, em, src)): return False
@@ -1756,6 +1881,7 @@ def publishers(A, E, ebooks, audio, dry, st, only=None):
             k, m = f"{l_}_{it['id']}", md(it); was = m['publisher']
             if (b_ := house_back1646(A, k, was, md(it).get('isbn'), E.isbn13_755)) and (only is None or it['id'] in only) and not held_(A, Q, k, it, 'publisher'):
                 write(l_, it, {'publisher': b_}, SRC_BACK1646, 'the ISBN that spoke against it was not the file\'s own', was); continue
+            if page_stands3304(A, k, was, page_): continue  # F3304: before `wrong`, no question to Hardcover either. After house_back1646: that one only takes back F1164's own word, never the page's
             g = other_house1164(was, i, h, blocks)
             if s_ := '' if g else self_house1785(E, m, i, h, blocks): g = s_; own.add(k)  # F1785: whoever wrote the ISBN, this publisher is none
             if not g or k not in own and not file_isbn1164(A, k) or only is not None and it['id'] not in only or held_(A, Q, k, it, 'publisher') or A.yours981(k, 'publisher', was): continue
@@ -1780,7 +1906,7 @@ def publishers(A, E, ebooks, audio, dry, st, only=None):
             return not file_isbn1164(A, k) and (here_[me, g_] > 1 or any(j_ and j_ != i and l2_ == g_ for j_, l2_ in more_.get(((A.HC_CACHE.get(k) or {}).get('id'), me), ())))
         for k, (p, why_) in odd_houses1844(rows_, voice_, other_).items():
             l_, it = at_[k]; was = md(it)['publisher']
-            if only is not None and it['id'] not in only or (A.journal_last(k, 'publisher') or {}).get('source') in ('page_house3271', 'page_author3279') or held_(A, Q, k, it, 'publisher') or A.yours981(k, 'publisher', was) or none(md(it))(p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
+            if only is not None and it['id'] not in only or page_stands3304(A, k, was, page_) or A.publisher_by3304(k, was) == SRC_ROW3292 or held_(A, Q, k, it, 'publisher') or A.yours981(k, 'publisher', was) or none(md(it))(p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
             if write(l_, it, {'publisher': p}, SRC_ODD1844, why_, was): wrong.pop(k, None)
     except Exception as e: logging.warning(f"   📚 Publishers against their series: failed ({type(e).__name__}: {e})")
     for l_, it in ebooks:  # F1014
@@ -1821,6 +1947,10 @@ def publishers(A, E, ebooks, audio, dry, st, only=None):
     except Exception as e: logging.warning(f"   📕 Author as publisher: failed ({type(e).__name__}: {e})")
     try: page_house3271(A, E, ebooks, dry, st, only)
     except Exception as e: logging.warning(f"   📕 Publisher against the file's own page: failed ({type(e).__name__}: {e})")
-    try: imprint3070(A, E, ebooks, dry, st, only)  # F3070: last, F1164 writes groups, too ('Ravencry' was written twice in one run)
+    try: page_proof3294(A, E, ebooks, dry, st, only)
+    except Exception as e: logging.warning(f"   📕 Publisher against page and number: failed ({type(e).__name__}: {e})")
+    try: imprint3070(A, E, ebooks, dry, st, only)  # F3070: after them, F1164 writes groups, too ('Ravencry' was written twice in one run)
     except Exception as e: logging.warning(f"   📕 Imprints instead of groups: failed ({type(e).__name__}: {e})")
+    try: row_house3292(A, E, ebooks, dry, st, only)  # F3292: where the page names nobody; after all rules that read the page
+    except Exception as e: logging.warning(f"   📕 Publisher from the other volumes: failed ({type(e).__name__}: {e})")
     return st

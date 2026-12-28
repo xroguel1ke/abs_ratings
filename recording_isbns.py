@@ -351,6 +351,9 @@ def other_edition3270(A, E, MF, m, i13, new, src, blocks, book, here=()):
         if house and not any('p' in v and 'e' not in v for i, v in k.items() if i != new) and (house in now or any((e.get('publisher') or {}).get('name') for _, e in numbers(A, E).get(new, ())) or any(MF.family1164(h) in now and MF.house_key1011(h) in here for h in _PAGES['np'].get(b) or ())): return True
         return False
     if not known: return False
+    if not house and '' in q and not k.get(i13, set()) & {'e', 'p', ''}:   # F3296 ('The Eagle Has Landed', Open Road's e-book with the number of a large print edition): a house of no known group: Open Library has the page's number at the publisher that stands here, the page names it, and prints no other
+        others = {MF.house_key1011(str(p)) for p in [*((e.get('publisher') or {}).get('name') or '' for _, e in numbers(A, E).get(i13, ())), *(owners(A).get(i13) or [])[3:4]]} - {''}
+        return bool(h_ := MF.house_key1011(m.get('publisher'))) and bool(others) and h_ not in others and h_ == MF.house_key1011(str(((owners(A).get(new) or [])[3:4] or [''])[0])) and any(MF.house_key1011(h) == h_ for h in _PAGES['np'].get(b) or ())
     if not house or not was or house in was or any({house, w} in MF._KIN1164 for w in was): return False
     return house in now or not now and 'r' in q and any(MF.family1164(h) == house for h in _PAGES['np'].get(b) or ())
 
@@ -376,13 +379,13 @@ def own_numbers(A, E, ebooks, dry, st, only=None):
         if not ed and not bad.startswith('strong') and 'e' not in _PAGES['kinds'][book2532(E, m)][new] and m.get('publisher') and (f_ := family3270(A, E, MF, new, blocks, it['id'])) and MF.family1164(m['publisher']) not in f_: continue  # review ('Messenger's Legacy': JABberwocky's e-book with the number of Subterranean's print edition)
         if not ed and not bad.startswith('strong') and fits(i13, m, hid): continue
         if held_(A, Q, k, it, 'isbn') or A.yours981(k, 'isbn', m.get('isbn')): continue
-        todo.append((k, it, m, i13, new, bad.startswith('strong') or ed))
+        todo.append((k, it, m, i13, new, bad.startswith('strong') or ed, any(str(h) == hid for h, _ in numbers(A, E).get(new, ()))))
     if todo and not dry and not A.DRY_RUN: ask_owners(A, E, [i for x in todo for i in (x[3], x[4])], 8)
     left = DAY2646 - sum(T.time() - t < 86400 for t in (BR.RUN.seen.get('page_isbn2646|isbn') or {}).values()); wait = not dry and not A.DRY_RUN
-    for k, it, m, i13, new, bad in todo:
+    for k, it, m, i13, new, bad, hers in todo:  # hers: Hardcover has the page's number on this very book (F3296, 'Khan: Empire of Silver': Open Library calls it 'Empire of Silver')
         if left <= 0: break
         o, n = owners(A).get(i13) or [''], owners(A).get(new) or ['']
-        if wait and not (owner_known(A, i13) and owner_known(A, new)) or not bad and o[0] and not E.other_title761(o[0], m['title']) or n[0] and E.other_title761(n[0], m['title']): continue
+        if wait and not (owner_known(A, i13) and owner_known(A, new)) or not bad and o[0] and not E.other_title761(o[0], m['title']) or n[0] and not hers and E.other_title761(n[0], m['title']): continue
         f_ = E.full(it['id']); em = f_['media']['metadata']
         if E.isbn13_755(em.get('isbn')) != i13 or em.get('title') != m.get('title') or held_(A, Q, k, it, 'isbn', f_['media'].get('tags')) or A.undone_before(k, 'isbn', new): continue
         if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'isbn': new}, em, 'page_isbn2646'):
