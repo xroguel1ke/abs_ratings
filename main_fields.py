@@ -599,6 +599,7 @@ def article2552(title, hc, aud=(), files=(), covers=(), text=''):
     from ebook_meta import fold
     cut = lambda t: re.split(r':\s|\s[(\[]', re.sub('[“”"]', '', str(t or '')).strip())[0].strip(); art = lambda t: (RE_ART1083.match(cut(t)) or [''])[0].strip().lower(); core = lambda t: fold(RE_ART1083.sub('', cut(t)))
     c, p, h = core(title), art(title), art(hc)
+    if c and core(hc) == c and not p and not h and 'the' in covers and any(core(x) == c and art(x) == 'the' for x in files): return f'The {title}'  # F3324 ('Guns of Tanith'): Hardcover and Audible leave the article out, the publisher's cover AND the e-book's own file have it; the original title keeps its 'The'
     if not c or core(hc) != c or p == h or p and h: return None  # 'A' against 'The': two books may be called so
     said = [h, *(art(x) for x in {fold(cut(y)): y for y in files}.values() if core(x) == c), *(art(x) for x in {fold(cut(y)): y for y in aud}.values() if core(x) == c), *(x for x in covers if x), *([''] if '' in covers else [])]  # review: a cover without an article is a weak word (a small 'the' is often not read) and both editions have the same picture: one voice
     w = re.escape(RE_ART1083.sub('', cut(title))); t = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>|https?://\S+', ' ', html.unescape(str(text or '')))); n, m = len(re.findall(rf"(?<!\w){w}(?!\w)", t)), len(re.findall(rf"(?i:(?<!\w){p or h}) {w}(?!\w)", t))
@@ -718,7 +719,7 @@ def stock1082(A, E, books, aud):
         x, at = (opf2552[1].get(f) or {} for f in ('x', 'i'))
         if any((A.HC_CACHE.get(y) or {}).get('id') and info[y]['hct'] and bool(RE_ART1083.match(info[y]['hct'])) != bool(RE_ART1083.match(hct)) for y in same): return None  # Hardcover has the two editions as two books, in two forms
         c = [CT.article2552((x.get((at.get(rows2552[y][0]['id']) or ['', ''])[1]) or {}).get('x'), RE_ART1083.sub('', t)) for y in same]
-        return article2552(t, hct, [info[y]['a'].get('title_raw') for y in same if y in aud], [(opf2552[0].get(rows2552[y][0]['id']) or {}).get('t') for y in same if y not in aud], c, A.strip_rating_block(m_.get('description')) if (m_ := rows2552[k][1]) else '')
+        return article2552(t, hct, [info[y]['a'].get('title_raw') for y in same if y in aud], [x_ for y in same if y not in aud for o_ in [opf2552[0].get(rows2552[y][0]['id']) or {}] for x_ in (o_.get('t'), *(z_.strip() for a_ in o_.get('a') or () for z_ in str(a_).split('#')))], c, A.strip_rating_block(m_.get('description')) if (m_ := rows2552[k][1]) else '')
     for k, l_, it, m, ser in sorted(books, key=lambda x: x[0] not in aud):  # the audiobooks first
         try:
             i, t, sub = info[k], info[k]['t'], str(m.get('subtitle') or ''); a = i['a']; same = by[i['w']]; s = None
@@ -739,7 +740,7 @@ def stock1082(A, E, books, aud):
                 if s: give(k, title=s[0], subtitle=s[1])
             if x := plain1083(t, i['hct'], A.strip_rating_block(m.get('description'))):
                 for y in same: give(y, title=x)
-            elif not s and i['hct'] and RE_ART1083.sub('', t).strip().lower() == RE_ART1083.sub('', i['hct'].split(': ')[0]).strip().lower() and bool(RE_ART1083.match(t)) != bool(RE_ART1083.match(i['hct'])) and (x := by_sources2552(k, t, i['hct'], same)):  # F2552
+            elif not s and i['hct'] and RE_ART1083.sub('', t).strip().lower() == RE_ART1083.sub('', i['hct'].split(': ')[0]).strip().lower() and not (RE_ART1083.match(t) and RE_ART1083.match(i['hct'])) and (x := by_sources2552(k, t, i['hct'], same)):  # F2552; F3324: also when neither has one
                 for y in same: give(y, title=x)
             # F1100 (import 2026-12-23: 'CATCH-22', 'Infernal Battalion' - the e-book task put them right only later, the file kept them): Hardcover's spelling of the same title, an article only when the other edition has it
             elif not s and (x := E.better_title875(t, i['hct'], lambda: next((info[y]['t'] for y in same if (y in aud) != (k in aud) and len(info[y]['t']) > len(t)), ''))):
@@ -1563,6 +1564,9 @@ def row_house3254(A, E, ebooks, dry, st, only=None):
             m['publisher'] = p; st['imprint3070'] = st.get('imprint3070', 0) + 1; logging.info(f"   📕 '{em.get('title')}': publisher '{was}' -> '{p}' (all other volumes of the row have it{', the other one is the company behind it' if re.match('(?i)tom doherty', was) else ' and its own copyright page names it'})")
 
 
+NO_RIVAL3322 = {'disney electronic content': '', 'random house worlds': 'Del Rey'}  # F3322: names Hardcover and Open Library give an edition that are no house beside the imprint: a distribution of the group ('' = beside any), or the division the imprint belongs to (only beside that one)
+
+
 def imprint3070(A, E, ebooks, dry, st, only=None):
     """F3070 (M29 of the checklist; 'The Bear and the Nightingale' with 'Random House Publishing Group', its page says "Del Rey, an imprint of Random House"): an e-book shows the group, its own copyright page names the house -> the house.
     Only when the page names ONE house (page_house2530, the group's own names left out), it belongs to the group that stands there (family1164), three other e-books here have it, and the other volumes of the series name no other house of that group,
@@ -1594,7 +1598,7 @@ def imprint3070(A, E, ebooks, dry, st, only=None):
         if not p or wide(p) or p == 'Random House' and not any(q == 'u' and sk(h) == sk(p) for q, h in e.get('np') or ()) or family1164(p) != g or max(uses[sk(p)], uses[house_key1011(p)]) < 3: continue
         plain_ = own_ and any(q in 'epul' and sk(spell(h)) == sk(p) for q, h in e.get('np') or ())  # F3293 ('The Last Druid': its page "Del Rey" like 20 other volumes, one has 'Ballantine Books'): what the page says plainly needs no agreement of the row
         if not two and not plain_ and any(family1164(h) == g and house_key1011(h) != house_key1011(p) for r in rows(l_, it) for i, h in near.get(r, {}).items() if i != it['id']): continue
-        if any(house_key1011(h) != house_key1011(p) for h in hc_ + ol_): continue
+        if any(house_key1011(h) != house_key1011(p) and not ((x_ := NO_RIVAL3322.get(re.sub(r"\s+", " ", h).strip().lower())) is not None and x_ in ("", p)) for h in hc_ + ol_): continue  # F3322 ('Queen's Hope': Hardcover's 'Disney Electronic Content', its page "Disney Lucasfilm Press"; 'Brotherhood': Open Library's 'Random House Worlds', its page "Del Rey"')
         if not two and any(q == 'k' and one(h) and house_key1011(h) != house_key1011(p) for q, h in e.get('np') or ()): continue  # 'Troubled Blood': "published in Great Britain by Sphere" (and Sphere's number) beside a line 'Mulholland Books': two editions on one page
         f_ = E.full(it['id']); em = f_['media']['metadata']
         if str(em.get('publisher') or '').strip() != was or em.get('title') != m.get('title') or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or A.undone_before(k, 'publisher', p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue

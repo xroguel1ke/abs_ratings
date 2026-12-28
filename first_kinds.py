@@ -107,6 +107,18 @@ def no_edition1595(hy, oy, eds):
     return oy if hy and oy == hy + 1 and ys and min(ys) == oy and ys.count(oy) >= max(5, 0.5 * len(ys)) and not e.get('tr') and not e.get('ln') else None
 
 
+def old_work3316(cur, hy, eys):
+    """F3316 ('Juden auf Wanderschaft' by Joseph Roth: 2021 from the file, Hardcover's one edition is of 1927; 'The Mysterious Island' 2019, sixty editions of 1865 - 1933): every edition Hardcover knows is from before 1965 and forty years or more older than the year of the file: that is the year of a
+    reprint. Hardcover's own year comes when all its editions, or three and 30 % of them, carry it. Counted on the stock, books Wikidata dates: 141 of 144 to the year or one beside it, none is further off by ten. Editions that disagree ('The Fellowship of the Ring' 1937) say nothing.
+    A work whose five editions or more all lie before 1400 ('The Art of War': 501): the year of the file is an edition's, the real one cannot be written: none. A lone 1 January 1900 is a placeholder. -> year, '' (no year) or None"""
+    cur = str(cur or '').strip(); ys = [int(y) for y in eys or () if re.fullmatch(r'\d+', str(y))]
+    if not re.fullmatch(r'1[89]\d\d|20\d\d', cur) or not ys: return None
+    if len(ys) >= 5 and max(ys) < 1400: return ''
+    ys = [y for y in ys if y > 1400]; hy = int(hy) if str(hy or '').isdigit() else 0
+    if not ys or max(ys) >= 1965 or int(cur) - max(ys) < 40 or not ys.count(hy) or len(ys) < 3 and hy == 1900: return None
+    return str(hy) if ys.count(hy) == len(ys) or ys.count(hy) >= max(3, 0.3 * len(ys)) else None
+
+
 def _eds2070(eds):
     """Hardcover's editions by year, or an empty count for a book these rules do not judge: a light novel, a translation (the original may not be listed)."""
     e = eds or {}; return Counter(int(y) for y in e.get('ey') or () if str(y).isdigit() and int(y) > 1400) if not e.get('ln') and not e.get('tr') and (e.get('en') or e.get('tr') is False) else Counter()

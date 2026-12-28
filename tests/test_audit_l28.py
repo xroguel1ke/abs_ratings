@@ -277,7 +277,7 @@ def test_generic_subtitles_and_chapter_title_cleanup():
 
 def test_hardcover_search_without_role_credits():
     i = SRC.index('def get_hardcover_data(')
-    assert "authors = [a for a in (authors or []) if not _irc_h(a)] or list(authors or [])" in SRC[i:i + 1700]
+    assert "authors = [a for a in (authors or []) if not _irc_h(a)] or list(authors or [])" in SRC[i:i + 2000]
 
 
 def test_hardcover_targets_drop_a_series_name_prefix():

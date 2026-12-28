@@ -120,6 +120,18 @@ def kind(genres, votes=None):
     x = g.pop(ks.index(top)); g.insert(at, x); return g
 
 
+OTHER_WORLD3325 = {'epicfantasy', 'highfantasy', 'militaryfantasy'}
+
+
+def history3325(genres, votes=None):
+    """F3325 ('The Kingdom of Liars': Historical Fiction, Fantasy, Renaissance, Epic Fantasy, Historical Fantasy, Military Fantasy): 'Historical Fiction' in front of a book that is Epic, High or Military Fantasy, a world of its own: Fantasy goes to the front. Not when Hardcover's readers name
+    Historical Fiction as often as Fantasy ('The Winter King' 5 : 2, 'Between Two Fires' 6 : 5), and without such a sub-genre nothing is said ('Timekeeper', 'The Clan of the Cave Bear'), nor behind another genre ('Cloud Atlas': Literary Fiction first). No reader says Fantasy: two of the sub-genres, else a book whose votes are missing for a while would turn and turn back (review). Only the order."""
+    from abs_series import genre_key
+    g = list(genres or ()); ks = [genre_key(x) if isinstance(x, str) else '' for x in g]; n = counts(votes)
+    if next((k for k in ks if k not in FORMS), '') != 'historicalfiction' or 'fantasy' not in ks or len(OTHER_WORLD3325 & set(ks)) < (1 if n.get('fantasy') else 2) or n.get('historicalfiction', 0) and n['historicalfiction'] >= n.get('fantasy', 0): return g
+    x = g.pop(ks.index('fantasy')); g.insert(ks.index('historicalfiction'), x); return g
+
+
 RE_LN = re.compile(r'(?i)^\s*(?:j-?novel club|one peace|seven seas|cross infinite world|airship|hanashi media|yen on)\b')
 
 
@@ -145,7 +157,7 @@ def _tidy(genres, names=(), votes=None, most=6):
     from abs_series import genre_key
     g = period(universe(genres, names, most), votes); ks = [genre_key(x) if isinstance(x, str) else '' for x in g]
     if ks and eerie(ks): g = order(g, votes)
-    return forms3243(order(g if own_world(names) else kind(g, votes), votes), votes, True)
+    return forms3243(order(g if own_world(names) else history3325(kind(g, votes), votes), votes), votes, True)
 
 
 def own_world(names): return any(RE_40K.search(str(n or '')) or RE_SW.search(str(n or '')) for n in names or ())

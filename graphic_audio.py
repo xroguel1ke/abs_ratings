@@ -1413,10 +1413,12 @@ def house_rows2733(b, hit):
 
 
 def own_writing2735(t, hit):
-    """F2735 ('Rattus New Yorkus Jurassic Florida and The Devil's Fingers'): the publisher's catalogue leaves commas out; its own page, else Audible, has the same title with them."""
+    """F2735 ('Rattus New Yorkus Jurassic Florida and The Devil's Fingers'): the publisher's catalogue leaves commas out; its own page, else Audible, has the same title with them.
+    F3320 ('What the Puck', the catalogue's line; the page, Audible and the folder 'What the Puck?'): a question or exclamation mark likewise."""
+    marks = lambda x: sum(x.count(c) for c in ',?!')
     for q in [*(hit.get('pages') or []), *(hit.get('aud') or [])]:
         for x in (bare(q.get('title'))[0], label(q.get('title'))['title']):
-            if key(x) == key(t) and re.sub(r'\W', '', x) == re.sub(r'\W', '', t) and x.count(',') > t.count(','): return x
+            if key(x) == key(t) and re.sub(r'\W', '', x) == re.sub(r'\W', '', t) and marks(x) > marks(t): return x
     return t
 
 

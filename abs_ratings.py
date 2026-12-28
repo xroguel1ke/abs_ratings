@@ -2017,6 +2017,7 @@ def sub_repeats667(sub, title, series=None):
     # moved to the end is the title too
     if (m702_ := re.match(r"(?i)^\s*(.+?)\s*,\s*(the|an?|der|die|das|ein|eine)\s*$", str(sub or ''))): sub = f"{m702_.group(2)} {m702_.group(1)}"
     s_, t_ = normalize_title_text(sub or ''), normalize_title_text(title or '')
+    if __import__('final_check').title_words3312(sub, title): return True
     return bool(s_) and (s_ == t_ or (len(s_) >= 4 and f" {s_} " in f" {t_} ") or says_nothing1503(sub, title, series))
 
 
@@ -9180,7 +9181,7 @@ def audible_result(p, asin, domain):
     if str(p.get('subtitle') or '').strip(): res['subtitle_raw'] = p['subtitle'].strip()  # Audible's values can carry spaces (audit 2026-11-28)
     from abs_series import is_role_credit, role_base
     eds0_ = anthology_editors(res['authors_raw'])  # F645: every co-editor named first
-    ROLE_NAMES.update(role_base(a) for a in res['authors_raw'] if is_role_credit(a) and role_base(a) not in eds0_)  # learn illustrators/translators for the clean-up
+    ROLE_NAMES.update(role_base(a) for a in res['authors_raw'] if is_role_credit(a) and not __import__('abs_series').RE_VAGUE3311.search(a) and role_base(a) not in eds0_)  # learn illustrators/translators for the clean-up
     for ed0_ in eds0_: ROLE_NAMES.discard(ed0_)  # an anthology's editor (Audible's FIRST credit) is its main author, no role name (Unfettered, 2026-11-29)
     rating = p.get('rating') or {}
     def dist(name):
@@ -12049,6 +12050,19 @@ def hc_series_check(book, abs_series):
             except (TypeError, ValueError): pass
     return verdict
 
+def other_row3310(targets, book, abs_series, extra_names=(), pure=False, min_score=0.85, series_ok=None):
+    """F3310 ('QualityLand' #1 of 'QualityLand', 2017, took the rating of 'The Kangaroo Chronicles', #1 of 'Die Känguru-Werke', 2009: somebody had entered 'QualityLand (QualityLand 1)' there as one more title): Hardcover's own title is another one, only an alternative title fits, and its
+    series is no translation of ours: its name is written in the language of our book, as ours is, and the two have no word in common. 'Die Gefährten' = 'The Lord of the Rings' #1, 'Der Augenjäger' = 'the eye collector' #2 stay: an English name says nothing against a German one. -> reason or ''"""
+    if series_ok or not pure or not (book.get('alternative_titles') or extra_names): return ''
+    fs = book.get('featured_series') or book.get('cached_featured_series') or {}; name = str((fs.get('series') or {}).get('name') or ''); lang = HC_CTX.get('lang') or HC_CTX.get('lang3310')
+    rows = [str(n) for n, q in abs_series or () if n and str(q if q is not None else '').strip()] or [m[1].strip() for t in targets or () if (m := re.search(r'\(([^()]*[^\W\d_][^()]*?)[\s,]+(?:(?:band|teil|book|vol\.?)\s*)?#?\d+\)\s*$', str(t or ''), re.I))]
+    if lang != 'German' or not rows or hc_position1414(fs) is None or not FR.german1392(name): return ''
+    wd = lambda x: {w for w in normalize_title_text(x).split() if len(w) > 3 and w not in ('serie', 'reihe', 'saga', 'trilogie', 'zyklus', 'chroniken', 'chronik', 'werke', 'romane', 'buecher', 'bücher', 'eine', 'series', 'chronicles', 'trilogy')}
+    if not wd(name) or any(wd(name) & wd(x) for x in [*rows, *(t for t in targets or () if t)]): return ''
+    if hc_title_score(targets, {**book, 'alternative_titles': []}, () if pure else extra_names, pure) >= min(0.6, min_score): return ''
+    return f"only an alternative title fits, and '{name}' is another German series than '{rows[0]}' (F3310)"
+
+
 def hc_words_contained(targets, book):
     """All words of one of our titles appear in the Hardcover title ('Conquest' in 'Life Reset: Conquest')."""
     names = [f"{book.get('title') or ''} {book.get('subtitle') or ''}"]
@@ -12215,6 +12229,7 @@ def hc_acceptable(targets, authors, book, min_score, abs_series=(), extra_names=
     if (HC_CTX.get('lang') == 'English' or not HC_CTX.get('lang') and not any(FR.german1392(t) for t in targets)) and not series_ok and (book.get('alternative_titles') or extra_names) and FP.parent1912((fs.get('series') or {}).get('name'), fs.get('position'), abs_series) \
             and hc_title_score(targets, {**book, 'alternative_titles': []}, () if pure else extra_names, pure) < min_score: return False, score, f"only an alternative title fits, and #{fs.get('position')} of the main series is another book (F1912)"
 
+    if why3310_ := other_row3310(targets, book, abs_series, extra_names, pure, min_score, series_ok): return False, score, why3310_
     # Same series and same number confirm the book even if ABS only has a series name as title.
     # For search hits, our title words must also appear in the Hardcover title.
     series_confirms = bool(series_ok) and (not pure or hc_words_contained(targets, book))
@@ -12337,10 +12352,11 @@ def hc_other_work(targets, book, abs_series=()):
     return ''
 
 
-def get_hardcover_data(key, targets, authors, asin, isbn, manual_url=None, use_cache=True, abs_series=(), lang=None, abs_title=None, recent=False, ebook=False, twin=None, year=None, own=None, own_series=(), file_year=None):
+def get_hardcover_data(key, targets, authors, asin, isbn, manual_url=None, use_cache=True, abs_series=(), lang=None, abs_title=None, recent=False, ebook=False, twin=None, year=None, own=None, own_series=(), file_year=None, lang3310=None):
     """Returns (data, status) with status in 'found', 'not_found', 'blocked', 'disabled'.
     recent: the book was added within NEW_BOOK_DAYS (F668: a rated Hardcover entry beats an unrated duplicate / stub, hc_thin668)."""
     HC_CTX['lang'] = map_language(lang) if lang else None
+    HC_CTX['lang3310'] = map_language(lang or lang3310) if lang or lang3310 else None  # F3310: a new book has no language yet, Audible's product has one
     HC_CTX['recent'] = bool(recent)
     HC_CTX['title'] = abs_title
     HC_CTX['key'] = key; HC_CTX['wrong849'] = wrong849(key, [*(targets or []), abs_title], abs_series)  # F849
@@ -12457,6 +12473,7 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
         q = q.strip()
         if q and q not in queries: queries.append(q)
     queries = queries[:4]
+    if targets and (b3310_ := re.sub(r'(?i)\s*\((?=[^()]*[^\W\d_])[^()]*\d+\)\s*$', '', str(targets[0]))) and b3310_ != str(targets[0]) and (q3310_ := f"{b3310_} {prim}".strip()) not in queries: queries.append(q3310_)  # F3310: 'QualityLand (QualityLand 1)' found nothing of ours: the title without its label, last
     # F696 follow-up (hc_golden_check batch 51, Revan: the cleaned 'Revan' found nothing, the raw 'Star Wars: The Old Republic: Revan' was no
     # longer asked): a franchise-cleaned first target (hc_target_titles) never REPLACES the raw-title searches - they run after it
     from abs_series import franchise_text692 as _ftx696
@@ -20622,7 +20639,7 @@ def process_queue(work_queue, history, failed, recheck):
                     hc_data, hc_status = get_hardcover_data(key, hc_targets, list(dict.fromkeys([*authors, *((aud_data or {}).get('authors_raw') or [])])),  # ABS and Audible authors (ABS sometimes lists the translator)
                                                              None if locals().get('aud_other_book_') else asin, meta.get('isbn'), ov.get('hardcover'),  # F357: an ASIN proven wrong this run
                                                             use_cache=not item.get('_manual_trigger'),
-                                                            abs_series=hc_series(meta, aud_data), lang=lang, abs_title=search_title, recent=recent_, twin=tw1095_, year=meta.get('publishedYear'), own=(meta.get('subtitle'), item_data.get('path')))
+                                                            abs_series=hc_series(meta, aud_data), lang=lang, lang3310=((aud_data or {}).get('meta_raw') or {}).get('language'), abs_title=search_title, recent=recent_, twin=tw1095_, year=meta.get('publishedYear'), own=(meta.get('subtitle'), item_data.get('path')))
                     hc_kin_ = bool(HC_CTX.get('kin'))  # F72: the only Hardcover candidate was proven another book (Dragon's Kin for Dragonsblood)
                 else:
                     hc_data, hc_status = None, 'fresh'

@@ -8058,6 +8058,17 @@ def publisher_authors_pass904(books, dry, st):
             st['publisher_author'] = st.get('publisher_author', 0) + 1; logging.info(f"   📚 '{em.get('title')}': author {au} -> {new} (the file named only the publisher)")
 
 
+def reprint_year3316(k, m):
+    """F3316 for one e-book: only where neither Wikidata nor Open Library, the copyright page, the original's volume or you say anything about the year. -> (year or '',) or None"""
+    y = str(m.get('publishedYear') or '').strip(); h = A.hc_facts(k); c = A.YS.cached(k) or {}
+    if not y or not h.get('ey') or A.YS.wd_year(c.get('wd'))[0] or (c.get('ol') or {}).get('y') or A.imprint_year1107(k, m.get('title'), y) or A.origin_year851(k, m.get('title'), y) or str((A.journal_last(k, 'publishedYear') or {}).get('source') or '').startswith(YEAR_OK_SOURCES): return None
+    n = FK.old_work3316(y, h.get('y'), h['ey'])
+    if n and sum(str(x).isdigit() and int(x) > 1400 for x in h['ey']) < 3:  # one or two editions can be a reprint themselves ('Das Rheingold' by Wagner, born 1813: 1907): only when the author was of an age to write it
+        AS = __import__('author_sources'); born = AS.births2447(); ages = [int(n) - born[a_] for a in author_list732(m.get('authorName')) if (a_ := re.sub(r'[\W_]+', '', a).casefold()) in born]
+        if not ages or not all(15 <= x <= 75 for x in ages): return None
+    return None if n is None else (n,)
+
+
 def names_pass2445(books, dry, st):
     """F2445 and F2447 on what a file, a folder or an older run brought: the series' name in another language and the year before the author's birth go; the year of the other edition, Wikidata or Open Library comes instead when it is possible."""
     AS = __import__('author_sources'); Q = __import__('abs_series')
@@ -8066,7 +8077,8 @@ def names_pass2445(books, dry, st):
         off = A.foreign_series2445(k, ser, m.get('language')) if ser else []; y = str(m.get('publishedYear') or '').strip(); b = AS.too_early2447(y, au) if y else 0
         if off and l_ not in A.LIBRARY_IDS and (tw := _AUDIO_BY750.get(('__folder__', folder_key739(it.get('path'))))) and not A.foreign_series2445(f"{tw[0]}_{tw[1].get('id')}", off, m.get('language')): off = [n for n in off if Q.script2445(n)]  # its audiobook has the name from Audible
         two_ = bool(au) and A.one_person2574(au) != au  # F2574: the file or the folder brought both names
-        if not off and not b and not two_: continue
+        old_ = reprint_year3316(k, m) if y and not b and l_ not in A.LIBRARY_IDS else None
+        if not off and not b and not two_ and not old_: continue
         try:
             f_ = full(it['id']); em = f_['media']['metadata']; tags = Q.expand_locks({x.strip() for x in f_['media'].get('tags') or [] if isinstance(x, str)}); held = lambda f, *t: bool({'lock_all', 'lock_metadata', *t} & tags) or f in (A.MANUAL_FIELDS.get(k) or {})
             if off and not held('series', 'lock_series') and any(s.get('name') in off for s in em.get('series') or []):
@@ -8078,6 +8090,8 @@ def names_pass2445(books, dry, st):
                 tw = _AUDIO_BY750.get(('__folder__', folder_key739(it.get('path')))) if l_ not in A.LIBRARY_IDS else None; c = A.YS.cached(k) or {}
                 new = next((str(x) for x in ((((tw[1].get('media') or {}).get('metadata') or {}).get('publishedYear') if tw else ''), (c.get('ol') or {}).get('y')) if str(x or '').isdigit() and int(x) > int(y) and not AS.too_early2447(x, au)), '')
                 if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publishedYear': new}, em, 'year_born2447'): st['year_pair'] = st.get('year_pair', 0) + 1; logging.info(f"   📅 '{em.get('title')}': year {y} -> {new or 'none'} (the author was born in {b})")
+            if old_ and str(em.get('publishedYear') or '') == y and not held('publishedYear', 'lock_year', 'lock_publishedYear') and not A.user_year666(k, y, False):
+                if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publishedYear': old_[0]}, em, 'year_reprint3316'): st['year_pair'] = st.get('year_pair', 0) + 1; logging.info(f"   📅 '{em.get('title')}': year {y} -> {old_[0] or 'none'} (a reprint's: all editions Hardcover knows are much older)")
         except Exception as e: logging.warning(f"   📚 '{m.get('title')}': names / years failed ({type(e).__name__}: {e})")
 
 
@@ -11605,6 +11619,11 @@ def fantasy_row3260(books, it, lid):
     return False
 
 
+def magic3323(votes):
+    """F3323 ('The Rogue Crew': 'Adventure', 'Young Adult' from the file, 21 other volumes of 'Redwall' are Fantasy, two readers say so; 'The Artemis Fowl Files': 'Crime Fiction', 'Mystery', a reader says 'Magic'): one of the book's own readers names fantasy or magic. Only the second witness beside the row (fantasy_row3260): a companion that tells something else stays."""
+    return any(isinstance(v, (list, tuple)) and len(v) > 1 and str(v[1]).isdigit() and int(v[1]) > 0 and re.search(r'(?i)\bfantas|\bmagic', str(v[0])) and not re.search(r'(?i)scien\w* ?fict|sci-?fi|magical realis', str(v[0])) for v in votes or ())
+
+
 def row_sf3134(books, it, lid):
     """F3134: most other volumes of the e-book's series are Science Fiction and not Fantasy: F3101 leaves it alone there, as on the audiobooks."""
     S = __import__('abs_series'); rows = lambda l_, i_: {series_key732(n) for n, _ in A.split_series_name(((i_.get('media') or {}).get('metadata') or {}).get('seriesName') or '', lib_series_names732(l_))}; mine = rows(lid, it); n = 0
@@ -13654,6 +13673,8 @@ def genre_pass985(books, dry, st):
                 new, why = f_, "Hardcover's readers against the file's Science Fiction"  # F3101; one with an audiobook follows that
             if not tw and not _same_twin(m, {}, _AUDIO_BY750, {}, it.get('path'))[0] and 'sciencefiction' in gk_(new) and 'fantasy' not in gk_(new) | set(A.user_dropped(key, 'genres')) and fantasy_row3260(books, it, lid):
                 new, why = list(dict.fromkeys('Fantasy' if S.genre_key(g) == 'sciencefiction' else g for g in new if S.genre_key(g) not in S.SF_SUBGENRES)), 'like all other volumes of its series'  # F3260
+            if A.library_fiction756(lid) and alone_ and new and not gk_(new) & ({'fantasy', 'sciencefiction', 'litrpg'} | S.FANTASY_SUBGENRES | S.SF_SUBGENRES) and 'fantasy' not in off | set(A.user_dropped(key, 'genres')) and magic3323((A.HC_CACHE.get(key) or {}).get('gva')) and fantasy_row3260(books, it, lid):
+                new, why = ['Fantasy', *new][:A.GENRE_MAX or None], 'all other volumes of its series have it, and its own readers name it'  # F3323
             if A.library_fiction756(lid) and not tw and not _same_twin(m, {}, _AUDIO_BY750, {}, it.get('path'))[0] and not hc_twin834(key, m) and (n73_ := near3273(r73_, it, lid)):
                 gva_, drop = (A.HC_CACHE.get(key) or {}).get('gva') or (), A.user_dropped(key, 'genres')
                 if f_ := sf_first3273(new, gva_, n73_): new, why = f_, 'volume 1 of its series and its readers say so'

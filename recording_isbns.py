@@ -361,6 +361,17 @@ def other_edition3270(A, E, MF, m, i13, new, src, blocks, book, here=()):
 DAY2646 = 90  # numbers of the stock in 24 hours (the brake holds a rule at 100)
 
 
+def world_title3321(E, owner, m, here=()):
+    """F3321 ('Chaos Rising', page number 9780593157695: Open Library has it as 'Star Wars' of Timothy Zahn): the record's title is only the name of the world in front of the colon of the book's row
+    ('Star Wars: The Ascendancy Trilogy'), and an author is the same: that names no other book. Not a row's whole name: 'Reckless' and 'Die Seiten der Welt' are first volumes, too.
+    here: (title, authors) of the books of the library: one of the same author called exactly so is that other book ('Dark Imperium', volume 1 of 'Dark Imperium: Warhammer 40,000'; review)."""
+    t = E.series_key732(owner[0]) if owner and owner[0] else ''; low = lambda n: re.sub(r'[\W_]+', '', str(n)).lower()
+    rows = [re.sub(r'\s+#[\d.,\s-]+$', '', x.strip()) for x in str(m.get('seriesName') or '').split(', ')]
+    names = {E.series_key732(r.split(':')[0]) for r in rows if re.search(r'\S:\s', r)} - {''}
+    if t in names and any(E.series_key732(x) == t and {low(a) for a in E.author_list732(who)} & {low(a) for a in E.author_list732(m.get('authorName'))} for x, who in here): return False
+    return bool(t) and t in names and bool({low(a) for a in (owner[1:2] or [[]])[0] or ()} & {low(a) for a in E.author_list732(m.get('authorName'))} - {''})
+
+
 def own_numbers(A, E, ebooks, dry, st, only=None):
     """F2646 (review of package 276; 'Michigan' 9781968858001 -> 9781968858179; 151 of 5,383 books, all looked at: 'Beware of Chicken 2' with the number of the recording, 'Edgedancer' of Tor with a British one nobody knows): the number on an e-book is refused
     (`why`) or nobody knows it as this book's - not its own file, not Hardcover's kept lists, not Open Library - and the file prints another one as its own -> that one. Before the ISBN step; from what is kept, one question to Open Library for 50 numbers."""
@@ -381,11 +392,12 @@ def own_numbers(A, E, ebooks, dry, st, only=None):
         if held_(A, Q, k, it, 'isbn') or A.yours981(k, 'isbn', m.get('isbn')): continue
         todo.append((k, it, m, i13, new, bad.startswith('strong') or ed, any(str(h) == hid for h, _ in numbers(A, E).get(new, ()))))
     if todo and not dry and not A.DRY_RUN: ask_owners(A, E, [i for x in todo for i in (x[3], x[4])], 8)
+    here3321 = [(x_.get('title'), x_.get('authorName')) for x_ in (*(m for _, _, m in rows), *((a_.get('media') or {}).get('metadata') or {} for v_ in E._AUDIO_BY750.values() for _, a_ in (v_ if isinstance(v_, list) else [v_])))] if todo else []
     left = DAY2646 - sum(T.time() - t < 86400 for t in (BR.RUN.seen.get('page_isbn2646|isbn') or {}).values()); wait = not dry and not A.DRY_RUN
     for k, it, m, i13, new, bad, hers in todo:  # hers: Hardcover has the page's number on this very book (F3296, 'Khan: Empire of Silver': Open Library calls it 'Empire of Silver')
         if left <= 0: break
         o, n = owners(A).get(i13) or [''], owners(A).get(new) or ['']
-        if wait and not (owner_known(A, i13) and owner_known(A, new)) or not bad and o[0] and not E.other_title761(o[0], m['title']) or n[0] and not hers and E.other_title761(n[0], m['title']): continue
+        if wait and not (owner_known(A, i13) and owner_known(A, new)) or not bad and o[0] and not E.other_title761(o[0], m['title']) or n[0] and not hers and E.other_title761(n[0], m['title']) and not world_title3321(E, n, m, here3321): continue
         f_ = E.full(it['id']); em = f_['media']['metadata']
         if E.isbn13_755(em.get('isbn')) != i13 or em.get('title') != m.get('title') or held_(A, Q, k, it, 'isbn', f_['media'].get('tags')) or A.undone_before(k, 'isbn', new): continue
         if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'isbn': new}, em, 'page_isbn2646'):

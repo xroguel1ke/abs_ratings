@@ -876,6 +876,68 @@ def subtitle_start(b):
     return 'subtitle', b.sub[0].upper() + b.sub[1:], 'a line begins with a large letter'
 
 
+RE_EBOOK3313 = re.compile(r'(?i)(?:\s*[,;:–-]\s+|\s+[(\[])with\s+(?:free\s+|bonus\s+)?e-?book[)\]]?$')
+
+
+def title_product(b):
+    """F3313 ('The Princess and the Goblin, with eBook'): what the shop sells beside it is no part of a title."""
+    t = RE_EBOOK3313.sub('', b.t).strip(); return ('title', t, "a note on the product, no part of the title") if t != b.t and words(t) else None
+
+
+def series_of_folder(b):
+    """F3314 ('Princess Irene and Curdie' #1, file title 'Princess Irene and Curdie', folder 'Princess Irene and Curdie/01 - The Princess and the Goblin'): the file named the row where the title belongs, so the book looked like a single novel and its row went. Now that the title is the folder's, the file and
+    the folder say the same row and the same number."""
+    n, q = b.folder.get('ser') or '', number(b.folder.get('no'))
+    if b.ser or not q or q == '0' or not key(n) or b.line(n) or not same(b.t, RE_EBOOK3313.sub('', b.folder.get('t') or '')) or key(n) == key(b.t) or key(RE_VOL.sub('', str(b.raw.get('title') or ''))) != key(n): return None
+    if not any(key(m) == key(n) and number(z) == q for m, z in b.raw.get('series') or []) or _taken(b, n, q): return None
+    return 'series', [(b.known(n) or n, q)], 'so the file and the folder, the title had only named the series'
+
+
+def title_label(b):
+    """F3315 ('The Princess Diaries, Volume III: Princess in Love', #3 there; Hardcover: 'Princess in Love'): in front of the title stand the name of its own row and its own number, and a source has the book without them. Light novels keep the label, their sources have it, too."""
+    m = re.fullmatch(r'(?i)(.+?)\s*[,:–-]?\s+(?:book|volume|vol\.?|part|band|buch|teil)\s*#?(\d+|[ivx]+|' + '|'.join(NUMS[1:]) + r')\s*[:–-]\s+(\S.*)', b.t)
+    if not m or any(key(g) == key('Light Novel') for g in b.genres or ()) or not any(key(m[1]) == key(n) and number(ROMAN.get(m[2].lower(), m[2])) == number(q) for n, q in b.ser): return None
+    x = next((x for x in b.out if same(_short(x), m[3])), None); return ('title', m[3], f"{x['by']} has the title without the row and its number") if x else None
+
+
+def title_words3312(sub, title):
+    """F3312 ('hall Dragon King' below 'In the Hall of the Dragon King'): two words or more, all out of the title and in its order, with some left out between them: they say nothing the title does not.
+    A piece of the title as it stands there ('Sagen und die Mythen') is no such line: F2662 and F2754 judge which of the two is cut."""
+    s, w = words(sub), words(title); t = iter(w); return len(s) > 1 and all(y in t for y in s) and not any(w[i:i + len(s)] == s for i in range(len(w)))
+
+
+def subtitle_repeats(b): return ('subtitle', '', 'only words of the title itself') if title_words3312(b.sub, b.t) else None
+
+
+def title_person(b):
+    """F3317 ('H.P. Lovecraft' by H. P. Lovecraft; Hardcover: 'H.P. Lovecraft: The Complete Fiction'): the title is only the author's name, so the line behind it is what names the book, whatever other steps think of 'Complete'."""
+    w = lambda x: ''.join(words(x))
+    if b.sub or not any(w(b.t) == w(a) for a in b.au): return None
+    for x in b.out:
+        h = x['t'].split(': ', 1); s = h[1] if len(h) == 2 and w(h[0]) == w(b.t) else x['sub'] if w(x['t']) == w(b.t) else ''
+        if s.strip() and w(s) != w(b.t) and not foreign(s, b.lang): return 'subtitle', s.strip(), f"the title is only the author's name, {x['by']} has the line behind it"
+    return None
+
+
+def subtitle_doubled(b):
+    """F3318 (Audible: "Murder and Mystery in Greenwich, America's Wealthiest Communiity"): one word has a letter twice that no word has twice, and another source has the same line with it once."""
+    if not b.sub: return None
+    for x in b.out:
+        a, c = b.sub.split(), x['sub'].split(); d = [(y, z) for y, z in zip(a, c) if y != z]
+        if len(a) == len(c) and len(d) == 1 and words(d[0][0]) != words(d[0][1]) and re.sub(r'(?i)(i|u|y|a)\1|(\w)\2(?=\2)', lambda m: m[1] or m[2], d[0][0], count=1) == d[0][1]: return 'subtitle', x['sub'], f"a letter stood there twice, {x['by']} has the word right"
+    return None
+
+
+CAPS3319 = frozenset('the complete entire full series saga trilogy collection omnibus box boxed set edition books die komplette gesamte ganze serie reihe trilogie sammlung sammelband gesamtausgabe'.split())
+
+
+def title_shouts(b):
+    """F3319 ('Stars, Steel, Sin: THE COMPLETE SERIES'): the label behind a title that is not in capitals itself. Only words that tell a set, never a name ('Artemis: NASA')."""
+    m = re.fullmatch(r'(.*[a-zäöüß].*:\s+)([A-ZÄÖÜ]+(?:\s+[A-ZÄÖÜ]+)+)', b.t)
+    if not m or not set(m[2].lower().split()) <= CAPS3319: return None
+    return 'title', m[1] + ' '.join(y.capitalize() if not i or b.lang == 'english' or y.lower() not in ('komplette', 'gesamte', 'ganze') else y.lower() for i, y in enumerate(m[2].split())), 'the label behind it stood in capitals'
+
+
 def subtitle_editions(b):
     """F2839 ('Much Ado about Nothing' - 'Arden Performance Editions'): the name of a publisher's row of editions is no line about the book. 'Dunkle Edition', 'The Complete Illustrated Edition' tell this edition from another and stay."""
     return ('subtitle', '', "only the name of a publisher's row of editions") if re.fullmatch(r"(?:[A-Z][\w'’.&-]*\s+){1,4}Editions", b.sub.strip()) else None
@@ -936,6 +998,8 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F3262', 'title', 'does the volume next to it carry the name of the row and its number?', row_form3262),
     ('F2892', 'title', 'is it only the label of a part?', label_only),
     ('F2660', 'title', 'does the title say more than its series?', title_names_nothing),
+    ('F3313', 'title', 'does a note on the product hang on it?', title_product),
+    ('F3315', 'title', "does the row's name with its own number stand in front of it?", title_label),
     ('F2931', 'title', "does the record count the first volume behind the row's name?", first_named),
     ('F2932', 'title', 'is it only the whole row and its number there?', other_count),
     ('F3019', 'title', "is it only the row's name, and the e-book's file has the volume's?", file_named),
@@ -947,6 +1011,7 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2708', 'subtitle', 'was a list cut off in the middle?', subtitle_cut),
     ('F2702', 'subtitle', 'does the series stand in brackets behind it?', subtitle_series),
     ('F2668', 'series', 'has a series gone that the import and a source had?', series_lost),
+    ('F3314', 'series', 'has the row gone that the file had for a title?', series_of_folder),
     ('F2691', 'series', 'has a real series gone because its first volume is called like it?', series_named),
     ('F2693', 'series', "does the line below the source's title name a series?", series_in_subtitle),
     ('F2672', 'series', 'does anybody but the file know the series?', series_known),
@@ -965,6 +1030,9 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2718', 'subtitle', 'is it more than the name of the franchise?', subtitle_world),
     ('F2677', 'subtitle', 'is the kind of recording left in it?', subtitle_edition),
     ('F2673', 'subtitle', 'does it say more than the kind of book?', subtitle_kind),
+    ('F3312', 'subtitle', 'does it only repeat words of the title?', subtitle_repeats),
+    ('F3317', 'subtitle', "is the title only the author's name?", title_person),
+    ('F3318', 'subtitle', 'does a letter stand there twice?', subtitle_doubled),
     ('F2695', 'subtitle', 'was a real subtitle found and not written?', subtitle_lost),
     ('F2669', 'authors', 'is an author the name of the series?', author_is_series),
     ('F2930', 'authors', "is one of them only a placeholder for 'no name'?", author_nobody),
@@ -975,6 +1043,7 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2751', 'title', 'does the kind of recording or the season stand behind it?', title_form),
     ('F2754', 'title', 'does a line, its own subtitle or the author hang on it?', title_behind),
     ('F2747', 'title', 'is a main word of an English title small?', title_case),
+    ('F3319', 'title', 'does the label behind it stand in capitals?', title_shouts),
     ('F2856', 'title', 'does a compound word lack its hyphen?', title_hyphen),
     ('F2748', 'subtitle', 'are the small words of an English line large?', subtitle_small),
     ('F2839', 'subtitle', "is it only the name of a publisher's row of editions?", subtitle_editions),

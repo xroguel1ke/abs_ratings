@@ -7047,12 +7047,15 @@ def new_rule_ok(ctx, r):
     except (TypeError, ValueError): return False
 
 
+RE_VAGUE3311 = re.compile(r'(?i)[-–—(]\s*others?\s*\)?\s*$')  # F3311 (a book with the author Tobias Schier and, once more, 'Tobias Schier — Other': both went): 'Other' does not say what somebody did, so the same name without a role stays
+
+
 def remove_role_credits(ctx, records, known_roles=()):
     """Only real authors in the author field: role credits ('X - illustrator', 'Y - translator', 'Z - Übersetzer', ...) are removed
     when at least one real author remains. A plain name counts as a role credit when it was seen WITH a role suffix somewhere
     (this library or Audible, e.g. 'Kurone Mishima - illustrator') AND it is nowhere the first author of a book. lock_authors respected."""
     abs_update, dry = ctx['abs_update'], ctx['dry_run']
-    roles = {author_key(role_base(a)) for r in records for a in r['authors'] if is_role_credit(a)} | {author_key(n) for n in known_roles}
+    roles = {author_key(role_base(a)) for r in records for a in r['authors'] if is_role_credit(a) and not RE_VAGUE3311.search(a)} | {author_key(n) for n in known_roles}
     first = {author_key(r['authors'][0]) for r in records if r['authors'] and not is_role_credit(r['authors'][0])}
     changed = 0
     for r in records:
@@ -8274,7 +8277,7 @@ _HOUSES980 = {
     'Amazon Original Stories': ['AOS'], 'Anchor': ['Anchor Books'], 'Argon Verlag': ['argon'], 'Atria Books': ['Atria'], 'Baen Books': ['Baen'], 'Ballantine Books': [], 'Bantam Books': ['Bantam'],
     'Bastei Lübbe': ['Bastei Lübbe AG'], 'Berkley': ['Berkley Books'], 'Berkley Publishing Group': ['Berkley Publishing'], 'Bloomsbury Publishing': ['Bloomsbury', 'Bloomsbury Publishing Plc', 'Bloomsbury_UK'],
     'Broadway Books': ['Broadway'], 'Carlsen': ['Carlsen Verlag'], 'CreateSpace Independent Publishing Platform': ['CreateSpace', 'Createspace Independent Pub', 'On Demand Publishing, LLC-Create Space'],
-    'Crown': ['Crown Publishers'], 'Dark Øverlord Media': ['Dark Overlord', 'Dark Overlord Media', 'Dark Øverlord'], 'DAW': ['Daw Books'], 'Disney Hyperion': ['Disney • Hyperion Books', 'Disney • Hyperion', 'Disney-Hyperion', 'Disney-Hyperion Books', 'Disney/Hyperion', 'Disney Hyperion Books'], 'Del Rey': ['Del Rey Books', 'Del Rey Book', 'Del Rey-Ballantine Books'], 'Dell': ['Dell Publishing'], 'Diogenes': ['Diogenes Verlag', 'Diogenes Verlag AG'],
+    'Crown': ['Crown Publishers'], 'Dark Øverlord Media': ['Dark Overlord', 'Dark Overlord Media', 'Dark Øverlord'], 'DAW': ['Daw Books'], 'Disney Hyperion': ['Disney • Hyperion Books', 'Disney • Hyperion', 'Disney-Hyperion', 'Disney-Hyperion Books', 'Disney/Hyperion', 'Disney Hyperion Books'], 'Del Rey': ['Del Rey Books', 'Del Rey Book', 'Del Rey-Ballantine Books'], 'Delacorte Press': ['Delacorte'], 'Dell': ['Dell Publishing'], 'Diogenes': ['Diogenes Verlag', 'Diogenes Verlag AG'],
     'Dragonsteel': ['Dragonsteel Entertainment'], 'Dutton': ['Dutton Adult'], 'Dynamite Entertainment': ['Dynamic Forces', 'Dynamic Forces, Incorporated DBA Dynamite Entertainment'],
     'Erick Thiemke': ['AlwaysRollsAOne', 'AlwaysRollsAOne - Erick Thiemke'], 'Fantasy Unlimited Publishing Group': ['Fantasy Unlimited'], 'Fischer Taschenbuch': ['Fischer Taschenbuch Verlag'],
     "G.P. Putnam's Sons": ['Putnam Adult'], 'Goldmann Verlag': ['Goldmann'], 'Grand Central Publishing': ['Grand Central Pub'], 'Hachette Book Group': ['Hachette Book Group USA'],
