@@ -66,7 +66,7 @@ def test_what_an_audiobook_says(monkeypatch, line, narr, says):
     monkeypatch.setattr(CT, 'lettering', lambda d, im=None: {'x': PLAIN + [[line, 97, 500, 900, 40]]}); monkeypatch.setattr(CT, '_bind', lambda: None); assert bool(CT.sound2279(b'x', M, narr)) is says
 
 
-@pytest.mark.parametrize('x, taken', [(PLAIN, True), (SHIFT, False), (None, False)])
+@pytest.mark.parametrize('x, taken', [(PLAIN, True), (SHIFT, True), (None, False)])  # SHIFT: F3275, there is nothing but a drawn page
 def test_the_stopgap_never_names_a_reader(ebook, monkeypatch, x, taken):
     W = ebook; W['add']('a', 'I, Claudius', jpg(art(900, 900)), author='Robert Graves', path='/data/audiobooks/Robert Graves/I, Claudius'); E._AUDIO_BY750[('__folder__', E.folder_key739(W['it']['path']))] = (LIB, W['items'][0])
     monkeypatch.setattr(CT, 'lettering', lambda d, im=None: x and {'x': x}); old = W['cov']['e']

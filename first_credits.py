@@ -199,6 +199,41 @@ def more1820(title, ours, text, named, same):
     return out[:3]
 
 
+_ROLE3277 = re.compile(r'(?i)\b(?:edit|translat|illustrat|narrat|introduc|foreword|afterword|preface|cover|art\b|artwork|design|photo|maps?\b|adapt|abridg|praise|also|other|titles|novels|books\b|works|series|acclaim|bestsell|pictures?\b|photos?\b|paint|plates?\b|drawings?|sketch|story by|created|creator|characters?\b|bonus|material|chapters?\b|guide\b|gratitude|thanks|excerpt|essays?\b|notes?\b|interview|questions|extras?\b)')
+
+
+def cased3277(n):
+    """'J. A. JOHNSTONE' -> 'J. A. Johnstone', "O'NEAL" -> "O'Neal", 'MCCAFFREY' -> 'McCaffrey'; a name with small letters stays."""
+    if not n.isupper(): return n
+    return re.sub(r"[^\W\d_]+", lambda m: 'Mc' + m[0][2:].capitalize() if m[0].startswith('MC') and len(m[0]) > 4 else m[0].capitalize(), n)
+
+
+def beside3277(title, ours, text, same):
+    """F3277 ('Jackknife': 'JACKKNIFE / WILLIAM W. JOHNSTONE / WITH J. A. JOHNSTONE' on the title page; the file's record names the first one alone and Hardcover does not know the book, so nobody proposed the second): who stands on the title page
+    beside one of ours, joined by 'and', '&' or 'with': one line of nothing but names ('By Scott Sigler & Matt Wallace'), or ours alone on a line and 'with X' / 'and X' on the next one. Above the copyright line, the title at most four lines above or two below;
+    no line of a list, of a role or of praise. same(a, b): one person. -> [names], [] = nobody. Only a proposal: title_page889 and Hardcover's roles judge it."""
+    b = _pages1820(text)[:60]; F = lambda x: ' '.join(re.findall(r'\w+', _flat(re.sub(r"['’‘`]", '', x)))); T = F(str(title or '').split(':')[0]); c = next((i for i, l in enumerate(b) if re.search(r'(?i)©|\bcopyright\b', l)), len(b)); b = b[:c]
+    good = lambda n: 1 < len(n.split()) <= 4 and not _HOUSE1820.search(n) and not n.lower().startswith('the ') and re.fullmatch(_NAME1820, cased3277(n)); mine = lambda n: any(same(n, o) for o in ours)
+    if not T: return []
+    for i, l in enumerate(b):
+        z = re.sub(r'(?i)^(?:a novel |a story |a novella )?(?:written )?by[: ]+', '', l).strip(' .'); up = b[max(0, i - 4):i]; nx = b[i + 1] if i + 1 < len(b) else ''
+        if len(z) > 90 or _ROLE3277.search(l) or not any(F(x) == T or F(x).startswith(T + ' ') for x in [*up, *b[i + 1:i + 4]]) or any(_ROLE3277.search(x) and F(x) != T for x in up[-1:]): continue
+        L = [x.strip(' .') if not re.search(r'\b\w\.$', x.strip()) else x.strip() for x in re.split(r'(?i)\s*,\s*(?:and\s+|&\s*)?|\s+(?:and|&|with)\s+', z)]
+        if len(L) == 1 and mine(L[0]) and (m := re.match(r'(?i)(?:and|&|with)\s+(.{4,40})$', nx.strip())) and not _ROLE3277.search(nx): L.append(m[1].strip())
+        if any(re.match(r'(?i)\W*(?:edit|translat|illustrat|narrat|introduc|foreword|afterword|artist|photo|pictures?\b|paintings?\b|drawings?\b|plates\b|maps?\b)', x) for x in b[i + 1:i + 3]): continue  # 'Pictures' below the names, 'Pictures by Bo Marsh'
+        if 1 < len(L) <= 4 and any(map(mine, L)) and all(map(good, L)) and not any(F(x) == T or _ROLE3277.search(x) for x in L) and (new := [cased3277(re.sub(r'\s+', ' ', x)) for x in L if not mine(x)]): return new[:3]
+    return []
+
+
+def witness3277(n, ours, text, named, same):
+    """Review of F3277 ('Ada Quill / WITH COLOR PLATES' is no person): something besides the title page knows him as one who writes: a surname of ours ('Jackknife': the family of William W. Johnstone), the copyright line, 'About the authors' with his name behind it,
+    or named: the authors of other books here, of the file's own record, of Hardcover's and Audible's records of this book."""
+    w = _flat(n).split(); b = _pages1820(text)
+    if any(same(n, x) for x in named or ()) or any(_flat(o).split()[-1:] == w[-1:] for o in ours): return True
+    f = lambda l: ' ' + ' '.join(re.findall(r'[^\W_]+', _flat(l))) + ' '; me = f(n)
+    return any(re.search(r'(?i)©|\bcopyright\b', l) and me in f(l) for l in b) or any(re.match(r'(?i)about the (?:co-?)?authors?\b', l) and any(me in f(x) for x in b[i:i + 12]) for i, l in enumerate(b))
+
+
 # ------------------------------------------------------------------------------------------------ F2130 - F2132 (2026-12-26): the further author who is missing, the picture maker who is none
 def alone2130(names, x, same):
     """F2130 ('World of Warcraft: Beyond the Dark Portal' in the folder 'Christie Golden': the file's own record names Aaron Rosenberg and nobody else, Hardcover's record of this book credits both; the title page is a picture, so F889 read
@@ -211,9 +246,13 @@ def joined2131(desc, ours, x):
     """F2131 ('Altered Traits' by Daniel Goleman alone; Hardcover credits Richard J. Davidson as author, too, and the book's own text says 'two friends and collaborators at Harvard, Daniel Goleman and Richard Davidson'): the description names
     one of ours and him side by side, both with their full names (a middle name may be missing). Stock: 94 books whose text joins two of Hardcover's authors, all 94 have both. 'Translated by A and B', 'for fans of A and B', 'A and B's Other
     Book' (a series of names behind it) prove nothing. -> bool"""
+    desc = str(desc or ''); last_ = {n.split()[-1] for n in [*(ours or ()), x] if len(str(n).split()) > 1 and len(str(n).split()[-1]) > 2}
+    for w_ in last_: desc = re.sub(rf'(?<!\w){re.escape(w_)}(?=[A-Z][a-z]*\W)', w_ + ' ¶ ', desc)  # F3276 ('People of the Wolf': '... and Kathleen O'Neal GearAt the publisher's request'): two sentences without a space
     d = _flat(html.unescape(re.sub(r'<[^>]+>', ' ¶ ', re.sub(r'(?i)</?(?:b|i|em|strong|span|a|u)\b[^>]*>', '', str(desc or '').partition('─── Ratings')[0]))).replace('&', ' and ')); d = re.sub(r'\s+', ' ', re.sub(r"[^\w¶,;:()' ]+", ' ', d))
     def rx(n):
-        w = re.findall(r"[\w']+", _flat(n)); return rf'{re.escape(w[0])}(?: \w+){{0,2}}? {re.escape(w[-1])}' if len(w) > 1 and len(w[0]) > 1 and len(w[-1]) > 1 else None
+        w = re.findall(r"[\w']+", _flat(n))
+        if len(w) > 2 and len(w[0]) == 1 < min(map(len, w[1:])): return re.escape(' '.join(w))  # F3276: 'W. Michael Gear', word for word
+        return rf"{re.escape(w[0])}(?: [\w']+){{0,2}}? {re.escape(w[-1])}" if len(w) > 1 and len(w[0]) > 1 and len(w[-1]) > 1 else None  # F3276: "Kathleen O'Neal Gear"
     b = rx(x)
     for a in map(rx, ours or ()):
         if not a or not b: continue

@@ -131,29 +131,37 @@ def stranger(A, E, i13, m):
     return f"'{v[0]}' by {v[1][0]}"
 
 
-_PAGES = {'own': {}, 'read': {}, 'kinds': {}, 'np': {}}  # kinds: book -> {number: {how the page calls it}}, np: book -> [houses the page names] (review of F2636); F2532: number -> [the book whose file prints it as its own]; book -> the numbers its file names
+_PAGES = {'own': {}, 'read': {}, 'kinds': {}, 'np': {}, 'npk': {}}  # npk: np with the way the page names each; kinds: book -> {number: {how the page calls it}}, np: book -> [houses the page names] (review of F2636); F2532: number -> [the book whose file prints it as its own]; book -> the numbers its file names
 
 
 def book2532(E, m): m = m or {}; a = m.get('authors'); return E.fold(m.get("title")), E.fold((a[0].get('name') if isinstance(a[0], dict) else a[0]) if a else str(m.get('authorName') or '').split(',')[0])
 
 
+_KEYS3270 = [s for w in (1, 2) for n in [[str(i).zfill(w) for i in range(0, 61)]] for s in (''.join(n), ''.join(n[1:]), ''.join(reversed(n)))] + ['1234567890', '0987654321', '1357910864200', '13579111315171920181614121086420', '0135798642', '2468109753100']
+
+
+def key3270(x):
+    """F3270: a printer's key is no ISBN: '10 9 8 7 6 5 4 3 2' was read as 1098765432 in 107 books, '20 19 18 17 16', '05 06 07 08 09' in others."""
+    return len(d := re.sub(r'\D', '', str(x or ''))) == 10 and any(d in s for s in _KEYS3270)
+
+
 def pages(A, E, ebooks, content):
     """F2532 ('The General of Izril' had the number that the file of 'The Witch of Webs' prints): what the files themselves say about the numbers, once per run. A number is a file's own when the page calls it the e-book's or it is the only one
     without a word, the file holds one book, and the number does not belong to another language area."""
-    own, read, kinds, np = {}, {}, {}, {}
+    own, read, kinds, np, npk = {}, {}, {}, {}, {}
     for l_, it in ebooks:
         e = content.get(f"{l_}_{it['id']}") or {}; m = (it.get('media') or {}).get('metadata') or {}
         if e.get('v') not in ('right', 'unclear') or 'nv' not in e: continue
-        b = book2532(E, m); n = [(E.isbn13_755(x), q) for x, q in e.get('ni') or ()]; read.setdefault(b, set()).update(i for i, _ in n)
+        b = book2532(E, m); n = [(E.isbn13_755(x), q) for x, q in e.get('ni') or () if not key3270(x)]; read.setdefault(b, set()).update(i for i, _ in n)
         mine = {i for i, q in n if q == 'e'} or {i for i, q in n if q == ''}
         if len({i for i, q in n if q in ('e', 'p', '')} - {None}) > 4 and len(mine) == 1 and (rec_ := {i for i, q in n if q == 'r'} & {i for i, q in n if q == ''}) - mine - {i for i, q in n if q == 'p'} and not rec_ & mine:
             continue   # F2534: 'Firefight' lists the numbers of the whole series, one of them as an e-book's: that of 'Calamity'; the file's record names another printed one. Review: 16 more books print as many, one for each format ('Six of Crows', 'Der Schwarm'): those keep theirs
         if not e.get('many'):
             for i, q in n:
                 if i: kinds.setdefault(b, {}).setdefault(i, set()).add(q)
-            np.setdefault(b, []).extend(h for _, h in e.get('np') or ())
+            np.setdefault(b, []).extend(h for _, h in e.get('np') or ()); npk.setdefault(b, []).extend((q, h) for q, h in e.get('np') or ())
         if len(mine) == 1 and not e.get('many') and not E.other_market830(i := mine.pop(), m.get('language')): own.setdefault(i, []).append((b, m.get('title'), A.map_language(m.get('language')) or '', (i, 'r') in n))
-    _PAGES.update(own=own, read=read, kinds=kinds, np=np)
+    _PAGES.update(own=own, read=read, kinds=kinds, np=np, npk=npk)
 
 
 def not_a_recording(E, e, m):
@@ -172,7 +180,7 @@ def page_number(A, E, m, hid=''):
     """The number this book's own file prints as its own, or ''. Two 'e-book' numbers: the one Hardcover lists as an e-book of this book ('Stories of Your Life': 9780525433682, the edition 'Arrival')."""
     if not (m or {}).get('title') or not (k := _PAGES['kinds'].get(b := book2532(E, m))): return ''
     n = [i for i, q in k.items() if 'e' in q] or [i for i, q in k.items() if '' in q]
-    if len(n) > 1: n = [i for i in n if 'e' in k[i] and hid and any(str(h) == str(hid) and e.get('reading_format_id') == 4 for h, e in numbers(A, E).get(i, ()))]
+    if len(n) > 1: n = [i for i in n if 'e' in k[i] and hid and any(str(h) == str(hid) and e.get('reading_format_id') == 4 for h, e in numbers(A, E).get(i, ()))] or next((o for o in ([i for i in n if k[i] <= {'e', 'r'} and ('r' in k[i] or len(n) == 2 and all(k[j] & {'p', ''} for j in n if j != i))], [i for i in n if {'e', 'r'} == k[i]]) if len(o) == 1), n)  # F3270: else the only one that is nothing else ('Pet Sematary': the paperback's number stands there as 'e' and without a word; without the record's word only of two: a page can list the author's other e-books), else the only one the record has, too
     return n[0] if len(n) == 1 and all(x[0] == b for x in _PAGES['own'].get(n[0], ())) and not E.other_market830(n[0], (m or {}).get('language')) else ''
 
 
@@ -314,6 +322,39 @@ def by_page(A, E, MF, m, i13, new, hid):
     return f if 'e' in k[f] or not eds or new.startswith(('978174', '978176')) or any(e.get('reading_format_id') == 4 for e in eds) else new
 
 
+def blocks3270(A, E, MF, ebooks):
+    """MF.blocks1164 from Hardcover's kept editions and the e-books here, without those whose own page names only houses of other groups: nine volumes of Tor's 'Wheel of Time' with Orbit in the record made Tor's block of numbers look like nobody's."""
+    out = [(i, (e.get('publisher') or {}).get('name'), f'hc{h}') for i, v in numbers(A, E).items() for h, e in v if (e.get('publisher') or {}).get('name') and not E.edition_audio755(e)]
+    for _, it in ebooks:
+        m = (it.get('media') or {}).get('metadata') or {}; page = {f for h in _PAGES['np'].get(book2532(E, m)) or () if (f := MF.family1164(h))}
+        if (i := E.isbn13_755(m.get('isbn'))) and not (page and MF.family1164(m.get('publisher')) not in page): out.append((i, m.get('publisher'), it['id']))
+    return MF.blocks1164(out)
+
+
+def family3270(A, E, MF, i, blocks, book=''):
+    """The groups a number belongs to: Hardcover's editions with it, else its block."""
+    return {f for h, e in numbers(A, E).get(i, ()) if (f := MF.family1164(str((e.get('publisher') or {}).get('name') or '')))} or {MF.block_family1164(i, book, blocks)} - {''}
+
+
+def other_edition3270(A, E, MF, m, i13, new, src, blocks, book, here=()):
+    """F3270 ('King Kong': the file prints the e-book number 9781466841888, Hardcover's reissue 9781966434009 of 2025 stood there; 'Twisted Vows': a number of Penguin Random House beside HarperCollins): a number of this very book, but of ANOTHER edition than the file.
+    What the page calls the e-book's number wins over one this tool chose, and over the file's record. A number without a word can be the printed book's: it wins only when the present one belongs to another house than the publisher and this one to the
+    publisher's own, or its house is not known, the file's record has it, too, and the page names the publisher's house. A number of unknown origin (not this tool's, not the record's) goes only when it is of a house the page does not name and the page's own number is of one it
+    names ('The Fires of Heaven': Orbit's number, left of an earlier file, in Tor's)."""
+    b = book2532(E, m); k = _PAGES['kinds'].get(b) or {}; q = k.get(new, set()); known = src in OURS or 'r' in k.get(i13, ())
+    if known and 'e' in q: return True
+    fam = lambda i: family3270(A, E, MF, i, blocks, book)
+    house = MF.family1164(m.get('publisher')); was, now = fam(i13), fam(new); page = {f for h in _PAGES['np'].get(b) or () if (f := MF.family1164(h))}
+    if was and page and not was & page and now & page and not any({p, w} in MF._KIN1164 for w in was for p in page):
+        if 'e' in q: return True
+        # review: without a word only when no other number there is called a print one ('The Crippled God': Tor's e-book number was right, London's hardcover stood there) and the publisher fits or follows (F3271: the page's house has books here; F1164: Hardcover's edition)
+        if house and not any('p' in v and 'e' not in v for i, v in k.items() if i != new) and (house in now or any((e.get('publisher') or {}).get('name') for _, e in numbers(A, E).get(new, ())) or any(MF.family1164(h) in now and MF.house_key1011(h) in here for h in _PAGES['np'].get(b) or ())): return True
+        return False
+    if not known: return False
+    if not house or not was or house in was or any({house, w} in MF._KIN1164 for w in was): return False
+    return house in now or not now and 'r' in q and any(MF.family1164(h) == house for h in _PAGES['np'].get(b) or ())
+
+
 DAY2646 = 90  # numbers of the stock in 24 hours (the brake holds a rule at 100)
 
 
@@ -321,9 +362,9 @@ def own_numbers(A, E, ebooks, dry, st, only=None):
     """F2646 (review of package 276; 'Michigan' 9781968858001 -> 9781968858179; 151 of 5,383 books, all looked at: 'Beware of Chicken 2' with the number of the recording, 'Edgedancer' of Tor with a British one nobody knows): the number on an e-book is refused
     (`why`) or nobody knows it as this book's - not its own file, not Hardcover's kept lists, not Open Library - and the file prints another one as its own -> that one. Before the ISBN step; from what is kept, one question to Open Library for 50 numbers."""
     import logging
-    import abs_series as Q, brake as BR, time as T
-    from main_fields import held_
-    rows = [(f"{l}_{it['id']}", it, (it.get('media') or {}).get('metadata') or {}) for l, it in ebooks]; used, todo = {}, []
+    import abs_series as Q, brake as BR, time as T, main_fields as MF
+    held_ = MF.held_
+    rows = [(f"{l}_{it['id']}", it, (it.get('media') or {}).get('metadata') or {}) for l, it in ebooks]; used, todo = {}, []; blocks = blocks3270(A, E, MF, ebooks); from collections import Counter; n_ = Counter(MF.house_key1011(m.get('publisher')) for _, _, m in rows); here = {h for h, c in n_.items() if h and c >= 3}
     for k, _, m in rows: used.setdefault(E.isbn13_755(m.get('isbn')), set()).add(k)
     fits = lambda i, m, hid: any(str(h) == hid or not E.other_title761(e.get('title'), m['title']) for h, e in numbers(A, E).get(i, ()) if e.get('title'))
     for k, it, m in rows:
@@ -331,9 +372,11 @@ def own_numbers(A, E, ebooks, dry, st, only=None):
         if not i13 or only is not None and it['id'] not in only or not (new := page_number(A, E, m, hid)) or new == i13 or page_says(E, i13, m) or used.get(new): continue
         tw = E._AUDIO_BY750.get(('__folder__', E.folder_key739(it.get('path')))); twm = ((tw[1].get('media') or {}).get('metadata') or {}) if tw else {}
         if why(A, E, new, m.get('publisher'), twm, m) or numbers(A, E).get(new) and not fits(new, m, hid): continue
-        if not (bad := why(A, E, i13, m.get('publisher'), twm, m)).startswith('strong') and fits(i13, m, hid): continue
+        bad = why(A, E, i13, m.get('publisher'), twm, m); ed = other_edition3270(A, E, MF, m, i13, new, (A.journal_last(k, 'isbn') or {}).get('source'), blocks, it['id'], here)
+        if not ed and not bad.startswith('strong') and 'e' not in _PAGES['kinds'][book2532(E, m)][new] and m.get('publisher') and (f_ := family3270(A, E, MF, new, blocks, it['id'])) and MF.family1164(m['publisher']) not in f_: continue  # review ('Messenger's Legacy': JABberwocky's e-book with the number of Subterranean's print edition)
+        if not ed and not bad.startswith('strong') and fits(i13, m, hid): continue
         if held_(A, Q, k, it, 'isbn') or A.yours981(k, 'isbn', m.get('isbn')): continue
-        todo.append((k, it, m, i13, new, bad.startswith('strong')))
+        todo.append((k, it, m, i13, new, bad.startswith('strong') or ed))
     if todo and not dry and not A.DRY_RUN: ask_owners(A, E, [i for x in todo for i in (x[3], x[4])], 8)
     left = DAY2646 - sum(T.time() - t < 86400 for t in (BR.RUN.seen.get('page_isbn2646|isbn') or {}).values()); wait = not dry and not A.DRY_RUN
     for k, it, m, i13, new, bad in todo:

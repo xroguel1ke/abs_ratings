@@ -900,9 +900,15 @@ RECORD2739 = 'query($s:[String!]){ books(where:{slug:{_in:$s}}, limit:4){ slug t
 RE_NOVEL2739 = re.compile(r'(?i)\b(?:prose|original|full-length|debut) novel\b|\bthis (?!graphic )(?:\w+ )?(?<!graphic )novel\b|\bnoveli[sz]ation\b|(?<!graphic )\bnovel (?:of|from|by|based|set)\b|: an? (?:\w+ )?(?<!graphic )novel\b|\b(?:adapted from|based (?:up)?on) (?:the|a) (?:[\w-]+ ){0,4}(?:graphic novel|comic)')
 
 
+def tags3281(r):
+    """F3281: the genre tags of a record of Hardcover, none when their counts are the whole site's (abs_ratings.site_totals3281)."""
+    ts = [t for t in (r.get('cached_tags') or {}).get('Genre') or [] if isinstance(t, dict)]
+    return [] if __import__('abs_ratings').site_totals3281([(t.get('tag'), t.get('count')) for t in ts]) else ts
+
+
 def votes2739(r):
     n = collections.Counter()
-    for g in ((r.get('cached_tags') or {}).get('Genre') or []):
+    for g in tags3281(r):
         if isinstance(g, dict): k = name(g.get('tag')); n['comic' if re.search(r'comic|graphicnovel|manga|sequentialart', k) else k] += int(g.get('count') or 0)
     return n
 
@@ -962,7 +968,7 @@ def hc_genres2738(A, E, S, st, b, hit):
 
 def voted2738(S, rec):
     got = collections.Counter()
-    for t in ((rec.get('cached_tags') or {}).get('Genre') or [])[:15]:
+    for t in tags3281(rec)[:15]:
         g = S.canonical_genre(str(t.get('tag') or '')) if isinstance(t, dict) else None
         if g and S.genre_key(g) in S.MAIN_GENRES: got[g] += int(t.get('count') or 0)
     return [g for g, n in got.items() if n > 0 and n == max(got.values())][:2]

@@ -8,7 +8,7 @@ A new name here means: make it thread-local (_TLDict / _TL) if it holds per-book
 import ast, os
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'abs_ratings.py')
-CONTAINER_CALLS = {'ManualFields', 'dict', 'set', 'list', 'defaultdict', 'OrderedDict', 'Counter', 'deque'}
+CONTAINER_CALLS = {'ManualFields', 'HcCache3281', 'dict', 'set', 'list', 'defaultdict', 'OrderedDict', 'Counter', 'deque'}
 
 # State of 2026-11-17, taken over as it was (run-wide caches, owner maps, file state, report lists, constants); per-book values are _TLDict.
 KNOWN = {

@@ -4621,6 +4621,19 @@ def other_kind3259(genres, votes, ladders):
     return None
 
 
+NO_LADDER3272 = 'noladder3259'  # beside NO_SHELF3259: Audible named nothing beyond the real world either when the Fantasy went
+
+
+def shelf_back3272(genres, votes, ladders, marks):
+    """F3272: does what F3259 refuted hold no longer? Only a voice FOR the Fantasy brings it back, never fewer votes or a missing answer: 'The Moon Is a Harsh Mistress' (Science Fiction in its place) when two readers and more say Fantasy and Science Fiction
+    has not twice as many; the others when a reader names something beyond the real world and F3259 would not decide so today, or when Audible names such a category that it did not name then ('Musashi')."""
+    lads = [[str(x) for x in l] for l in ladders or () if isinstance(l, (list, tuple)) and l]; f, s = big_votes3101(votes); beyond = any(RE_SPEC3135.search(x) for l in lads for x in l)
+    if 'sciencefiction' in {genre_key(g) for g in genres or [] if isinstance(g, str)}: return f >= 2 and s < 2 * f
+    if NO_LADDER3272 in marks and beyond: return True
+    names = [str(x[0]) for x in (votes.items() if isinstance(votes, dict) else votes or ()) if x]
+    return any(RE_SPEC3135.search(x) or RE_BEYOND3259.search(x) for x in names) and (beyond or f > 1) and other_kind3259([*(genres or []), 'Fantasy'], votes, ladders) is None
+
+
 NO_SF3101 = {'sciencefiction'} | SF_SUBGENRES
 SF_THEMES3102 = ('First Contact', 'Genetic Engineering', 'Space Exploration')  # Audible's categories under Science Fiction
 
@@ -4902,6 +4915,14 @@ def series_genre_fill(ctx, records):
     # under 'hcfix|<key>' - the series drops below are rebuilt every run, these marks stay and block the genre like your own drops
     hcfix_ = {k[len(HCFIX_PREFIX):]: list(v) for k, v in (ctx.get('genre_series_drops') or {}).items()
               if isinstance(k, str) and k.startswith(HCFIX_PREFIX) and isinstance(v, (list, tuple, set))}
+    for r in records if ctx.get('genre_votes1167') and isinstance(lads_all, dict) else ():  # F3272: the refuted Fantasy comes back by itself
+        if NO_SHELF3259 not in (mk_ := {str(x) for x in hcfix_.get(key_(r)) or ()}) or not isinstance(r.get('genres'), list) or r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'}: continue
+        l_ = lads_all.get(key_(r)); l_ = (l_.get('ladders') if isinstance(l_, dict) else l_) or []
+        if shelf_back3272(r['genres'], ctx['genre_votes1167'].get(key_(r)), l_, mk_):
+            hcfix_[key_(r)] = sorted(mk_ - {'fantasy', 'occult', 'paranormal', 'supernatural', NO_SHELF3259, NO_LADDER3272} - FANTASY_SUBGENRES)
+            if not hcfix_[key_(r)]: del hcfix_[key_(r)]
+            if 'fantasy' not in {genre_key(g) for g in r['genres'] if isinstance(g, str)} | sdrops.get(key_(r), set()): r['genres'] = [*r['genres'][:1], 'Fantasy', *r['genres'][1:]][:max(gmax, 1)]
+        elif l_ and NO_LADDER3272 not in mk_ and not any(RE_SPEC3135.search(str(x)) for l in l_ if isinstance(l, (list, tuple)) for x in l): hcfix_[key_(r)] = sorted(mk_ | {NO_LADDER3272})
     for k_, v_ in hcfix_.items(): sdrops.setdefault(k_, set()).update(str(x).lower() for x in v_)
     # F2680 ('Circe', 2026-12-25: +Mythology from Hardcover's readers, -Mythology a minute later, at every look): 'Classics' of a modern book went only after the rebuild below, which had put it in from Audible's categories and pushed the last genre
     # of a full list out. The book step never counts it (classics_modern646), so it is no place in the list here either. Not when nothing else would be left (F87)
@@ -8252,7 +8273,7 @@ _HOUSES980 = {
     'Amazon Original Stories': ['AOS'], 'Anchor': ['Anchor Books'], 'Argon Verlag': ['argon'], 'Atria Books': ['Atria'], 'Baen Books': ['Baen'], 'Ballantine Books': [], 'Bantam Books': ['Bantam'],
     'Bastei Lübbe': ['Bastei Lübbe AG'], 'Berkley': ['Berkley Books'], 'Berkley Publishing Group': ['Berkley Publishing'], 'Bloomsbury Publishing': ['Bloomsbury', 'Bloomsbury Publishing Plc', 'Bloomsbury_UK'],
     'Broadway Books': ['Broadway'], 'Carlsen': ['Carlsen Verlag'], 'CreateSpace Independent Publishing Platform': ['CreateSpace', 'Createspace Independent Pub', 'On Demand Publishing, LLC-Create Space'],
-    'Crown': ['Crown Publishers'], 'DAW': ['Daw Books'], 'Del Rey': ['Del Rey Books', 'Del Rey Book', 'Del Rey-Ballantine Books'], 'Dell': ['Dell Publishing'], 'Diogenes': ['Diogenes Verlag', 'Diogenes Verlag AG'],
+    'Crown': ['Crown Publishers'], 'Dark Øverlord Media': ['Dark Overlord', 'Dark Overlord Media', 'Dark Øverlord'], 'DAW': ['Daw Books'], 'Disney Hyperion': ['Disney • Hyperion Books', 'Disney • Hyperion', 'Disney-Hyperion', 'Disney-Hyperion Books', 'Disney/Hyperion', 'Disney Hyperion Books'], 'Del Rey': ['Del Rey Books', 'Del Rey Book', 'Del Rey-Ballantine Books'], 'Dell': ['Dell Publishing'], 'Diogenes': ['Diogenes Verlag', 'Diogenes Verlag AG'],
     'Dragonsteel': ['Dragonsteel Entertainment'], 'Dutton': ['Dutton Adult'], 'Dynamite Entertainment': ['Dynamic Forces', 'Dynamic Forces, Incorporated DBA Dynamite Entertainment'],
     'Erick Thiemke': ['AlwaysRollsAOne', 'AlwaysRollsAOne - Erick Thiemke'], 'Fantasy Unlimited Publishing Group': ['Fantasy Unlimited'], 'Fischer Taschenbuch': ['Fischer Taschenbuch Verlag'],
     "G.P. Putnam's Sons": ['Putnam Adult'], 'Goldmann Verlag': ['Goldmann'], 'Grand Central Publishing': ['Grand Central Pub'], 'Hachette Book Group': ['Hachette Book Group USA'],
@@ -8264,7 +8285,7 @@ _HOUSES980 = {
     'Knaur eBook': ['Knaur e-books'], 'Large Print Press': ['Large Print Pr'], 'Little, Brown & Company': ['Little, Brown and Company'], 'Little, Brown Book Group': ['Little Brown UK'], 'Little, Brown Books for Young Readers': ['Little, Brown Young Readers'],
     'Loewe': ['Loewe Verlag'], 'Mango Media LLC': ['Mango Media Publishing LLC'], 'Mariner Books': ['Mariner'], 'MC Publications Inc.': ['MC Publishing Inc.', 'Michael Chatfield Publications Inc.',
     'Michael Chatfield Publications Incorporated', 'Chatfield Publications Incorporated, Michael'], 'Michael G. Manning': ['Michael Manning'], 'Open Road Media': ['Open Road', 'Open Road Integrated Media'],
-    'Orbit': ['Orbit Books'], 'Oxford University Press': ['OUP Oxford', 'OxfordUP', 'Oxford University Press, USA'], 'Pan': ['Pan Books', 'Pan Books, Macmillan'],
+    'One Peace Books': ['One Peace Ebooks', 'One Peace E-Books'], 'Orbit': ['Orbit Books'], 'Oxford University Press': ['OUP Oxford', 'OxfordUP', 'Oxford University Press, USA'], 'Pan': ['Pan Books', 'Pan Books, Macmillan'],
     'Pan Macmillan': ['Pan Macmillan UK', 'Macmillan; Pan Macmillan', 'Pan MacMillan Paperback Omes'], 'Patrick G. Laplante': ['Patrick Georges Laplante'],
     'Penguin Books': ['Penguin Books Ltd (UK)'], 'Penguin Group (Canada)': [], 'Penguin Group (USA)': ['Penguin Group US', 'Penguin USA', 'Penguin Group (USA) Incorporated'], 'Penguin Publishing Group': ['Penguin Publishing'],
     'Pocket Books': ['Pocket'], 'Pottermore Publishing': ['Pottermore'], 'Profile Books': ['Profile'], 'Puffin': ['Puffin Books', 'Puffin / Penguin Books'],

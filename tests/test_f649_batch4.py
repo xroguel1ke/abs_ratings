@@ -168,7 +168,7 @@ def test_hardcover_genre_votes_kept_in_cache(monkeypatch):
     src = open(A.__file__, encoding='utf-8').read()
     uses = [l for l in src.splitlines() if 'gva' in l and 'def ' not in l and not l.strip().startswith('#')]
     assert all('hc_confirmed_genres666b' in l or "e['gva']" in l or 'gva_' in l or "old.get('gva')" in l or "old['gva']" in l
-               or 'gva688_' in l or "'genre_votes984': {" in l or "for v in (h.get('gva'), h.get('gv'))" in l or 'life2319(' in l for l in uses), uses  # F2319: a second witness for what Audible names itself; F984, F1167 (votes1167): a veto only - readers who name the genre keep it
+               or 'gva688_' in l or "'genre_votes984': {" in l or "for v in (h.get('gva'), h.get('gv'))" in l or 'life2319(' in l or 'site_totals3281(' in l or 'F3281: ' in l for l in uses), uses  # F3281: the door that leaves the site's totals out; F2319: a second witness for what Audible names itself; F984, F1167 (votes1167): a veto only - readers who name the genre keep it
 
 
 def test_prefix_cut_fiction_only():

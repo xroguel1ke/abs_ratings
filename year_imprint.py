@@ -296,6 +296,9 @@ def year_before3131(yr, hc, ey):
 
 
 
+LONE3253 = 'the imprint: copyright and first edition; the only edition known is a later one'
+
+
 def settle(yr, cur, wd=(), ol=(), hc=(), ey=(), aud=0, omnibus=False, revised=False, asked=True, novelized=False, before=0):
     """The first publication when the imprint can choose between the years the sources name -> (year, why) or None. cur: the years of the editions here (0 = empty), wd / ol / hc: years Wikidata, Open Library
     and Hardcover state, ey: Hardcover's edition years, aud: Audible's release of the recording.
@@ -324,7 +327,7 @@ def settle(yr, cur, wd=(), ol=(), hc=(), ey=(), aud=0, omnibus=False, revised=Fa
     # F1241 ("Merlin's Tour of the Universe", 'Revised and Updated', 2024 everywhere, "first published 1989" in the file): the sources know only the revised edition - its own page names the first one
     if only1840(yr, S := cur | wd | ol | hc | set(c), before) and asked and not wd & cur: return y, 'the imprint: first published and copyright, the sources know later editions'
     # F3253 ("Merian C. Cooper's King Kong": copyright 2005, 'First Edition: October 2005'; 2025 is the only edition Hardcover has, a reissue by another house): the page says it twice, nobody but that one later edition has a year
-    if asked and grade == 'print' and y not in S and not wd | ol and sum(c.values()) == 1 and y <= min(S) - 2 and not yr.get('t') and not yr.get('o') and not any(int(v) < y for q in ('c', 'p', 's', 'b') for v in yr.get(q) or ()): return y, 'the imprint: copyright and first edition; the only edition known is a later one'
+    if asked and grade == 'print' and y not in S and not wd | ol and sum(c.values()) == 1 and y <= min(S) - 2 and not yr.get('t') and not yr.get('o') and not any(int(v) < y for q in ('c', 'p', 's', 'b') for v in yr.get(q) or ()): return y, LONE3253
     if y not in S and not (revised and grade == 'first' and y < min(S)): return None
     # F3131 ('The Wonderful Wizard of Oz': "first published 1899" on a print-on-demand file's page and at Open Library is the year it was registered; out in May 1900): the line alone, without a copyright of the author, the year before the one Wikidata, Hardcover and most of its
     # editions have. More years apart, or where only one of them says otherwise, the page is right ('A Good Marriage' 2010, 'Spinning Silver' 2018, 'The Radium Girls' 2016)

@@ -1243,6 +1243,7 @@ def gate(m, hid, bad, audio=False, strict=True, readers=None):
             v = verdict(data, b)
             if v and v[0] not in CUT2366 and v[0] != 'GREY':  # F1695, F2366: taken, what is too much is cut off; F2368: most of those offered are designed so
                 if v[0] == 'READER' and readers is not None: readers.append(data)
+                if v[0] == 'TECH' and 'Copyrighted Material' in v[1] and not audio: _S.setdefault('tech3275', []).append(data)  # F3275: the right cover with Amazon's line on it: better than a drawn page
                 logging.info(f"   🖼️ '{b['t']}': a cover offered is not taken ({v[1]})"); return True
             r = lettering(data) if strict else None
             if r and nameless(r['x'], b): logging.info(f"   🖼️ '{b['t']}': a cover offered is not taken (the title is not on it)"); return True

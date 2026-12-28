@@ -11166,7 +11166,28 @@ def hc_usage_today():
         if HC_USAGE.get('day') and re.search('budget|daily request limit', str(HC_STATE.get('disabled') or '')): HC_STATE['disabled'] = None  # F2285: a run over midnight (UTC) goes on with the new day
         HC_USAGE.update(day=day, requests=0)
     return HC_USAGE['requests']
-HC_CACHE, HC_PREFETCH = {}, {}  # key -> {'id', 'slug'} (persisted) | book id -> book (bulk refresh of cached books)
+SITE_TOTAL3281 = 1000
+
+
+def site_totals3281(votes):
+    """F3281 ('Rescue Run': Fantasy 67744, Novella 30; 'Fantasy' 94972 for seven different books): in some of Hardcover's cached_tags the count is how often the whole site uses the tag, not this book's readers. votes: [[name, n], ...] or {name: n}. True = one count is
+    1000 or more: the list says nothing, its small numbers neither. Measured on 11,467 entries: the highest honest count is 74 ('Project Hail Mary'), the lowest top count of such a list 7719, nothing between."""
+    ns = votes.values() if isinstance(votes, dict) else [v[1] for v in votes or () if isinstance(v, (list, tuple)) and len(v) > 1]
+    return any(isinstance(n, (int, float)) and n >= SITE_TOTAL3281 for n in ns)
+
+
+class HcCache3281(dict):
+    """F3281: Hardcover's kept records. Every entry comes in here (file, answer, replay), so no reader of 'gva' / 'gv' ever sees the site's totals: both are left out = no votes known."""
+    @staticmethod
+    def real(e):
+        return {k: v for k, v in e.items() if k not in ('gva', 'gv')} if isinstance(e, dict) and (site_totals3281(e.get('gva')) or site_totals3281(e.get('gv'))) else e
+    def __init__(self, *a, **k): super().__init__(); self.update(*a, **k)
+    def __setitem__(self, k, e): super().__setitem__(k, self.real(e))
+    def setdefault(self, k, e=None): return super().setdefault(k, self.real(e))
+    def update(self, *a, **k): super().update({k_: self.real(e) for k_, e in dict(*a, **k).items()})
+
+
+HC_CACHE, HC_PREFETCH = HcCache3281(), {}  # key -> {'id', 'slug'} (persisted) | book id -> book (bulk refresh of cached books)
 HC_DAILY_RESERVE = 25  # stop before the daily limit is used up completely
 HC_BOOK_FIELDS = "id title subtitle slug rating ratings_count compilation cached_featured_series contributions { author { name } } book_mappings(where:{platform_id:{_eq:1}}, limit:8){ external_id }"
 HC_EDITIONS_Q = "editions(where:{release_date:{_is_null:false}}, order_by:{release_date:asc}, limit:60){ release_date }"  # F446
@@ -11670,6 +11691,7 @@ def hc_result(book, source):
     # 1 January: 19,598) but a real day ('The Fork, the Witch, and the Worm' 2018-12-31, 16 editions). A lone early edition is F828's case
     eys_ = sorted(int(e['release_date'][:4]) for e in (book.get('editions') or []) if re.match(r'\d{4}', str((e or {}).get('release_date') or '')))
     votes_ = [(str(t.get('tag') or '').strip(), int(t.get('count') or 0)) for t in ((book.get('cached_tags') or {}).get('Genre') or [])[:15] if isinstance(t, dict)]
+    if site_totals3281(votes_): votes_ = None  # F3281: no votes known; what an earlier answer said stays
     y0_ = book.get('release_year'); y_ = hc_lone_year828(y0_, eys_, book.get('contributions'))
     if y_ != y0_ and is_light_novel(None, votes_, titles=(book.get('title'), book.get('subtitle'))): y_ = y0_  # its lone early edition is the original
     return {'gr_ids': hc_goodreads_ids(book), 'id': book.get('id'), 'slug': book.get('slug'), 'url': f"https://hardcover.app/books/{book.get('slug')}",
