@@ -266,7 +266,7 @@ def test_genre_loop_cleanup():
     c, calls = ctx()
     S.normalize_genres(c, [r, g, o])
     new = [x for x in calls if x[0] == 1][0][3]['genres']
-    assert new == ['Adventure', 'Dark Fantasy', 'Fantasy']  # 'Acción y aventura, Cyberpunk' goes as a whole (foreign part); 'Action & Adventure' = 'Adventure'
+    assert new == ['Adventure', 'Fantasy', 'Dark Fantasy']  # F3174: the main genre before its own; 'Acción y aventura, Cyberpunk' goes as a whole (foreign part); 'Action & Adventure' = 'Adventure'
     assert not [x for x in calls if x[0] == 2]  # a German book keeps German genres
 
 
@@ -276,7 +276,7 @@ def test_genre_loop_keeps_real_genres():
     c, calls = ctx()
     S.normalize_genres(c, [r])
     # 2026-11-15: 'Dragons & Mythical Creatures' / tie-ins are themes (tags), the comma genre stays one genre
-    assert calls[0][3]['genres'] == ['Fairy Tales', 'Fantasy'] and r['_themes'] == {'Dragons', 'Tie-In'}  # audit 2026-11-16: no '&' names
+    assert calls[0][3]['genres'] == ['Fantasy', 'Fairy Tales'] and r['_themes'] == {'Dragons', 'Tie-In'}  # audit 2026-11-16: no '&' names
 
 
 def test_number_shared_titles():

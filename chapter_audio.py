@@ -134,6 +134,37 @@ def finer3136(old, new):
     return [{'id': i, 'start': f(c, 'start'), 'end': f(out[i + 1], 'start') if i + 1 < len(out) else end, 'title': c['title']} for i, c in enumerate(out)]
 
 
+def finer_due3191(data_dir, listed=None, per=10, tries=3):
+    """F3191 (2026-12-28): the books that still have a list of Audible's which F3136 would not write today, from the journal alone: the last chapters written are Audible's and coarser than the marks before them.
+    The nightly check gave them their chapters back only when Audible's list was asked again (30 days): 11 of 20 in 5 - 7 nights, the others in four weeks. chapter_check looks at each once more (finer_back3136).
+    Ten a night, as many as it takes; the journal does not know what the check refuses (locked, changed since, no ASIN), so each write is offered three times at most (cache/chapter_finer.json), those offered least first."""
+    last, undone = {}, set(); path = os.path.join(data_dir, 'cache', 'chapter_finer.json')
+    try:
+        for line in open(os.path.join(data_dir, 'undone.jsonl'), encoding='utf-8', errors='replace'):
+            try: undone.add(json.loads(line).get('id'))
+            except (ValueError, AttributeError): continue
+    except OSError: pass
+    try:
+        with open(os.path.join(data_dir, 'changes.jsonl'), encoding='utf-8', errors='replace') as fh:
+            for line in fh:
+                if '"field": "chapters"' not in line: continue
+                try:
+                    e = json.loads(line)
+                    if e.get('dry_run') or not e.get('key') or f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in undone: continue
+                    last[e['key']] = str(e.get('ts')) if e.get('source') in ('audible_chapters', 'audible_chapters_audio') and finer3136(e.get('old'), e.get('new')) else ''
+                except (ValueError, AttributeError, TypeError, IndexError): continue
+    except OSError: return []
+    try: seen = json.load(open(path, encoding='utf-8')); seen = seen if isinstance(seen, dict) else {}
+    except (OSError, ValueError): seen = {}
+    n = {k: seen[k][1] if (seen.get(k) or [''])[0] == ts else 0 for k, ts in last.items() if ts and (listed is None or k in listed)}
+    out = sorted((k for k in n if n[k] < tries), key=lambda k: n[k])[:per]
+    if out:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + '.tmp', 'w', encoding='utf-8') as fh: json.dump({**{k: v for k, v in seen.items() if k in n}, **{k: [last[k], n[k] + 1] for k in out}}, fh)
+        os.replace(path + '.tmp', path)
+    return out
+
+
 def duplicate_audio(item):
     """F168 (2026-12-02, 'Seventh Realm Part 1' after a folder rename + library scan): ABS listed the SAME audio file (same inode) twice -
     duration and size doubled, the chapters 'ended long before the file', the book went to the chain for a redownload. Returns the

@@ -731,21 +731,23 @@ def rows_follow(A, E, S, st, libs, idx=(), only=None):
 
 def level2832(st):
     """F2832 ('The Boys: Volume 2' only 'Literary Fiction', five of the others 'Fantasy' first): the volumes of one row by one author have the same first genre, as in the book libraries: of those that stand first anywhere the one most volumes have at all (more than half, three at least).
-    A volume that has it moves it to the front, one that shares nothing with any other volume takes the genres most of them have; the rest gets it in front of its own. Only GraphicAudio's productions without an ordinary edition here; judged from every book's own genres, so the result does not depend on the order. -> {key: genres}"""
-    from collections import Counter
-    rows, out = {}, {}
+    A volume that has it moves it to the front, one that shares nothing with any other volume takes the genres most of them have; the rest gets it in front of its own. Only GraphicAudio's productions without an ordinary edition here; judged from every book's own genres, so the result does not depend on the order. -> {key: genres}
+    F3171 ('Impact Winter' #1, #2 'Fantasy' first, #3 only 'Science Fiction'; 'Hitchhiker's Guide (radio plays)' #3 'Classics', #4 'Fantasy'): the dramas of other houses, too, but only a genre EVERY volume has moves to the front; nobody gets one Audible does not give him."""
+    from collections import Counter; from abs_series import umbrella_series692 as umbrella, main_first3174 as main_first
+    rows, out, no = {}, {}, {}
     for k, e in st['books'].items():
-        if e.get('kind') != 'ga' or e.get('work') or not e.get('own_g'): continue
-        s = key(e.get('row') or series_kept(e)[0])
-        for a in makers(e['hit']) if s else (): rows.setdefault((s, a), []).append(k)
-    for _, ks in sorted(rows.items()):
+        if e.get('kind') not in ('ga', 'other') or e.get('work') or not e.get('own_g'): continue
+        r = ([x for x in numbered(e['hit']) if not umbrella(x[0])] or [('', '')])[0] if e['kind'] == 'other' else ('', ''); no[k] = r[1] or e['hit'].get('key'); s = key(r[0] if e['kind'] == 'other' else e.get('row') or series_kept(e)[0])  # F3171: another house has neither row nor key
+        for a in makers(e['hit']) if s else (): rows.setdefault((s, a, e['kind']), []).append(k)
+    for r_, ks in sorted(rows.items()):
         g = {k: st['books'][k]['own_g'] for k in ks}; n = Counter(x[0] for x in g.values()); all_ = Counter(y for x in g.values() for y in set(x)); top = max(n, key=lambda y: (all_[y], n[y], y)); c = all_[top]
-        if len({(st['books'][k]['hit'].get('key')) for k in ks}) < 3 or c < 3 or 2 * c <= len(ks): continue
+        if len({no[k] for k in ks}) < 3 or c < 3 or 2 * c <= len(ks) or r_[2] == 'other' and c < len(ks): continue
         most = [y for y in dict.fromkeys(y for k in sorted(ks) for y in g[k]) if 2 * all_[y] > len(ks) and y != top]
         for k, x in g.items():
             if x[0] == top or k in out: continue
             alone = not any(set(x) & set(o) for q, o in g.items() if q != k)
-            out[k] = [top, *(most if alone else [y for y in x if y != top])][:max(len(x), len(most) + 1 if alone else len(x) + 1)]
+            out[k] = main_first([top, *(most if alone else [y for y in x if y != top])][:max(len(x), len(most) + 1 if alone else len(x) + 1)])  # F3174: 'Epic Fantasy' on all, 'Fantasy' on two of three
+            if out[k] == x: del out[k]
     return out
 
 
@@ -755,7 +757,7 @@ def genres_follow2832(A, E, S, st, libs, only=None):
     for k, e in st['books'].items():
         if only is not None and k not in only: continue  # F3011
         new = want_.get(k); old = e.get('lvl')
-        if new == old or not e.get('w') or e.get('kind') != 'ga' or (A.OVERRIDES.get(k) or {}).get('ignore'): continue
+        if new == old or not e.get('w') or e.get('kind') not in ('ga', 'other') or (A.OVERRIDES.get(k) or {}).get('ignore'): continue
         lib, iid = next(((x, k[len(x) + 1:]) for x in libs if k.startswith(x + '_')), ('', ''))
         if not lib: continue
         v = new or e.get('own_g')
@@ -1279,6 +1281,17 @@ def book_votes3154(A, w):
     ids = set(w.get('ids') or ()); return [v for k, x in A.HC_CACHE.items() if k.split('_')[-1] in ids and isinstance(x, dict) and (v := x.get('gva') or x.get('gv'))]
 
 
+def thin3173(A, S, work, au):
+    """F3173 ('Cherish, Part 2': Fantasy, Young Adult, Dark Fantasy, Paranormal, Fantasy Romance; the e-book came and has only 'Fantasy'): an ordinary edition with ONE genre knows less, no other thing, when Audible files the drama there, too: its genre first, Audible's behind it.
+    Two or more genres of the edition count as they are (F1985: both editions alike)."""
+    ks = [S.genre_key(S.canonical_genre(g) or g) for g in work or [] if isinstance(g, str)]
+    if len(ks) != 1: return work
+    for p in au:
+        own = [g for g in S.rebuild_genres([], ladders(A, p, True), A.GENRE_MAX or 6) or [] if isinstance(g, str)]
+        if ks[0] in map(S.genre_key, own): return [*work, *(g for g in own if S.genre_key(g) != ks[0])]
+    return work
+
+
 def poorer3051(S, own, work):
     """F3051: a drama of another house keeps the genres of its file, but not when its ordinary edition here plainly knows more: they have no main genre in common ('The Last Wish': Adventure, Short Stories; the book also Fantasy, Epic Fantasy, Historical Fantasy), or
     all the file has is a part of the book's ('The Wind in the Willows': only Classics). Then the book's genres count, as for GraphicAudio's productions."""
@@ -1386,7 +1399,12 @@ RE_ADAPTER = re.compile(r"(?i:\b(?:retelling|retold|adapt(?:ed|ation)|dramati[sz
 
 def no_adapter(A, b, one, authors):
     """F2463: who retold or dramatized the book ('In this retelling by Dina Gregory') is not its author, as in the other libraries (F2140). Only beside the author of the book, who has to be named. -> the authors"""
-    ad = {name(m[1]) for m in RE_ADAPTER.finditer(A._plain_text(str(one.get('publisher_summary') or '')))}; return [a for a in authors if name(a) not in ad] or authors
+    t = A._plain_text(str(one.get('publisher_summary') or '')); ad = {name(m[1]) for m in RE_ADAPTER.finditer(t)}
+    # F3170 ('The Sandman: Act II': "adapted and directed by the award-winning audio master Dirk Maggs", Act III: "Dirk Maggs adapts the blockbuster DC graphic novel series written by Neil Gaiman"): words between 'by' and the name, or the name in front.
+    # Only when the text names another of the authors as the writer: 'written by', 'by writer', "NAME's"
+    w = {a: re.escape(a).replace(r'\ ', r'\s+') for a in authors}; wrote = {a for a in authors if re.search(rf"(?i:\b(?:written|created|penned|series|novels?|comics?|books?) by(?: [\w'’-]+){{0,4}}? ){w[a]}\b|\b{w[a]}['’]s\b", t)}
+    does = {a for a in authors if re.search(rf"(?i:\badapted(?: for \w+)?,?(?: and| &) (?:directed|produced|dramati[sz]ed) by )(?:(?!\bby\b)[^.;:!?]){{0,80}}?\b{w[a]}\b|\b{w[a]} (?:adapts|dramati[sz]es)\b", t)}
+    ad |= {name(a) for a in does if wrote - does}; return [a for a in authors if name(a) not in ad] or authors
 
 
 RE_COMIC = re.compile(r"(?i)\bcomics?\b|\bgraphic novels?\b")
@@ -1489,7 +1507,7 @@ def want(A, S, b, hit, w, ys, st, row=''):
     if own_ and w and poorer3051(S, own_, w['genres']): own_ = []
     if own_ and w and not any(S.genre_key(g) == 'sciencefiction' for g in w['genres']) and (g_ := next((g_ for v_ in book_votes3154(A, w) if (g_ := S.fantasy3101(own_, v_))), None)): own_ = g_  # F3154: F3101 for a drama of another house, not before its ordinary edition is rid of Science Fiction (F3101 has its guards there)
     if own_ or not ga and one and not w: put('genres', genres2710(A, S, own_, ladders(A, one)) if one and not w else own_, 'kept + Audible')  # with the ordinary edition here nothing comes to them (F1986)
-    if w: put('genres', w['genres'], lib)
+    if w: put('genres', thin3173(A, S, w['genres'], au) if ga else w['genres'], lib)
     if au and 'genres' not in v:
         g_ = [g for g in S.rebuild_genres([], ladders(A, au[0], ga), A.GENRE_MAX or 6) or [] if isinstance(g, str)]; gk = {S.genre_key(g) for g in g_}
         put('genres', g_ + [g for q in ps[:1] for x in re.split(r'\s*,\s*', q['genre']) if (g := S.canonical_genre(x)) and g != 'Graphic Novel' and not any(S.genre_key(g).rstrip('s') == y.rstrip('s') for y in gk)], 'Audible + publisher')
@@ -1501,6 +1519,7 @@ def want(A, S, b, hit, w, ys, st, row=''):
     if v.get('genres') and S.modern_book((ys.get('book') or {}).get('y')) and (ga or (ys.get('book') or {}).get('sure')):   # F2541 (= F87, the four other libraries): 'Classics' only for a book first published before 2000; Audible files 'Fortress Frontier' (2013) there
         v['genres'] = [g for g in v.get('genres') or [] if S.genre_key(g) != 'classics'] or v.get('genres')
         if not v['genres']: del v['genres']
+    if v.get('genres'): v['genres'] = S.main_first3174(v['genres'])
     if y := shown(ys): put('publishedYear', y, 'years')
     if not ga and len(A._plain_text(A.strip_rating_block(b['text']))) >= 100 and not (one and cut_text2713(A, b, one.get('publisher_summary'))): return v, src  # a full text of its own stays
     if ps: put('description', text(A, ps[0]['text']), 'publisher')
@@ -1676,7 +1695,7 @@ def run(A, E, only_new=False, report=None, only=None):
             if v.get('series'): v['series'] = [{**x, 'name': with_the2910(x['name'], hit, {name(a) for a in b['authors']}, idx)} for x in v['series']]  # F2910
             number2810(st, e, b, hit, v, src); e['years'], e['src'] = y, src
             e.pop('own_g', None)
-            if hit['kind'] == 'ga' and not w and v.get('genres') and src.get('genres') != 'no genre':  # F2832: its own ones are kept, the row's are written
+            if hit['kind'] in ('ga', 'other') and not w and v.get('genres') and src.get('genres') != 'no genre':  # F2832, F3171: its own ones are kept, the row's are written
                 e['own_g'] = list(v['genres'])
                 if e.get('lvl'): v['genres'] = list(e['lvl'])
             if src.get('genres') == 'no genre' and not v['genres'] and hit['kind'] != 'none':  # F2738: an empty list only when Hardcover has none either; no answer: what stands there stays, and it is asked in the next run
@@ -1694,6 +1713,8 @@ def run(A, E, only_new=False, report=None, only=None):
                     if A.normalize_desc(t) != A.normalize_desc(m.get('description') or '') and not A.undone_before(k, 'description', t): new['description'] = t
             if first: BR.RUN.added.setdefault(k, now)  # its first look counts like an import: the brake is for later waves
             done = {}
+            if v.get('genres') and 'genres' not in new and 'lock_genres' not in locks and 'genres' not in (A.MANUAL_FIELDS.get(k) or {}) and not mine(b, m, 'genres', e['w'], A) and S.main_first3174(m.get('genres') or []) != (m.get('genres') or []) \
+                    and A.listing_value('genres', m.get('genres')) == A.listing_value('genres', v['genres']) and list(v['genres']) != list(m.get('genres') or []): new['genres'] = v['genres']  # F3174: only the order
             if new and A.abs_update(i['id'], k, b['title'], new, m, SRC, written=done) and done: n['changed'] += 1
             if 'title' not in new or 'title' in done or A.DRY_RUN: e['spelt'] = 1  # F2813: looked at once; what could not be written is tried again
             for f in done: e['w'][f] = A.listing_value(f, done[f]) if f != 'description' else A.normalize_desc(A.strip_rating_block(done[f] or ''))

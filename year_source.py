@@ -186,8 +186,9 @@ def _facts809(works, ids):
     val = lambda c: ((c.get('mainsnak') or {}).get('datavalue') or {}).get('value')
     with _CLOCK:  # save() walks through these dicts
         for w in works:
-            if w.get('q') not in ids or 'lb' in w: continue
-            x = d['entities'].get(w['q']) or {}
+            if w.get('q') not in ids or 'lb' in w and 'na' in w: continue
+            x = d['entities'].get(w['q']) or {}; w['na'] = len({val(c).get('id') for c in (x.get('claims') or {}).get('P50') or [] if isinstance(val(c), dict)})  # F3172
+            if 'lb' in w: continue
             y_, ser = desc_facts809(((x.get('descriptions') or {}).get('en') or {}).get('value'))
             if ser or {val(c).get('id') for c in (x.get('claims') or {}).get('P31') or [] if isinstance(val(c), dict)} & NOT_BOOK: w['x'] = 1
             w['dy'] = y_
@@ -195,10 +196,16 @@ def _facts809(works, ids):
     return True
 
 
+def coauthors3172(e):
+    """F3172: several authors, and Wikidata knows works of this title from different years: one of them may be another work by one of the authors."""
+    ws = [w for w in e.get('wd') or [] if isinstance(w, dict) and not w.get('x')]
+    return len((str(e.get('sig') or '').split(' | ') + [''])[1].split()) > 1 and len({min(ys) for w in ws if (ys := w.get('y') or w.get('s'))}) > 1
+
+
 def wd_backfill809(max_calls=6):
     """Descriptions for the cached candidates from before F809 (50 entries per request, a few requests per run)."""
     if not ENABLED or SIMULATED: return 0
-    with _CLOCK: works = [w for e in CACHE.values() if isinstance(e, dict) and isinstance(e.get('wd'), list) for w in e['wd'] if isinstance(w, dict) and w.get('q') and 'lb' not in w]
+    with _CLOCK: works = [w for e in CACHE.values() if isinstance(e, dict) and isinstance(e.get('wd'), list) for w in e['wd'] if isinstance(w, dict) and w.get('q') and ('lb' not in w or 'na' not in w and coauthors3172(e))]
     todo = sorted({w['q'] for w in works}); n = 0
     for i in range(0, min(len(todo), 50 * max_calls), 50):
         if not _facts809(works, todo[i:i + 50]): break
@@ -528,7 +535,25 @@ def lookup(key, titles, authors, want_ol=False, live=True):
     """_lookup840 without the entries that cannot be this volume: a later volume ('Mushoku Tensei, Vol. 5', 'The Great Cleric: Volume 3') was asked with
     the cut title too, and an entry whose labels are not known yet (F809 fetches them later) is then the series' first book, not this one."""
     e, got = _lookup840(key, titles, authors, want_ol, live)
-    return vol840(e), got
+    return vol840(own_work3172(e)), got
+
+
+def own_work3172(e):
+    """The entry without another work by one of the authors - a copy, the cache keeps the full answer."""
+    # F3172 ('The Road to Dune', Frank Herbert, Brian Herbert, Kevin J. Anderson, 2005: Wikidata also has Frank Herbert's short story of 1985 of this name, and the earliest year won): beside an entry of this title with several authors one with a
+    # single author is another work. Alone it stays, Wikidata often names only the first author
+    if coauthors3172(e) and any(isinstance(w, dict) and w.get('l') and not w.get('x') and (w.get('na') or 0) > 1 and (w.get('y') or w.get('s')) for w in e['wd']): e = dict(e, wd=[w for w in e['wd'] if not isinstance(w, dict) or w.get('na') != 1])
+    return e
+
+
+def moved3172(key, cur, eds=None):
+    """F3172: the year that stands there (cur) is only that of the entry own_work3172 leaves out -> the right work's year, else None. Hardcover's clear main year (eds, main840) is cur: it stays, Wikidata may know only the first author of the right entry."""
+    if str(main840(eds)[0]) == str(cur or ''): return None
+    with _CLOCK: e = dict(CACHE.get(key) or {})
+    o = own_work3172(e)
+    if len(o.get('wd') or ()) == len(e.get('wd') or ()) or not (y := wd_year(o['wd'])[0]): return None
+    out_ = [w for w in e['wd'] if w not in o['wd']]; ys = {str(v) for w in out_ for v in (*(w.get('y') or ()), *(w.get('s') or ()))} - {str(v) for w in o['wd'] if isinstance(w, dict) for v in (*(w.get('y') or ()), *(w.get('s') or ()))}
+    return y if str(cur or '') in ys and str(y) != str(cur) else None
 
 
 def vol840(e):
@@ -600,7 +625,7 @@ def author_lang723(name, live=True):
 
 
 def cached(key):
-    with _CLOCK: return dict(CACHE.get(key) or {})
+    with _CLOCK: return own_work3172(dict(CACHE.get(key) or {}))
 
 
 # F847 (2026-12-22: 67 e-books whose year does not lie between their neighbour volumes - Murder on the Orient Express 2011, Harry Potter 1 2017,

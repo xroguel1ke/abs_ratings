@@ -1136,6 +1136,8 @@ def chapter_auto_keys(s, listing=None):
     keys += [k for k, _ in deep_ if not ((old_p := (ipaths.get(k) or [None])[0]) and listed[k].get('path') and old_p != listed[k].get('path'))]
     try: keys += __import__('text_chapters').pending(CONFIG_DIR, listed.items())  # F1150: chapter marks the chain found with the text of the e-book
     except Exception: _loop_error('Chapters from the text')
+    try: keys += __import__('chapter_audio').finer_due3191(CONFIG_DIR, listed)  # F3191
+    except Exception: _loop_error('Finer chapters')
     keys += [k for _, k in sorted(roll_)[:roll_max_]]  # F714: never-compared (missing list) first, then the oldest lists
     return list(dict.fromkeys(keys))
 

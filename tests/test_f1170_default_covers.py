@@ -75,7 +75,7 @@ def test_f1170_waiting_ebook_and_new_ebook(ebook):
 
 def test_f1170_no_second_read_from_the_array(ebook):
     W = ebook; W['cov']['e'] = jpg(readerworks()); W['it']['media']['coverPath'] = '/data/ebooks/x/cover.jpg'; now = int(time.time()); st = {'e': {'t': 1, 'cv': [now - 86400, 2], 'cp': 1}}
-    assert E.again1030([(EB, W['it'])], st) == 0 and st['e']['cp'] == 2 and st['e']['cv'][1] == 2
+    assert E.again1030([(EB, W['it'])], st) == 0 and st['e']['cp'] == E.CP3190 and st['e']['cv'][1] == 2
     st['e'].pop('cp'); assert E.again1030([(EB, W['it'])], st) == 1 and E.cover_due765(st['e'])      # never looked at: once
 
 

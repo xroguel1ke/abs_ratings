@@ -1121,6 +1121,24 @@ def reads_for1585(A, key, cur, narrators):
                if k != key and isinstance(r, dict) and r.get('status') == 'ok' and (p := ((r.get('compare') or {}).get('Verlag') or ['', ''])[1:2]) and (p := p[0]))
 
 
+def own_press3175(p, authors):
+    """F3175 ('Kingdom Come', 'Warsinger', 'Spear of Destiny': Audible's publisher 'James Baldwin', the author and publisher of the row is James Osiris Baldwin): the author publishes himself, only a middle name is missing or too much -> his name as the author stands here, else ''."""
+    t = lambda x: [w.strip('.').lower() for w in str(x or '').split()]; a = t(p)
+    r = [str(x) for x in authors or () if (b := t(x)) != a and len(a) > 1 and len(b) > 1 and (a[0], a[-1]) == (b[0], b[-1]) and (set(a) <= set(b) or set(b) <= set(a))]
+    return r[0] if len(r) == 1 and str(p).strip() not in map(str, authors or ()) else ''
+
+
+def own_presses3175(A, E, books, dry, st, only=None):
+    """F3175 over the listing."""
+    Q = __import__('abs_series')
+    for l_, it in books:
+        m = (it.get('media') or {}).get('metadata') or {}; was = str(m.get('publisher') or '').strip(); k = f"{l_}_{it['id']}"
+        if not was or only is not None and it['id'] not in only or not (p := own_press3175(was, E.author_list732(m.get('authorName')))) or A.yours981(k, 'publisher', was) or held_(A, Q, k, it, 'publisher'): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']
+        if str(em.get('publisher') or '').strip() != was or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or A.undone_before(k, 'publisher', p): continue
+        if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publisher': p}, em, 'own_press3175'): m['publisher'] = p; st['own_press3175'] = st.get('own_press3175', 0) + 1; logging.info(f"   📚 '{em.get('title')}': publisher '{was}' -> '{p}' (the author himself)")
+
+
 def audible_publisher1585(A, key, cur, pub, authors=(), lang=None, narrators=(), moved=False, tag=False):
     """F1585 (2026-12-25, 'Antimatter Blues' with 'Doss About Publishing', 'The Final Empire' with 'Gollancz' from the file's tags): the publisher Audible names for the book's own verified recording, in this library's
     spelling, or '' = what stands there stays. Only a value that is wrong for a recording goes: a print house or the author's own name for the audio house that made it (the author's name also for his company:
@@ -1133,7 +1151,7 @@ def audible_publisher1585(A, key, cur, pub, authors=(), lang=None, narrators=(),
     say = lambda p: apply_spellings790({'publisher': p}, A.spell_map790(), audio=True)['publisher'] if p else ''
     tidy = lambda p: re.sub(r'\s+', ' ', A.html_lib.unescape(str(p or ''))).strip()
     ours, cur, pub = bool(RE_AUDIO1585.search(tidy(cur))), say(tidy(cur)), say(tidy(pub)); theirs = bool(RE_AUDIO1585.search(pub)); by = {sk(a) for a in authors or ()}
-    if not cur or not pub or sk(cur) == sk(pub) or A.placeholder_publisher(pub) or A.PRINT_PLACEHOLDER_PUB_RE.search(pub) or A.PUB_FORMAT_TAG_RE.search(pub) or sk(pub) in by: return ''
+    if not cur or not pub or sk(cur) == sk(pub) or A.placeholder_publisher(pub) or A.PRINT_PLACEHOLDER_PUB_RE.search(pub) or A.PUB_FORMAT_TAG_RE.search(pub) or sk(pub) in by or own_press3175(pub, [cur]): return ''  # F3175: the author's own name in two lengths
     if (A.map_language(str(lang or '')) or '').lower() in ('english', '') and A.FOREIGN_EDITION_NEW_RE.search(pub): return ''  # F624: 'Editorial Planeta' on an English recording
     parts = lambda p: {core1585(x) for x in re.split(r'\s*[,;/]\s*|\s+and\s+', p) if x} - {''}
     if (ours or not theirs) and (core1585(cur) == core1585(pub) or core1585(cur) in parts(pub) or core1585(pub) in parts(cur)): return ''  # 'Simon & Schuster' -> 'Simon & Schuster Audio' says more
@@ -1570,6 +1588,8 @@ def publishers(A, E, ebooks, audio, dry, st, only=None):
     from collections import Counter
     try: two_houses2891(A, E, [*ebooks, *audio], dry, st, only)
     except Exception as e: logging.warning(f"   📚 Two houses in one field: failed ({type(e).__name__}: {e})")
+    try: own_presses3175(A, E, [*ebooks, *audio], dry, st, only)
+    except Exception as e: logging.warning(f"   📚 The author's own name as publisher: failed ({type(e).__name__}: {e})")
     try: page_names2530(A, E, ebooks, dry, st, only)
     except Exception as e: logging.warning(f"   📕 Publishers and ISBNs from the copyright pages: failed ({type(e).__name__}: {e})")
     Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; sk = Q.spell_key790; now = time.time()

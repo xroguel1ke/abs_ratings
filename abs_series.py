@@ -3069,9 +3069,18 @@ def only_forms1460(genres):
     return any(genre_key(x) in FORMS1460 for x in g) and all(genre_key(x) in FORMS1460 | PLACES1245 for x in g)
 
 
+def main_first3174(genres):
+    """F3174 ('Hunting Party': Space Opera, Science Fiction, Adventure; 'Malice': Adventure, Epic Fantasy, Fantasy, the alphabet of a file's tags): Fantasy / Science Fiction stands in front of its own sub-genres. Nothing comes, nothing goes, the rest keeps its order."""
+    g = list(genres or []); ks = [genre_key(x) if isinstance(x, str) else '' for x in g]
+    for big, subs in (('fantasy', FANTASY_SUBGENRES), ('sciencefiction', SF_SUBGENRES)):
+        i = ks.index(big) if big in ks else 0; j = next((n for n, k in enumerate(ks[:i]) if k in subs), None)
+        if j is not None: g.insert(j, g.pop(i)); ks.insert(j, ks.pop(i))
+    return g if g != list(genres or []) else genres
+
+
 def places_last1245(genres):
     """F1245 ('Great Britain', 'Historical Fiction'): the first genre says what kind of book it is, a place stands behind the others. Only when one is in front: nothing else changes its order."""
-    g = list(genres or []); p = [x for x in g if only_places1245([x])]
+    genres = main_first3174(genres); g = list(genres or []); p = [x for x in g if only_places1245([x])]
     return [x for x in g if x not in p] + p if p and g[0] in p and len(p) < len(g) else genres
 
 
@@ -5514,7 +5523,7 @@ def normalize_genres(ctx, records, only=None):
                 keep_ = set(sorted(out, key=lambda g: (cls_(g) if isinstance(g, str) else 1, 0 if isinstance(g, str) and genre_key(g) in aud_g else 1,
                                                        -cnt_all.get(genre_key(g) if isinstance(g, str) else '', 0)))[:gmax])
                 out = [g for g in out if g in keep_]  # the book's own order
-        out = GO.tidy(out, GO.names_of(r) if not (ctx.get('library_nf') and ctx['library_nf'](r.get('lib'))) else (), votes_.get(f"{r['lib']}_{r['id']}"), gmax, heads_.get(hkey_(next((s_.get('name') if isinstance(s_, dict) else s_ for s_ in r.get('series') or ()), ''))))  # F2457, F2458, F2647
+        out = GO.tidy(main_first3174(out), GO.names_of(r) if not (ctx.get('library_nf') and ctx['library_nf'](r.get('lib'))) else (), votes_.get(f"{r['lib']}_{r['id']}"), gmax, heads_.get(hkey_(next((s_.get('name') if isinstance(s_, dict) else s_ for s_ in r.get('series') or ()), ''))))  # F2457, F2458, F2647
         props.append((r, places_last1245(out)))
     if gmax:
         # rarity on the RESULT (a genre left on one book after the cap goes now, not one run later - stable in one run)

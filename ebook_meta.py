@@ -7854,6 +7854,10 @@ def year_pair_pass877(books, dry, st):
                     plan.pop(r[0], None)
                     if str(r[4]) != str(y_): plan[r[0]] = (str(y_), "the book's year; the one before is the serial's")
     except Exception as e: logging.warning(f"   📅 Years of serials not checked ({type(e).__name__}: {e})")
+    try:  # F3172 ('The Road to Dune'): the year of another work of one of the authors, taken over by an earlier run: the note about it goes, too
+        for r in rows:
+            if A.YS.moved3172(r[0], r[4]) and (y_ := A.YS.moved3172(r[0], r[4], e_ := ev960(r[0]))) and not e_['own'] and not e_['veto'](y_): new.pop(r[0], None); plan[r[0]] = (str(y_), "the year before is that of another work by one of the authors")
+    except Exception as e: logging.warning(f"   📅 Years of another work of one of the authors not checked ({type(e).__name__}: {e})")
     try:  # F1404: an e-book's year after its recording's: the audiobook's, when that one is possible
         yr_ = {r[0]: str(r[4] or '') for r in as_(plan)}
         for r in rows:
@@ -10686,22 +10690,25 @@ def cover_due765(s_):
     return bool(cv and cv[1] and time.time() - cv[0] >= CV_DAYS765[min(cv[1], len(CV_DAYS765)) - 1] * 86400)
 
 
+CP3190 = 3  # F3190 ('Street Magic', 2026-12-28: searched at 01:06, calibre's style 'Blocks' known since 06:55, next search in a week): the number of the rules for placeholders; raised with each new one, every waiting cover is looked at once more
+
+
 def again1030(all_, state, faulty=(), cap=1500):
     """F1030: an e-book cover searched for its format ('cut off') waits up to 90 days, and nobody looks at the picture meanwhile - calibre's placeholder
-    (590 x 750) is one of them. Each waiting cover is looked at once ('cp': 2 since F1170), a placeholder is due at once."""
+    (590 x 750) is one of them. Each waiting cover is looked at once ('cp': CP3190), a placeholder is due at once."""
     n = 0; t0 = time.monotonic()
     for l_, i_ in all_:
         s_ = state.get(i_['id']) or {}; cv = s_.get('cv')
-        if cv and cv[1] and s_.get('cp') != 2 and not shown_cover857(i_.get('media')) and volume_of1174(l_, i_): s_.update(cp=2, cv=[0, 1]); continue  # F1174: the volume counts now: once at once
-        if not cv or not cv[1] or s_.get('cp') == 2 or cover_due765(s_) or f"{l_}_{i_['id']}" in faulty or not shown_cover857(i_.get('media')): continue
+        if cv and cv[1] and s_.get('cp') not in (2, CP3190) and not shown_cover857(i_.get('media')) and volume_of1174(l_, i_): s_.update(cp=CP3190, cv=[0, 1]); continue  # F1174: the volume counts now: once at once
+        if not cv or not cv[1] or s_.get('cp') == CP3190 or cover_due765(s_) or f"{l_}_{i_['id']}" in faulty or not shown_cover857(i_.get('media')): continue
         if {'lock_all', 'lock_cover'} & __import__('abs_series').expand_locks(A.item_tags(i_)): continue
-        if s_.get('cp') and not str(i_['media'].get('coverPath')).startswith('/metadata/'): s_['cp'] = 2; continue  # in the book's folder: looked at before, no second read from the array
+        if s_.get('cp') and not str(i_['media'].get('coverPath')).startswith('/metadata/'): s_['cp'] = CP3190; continue  # in the book's folder: looked at before, no second read from the array
         if n >= cap or time.monotonic() - t0 > WAIT_SECS1174: break  # once for the stock (1,383 on 2026-12-23), then only what waits newly
         n += 1
         try: r = A.abs_session.get(f"{A.ABS_URL}/api/items/{i_['id']}/cover", params={'raw': 1}, timeout=60)
         except Exception: continue
         if r.status_code != 200: continue
-        s_['cp'] = 2
+        s_['cp'] = CP3190
         if cover_bad750(r.content) in PLACEHOLDER1170 or photo1172(r.content): s_['cv'] = [0, 1]  # time 0: cover_step742 counts its tries from the start
     if n > 20: logging.info(f"   📕 {n} waiting e-book covers looked at once more ({time.monotonic() - t0:.0f} s)")
     return n
@@ -13442,7 +13449,7 @@ def genre_pass985(books, dry, st):
             if got: keep_ = [g for g in new if S.genre_key(g) not in gk_(got)]; new = [*(got[:max(1, A.GENRE_MAX - len(keep_))] if A.GENRE_MAX else got), *keep_]; why = w_
         if A.library_fiction756(lid):  # F2457, F2458: with the votes of its audiobook - both of a pair in the same order
             votes_ = A.votes1167() if votes_ is None else votes_; tv_ = votes_.get(f"{tw[0]}_{tw[1]['id']}") if tw else votes_.get(key)
-            new = S.GO.tidy(new, [] if 'sciencefiction' in A.user_dropped(key, 'genres') else [m.get('title'), *(n for n, _ in A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)))], tv_, A.GENRE_MAX or 6, heads_.get(series_key732(main2647(m, lid))))  # F2647
+            new = S.GO.tidy(S.main_first3174(new), [] if 'sciencefiction' in A.user_dropped(key, 'genres') else [m.get('title'), *(n for n, _ in A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)))], tv_, A.GENRE_MAX or 6, heads_.get(series_key732(main2647(m, lid))))  # F2647
         new = S.places_last1245(new)
         if not new or new == cur or 'genres' in (A.MANUAL_FIELDS.get(key) or {}) or cur and A.yours981(key, 'genres', cur): continue
         f_ = full(it['id']); em = f_['media']['metadata']; tags = S.expand_locks({t.strip() for t in f_['media'].get('tags') or [] if isinstance(t, str)})
