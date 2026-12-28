@@ -5204,6 +5204,8 @@ RE_MARKET_EDITION643 = re.compile(r"(?i)\s*[(\[]\s*(?:german|deutsche|english|da
 
 # F2242 ('Firstborn (abridged)', 'Meant to Be (Various)' from Audible and Hardcover): what stands in brackets behind a name about the edition, the reading or "several authors" is no part of it - one series was two. Only these words, at the end:
 # 'Harry Potter (Full-Cast Editions)', '(Narrated by Stephen Fry)', 'Night Angel (Deutsch)', 'The Wandering Inn (Web)', '(Graceffa)', '(Zahn)' and every reading order tell two series apart and stay
+# F3155 ('Arabian Nights - An Audible Original Drama Series'): what the shop calls the production, behind a dash or a colon. NOT in brackets: 'Harry Potter (Full-Cast Editions)', "Hitchhiker's Guide (radio plays)" tell two rows apart
+RE_PRODUCTION3155 = re.compile(r'(?i)(?<=\w)\s*(?:\s[-–—]|:)\s+(?:an?\s+)?(?:audible\s+originals?(?:\s+(?:audio\s+)?(?:drama|series|podcast))*|original\s+audio\s+drama(?:\s+series)?)$')
 RE_REMARK2242 = re.compile(r'(?i)(?<=[\w)\]!?.’])[\s,;:–-]*[(\[]\s*(?:abridged|ge(?:kü|kue)rzt(?:e (?:ausgabe|fassung|lesung))?|various(?: authors?)?|diverse(?: autoren)?|verschiedene(?: autoren)?|(?:kindle|audible|audio(?:book)?|e-?book|paperback|hardcover|international|uk|us|'
                            r'(?:german|english|french|spanish|italian|dutch|danish|swedish|norwegian|polish|portuguese|brazilian|finnish|czech|japanese|russian|turkish|hungarian|greek)(?: language)?|deutsche|englische)[ -]?(?:edition|editon|ausgabe|version)s?)\s*[)\]]\s*$'
                            r'|(?<=[\w!?.])\s*(?:[-–:,|]\s*|[(\[])(?:das\s+)?h(?:ö|oe)rb(?:uch|(?:ü|ue)cher)\s*[)\]]?\s*$')  # F2449: 'Bibi und Tina - Hörbuch', 'Skogland - Das Hörbuch' (not 'Hörspiel': plays are another row)

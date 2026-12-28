@@ -5175,7 +5175,7 @@ def clean_series818(name, titles=()):
     Mystery', 'A Jack Ryan Novel (chronological order)', 'Last Kingdom (formerly Saxon Tales)', '86--EIGHTY-SIX'. 'The Stormheart Series' ->
     'Stormheart', but 'The House Witch' when a book is called that. Editions ('Harry Potter (Full-Cast Editions)') and umbrellas stay."""
     n = str(name or '').strip()
-    n = __import__('abs_series').RE_REMARK2242.sub('', n)  # F2242
+    n = __import__('abs_series').RE_PRODUCTION3155.sub('', __import__('abs_series').RE_REMARK2242.sub('', n))  # F2242, F3155
     if not n or re.search(r'[(\[][^()\[\]]*(?:cast|narrated|gesprochen|gelesen|dramati|abridged|edition)', n, re.I): return n
     x = re.sub(r'(?i)\s*\(formerly [^()]*\)$', '', RE_ORDER818.sub('', n)).strip()
     # F1913: 'The Immortal Dracula series'; 'Zombie Road Book Series' - two words before 'Book' ('Big Book Series' is a name)
@@ -7548,7 +7548,7 @@ def asked1230(iid, key):
 
 def imprint_plan1107(books, kept, content):
     """F1107: the years the imprints decide (year_imprint.settle) -> {key: {'y', 't', 'e': the e-book's key, 'why'}}, for the e-book and its audiobook together. books = the listings, kept = the state of the
-    last run, content = ebook_content.json's books. Only stored answers. Nothing of a book with a wrong or unclear text, a collection, an own year (yours, a lock, the original's F851, undone) at either edition,
+    last run, content = ebook_content.json's books. Only stored answers; F3131 alone may ask Wikidata, within the budget. Nothing of a book with a wrong or unclear text, a collection, an own year (yours, a lock, the original's F851, undone) at either edition,
     or two e-books that say different things. A year this rule wrote is no witness for itself: the one it replaced counts ('bad', else the journal's old value). While a changed file waits
     to be read its decision stays. F1230: {'y': '', 'open': year, 'top': year} = a year only the imprint had, and the sources say otherwise by now; no source writes a year after 'top'."""
     import year_imprint as YI; from abs_series import expand_locks
@@ -7601,7 +7601,8 @@ def imprint_plan1107(books, kept, content):
         ey_ = max((x['ey'] for x in E_), key=len)
         if YI.year_before3131(c['yr'], yr_('hc'), ey_) and not any('wd' in x['q'] for x in E_) and (au3_ := author_list732(m.get('authorName'))):
             # F3131: Wikidata's answer lay with the audiobook of Oz, which went to the dramas: the e-book alone had one witness too few. Another book's answer for the same title and author counts (shared815), else it is asked for within the budget
-            q3_ = A.YS.vol840(A.YS.lookup(k, [m.get('title')], au3_, want_ol=True, live=A.YS.budget_left() > 0 and not A.DRY_RUN)[0]); E_[0].update(asked='wd' in q3_, q=q3_, wd=A.YS.wd_year(q3_.get('wd'))[0], ol=(q3_.get('ol') or {}).get('y'))
+            q3_ = A.YS.vol840(A.YS.lookup(k, [m.get('title')], au3_, want_ol=True, live=A.YS.budget_left() > 0 and not A.DRY_RUN)[0]); 
+            if 'wd' in q3_: E_[0].update(asked=True, q=q3_, wd=A.YS.wd_year(q3_['wd'])[0], ol=(q3_.get('ol') or {}).get('y') or E_[0]['ol'])  # no answer: what is stored stays
         r = YI.settle(c['yr'], [int(x['cur']) if re.fullmatch(r'\d{4}', x['cur'] or '') else 0 for x in E_], yr_('wd'), yr_('ol'), yr_('hc'), ey_, min(yr_('aud'), default=0),
                       any(RE_OMNI759.search(str(x['m'].get('title') or '')) or '/' in str(x['m'].get('title') or '') for x in E_) or any(re.search(r'\d\s*[-–&,]\s*\d', q) for q in num), any(x['rev'] for x in E_),
                       asked=any(x['asked'] for x in E_), novelized=any(YI.RE_NOVELIZED1270.search(str(x['m'].get('description') or '')) for x in E_), before=max((y for s, q in volume(m) for p, y in row1840.get(s, ()) if p < q), default=0))

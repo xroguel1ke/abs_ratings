@@ -118,12 +118,12 @@ def finer3136(old, new):
     Only a division that follows the book counts: ALL of Audible's story chapters (three or more) start at a mark of the book (4 s), the book has more marks, Audible's longest chapter has 90 minutes or more ('Small Steps': tracks of five minutes in chapters of 17 help nobody) and one and a half times the book's, and the marks are not cut evenly (file parts, tracks of a
     CD: 'Cleopatra' 01 - 12 of 75 min each). Audible's single chapter is no division at all: it never takes the place of two or more marks that are not cut evenly."""
     f = lambda c, k: float(c.get(k) or 0); o = [c for c in old or [] if isinstance(c, dict)]; n = [c for c in new or [] if isinstance(c, dict)]
-    if len(o) < 2 or not n or tracks3136(o): return None
+    if len(o) < 2 or not n: return None
     real = [c for c in n if not RE_EXTRA3136.search(str(c.get('title') or ''))]; ol = [f(c, 'end') - f(c, 'start') for c in o]; nl = [f(c, 'end') - f(c, 'start') for c in real]
     if min(ol) < 0 or any(f(b, 'start') < f(a, 'start') for a, b in zip(o, o[1:])) or abs(f(o[-1], 'end') - f(n[-1], 'end')) > 30: return None  # broken, or the marks of another file
     inner = ol[:-1]; mean = sum(inner) / len(inner); cv = (sum((x - mean) ** 2 for x in inner) / len(inner)) ** 0.5 / mean if mean else 0
     if len(real) <= 1: return old if len(o) >= 3 and cv >= 0.15 and max(nl, default=0) > 1.5 * max(ol) else None
-    if len(real) < 3 or len(o) <= len(n) or cv < 0.3 or max(nl) < max(5400, 1.5 * max(ol)) or not all(min(abs(f(c, 'start') - f(q, 'start')) for q in o) <= 4 for c in real[1:]): return None
+    if tracks3136(o) or len(real) < 3 or len(o) <= len(n) or cv < 0.3 or max(nl) < max(5400, 1.5 * max(ol)) or not all(min(abs(f(c, 'start') - f(q, 'start')) for q in o) <= 4 for c in real[1:]): return None
     out = [dict(c) for c in n]; times = [f(c, 'start') for c in n]; k = {}
     for q in o:
         s = f(q, 'start')
