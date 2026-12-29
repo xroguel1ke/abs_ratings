@@ -11700,7 +11700,7 @@ def hc_result(book, source):
     return {'gr_ids': hc_goodreads_ids(book), 'id': book.get('id'), 'slug': book.get('slug'), 'url': f"https://hardcover.app/books/{book.get('slug')}",
             'val': book.get('rating'), 'count': int(book.get('ratings_count') or 0), 'source': source, 'title': book.get('title'),
             'authors': [a for a in hc_authors(book) if a], 'contributions': book.get('contributions') or [], 'year': y_, **({'year_raw': y0_} if y_ != y0_ else {}),
-            'compilation': bool(book.get('compilation')),  # F1597
+            'compilation': bool(book.get('compilation')), **({'cat': book['book_category_id']} if book.get('book_category_id') else {}),  # F1597, F3327
             'edition_days': sorted({int(e['release_date'][:4]) for e in (book.get('editions') or []) if re.match(r'\d{4}-(?!01-01)\d\d-\d\d', str((e or {}).get('release_date') or ''))}),  # F1596: 1 January = only a year
             'subtitle': str(book.get('subtitle') or '').strip(),  # F666: a cross-checked Hardcover subtitle backs / fills a new book's subtitle
             'edition_years': eys_,
@@ -11834,6 +11834,7 @@ def volumes2211(f, name=None, seq=None, least=3):
 def note849(books):
     """The title ('t') and the series position ('sp') of every book of a bulk answer into the cache entries: the check over the stock asks nothing."""
     if DRY_RUN: return
+    kind_ = __import__('comic_records').kind
     for e in list(HC_CACHE.values()):
         b = books.get(e.get('id')) if isinstance(e, dict) and not e.get('ro') else None  # F1095 'ro': a match for the rating only
         if not b or not b.get('title'): continue
@@ -11842,6 +11843,9 @@ def note849(books):
         else: e.pop('sp', None)
         if n_ := main_volumes2211(b): e['sn'] = n_  # F2211
         else: e.pop('sn', None)
+        if 'contributions' in b:  # F3327: what the record says of itself, for the check over the stock
+            if w_ := kind_(b): e['cg'], e['cd'] = w_, str(b.get('description') or '')[:900]  # its text: to know it again in ours
+            else: e.pop('cg', None); e.pop('cd', None)
 
 
 def hc_title849(e):
@@ -11939,6 +11943,13 @@ def part1151(hc, titles, series=(), subtitle=None, path=None, lang=None):
         for n, x in pairs:
             if x != q or len(n) < 3: continue
             if (n, q) in place or n in head and not (half and n in mine): return ''
+    # F3330 ('La Belle Sauvage' = 'La Belle Sauvage: The Book of Dust Volume One'): behind our whole title stands the name of the record's own row (or of ours) with exactly its number there: the number counts the row, the book is the whole one.
+    # Review: the row has to be proven, else 'The Lord of the Rings: The Two Towers, Volume 2' is the whole 'Lord of the Rings'
+    for m in ms:
+        if str(m[1] or 'part').lower() not in ('volume', 'vol', 'band', 'bd') or re.search(r'(?i)\b(?:of|von)\b|/', m[0]) or fold849(ht[m.end():]): continue
+        for t in [*(titles or []), folder]:
+            row_ = re.match(rf"(?i){re.escape(html_lib.unescape(str(t or '')).strip())}\s*[:(\[–—-]\s*(.+?)[\s,:;(\[–—-]*$", ht[:m.start()]) if len(str(t or '')) >= 4 else None
+            if row_ and fold849(row_[1]) not in whole and (fold849(row_[1]), _num1151(m[2] or m[3])) in place | set(pairs): return ''
     m = ms[-1]; rest = fold849(ht[:ms[0].start()] + ' ' + ht[m.end():])
     if lang not in (None, '', 'English') and not any(len(t) >= 4 and t in rest for t in mine): return ''
     return f"'{ht}' is only {m[0].strip()} of a work, this is another product (no such number in our title, subtitle or folder)"
@@ -11960,7 +11971,7 @@ def same_wrong849(wrong, book):
     return h is not None and (not h or not book.get('title') or fold849(book['title']) == h)
 
 
-def remember849(key, title, hid, slug, why, desc=None, series=(), hc_title=None):
+def remember849(key, title, hid, slug, why, desc=None, series=(), hc_title=None, years=()):
     """Keeps the wrong id; 'open' = what it wrote still has to go (ebook_meta.reset849). An id known from before that stood in the cache again (a
     manual link taken back, a run stopped before the cache was saved, another title) is opened again."""
     if DRY_RUN or not key: return
@@ -11968,6 +11979,7 @@ def remember849(key, title, hid, slug, why, desc=None, series=(), hc_title=None)
     r = {'t': fold849(title), 'why': why, 'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'slug': slug or old.get('slug'), 'open': 1}
     if n_ := nums849(series): r['n'] = n_
     if hc_title: r['h'] = fold849(hc_title)
+    if ys_ := sorted({str(y) for y in years or () if y}) or old.get('ys'): r['ys'] = ys_  # F3332
     if desc and len(d_ := fold849(_plain_text(desc))) >= 60: r['d'] = d_[:300]
     elif old.get('d'): r['d'] = old['d']
     with IO_LOCK: HC_WRONG849[key] = {**(HC_WRONG849.get(key) or {}), str(hid): r}
@@ -11978,7 +11990,8 @@ def hc_other849(book, targets, abs_series=(), extra_names=(), title_hit=False):
     key = HC_CTX.get('key')
     if not key or not (book or {}).get('id'): return ''
     if same_wrong849(HC_CTX.get('wrong849'), book): return 'proven to be another volume of the series before (F849)'
-    sp_ = hc_series849(book); sub_, path_ = HC_CTX.get('own1151') or (None, None)
+    sp_ = hc_series849(book); sub_, path_ = HC_CTX.get('own1151') or (None, None); own_ = HC_CTX.get('own3327') or {}
+    if w_ := __import__('comic_records').refuse(sys.modules[__name__], key, [*targets, HC_CTX.get('title'), sub_], book, own_.get('genres'), own_.get('description'), kept=(HC_CACHE.get(key) or {}).get('id') == book['id']): return w_  # F3327, F3329
     if not (OVERRIDES.get(key) or {}).get('hardcover') and (w_ := brand2110(key, [*targets, HC_CTX.get('title')], abs_series, book, extra_names, title_hit)): return w_
     if not (OVERRIDES.get(key) or {}).get('hardcover') and (w_ := part1151({'title': book.get('title'), 'place': {sp_[0]: sp_[1]} if sp_ else {}}, [*targets, HC_CTX.get('title')], abs_series, sub_, path_, HC_CTX.get('lang'))): return w_
     return other_volume849(key, [*targets, HC_CTX.get('title')], HC_CTX.get('lang'), abs_series, {'id': book['id'], 'title': book.get('title'), 'place': {'hc:' + sp_[0]: sp_[1]} if sp_ else {}})
@@ -12352,12 +12365,12 @@ def hc_other_work(targets, book, abs_series=()):
     return ''
 
 
-def get_hardcover_data(key, targets, authors, asin, isbn, manual_url=None, use_cache=True, abs_series=(), lang=None, abs_title=None, recent=False, ebook=False, twin=None, year=None, own=None, own_series=(), file_year=None, lang3310=None):
+def get_hardcover_data(key, targets, authors, asin, isbn, manual_url=None, use_cache=True, abs_series=(), lang=None, abs_title=None, recent=False, ebook=False, twin=None, year=None, own=None, own_series=(), file_year=None, lang3310=None, own3327=None):
     """Returns (data, status) with status in 'found', 'not_found', 'blocked', 'disabled'.
     recent: the book was added within NEW_BOOK_DAYS (F668: a rated Hardcover entry beats an unrated duplicate / stub, hc_thin668)."""
     HC_CTX['lang'] = map_language(lang) if lang else None
     HC_CTX['lang3310'] = map_language(lang or lang3310) if lang or lang3310 else None  # F3310: a new book has no language yet, Audible's product has one
-    HC_CTX['recent'] = bool(recent)
+    HC_CTX['recent'] = bool(recent); HC_CTX['own3327'] = own3327  # F3327, F3329: the book's genres and text
     HC_CTX['title'] = abs_title
     HC_CTX['key'] = key; HC_CTX['wrong849'] = wrong849(key, [*(targets or []), abs_title], abs_series)  # F849
     HC_CTX['ebook'] = bool(ebook)  # F759: the e-book step (ebook_meta.hc_step) - hc_acceptable also reads the volume of Hardcover's MAIN title
@@ -12427,7 +12440,7 @@ def _hardcover_lookup(key, targets, authors, asin, isbn, manual_url, use_cache, 
             # F849: what this match wrote (year, genres ...) goes in the next stock pass (ebook_meta.reset849), its rating line by the caller
             logging.info(f"        ♻️ Cached Hardcover '{book.get('title')}' dropped ({why849_}): searching again...")
             HC_CTX['kin'] = set(HC_CTX.get('kin') or ()) | {book.get('id')}
-            remember849(key, (targets or [''])[0] if HC_CTX.get('ebook') else HC_CTX.get('title') or (targets or [''])[0], book['id'], book.get('slug'), why849_, book.get('description'), abs_series, book.get('title')); book = None
+            remember849(key, (targets or [''])[0] if HC_CTX.get('ebook') else HC_CTX.get('title') or (targets or [''])[0], book['id'], book.get('slug'), why849_, book.get('description'), abs_series, book.get('title'), [cached.get('y'), *(cached.get('ey') or [])]); book = None
             if not DRY_RUN: HC_CACHE.pop(key, None)
         elif book and not int(book.get('ratings_count') or 0) and RE_HC_EDITION.search(str(book.get('title') or '')):
             logging.info(f"        ↪️ Cached Hardcover '{book.get('title')}' is a special edition without ratings: searching again..."); book = None
@@ -16929,7 +16942,7 @@ def rating_only_pass(item, key, idx, total):
         if item.get('_hc_tw') and not own_due_ and not tw1095_: hc_data, hc_status = None, 'fresh'
         else: hc_data, hc_status = get_hardcover_data(key, targets, list(dict.fromkeys([*authors, *(aud.get('authors_raw') or [])])), meta.get('asin'), meta.get('isbn'),
                                                 ov.get('hardcover'), use_cache=True, abs_series=[(x.get('name'), x.get('sequence')) for x in (meta.get('series') or [])], lang=meta.get('language'), abs_title=title,
-                                                year=meta.get('publishedYear'), twin=tw1095_, own=(meta.get('subtitle'), item_data.get('path')))
+                                                year=meta.get('publishedYear'), twin=tw1095_, own=(meta.get('subtitle'), item_data.get('path')), own3327=meta)
         hc_drop_ = hc_status != 'fresh' and bool(HC_CTX.get('gone1095'))  # F1095
         if hc_data and aud.get('title_raw'):  # the same cross-check as in a full pass, against the remembered Audible product
             cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud)
@@ -20639,7 +20652,7 @@ def process_queue(work_queue, history, failed, recheck):
                     hc_data, hc_status = get_hardcover_data(key, hc_targets, list(dict.fromkeys([*authors, *((aud_data or {}).get('authors_raw') or [])])),  # ABS and Audible authors (ABS sometimes lists the translator)
                                                              None if locals().get('aud_other_book_') else asin, meta.get('isbn'), ov.get('hardcover'),  # F357: an ASIN proven wrong this run
                                                             use_cache=not item.get('_manual_trigger'),
-                                                            abs_series=hc_series(meta, aud_data), lang=lang, lang3310=((aud_data or {}).get('meta_raw') or {}).get('language'), abs_title=search_title, recent=recent_, twin=tw1095_, year=meta.get('publishedYear'), own=(meta.get('subtitle'), item_data.get('path')))
+                                                            abs_series=hc_series(meta, aud_data), lang=lang, lang3310=((aud_data or {}).get('meta_raw') or {}).get('language'), abs_title=search_title, recent=recent_, twin=tw1095_, year=meta.get('publishedYear'), own=(meta.get('subtitle'), item_data.get('path')), own3327=meta)
                     hc_kin_ = bool(HC_CTX.get('kin'))  # F72: the only Hardcover candidate was proven another book (Dragon's Kin for Dragonsblood)
                 else:
                     hc_data, hc_status = None, 'fresh'
@@ -20662,7 +20675,7 @@ def process_queue(work_queue, history, failed, recheck):
                         HC_CACHE.pop(key, None); hc_wrong = True
                         hc_data, hc_status = get_hardcover_data(key, hc_targets, list(dict.fromkeys([*authors, *((aud_data or {}).get('authors_raw') or [])])), asin, meta.get('isbn'),
                                                                 ov.get('hardcover'), use_cache=False, abs_series=hc_series(meta, aud_data),
-                                                                lang=lang, abs_title=search_title, recent=recent_, twin=tw1095_, year=meta.get('publishedYear'), own=(meta.get('subtitle'), item_data.get('path')))
+                                                                lang=lang, abs_title=search_title, recent=recent_, twin=tw1095_, year=meta.get('publishedYear'), own=(meta.get('subtitle'), item_data.get('path')), own3327=meta)
                         if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = hc_cache_entry(key, hc_data)
                         cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud_data) if hc_data else (True, '')
                     if hc_data and not cc_ok and hc_data.get('source') in ('ASIN', 'ISBN') and not ov.get('hardcover'):
@@ -20672,7 +20685,7 @@ def process_queue(work_queue, history, failed, recheck):
                         HC_CACHE.pop(key, None)
                         hc_data, hc_status = get_hardcover_data(key, hc_targets, list(dict.fromkeys([*authors, *((aud_data or {}).get('authors_raw') or [])])), None, None,
                                                                 None, use_cache=False, abs_series=hc_series(meta, aud_data),
-                                                                lang=lang, abs_title=search_title, recent=recent_, twin=tw1095_, year=meta.get('publishedYear'), own=(meta.get('subtitle'), item_data.get('path')))
+                                                                lang=lang, abs_title=search_title, recent=recent_, twin=tw1095_, year=meta.get('publishedYear'), own=(meta.get('subtitle'), item_data.get('path')), own3327=meta)
                         if hc_data and hc_data.get('id') and not DRY_RUN: HC_CACHE[key] = hc_cache_entry(key, hc_data)
                         cc_ok, cc_why = hc_audible_crosscheck(hc_data, aud_data) if hc_data else (True, '')
                     if hc_data and cc_ok and hc_rejected(key, hc_data.get('url')):
@@ -22045,6 +22058,7 @@ def main():
     ROLE_NAMES.update(rw_json(ROLE_NAMES_FILE) or [])
     HC_USAGE.update(rw_json(HC_USAGE_FILE) or {})
     SOURCE_STATE.update(rw_json(SOURCE_STATE_FILE) or {})
+    if gone_ := __import__('comic_records').vague_only(sys.modules[__name__]): ROLE_NAMES.difference_update(gone_); logging.info(f"Role names: {', '.join(sorted(gone_))} left out (Audible only says 'Other', F3328)")
     LAST_WRITTEN.update(rw_json(LAST_WRITTEN_FILE) or {}); MANUAL_FIELDS.update(rw_json(MANUAL_FIELDS_FILE) or {})
     __import__('abs_series').set_typos909(spell_map790())  # F909
     FILLED_NARR.update(rw_json(FILLED_NARR_FILE) or [])
