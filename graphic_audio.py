@@ -1456,13 +1456,17 @@ def no_call3154(t):
     p = str(t or '').rsplit(': ', 1); return p[0] if len(p) == 2 and p[0].strip() and __import__('abs_series').RE_CALL3100.fullmatch(p[1]) else t
 
 
-def own_title3151(t, rows, authors):
-    """F3151 ('Robert J. Sawyer - The Downloaded 02 - Ghosts in the Machine' of the file, 'The Downloaded 2: Ghosts in the Machine' at Audible): author, row and number in front of the title go when the row and this very number are the book's. 'The Downloaded 2: Part One' keeps them, the rest would say nothing."""
+RE_SUB3357 = re.compile(r'(?i)\s*(?:(?:an?|the|das|ein)\s+)?(?:(?:bbc|radio|full[- ]cast|audible|original|audio|immersive)\s+)*(?:originals?|drama|dramati[sz]ation|dramati[sz]ed\s+adaptation|audio\s?(?:drama|play|book)|play|h(?:ö|oe)rspiel|production)(?:\s+series)?\s*')
+
+
+def own_title3151(t, rows, authors, sub=''):
+    """F3151 ('Robert J. Sawyer - The Downloaded 02 - Ghosts in the Machine' of the file, 'The Downloaded 2: Ghosts in the Machine' at Audible): author, row and number in front of the title go when the row and this very number are the book's. 'The Downloaded 2: Part One' keeps them, the rest would say nothing;
+    F3357, neither does a rest that is only the product's subtitle and names the form ('Arabian Nights: Volume 2: An Audible Original Drama'); 'Ghosts in the Machine' can be Audible's subtitle, too, and is the title."""
     x = str(t or '')
     for a in authors or ():
         if x.lower().startswith(str(a).lower() + ' - '): x = x[len(a) + 3:]
     m = re.match(r'(?i)(.{2,80}?)[ ,]+(?:book |vol\.? |volume |#)?0*(\d{1,3}(?:\.\d+)?)\s*(?::|\s[-–])\s+(\S.*)$', x)
-    return m[3] if m and any(key(n) == key(m[1]) and str(q) == m[2] for n, q in rows) and not RE_LABEL2892.fullmatch(m[3]) and not re.fullmatch(r'[\W\d]*', m[3]) else t
+    return m[3] if m and any(key(n) == key(m[1]) and str(q) == m[2] for n, q in rows) and not RE_LABEL2892.fullmatch(m[3]) and not re.fullmatch(r'[\W\d]*', m[3]) and not (sub and key(m[3]) == key(sub) and RE_SUB3357.fullmatch(sub)) else t
 
 
 def drama_of(A, S, b, one):
@@ -1471,7 +1475,7 @@ def drama_of(A, S, b, one):
     rows = [(aside(bare(x['title'])[0]), str(x.get('sequence') or '').strip()) for x in one.get('series') or [] if x.get('title')]
     def cut(t):
         t = bare(re.sub(r'(?i)\s*[(\[](?:bbc (?:radio(?: \d)? )?)?(?:full[- ]cast )?dramati[sz](?:ed|ation)[)\]]\s*$', '', str(t or '')))[0]; m = re.search(r'\s*[(\[]([^()\[\]]+)[)\]]$', t); return t[:m.start()] or t if m and key(m[1]) in {key(n) for n, _ in rows} else t  # 'Doctor Aphra (Star Wars)'
-    ours, theirs = (own_title3151(no_call3154(cut(t_)), [*rows, *b['series']], b.get('authors') or []) for t_ in (b['title'], one.get('title'))); sub = str(one.get('subtitle') or '').strip()
+    sub = str(one.get('subtitle') or '').strip(); ours, theirs = (own_title3151(no_call3154(cut(t_)), [*rows, *b['series']], b.get('authors') or [], sub) for t_ in (b['title'], one.get('title')))
     if sub and theirs and key(ours) == key(f'{theirs}: {sub}') and ours.lower().endswith(sub.lower()) and re.search(r'[\s:–-]$', ours[:-len(sub)]): ours = ours[:-len(sub)].strip(' :–-,')  # F2711 ('Arkham County: An Audible Original Drama', 'A Crazy Inheritance: Ghostsitter 1'): the file has title and subtitle in one
     if RE_LABEL2892.fullmatch(ours) and key(theirs).endswith(' ' + key(ours)): ours = theirs  # F2892 ('Act II' -> 'The Sandman: Act II')
     if name(ours) != name(theirs) and name(ours) == name(re.sub(r'(?i)full[- ]cast', '', theirs)): ours = theirs  # F2716: heals what was written without the words

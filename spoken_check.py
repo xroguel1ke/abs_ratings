@@ -148,6 +148,14 @@ def closing3349(text):
     return out
 
 
+RE_MADE3356 = re.compile(r"(?i)\b(?:produced|recorded)\s+in\s+((?:19|20)\d\d)(?![\d-])[\s,]*by\s+(?:the\s+)?(?=((?:[a-z][\w.&'’-]*[\s,]*){1,5}))")
+
+
+def made3356(text):
+    """F3356 ('Battlefield Earth': 'published by arrangement with L. Ron Hubbard Library and was produced in 1994 by Books on Tape Incorporated'): the year a house of HOUSES3347 made the recording in. A point in a name or 'This unabridged recording' ended F3345's search. -> {year}"""
+    return {m[1] for m in RE_MADE3356.finditer(re.sub(r'\s+', ' ', text or '')) if any(tuple(w[:i]) in HOUSES3347 for w in [_words3340(m[2])] for i in range(1, len(w) + 1))}
+
+
 def proven3340(name, presents=False):
     """'Books on Tape Incorporated', 'Blackstone Audio Inc. Narrated' -> is it one of MAKERS3340 or HOUSES3347, with nothing behind it but a legal form or the next sentence? presents: 'X presents' opens the recording, there a name that ends in 'Audio' / 'Audiobooks' says it itself (every word written large:
     'This audiobook presents' is no name); 'produced by Ladbroke Audio' is a studio and counts only from those two lists"""
@@ -389,6 +397,11 @@ def number3346(A, asin):
     a = str(asin or '').strip().upper(); v = RI.kept(A).get(a); return {isbn13_755(a) if re.fullmatch(r'\d{9}[\dX]', a) else None, isbn13_755(v[0]) if v and v[0] else None} - {None, ''}
 
 
+def one_house3354(MF, p, q):
+    """The same house under another label, or one of two named together ('Seven Seas Entertainment, Seven Seas Siren'): audible_publisher1585 answers '' to these as well, meaning 'keep it'."""
+    c = lambda x: {MF.core1585(y) for y in [x, *re.split(r'\s*[,;/]\s*|\s+and\s+', x)] if y.strip()} - {''}; return MF.core1585(p) in c(q) or MF.core1585(q) in c(p)
+
+
 def leftover3346(A, MF, Q, E, books, T, ids=()):
     """F3346: reader and ASIN were put right before F3340 was there, publisher and ISBN of the gone edition stayed. Only values that stood there before the ASIN changed: what was written since then, by whomever, stays, and so does yours.
     1. the recording refuted the ASIN and the book has none now ('White Wolf': 'Orion', 9781409173298): what of_edition3340 takes off; 2. it has a new ASIN ('Catching Fire': 9781338589016 = the refuted 1338589016): only an ISBN proven to be the gone product's ('Mockingjay': 9781338589030 lies in the same block as 1338589040, that is
@@ -414,7 +427,8 @@ def leftover3346(A, MF, Q, E, books, T, ids=()):
                 if not isinstance(aud, dict) or str(aud.get('asin') or '').upper() != asin or nearest(A, names_of(m), PE.names(A, aud) or []) != 2: continue  # the new edition must be the shown reader's
                 if nearest(A, line(k, 'narr_run3346').get('old') or [], E.author_list732(m.get('authorName'))): continue  # 'The Fires of December': the author stood there as reader, that was no other edition
                 p_ = (aud.get('meta_raw') or {}).get('publisher'); p_ = __import__("html").unescape(str((p_.get("name") if isinstance(p_, dict) else p_) or "")).strip()  # the ASIN's own record, when it is here: at once, no empty field in between
-                if free('publisher') and not E.RE_AUDIO_PUB755.search(em['publisher']) and not (p_ and same_house3340(p_, em['publisher'])): up['publisher'] = p_  # 'Brilliance Audio' ('Fool's Errand') says itself that it makes recordings
+                if free('publisher') and not E.RE_AUDIO_PUB755.search(em['publisher']) and not (p_ and (same_house3340(p_, em['publisher']) or one_house3354(MF, p_, em['publisher']))):
+                    by_ = list(dict.fromkeys([*E.author_list732(m.get('authorName')), *(aud.get('authors_raw') or [])])); up['publisher'] = '' if MF.own_press3175(p_, by_) else MF.audible_publisher1585(A, k, em['publisher'], p_, by_, em.get('language'), names_of(m), tag=True)  # F3354: Audible's value is no house ('Matt Dinniman', a placeholder): the field stays empty, F3350 fills it. tag: what stands here is known to be another edition's. 'Brilliance Audio' ('Fool's Errand') says itself that it makes recordings
                 if free('isbn') and its and E.isbn13_755(em['isbn']) not in its: up['isbn'] = sorted(its)[0]
             up = {f: v for f, v in up.items() if f in old and A.listing_value(f, v) not in A._UNDONE_VAL.get((k, f), ())}
             if not up or not A.abs_update(it['id'], k, em.get('title'), up, em, SOURCE, written=wr) or not wr: continue

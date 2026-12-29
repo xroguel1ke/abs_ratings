@@ -4390,6 +4390,11 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
             updates = dict(updates, genres=g756_)
             if g756_ == list((old_meta or {}).get('genres') or []) or not g756_ and (old_meta or {}).get('genres'): updates = {k_: v_ for k_, v_ in updates.items() if k_ != 'genres'}
             if not updates and tags is None: return True
+    if isinstance(updates.get('series'), list) and any(isinstance(x_, dict) and seq_words3355(x_.get('sequence')) != x_.get('sequence') for x_ in updates['series']) and not RE_YOURS981.match(str(source)) and not re.search('undo|restore', str(source)):  # F3355: one place for all writes, in every library; yours stay
+        nk3355_ = lambda x_: normalize_title_text(str(x_.get('name') or '')); had3355_ = {nk3355_(x_): seq_words3355(x_.get('sequence')) for x_ in (old_meta or {}).get('series') or [] if isinstance(x_, dict) and x_.get('sequence')}  # the word says nothing about the number that stands there
+        ser3355_ = [{**x_, 'sequence': seq_words3355(x_['sequence']) or had3355_.get(nk3355_(x_)) or None} if isinstance(x_, dict) and x_.get('sequence') else x_ for x_ in updates['series']]; rows3355_ = lambda xs: [(x_.get('name'), str(x_.get('sequence') or '')) for x_ in xs or [] if isinstance(x_, dict)]
+        updates = {**updates, 'series': ser3355_} if rows3355_(ser3355_) != rows3355_((old_meta or {}).get('series')) else {k_: v_ for k_, v_ in updates.items() if k_ != 'series'}
+        if not updates and tags is None: return True
     if isinstance(updates.get('series'), list) and updates['series']:
         # F692 (user 2026-12-15, hard rule): a franchise umbrella series ('Star Wars' / 'Star Wars Legends') NEVER carries a number - from
         # no path (Audible's catch-all #55, folder 'Star Wars/55 - ...', series task, Hardcover, your own edits included); one
@@ -7331,6 +7336,15 @@ def seq_fmt653(q):
     """'2, Dramatized Adaptation' -> '2'; anything else -> None."""
     m = RE_SEQ_FMT653.match(str(q or '')) or re.fullmatch(r'(?i)\s*(?:book|volume|vol\.?)\s+(\d+(?:\.\d+)?),\s*part\s+\d{1,2}\s*', str(q or '')) or RE_SEQ_PART2028.match(str(q or ''))  # F2028: 'Book 1, Part 1' of a split recording, its title has the '(1 of 2)'
     return m.group(1) if m else None
+
+
+RE_WORDS3355 = re.compile(r'(?i)\bdramati[sz](?:ed|ation)\b|\bfull[-\s]cast\b|\bgraphic\s*audio\b|\b(?:un)?abridged\b')
+
+
+def seq_words3355(q):
+    """F3355 ('The Stone Wolves', 'The Reef': Audible's number in 'Galactic Football League' is 'Dramatized Adaptation'): the kind of edition is no number -> the number in front of it, also a range, else ''; a number without such a word as it is."""
+    if not RE_WORDS3355.search(str(q or '')): return q
+    return seq_fmt653(q) or ((m := re.match(r'(?i)\s*(?:(?:book|volume|vol\.?)\s+)?(\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?)(?=[\s,(\[]|$)', str(q))) and m[1]) or ''
 
 
 def junk_seq660(q):
