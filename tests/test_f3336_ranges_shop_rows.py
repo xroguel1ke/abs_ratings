@@ -148,7 +148,7 @@ def rat(lab, mins=955, file_mins=961, intro=RAT, reader='David Case', **m):
 def test_the_own_credit_beats_a_length_that_merely_fits(lab, monkeypatch):
     import spoken_check as SC, spoken_narrators as SN
     monkeypatch.setattr(SN, 'edition2787', lambda *a: {}); k = rat(lab); got = lab.run()
-    assert got[('kr', 'narrators')] == ['David Case'] and got[('kr', 'asin')] == '' and got[('kr', 'publisher')] == '' and got[('kr', 'isbn')] == ''
+    assert got[('kr', 'narrators')] == ['David Case'] and got[('kr', 'asin')] == '' and got[('kr', 'publisher')] == 'Books on Tape' and got[('kr', 'isbn')] == ''
     assert SN.SET[k]['x'] == ['B011SVAZ5Y'] and SN.SET[k]['o'] == ['Simon Vance']
     m = lab.md('kr'); assert SN.guard(A, k, {'asin': 'B011SVAZ5Y', 'narrators': ['Simon Vance']}, m, 'King Rat', 'audible_meta') == {}  # it does not come back
     assert lab.run() == {}
@@ -195,7 +195,7 @@ def test_our_own_repair_is_no_value_of_yours(lab, monkeypatch):
     assert SC.override3342(A, k, A.OVERRIDES[k]) == A.OVERRIDES[k]                                                     # not refuted: it stays in force
     monkeypatch.setattr(SC, 'load', lambda A_: {'seen': {}, 'stop': {}, 'later': {}}); assert lab.run()[('kr', 'asin')] == ''
     assert SC.override3342(A, k, A.OVERRIDES[k]) == {'goodreads': '7'} and SC.override3342(A, k, {'asin': 'B0OTHER001'}) == {'asin': 'B0OTHER001'}
-    for later in ({**e, 'run': '20261230-120000'}, {**e, 'source': 'applied:20261230-120000', 'run': 'x'}):                # you enter the same ASIN after our removal: yours, in force
+    for later in ({**e, 'run': '20261230-120000'}, {**e, 'source': 'applied:book-1', 'run': 'x'}):                # you enter the same ASIN after our removal: yours, in force
         A._JOURNAL_LAST[(k, 'asin')] = later; lab.md('kr')['asin'] = a; assert SC.repair3342(A, k) == '' and SC.override3342(A, k, A.OVERRIDES[k]) == A.OVERRIDES[k]
         assert lab.run() == {} and lab.md('kr')['asin'] == a
     A._JOURNAL_LAST[(k, 'asin')] = {'source': SC.SOURCE, 'new': ''}; assert SC.repair3342(A, k) == a; A._UNDONE_VAL[(k, 'asin')] = {'x'}; assert SC.repair3342(A, k) == ''
@@ -213,8 +213,7 @@ def test_only_the_lines_of_that_run_are_read_as_ours(monkeypatch, tmp_path):
 @pytest.mark.parametrize('k', [{'release': '2004-01-01'}, {'release': None}])
 def test_white_wolf_without_its_year(lab, monkeypatch, k):  # four minutes apart, 'Clipper Audio presents', Audible's edition is Orion's: enough without the year (until 330: unsure)
     from test_f1280_spoken_check import KAY, wolf
-    lab.answer.update(KAY); wolf(lab, **k); assert lab.run() == {}                                 # nobody has proven 'Clipper Audio' as a house: no other maker
-    lab.book('cl', 'Some Book', 'Some Writer', ['Some Reader'], publisher='Clipper Audio'); import spoken_check as SC; monkeypatch.setattr(SC, 'load', lambda A_: {'seen': {}, 'stop': {}, 'later': {}}); assert lab.run() == {('ww', 'narrators'): ['Christopher Kay'], ('ww', 'asin'): '', ('ww', 'publisher'): ''}
+    lab.answer.update(KAY); wolf(lab, **k); assert lab.run() == {('ww', 'narrators'): ['Christopher Kay'], ('ww', 'asin'): '', ('ww', 'publisher'): 'W. F. Howes Ltd'} and lab.run() == {}  # 'Clipper Audio' is on the closed list (F3347)
 
 
 def test_the_chapters_of_audible_in_the_pauses(monkeypatch):
@@ -252,7 +251,7 @@ def test_the_terror_and_another_book_of_that_name(shop, monkeypatch, trap):  # 3
     for i, t in enumerate(('Fall', 'Rise')): shop.book(f'j{i}', t, 'Dan Simmons', ['John Lee'], asin=f'B00000002{i}')
     shop.book('tape', 'Inkheart', 'Cornelia Funke', ['Lynn Redgrave'], publisher='Books on Tape')
     shop.say('te', 'Books on tape presents The Terror by Dan Simmons, read by John Lee. This elusive quality it is.', "This is John Lee. We hope you've enjoyed this production of The Terror by Dan Simmons. Production Copyright 2007, books on tape.", ['John Lee'])
-    got = shop.run(); assert got[('te', 'asin')] == '' and got[('te', 'narrators')] == ['John Lee'] and got[('te', 'publisher')] == ''
+    got = shop.run(); assert got[('te', 'asin')] == '' and got[('te', 'narrators')] == ['John Lee'] and got[('te', 'publisher')] == 'Books on Tape' and shop.run() == {}
 
 
 def test_the_year_the_recording_names(monkeypatch, tmp_path):

@@ -235,6 +235,19 @@ def series_of(hit, b=None):
     return ('', '', '') if not r or p and key(r[0]) not in like and r[1] != p[1] else (*r, 'Audible')
 
 
+def range3351(hit, b=None):
+    """F3351 ('Just Add Water, Money Back Guarantee and Optical Delusion', three novellas in one: the file's 'Mail Order Massacres' #1, Audible counts this very product as #1-3; its sister 'One Size Eats All' had the publisher's row name, F2736, this one has no page there any more):
+    the range Audible names for the one product that is proven to be this production. -> (name, 'a-b') or None. b: the book must count itself in the same series (its row or a folder above it), without a number or with the first one of the range; any other number is another source's."""
+    if hit.get('kind') != 'ga' or hit.get('part') or (hit.get('label') or {}).get('no') or len(hit.get('aud') or []) != 1: return None
+    r = [(line(s['title']), m[1], m[2]) for s in hit['aud'][0].get('series') or [] if s.get('title') and (m := re.fullmatch(r'(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)', str(s.get('sequence') or '').strip())) and float(m[1]) < float(m[2])]
+    if len(r) != 1: return None
+    n, lo, hi = r[0]
+    if b is not None:
+        own = [q for s, q in b['series'] if key(line(s)) == key(n)]
+        if any(q and q != lo for q in own) or not own and key(n) not in {key(aside(x)) for x in str(b.get('path') or '').split('/')[:-1]}: return None
+    return n, f'{lo}-{hi}'
+
+
 def series_kept(e):
     """series_of for a book of the state: with the same folder (size[2]) as when its values were made, else row and book name two numbers and write against each other in every run."""
     return series_of(e.get('hit') or {}, {'path': str(([*(e.get('size') or [])] + ['', '', ''])[2])})
@@ -769,6 +782,9 @@ def rows_follow(A, E, S, st, libs, idx=(), only=None):
         if not lib or e.get('kind') != 'ga' or e.get('work') or not e.get('w') or not (r := row_name(st, k, e, idx) or (sk_[0] if sk_[2] == 'publisher + Audible' else '')): continue
         if sk_[2] != 'publisher + Audible': e['row'] = r
         r = aside(r)  # F2911 ('The Harbinger Series'): as `want` writes it, else the two wrote against each other in every run
+        if not l['no'] and (x_ := range3351(e.get('hit') or {})):  # F3351: only the range this step wrote itself, behind the name of that very series; else its row is not touched
+            if key(line(x_[0])) != key(line(r)) or not re.search(rf'#{re.escape(x_[1])}(?:,|$)', str(e['w'].get('series') or '')): continue
+            l['no'] = x_[1]
         h_ = e['hit']; new = [{'name': r, 'sequence': split2810(st, h_, {'authors': []}, (r, (h_.get('label') or {}).get('series')), l['no'], h_.get('part'), h_.get('of'))}]
         if (o_ := e.get('own2812')) and not new[0]['sequence']: new.append({'name': o_, 'sequence': split2810(st, h_, {'authors': []}, (o_,), '1', h_.get('part'), h_.get('of'))})  # F2812
         if A.listing_value('series', new) == e['w'].get('series') or (A.OVERRIDES.get(k) or {}).get('ignore'): continue
@@ -1364,6 +1380,12 @@ def thin3173(A, S, work, au):
     return work
 
 
+def own_audience3352(A, S, genres, w, au):
+    """F3352: an audience genre lent by the e-book stays only when Audible names that audience for the drama; an audiobook's own genres were asked at its own product (F626). The last genre is never taken."""
+    if not genres or w.get('audio') or not au: return genres
+    off = S.unnamed_all3352([ladders(A, p, True) for p in au]); return [g for g in genres if S.genre_key(g) not in off] or genres
+
+
 def poorer3051(S, own, work):
     """F3051: a drama of another house keeps the genres of its file, but not when its ordinary edition here plainly knows more: they have no main genre in common ('The Last Wish': Adventure, Short Stories; the book also Fantasy, Epic Fantasy, Historical Fantasy), or
     all the file has is a part of the book's ('The Wind in the Willows': only Classics). Then the book's genres count, as for GraphicAudio's productions."""
@@ -1573,6 +1595,8 @@ def want(A, S, b, hit, w, ys, st, row=''):
     elif ga and (x := glued(b)): put('series', x, 'folder')
     elif both_ and (r_ := next((str(x['sequence']) for p in au for x in p.get('series') or [] if key(line(x['title'])) == key(aside(l['series'])) and re.fullmatch(r'\d+\s*-\s*\d+', str(x.get('sequence') or ''))), '')):
         if (key(aside(l['series'])), r_) not in {(key(s), q) for s, q in b['series']}: put('series', [{'name': aside(l['series']), 'sequence': r_}], 'publisher + Audible')  # F2736 (three novellas in one, 'One Size Eats All [Dramatized}' 1-3)
+    elif x := range3351(hit, b):  # F3351: only this row, the others stay
+        o_ = [(s, q) for s, q in b['series'] if key(line(s)) != key(x[0])]; put('series', [{'name': aside(next((line(s) for s, _ in b['series'] if key(line(s)) == key(x[0])), x[0])), 'sequence': x[1]}, *({'name': s, 'sequence': q or None} for s, q in o_)], 'Audible')
     elif both_ and key(aside(l['series'])) not in {key(s) for s, _ in b['series']}:
         put('series', [{'name': aside(l['series']), 'sequence': None}], 'publisher + Audible')  # F2544 ('The Reigateway to Another World', a story of 'Warlock Holmes'): both name the series, neither a number
     if 'series' not in v and (c_ := [(line(s), q) for s, q in b['series']]) != b['series'] and all(s for s, _ in c_) and any(re.search(r'(?i)[(\[{]\s*(?:a\s+)?(?:dramati[sz]ed|graphic\s*audio)', s) for s, _ in b['series']): put('series', [{'name': s, 'sequence': q or None} for s, q in c_], 'form')
@@ -1595,7 +1619,7 @@ def want(A, S, b, hit, w, ys, st, row=''):
     if own_ and w and poorer3051(S, own_, w['genres']): own_ = []
     if own_ and w and not any(S.genre_key(g) == 'sciencefiction' for g in w['genres']) and (g_ := next((g_ for v_ in book_votes3154(A, w) if (g_ := S.fantasy3101(own_, v_))), None)): own_ = g_  # F3154: F3101 for a drama of another house, not before its ordinary edition is rid of Science Fiction (F3101 has its guards there)
     if own_ or not ga and one and not w: put('genres', genres2710(A, S, own_, ladders(A, one)) if one and not w else own_, 'kept + Audible')  # with the ordinary edition here nothing comes to them (F1986)
-    if w: put('genres', thin3173(A, S, w['genres'], au) if ga else w['genres'], lib)
+    if w: put('genres', own_audience3352(A, S, thin3173(A, S, w['genres'], au), w, au) if ga else w['genres'], lib)
     if au and 'genres' not in v:
         g_ = [g for g in S.rebuild_genres([], ladders(A, au[0], ga), A.GENRE_MAX or 6) or [] if isinstance(g, str)]; gk = {S.genre_key(g) for g in g_}
         put('genres', g_ + [g for q in ps[:1] for x in re.split(r'\s*,\s*', q['genre']) if (g := S.canonical_genre(x)) and g != 'Graphic Novel' and not any(S.genre_key(g).rstrip('s') == y.rstrip('s') for y in gk)], 'Audible + publisher')
@@ -1700,13 +1724,15 @@ def covers(A):
     return out
 
 
-VALUES2545 = 3  # F2545: raise it when `old_values` finds more
+VALUES2545 = 4  # F2545: raise it when `old_values` finds more
 
 
 def old_values(e):
     """F2545: what F2540, F2541, F2544 decide otherwise than this step wrote it: looked at once, not when the answers are 90 days old."""
     import abs_series as S
     if e.get('kind') != 'ga' or e.get('vals') == VALUES2545 or not e.get('w'): return False
+    if range3351(e.get('hit') or {}): return True  # version 4: F3351
+    if e.get('vals') == 3: return False
     w, l = e['w'], (e.get('hit') or {}).get('label') or {}; g = w.get('genres') or ''; g = g if isinstance(g, str) else ', '.join(map(str, g)); s = str(w.get('series') or '')
     if 'Audible' in str((e.get('src') or {}).get('genres')) and 'drama' in g.lower().split(', '): return True  # version 3: F3022
     if e.get('vals') == 2: return False

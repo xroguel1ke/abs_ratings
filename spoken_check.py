@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 import proven_editions as PE
 import spoken_narrators as SN
 
-STATE_FILE, SOURCE, KIND, RULES = 'spoken1280.json', 'spoken_narrator1280', 'narrators', 4  # 2: F1722, 3: F2787, 4: F3340, every transcript is judged once more
+STATE_FILE, SOURCE, KIND, RULES = 'spoken1280.json', 'spoken_narrator1280', 'narrators', 5  # 2: F1722, 3: F2787, 4: F3340, 5: F3349, every transcript is judged once more
 SHARE, MIN_STOP, WINDOW, SAME_S = 0.04, 5, 86400, 1.5
 MAX_DAY, MAX_OPEN = 30, 5  # books written in a day; open entries on the review list
 # another length = another recording: 117 of 4,807 books here whose reader is Audible's differ by more than 5 min and 1 %, 69 by more than 2 %, 42 by more than 3 % (other speed, other intros)
@@ -31,7 +31,9 @@ PSEUDONYMS = [{'nadiamay', 'wandamccaddon', 'donadapeters'}, {'grovergardner', '
 READERS = {n: min(g) for g in PSEUDONYMS for n in g}  # F2318: every working name -> the one that stands for the person when names are compared (abs_ratings.narr_keys)
 CAST = 3  # so many shown (or listed by Audible) names are a cast: one voice of it may be the one that is named
 OWNER = ('locked', 'you gave this ASIN', 'you set this value', 'you undid a change here')  # your decision: not even a question
-YOURS = ('applied:', 'manual', 'review', 'book_page')
+def yours(A, j): return bool(A.RE_YOURS981.match(str((j or {}).get('source') or '')))  # one reading for all modules: 'applied:book-...' is your click, 'applied:<date>-<time>' a test run of the tool, its values are the tool's
+
+
 # F3342: the ASINs of 11 books that a repair of OURS set on 2026-11-25 through overrides.json (note of that day; the backup of the file taken 14 s earlier has none of them): the journal calls them 'manual', but nobody chose them. This one run, to the letter; every other 'manual' value is the owner's
 REPAIR3342 = '20261125-203335'
 RE_BY = re.compile(r'(?i)[\s,]*(?:(?:written|geschrieben)\s+)?\b(?:by|von)\s')
@@ -127,11 +129,41 @@ def makers3340(A, books):
     return out - folk
 
 
-def proven3340(name):
-    """'Books on Tape Incorporated', 'Blackstone Audio Inc. Narrated' -> is it one of MAKERS3340, with nothing behind it but a legal form or the next sentence?"""
+# F3347: houses that only make recordings, by their full name -> how a book shows them: known without a book of theirs in the stock ('Books on Tape' was proven by a single one, 'Clipper Audio' by none)
+HOUSES3347 = {tuple(n.split()): s for n, s in {'books on tape': 'Books on Tape', 'recorded books': 'Recorded Books', 'clipper audio': 'Clipper Audio', 'w f howes': 'W. F. Howes Ltd', 'wf howes': 'W. F. Howes Ltd', 'publishing mills': 'The Publishing Mills', 'blackstone audio': 'Blackstone Audio, Inc.',
+              'tantor media': 'Tantor Media', 'tantor audio': 'Tantor Audio', 'brilliance audio': 'Brilliance Audio', 'highbridge audio': 'HighBridge Audio', 'naxos audiobooks': 'Naxos AudioBooks', 'chivers audio': 'Chivers Audio', 'listening library': 'Listening Library', 'full cast audio': 'Full Cast Audio',
+              'podium audio': 'Podium Audio', 'audible studios': 'Audible Studios', 'audible frontiers': 'Audible Frontiers', 'new millennium audio': 'New Millennium Audio'}.items()}
+RE_CLOSE3349 = re.compile(r"(?i:\b(?<!text )(?<!original material )copyright(?:ed)?)[\s,]*((?:19|20)\d\d)(?![\d-])[\s.,]+(?:by\s+)?(?:[Tt]he\s+)?(?=((?:[A-Za-z][\w.&'’-]*\s*){1,5}))")
+
+
+def ends3349(e): return f"{str(e.get('intro') or '')[:600]} . {str(e.get('credits') or '')[-300:]}"  # where a recording speaks of itself
+
+
+def closing3349(text):
+    """'of side 20. Copyright, 1995. The Publishing Mills, Inc.', 'Production Copyright 2007, books on tape': a house that only makes recordings stands behind the year, so it is the recording's own copyright. 'Copyright 1991 by Anne McCaffrey' is the book's. -> [(year, name)]"""
+    out = []
+    for m in RE_CLOSE3349.finditer(text or ''):
+        w = _words3340(m[2]); n = next((w_ for w_ in (tuple(w[:i]) for i in range(len(w), 0, -1)) if w_ in HOUSES3347), None)
+        if n: out.append((m[1], HOUSES3347[n]))
+    return out
+
+
+def proven3340(name, presents=False):
+    """'Books on Tape Incorporated', 'Blackstone Audio Inc. Narrated' -> is it one of MAKERS3340 or HOUSES3347, with nothing behind it but a legal form or the next sentence? presents: 'X presents' opens the recording, there a name that ends in 'Audio' / 'Audiobooks' says it itself (every word written large:
+    'This audiobook presents' is no name); 'produced by Ladbroke Audio' is a studio and counts only from those two lists"""
+    if presents and re.fullmatch(r"(?!(?:This|That|The|An?|Your|Our|My)\b)[A-Z][\w.'’-]*(?:\s+(?:[A-Z][\w.'’-]*|&|and|of|on)){0,3}\s+Audio(?:books?)?", str(name or '').strip()): return True
     w = _words3340(re.split(r'(?<=[A-Za-z]{3})\.\s', str(name or ''))[0])
     while w and RE_LEGAL3340.fullmatch(w[-1]): w = w[:-1]
-    return tuple(w) in MAKERS3340
+    return tuple(w) in MAKERS3340 or tuple(w) in HOUSES3347
+
+
+GROUPS3340 = (('randomhouse', 'penguin', 'booksontape', 'listeninglibrary'), ('hachette', 'littlebrown', 'orbit'), ('wfhowes', 'clipper'))  # one owner: the imprint of the edition and the name in the recording may be two of them
+
+
+def same_house3340(a, b):
+    """'Harper Audio' = 'HarperAudio', 'Listening Library' and 'Penguin Random House Audio': one house or one group, by the names written together without the words for the form."""
+    f = lambda s: re.sub(r'(?:audio(?:books?)?|publishing(?:group)?|publishers?)+$', '', ''.join(w for w in _words3340(s) if not RE_LEGAL3340.fullmatch(w) and w != 'the')); x, y = f(a), f(b); g = lambda s: {i for i, G in enumerate(GROUPS3340) if any(w in s for w in G)}
+    return bool(x and y) and (SN.ratio(x, y) >= 0.85 or bool(g(x) & g(y)))
 
 
 def other_maker3340(A, e, authors, houses):
@@ -139,9 +171,9 @@ def other_maker3340(A, e, authors, houses):
     printed book's house, 'Published by Arrangement with Other Press' the owner of the rights. Any name that fits the known house speaks against it, though. -> the name or ''"""
     word = lambda s: {w for x in re.split(r'\s+', str(s or '')) for w in SN.parts(A, x) if len(w) > 2 and w not in HOUSE_WORDS}; known = {w for h in houses for w in word(h)}; text = e['intro'] + ' . ' + e['credits']
     last = lambda s: re.split(r'(?<=[A-Za-z]{3})\.\s+', s.strip())[-1]  # 'This is Audible. Podium Audio presents'
-    made = [(last(m[1]), 1) for m in [*RE_PRESENTS.finditer(text), *RE_OPENS3340.finditer(e['intro'][:120])]] + [(m[1].strip(), bool(re.search(r'(?i)\b(?:produced|recorded)\b', m[0][:m.start(1) - m.start()]))) for m in RE_MAKER3340.finditer(text)]
-    made = [(n, w, ok and proven3340(n)) for n, ok in made if (w := word(n)) and not any(alike(A, n, a) == 2 or word(a) & w for a in authors)]
-    good = [n for n, _, ok in made if ok]; return good[0] if known and good and not any(SN.ratio(a, b) >= 0.75 for _, w, _ in made for a in w for b in known) else ''
+    made = [(last(m[1]), 2) for m in [*RE_PRESENTS.finditer(text), *RE_OPENS3340.finditer(e['intro'][:120])]] + [(m[1].strip(), int(bool(re.search(r'(?i)\b(?:produced|recorded)\b', m[0][:m.start(1) - m.start()])))) for m in RE_MAKER3340.finditer(text)]
+    made = [(n, w, ok and proven3340(n, ok == 2)) for n, ok in made if (w := word(n)) and not any(alike(A, n, a) == 2 or word(a) & w for a in authors)]
+    good = [n for n, _, ok in made if ok]; return good[0] if known and good and not any(SN.ratio(a, b) >= 0.75 for _, w, _ in made for a in w for b in known) and not any(same_house3340(n, h) for n, _, _ in made for h in houses if h) else ''
 
 
 def other_reader3340(A, e, x, names, au):
@@ -154,6 +186,28 @@ def other_reader3340(A, e, x, names, au):
     if ed is None: return 'wait'  # not asked yet, or no answer: 'none' is not known
     if ed and ed.get('w') and ed['w'] != x['asin'] and nearest(A, [ed['n']], names) == 2 and ed.get('m') and abs(ed['m'] * 60 - dur) < abs(rt - dur): return f"edition:{ed['w']}"
     return '' if other_maker3340(A, e, x['authors'], [x['pub'], *x['houses']]) else None
+
+
+def too_far(rt, dur): return bool(rt) and abs(dur - rt) > max(OTHER_S, OTHER_SHARE * rt)
+
+
+def twins3349(A, E, T, books, said):
+    """F3349 ('All the Weyrs of Pern' 950 / 1099 min, 'The Dolphins of Pern' 529 / 659 min, both 'read by Mark Rolston', the books show Mel Foster): no shop knows the reader, so his name proved nothing. But when two books of one author or more name the same reader, letter for letter, and in each of them the edition we entered is
+    another reader's and far off in its length, he is no mishearing ('Sam Chuchavis' of three Goodkind books is one: their lengths fit). One corrected before counts, too, else the second would lose its witness. -> {(author, heard name)}"""
+    got = {}
+    for l_, it, m in books:
+        e, k, d = T.get(it['id']), f"{l_}_{it['id']}", (it.get('media') or {}).get('duration'); au = E.author_list732(m.get('authorName'))
+        if not e or not au or it.get('path') != e.get('path') or not isinstance(d, (int, float)) or not isinstance(e.get('duration'), (int, float)) or abs(d - e['duration']) > SAME_S: continue
+        n = said(e, l_, m)
+        if len(n) != 1 or not SN.person(A, n[0], m.get('publisher')) or nearest(A, n, au): continue
+        own = SN.SET.get(k) or {}; asin = str(m.get('asin') or '').strip().upper(); aud = (A.SOURCE_STATE.get(k) or {}).get('aud')
+        if own.get('x') and {A.name_key(x) for x in own['n']} == {A.name_key(n[0])}: w = own['x'][0]
+        else:
+            if not asin or not isinstance(aud, dict) or str(aud.get('asin') or '').upper() != asin or not (theirs := [x for x in PE.names(A, aud) or [] if isinstance(x, str) and A.narr_keys([x])]): continue
+            if not too_far(aud.get('runtime_sec'), float(d)) or nearest(A, n, theirs) or nearest(A, n, names_of(m)): continue
+            w = asin
+        got.setdefault((A.name_key(au[0]), A.name_key(n[0])), set()).add(w)
+    return {q for q, v in got.items() if len(v) >= 2}
 
 
 def chapters3340(A, k):
@@ -213,6 +267,7 @@ def judge(A, e, x):
     names, open_ = SN.narrators(A, lists, authors, x['book'], x['pool'], None, strict)
     while open_ and x['ask'](open_[0], [h for L in lists if open_[0] in L for h in L if h != open_[0]]): names, open_ = SN.narrators(A, lists, authors, x['book'], x['pool'], None, strict)
     if open_: return 'wait', [], 'Audible is asked in a later run'
+    if not names and not right and len(heard) == 1 and (A.name_key(authors[0]), A.name_key(heard[0])) in (x.get('twins') or ()) and not strict and not x['fixed'] and x['asin'] and au and not troupe and not nearest(A, heard, au) and too_far(aud.get('runtime_sec'), x['dur']): return 'other', heard, 'length'  # F3349
     twice = right != 2 and x['fixed'] not in OWNER and SN.twice2788(A, e, x['t'], authors, x['series'], x['others']) == heard  # F2788: opening and closing name the same reader
     if not names and right != 2 and not strict and x['fixed'] not in OWNER and ((i_ := SN.i_am2787(A, e, x['t'], authors, x['series'], x['others'])) and heard == [i_[0]] or twice and (i_ := heard)):  # F2787: he says himself who reads this book, only the spelling is open
         ed = x['edition'](i_[0]) if x.get('edition') else {}
@@ -256,10 +311,23 @@ def load(A):
     return {'seen': {k: v for k, v in D('seen').items() if isinstance(v, list) and len(v) == 3 and isinstance(v[2], (int, float))}, **{f: {k: v for k, v in D(f).items() if isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and isinstance(v[1], (int, float))} for f in ('stop', 'later')}}
 
 
+_GONE3348 = [None, frozenset()]
+
+
+def gone3348(A):
+    """The books whose repair override is off the list for good (drop_override3348, kept in STATE_FILE): once only. An ASIN entered on the book page has no journal line of its own, so without this mark the same one entered by you would be taken for ours again. -> {key}"""
+    p = os.path.join(A.SCRIPT_DIR, STATE_FILE)
+    try: at = (p, os.stat(p).st_mtime_ns, os.stat(p).st_size)
+    except OSError: return frozenset()
+    if _GONE3348[0] != at: d = A.rw_json(p, track=False); v = d.get('over3348') if isinstance(d, dict) else None; _GONE3348[:] = [at, frozenset(x for x in v if isinstance(x, str)) if isinstance(v, list) else frozenset()]
+    return _GONE3348[1]
+
+
 def repair3342(A, k):
     """The ASIN our repair set, as long as no later line of the journal is yours, be it with the same ASIN, and you have undone nothing there. -> ASIN or ''"""
+    if k in gone3348(A): return ''
     r, j = A.journal_last(k, 'asin_repair3342') or {}, A.journal_last(k, 'asin') or {}
-    if str(j.get('source') or '').startswith(YOURS) and j.get('run') != REPAIR3342 or A._UNDONE_VAL.get((k, 'asin')): return ''
+    if yours(A, j) and j.get('run') != REPAIR3342 or A._UNDONE_VAL.get((k, 'asin')): return ''
     return str(r.get('new') or '').strip().upper()
 
 
@@ -277,7 +345,7 @@ def fixed(A, MF, Q, k, it, m, asin, tags=None):
     if A._UNDONE_VAL.get((k, 'narrators')) or A._UNDONE_VAL.get((k, 'asin')): return OWNER[3]  # what stands there now is what you brought back
     for f, v in (('narrators', names_of(m)), ('asin', asin)):
         j = A.journal_last(k, f) or {}
-        if v and not (f == 'asin' and ours_) and str(j.get('source') or '').startswith(YOURS) and A.listing_value(f, j.get('new')) == A.listing_value(f, v): return OWNER[2]
+        if v and not (f == 'asin' and ours_) and yours(A, j) and A.listing_value(f, j.get('new')) == A.listing_value(f, v): return OWNER[2]
     if PE.proven({**it, 'media': {**(it.get('media') or {}), 'metadata': {**m, 'asin': asin}}}): return "Audible's sample was found in the file"
     return ''
 
@@ -288,9 +356,99 @@ def of_edition3340(A, MF, Q, k, it, m, tags, aud, e=None, other=False):
     if other and m.get('publisher') and low(m['publisher']) not in houses and e and other_maker3340(A, e, [], ['nobody']) and not other_maker3340(A, e, [], [m['publisher']]): return up  # 'Staked': another edition of the very house the recording names and the book shows: house and ISBN are not from the one that goes
     for f in ('publisher', 'isbn'):
         v, j = m.get(f), A.journal_last(k, f) or {}
-        if not v or MF.held_(A, Q, k, it, f, tags) or str(j.get('source') or '').startswith(YOURS) or A.listing_value(f, '') in A._UNDONE_VAL.get((k, f), ()): continue
-        if f == 'isbn' or low(v) in houses or str(j.get('source') or '') == 'audible_meta' or e and other_maker3340(A, e, [a.get('name') if isinstance(a, dict) else a for a in m.get('authors') or []], [v]): up[f] = ''
+        if not v or MF.held_(A, Q, k, it, f, tags) or yours(A, j) or A.listing_value(f, '') in A._UNDONE_VAL.get((k, f), ()): continue
+        if f == 'publisher' and e and low(v) in {low(n) for _, n in closing3349(ends3349(e))}: continue  # the recording's own copyright names this house ('White Wolf': 'Clipper Audio presents', copyrighted by W. F. Howes, its owner)
+        if f == 'isbn' or low(v) in houses or str(j.get('source') or '') == 'audible_meta' or e and (other_maker3340(A, e, [a.get('name') if isinstance(a, dict) else a for a in m.get('authors') or []], [v]) or (made := closing3349(ends3349(e))) and low(v) not in {low(n) for _, n in made}): up[f] = ''
+    if up.get('publisher') == '' and e and (v := house3350(e)) and low(v) != low(m['publisher']): up['publisher'] = v  # F3350: the house the recording names itself, in the same step
     return up
+
+
+def drop_override3348(A):
+    """F3348: the override our own repair wrote (F3342) goes with its ASIN: once the recording has refuted it, it orders nothing, and as long as it lay there, the same ASIN entered by you could not be told from it. Once for each book, also when the entry is gone already: from then on whatever stands there is yours (gone3348). -> number of entries"""
+    if A.DRY_RUN: return 0
+    done = {q[0] for q in A._JOURNAL_LAST if isinstance(q, tuple) and q[1:] == ('asin_repair3342',) and (a := repair3342(A, q[0])) and a in SN.refuted(q[0])}; old = {k: a for k in list(A.OVERRIDES) if (a := str((A.OVERRIDES.get(k) or {}).get('asin') or '').strip().upper()) and a in SN.refuted(k) and a == repair3342(A, k)}
+    if not done: return 0
+    n = 0
+    with A.IO_LOCK:
+        d = (A.rw_json(A.OVERRIDES_FILE) or {}) if old else {}
+        for k, a in old.items():
+            if not isinstance(d.get(k), dict) or str(d[k].get('asin') or '').strip().upper() != a: continue  # changed since this run began: yours
+            e = {f: v for f, v in d[k].items() if f not in ('asin', 'identity')}; n += 1
+            for t in (d, A.OVERRIDES):
+                if e: t[k] = dict(e)
+                else: t.pop(k, None)
+        if n: A.rw_json(A.OVERRIDES_FILE, d); logging.info(f"   🎙️ {n} ASIN of our own repair of 2026-11-25 taken off overrides.json: the recording has refuted it (F3348)")
+        p = os.path.join(A.SCRIPT_DIR, STATE_FILE); s = A.rw_json(p, track=False); A.rw_json(p, {**(s if isinstance(s, dict) else {}), 'over3348': sorted(gone3348(A) | done)})
+    return n
+
+
+def number3346(A, asin):
+    """The ISBNs that are proven to be this product's own: an ASIN that is an ISBN-10, and the number Audible names for it (recording_isbns.kept)."""
+    import recording_isbns as RI
+    from ebook_meta import isbn13_755
+    a = str(asin or '').strip().upper(); v = RI.kept(A).get(a); return {isbn13_755(a) if re.fullmatch(r'\d{9}[\dX]', a) else None, isbn13_755(v[0]) if v and v[0] else None} - {None, ''}
+
+
+def leftover3346(A, MF, Q, E, books, T, ids=()):
+    """F3346: reader and ASIN were put right before F3340 was there, publisher and ISBN of the gone edition stayed. Only values that stood there before the ASIN changed: what was written since then, by whomever, stays, and so does yours.
+    1. the recording refuted the ASIN and the book has none now ('White Wolf': 'Orion', 9781409173298): what of_edition3340 takes off; 2. it has a new ASIN ('Catching Fire': 9781338589016 = the refuted 1338589016): only an ISBN proven to be the gone product's ('Mockingjay': 9781338589030 lies in the same block as 1338589040, that is
+    no proof); 3. ASIN and reader were changed in one run ('The Long Way to a Small, Angry Planet': 'Hodderscape' is the house of the other reader's edition): the publisher goes and comes back from the ASIN's own record, the ISBN becomes the number Audible names for it. -> number of books"""
+    n = 0; line = lambda k, f: A.journal_last(k, f) or {}
+    for l_, it, m in books:
+        k = f"{l_}_{it['id']}"
+        if ids and it['id'] not in ids or not (m.get('isbn') or m.get('publisher')): continue
+        gone, swap, asin = line(k, 'asin_gone3346'), line(k, 'asin_swap3346'), str(m.get('asin') or '').strip().upper()
+        gone = gone if str(gone.get('old') or '').strip().upper() in SN.refuted(k) else {}
+        swap = swap if not gone and asin and swap.get('run') and swap.get('run') == line(k, 'narr_run3346').get('run') and str(swap.get('new') or '').strip().upper() == asin else {}; t0 = str((gone or swap).get('ts') or '')
+        if not t0: continue
+        old = [f for f in ('publisher', 'isbn') if m.get(f) and str(line(k, f).get('ts') or ('9' if line(k, f) else '')) < t0]  # a line without a time is of this run
+        if not old: continue
+        try:
+            f_ = E.full(it['id']); em = f_['media']['metadata']; tags = f_['media'].get('tags'); e = T.get(it['id']); free = lambda f: em.get(f) and not MF.held_(A, Q, k, it, f, tags) and not yours(A, line(k, f)); up, wr = {}, {}
+            if gone:
+                if not SN.ours(A, k, em, dur=f_['media'].get('duration')): continue                   # another file or reader by now
+                if not asin: up = of_edition3340(A, MF, Q, k, it, em, tags, None, e if e and it.get('path') == e.get('path') else None)
+                elif free('isbn') and E.isbn13_755(em['isbn']) in number3346(A, gone['old']): up = {'isbn': ''}
+            else:
+                aud = (A.SOURCE_STATE.get(k) or {}).get('aud'); its = number3346(A, asin)
+                if not isinstance(aud, dict) or str(aud.get('asin') or '').upper() != asin or nearest(A, names_of(m), PE.names(A, aud) or []) != 2: continue  # the new edition must be the shown reader's
+                if nearest(A, line(k, 'narr_run3346').get('old') or [], E.author_list732(m.get('authorName'))): continue  # 'The Fires of December': the author stood there as reader, that was no other edition
+                p_ = (aud.get('meta_raw') or {}).get('publisher'); p_ = __import__("html").unescape(str((p_.get("name") if isinstance(p_, dict) else p_) or "")).strip()  # the ASIN's own record, when it is here: at once, no empty field in between
+                if free('publisher') and not E.RE_AUDIO_PUB755.search(em['publisher']) and not (p_ and same_house3340(p_, em['publisher'])): up['publisher'] = p_  # 'Brilliance Audio' ('Fool's Errand') says itself that it makes recordings
+                if free('isbn') and its and E.isbn13_755(em['isbn']) not in its: up['isbn'] = sorted(its)[0]
+            up = {f: v for f, v in up.items() if f in old and A.listing_value(f, v) not in A._UNDONE_VAL.get((k, f), ())}
+            if not up or not A.abs_update(it['id'], k, em.get('title'), up, em, SOURCE, written=wr) or not wr: continue
+            n += 1; logging.info(f"   🎙️ '{em.get('title')}': {', '.join(wr)} of the edition that went on {t0[:10]} put right (F3346)" + (' (DRY_RUN, not saved)' if A.DRY_RUN else ''))
+            if not A.DRY_RUN: r = A.rw_json(A.RECHECK_FILE) or {}; r[k] = datetime.now(timezone.utc).isoformat(timespec='seconds'); A.rw_json(A.RECHECK_FILE, r)
+        except Exception as x_: logging.warning(f"   🎙️ '{m.get('title')}': publisher and ISBN of the gone edition not checked ({type(x_).__name__}: {x_})")
+    return n
+
+
+def house3350(e):
+    """F3350: the audio house the recording names itself, only one of the closed list HOUSES3347: 'Books on tape presents ...', 'was produced in 1999 by Books on Tape', 'Copyright, 1995. The Publishing Mills'. The one that holds the recording's copyright goes first ('Clipper Audio presents', copyrighted by W. F. Howes), else two houses decide nothing. -> its name or ''"""
+    text, last = f"{e.get('intro') or ''} . {e.get('credits') or ''}", lambda s: re.split(r'(?<=[A-Za-z]{3})\.\s+', s.strip())[-1]; got = {n for _, n in closing3349(ends3349(e))}
+    if len(got) == 1: return next(iter(got))
+    said = [last(m[1]) for m in [*RE_PRESENTS.finditer(str(e.get('intro') or '')[:600]), *RE_OPENS3340.finditer(str(e.get('intro') or '')[:120])]] + [m[1] for m in RE_MAKER3340.finditer(text) if re.search(r'(?i)\b(?:produced|recorded)\b', m[0][:m.start(1) - m.start()])]
+    for s in said:
+        w = _words3340(re.split(r'(?<=[A-Za-z]{3})\.\s', s)[0])
+        while w and RE_LEGAL3340.fullmatch(w[-1]): w = w[:-1]
+        if tuple(w) in HOUSES3347: got.add(HOUSES3347[tuple(w)])
+    return next(iter(got)) if len(got) == 1 else ''
+
+
+def fill3350(A, MF, Q, E, books, T, ids=()):
+    """F3350 ('King Rat', 'The Terror': Books on Tape): an empty publisher gets the house the recording names. Never over a value, not where you emptied or undid it, not from the transcript of another file. -> number of books"""
+    n = 0
+    for l_, it, m in books:
+        e, k, d = T.get(it['id']), f"{l_}_{it['id']}", (it.get('media') or {}).get('duration')
+        if not e or m.get('publisher') or ids and it['id'] not in ids or it.get('path') != e.get('path') or not isinstance(d, (int, float)) or not isinstance(e.get('duration'), (int, float)) or abs(d - e['duration']) > SAME_S: continue
+        if isinstance(e.get('title'), str) and e['title'] and not A._related846(e['title'], m.get('title')) or not (v := house3350(e)): continue
+        try:
+            f_ = E.full(it['id']); em = f_['media']['metadata']; wr = {}
+            if em.get('publisher') or MF.held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or yours(A, A.journal_last(k, 'publisher')) or A.listing_value('publisher', v) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
+            if A.abs_update(it['id'], k, em.get('title'), {'publisher': v}, em, SOURCE, written=wr) and wr: n += 1; logging.info(f"   🎙️ '{em.get('title')}': publisher {v} (named in the recording, F3350)" + (' (DRY_RUN, not saved)' if A.DRY_RUN else ''))
+        except Exception as x_: logging.warning(f"   🎙️ '{m.get('title')}': publisher from the recording failed ({type(x_).__name__}: {x_})")
+    return n
 
 
 def drop_orders(A, k, asin):
@@ -333,14 +491,16 @@ def run(A, only=()):
         asin = str(m.get('asin') or '').strip().upper(); mk = mark(A, e, m, asin, shown)
         if (seen.get(k) or [''])[0] == mk or not free and any(k in d_ and d_[k][0] == mk and 0 <= start - d_[k][1] < WINDOW for d_ in (stop, later)): continue
         fresh.append((l_, it, m, e, k, shown, asin, mk))
-    if not fresh: return 0
-    A.journal_last('', 'title'); ser = lambda l_, m: [n for n, _ in A.split_series_name(m.get('seriesName') or '', E.lib_series_names732(l_)) if n]
+    A.journal_last('', 'title'); drop_override3348(A); MAKERS3340.clear(); MAKERS3340.update(makers3340(A, books)); rest_ = leftover3346(A, MF, Q, E, books, T, ids) + fill3350(A, MF, Q, E, books, T, ids)
+    if not fresh: return rest_
+    fresh.sort(key=lambda x: (seen.get(x[4]) or ['', ''])[1] not in ('unsure', 'review'))  # F3353 ('King Rat': 3 questions a run, asked in the order of the listing): books an older rule could not decide come first, only their verdict can change by a new one
+    ser = lambda l_, m: [n for n, _ in A.split_series_name(m.get('seriesName') or '', E.lib_series_names732(l_)) if n]
     pool = SN.known(A, E, [(f"{l_}_{it['id']}", m, ser(l_, m)) for l_, it, m in books]); titles, plan, count, waits, asks = {}, [], {}, 0, False
     def said_(e, l_, m):
         try: L = SN.credits(A, e, m.get('title'), au_, ser(l_, m), (), ()) if (au_ := E.author_list732(m.get('authorName'))) else []
         except Exception: return []
         return list(dict.fromkeys(h for x_ in L or [] for h in x_ if h)) if all(None not in x_ for x_ in L or []) else []
-    alias_ = aliases3340(A, T, books, said_); MAKERS3340.clear(); MAKERS3340.update(makers3340(A, books))  # F3340
+    alias_ = aliases3340(A, T, books, said_); twins_ = twins3349(A, E, T, books, said_)  # F3340, F3349
     for _, _, m in books: titles.setdefault(A.name_key((E.author_list732(m.get('authorName')) or [''])[0]), set()).update(''.join(f) for f in SN.title_forms(A, m.get('title'), ()))
     for l_, it, m, e, k, shown, asin, mk in fresh:
         try:
@@ -369,7 +529,7 @@ def run(A, only=()):
             lang = [A.map_language(str(v)) for v in (e.get('language'), m.get('language')) if v]
             x = {'t': m.get('title'), 'authors': authors, 'series': series, 'shown': shown, 'asin': asin, 'aud': aud, 'dur': float(it['media']['duration']), 'pub': m.get('publisher'), 'pool': pool, 'mates': {n for n, r in pool.items() if r['s'] & here},
                  'others': titles.get(A.name_key(authors[0])) if authors else (), 'book': {'s': here, 'a': {A.name_key(a) for a in authors}, 'p': {E.fold(m.get('publisher'))} - {''}}, 'cast': any(A.name_key(n) in A.NARR_PLACEHOLDERS for n in shown),
-                 'houses': [p.get('name') if isinstance(p, dict) else p for p in [((aud or {}).get('meta_raw') or {}).get('publisher')]], 'fixed': fixed(A, MF, Q, k, it, m, asin), 'ask': ask, 'edition': edition, 'alias': alias_, 'chapters': chapters3340(A, k)}
+                 'houses': [p.get('name') if isinstance(p, dict) else p for p in [((aud or {}).get('meta_raw') or {}).get('publisher')]], 'fixed': fixed(A, MF, Q, k, it, m, asin), 'ask': ask, 'edition': edition, 'alias': alias_, 'twins': twins_, 'chapters': chapters3340(A, k)}
             if not authors or len(set(lang)) > 1 or isinstance(e.get('title'), str) and e['title'] and not A._related846(e['title'], m.get('title')): v, ns, why = 'unsure', [], 'the transcript of another book'
             else: v, ns, why = judge(A, e, x)
             # the name is known to a store of Audible's other than the first one asked ('Christopher Kay' of a British publisher)
@@ -430,5 +590,5 @@ def run(A, only=()):
     if not A.DRY_RUN:
         live = {f"{l_}_{it['id']}" for l_, it, _ in books}; st['seen'] = {k: v for k, v in seen.items() if k in live or k.partition('_')[0] not in A.LIBRARY_IDS}; st.update({f: {k: v for k, v in d_.items() if k in live and k not in st['seen']} for f, d_ in (('stop', stop), ('later', later))})
         if raised or any(v[1] == 'review' for v in seen.values()) or len(count) > 0: close_reviews(A, seen, raised)
-        A.rw_json(os.path.join(A.SCRIPT_DIR, STATE_FILE), st)
-    return done
+        A.rw_json(os.path.join(A.SCRIPT_DIR, STATE_FILE), {**st, **({'over3348': sorted(g_)} if (g_ := gone3348(A)) else {})})
+    return done + rest_

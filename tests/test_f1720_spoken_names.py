@@ -154,10 +154,10 @@ def test_a_book_without_a_narrator_gets_the_author(lib):
 BY = 'Dove Audio presents Mostly Harmless by Douglas Adams, read by the author. Anything that happens happens.'
 
 
-@pytest.mark.parametrize('text, heard', [(BY, []), ('New Millennium Audio Presents Mostly Harmless, written and read by Douglas Adams. Chapter 1', ['Douglas Adams'])])
-def test_read_by_the_author_alone_never_replaces_a_narrator(lab, text, heard):
+@pytest.mark.parametrize('text, heard, new', [(BY, [], {}), ('New Millennium Audio Presents Mostly Harmless, written and read by Douglas Adams. Chapter 1', ['Douglas Adams'], {('m', 'publisher'): 'New Millennium Audio'})])  # F3350: the empty publisher is the only change
+def test_read_by_the_author_alone_never_replaces_a_narrator(lab, text, heard, new):
     lab.book('m', 'Mostly Harmless', 'Douglas Adams', ['Martin Freeman'], asin='B00000AAAA', mins=400, file_mins=349); lab.say('m', text, '', heard)
-    assert lab.run() == {} and lab.verdict('m') == 'unsure' and lab.reviews() == [] and lab.md('m')['asin'] == 'B00000AAAA'
+    assert lab.run() == new and lab.run() == {} and lab.md('m')['narrators'] == ['Martin Freeman'] and lab.verdict('m') == 'unsure' and lab.reviews() == [] and lab.md('m')['asin'] == 'B00000AAAA'
 
 
 @pytest.mark.parametrize('title, author, intro, heard, got', [

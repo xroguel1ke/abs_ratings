@@ -388,7 +388,7 @@ def credits(A, e, title, authors, series, mates=(), others=(), guests=None, own=
                 put = late
             if joined and (RE_LIST.match(rest) or RE_MORE.match(rest) and (joined.strip() != ',' or not RE_CREWNAME.match(rest))): return None
             if guests is not None and len(names) == 1 and not joined and RE_GUESTS.match(rest) and (a := next((a for a in authors if names[0] and A.name_key(a) == A.name_key(names[0])), authors[0] if names[0] is None and len(authors) == 1 else None)): guests.append(a)  # F1722
-            elif RE_CAST.match(joined + rest) or not joined and not ended and RE_ON.match(rest) and not RE_CREWNAME.match(rest.strip()): return None  # 'and a full cast', 'and others', 'as Billy'
+            elif RE_CAST.match(joined + rest) or not joined and not ended and RE_ON.match(rest) and not RE_CREWNAME.match(rest.strip()) and not re.match(RE_HEADING.pattern + r'(?!\w)(?!\W+(?i:(?:written\s+and\s+)?(?:read|narrated|performed|gelesen|gesprochen))\b)', rest.strip()): return None  # 'and a full cast', 'and others', 'as Billy'; F3349 'read by Mark Rolston Prologue 102 years after': only the full stop is missing; 'Prologue read by C D' is another reader
             if names not in put: put.append(names)
     out = out or late
     if not out and len(authors) == 1 and (a := parts(A, authors[0])) and len(a) >= 2:

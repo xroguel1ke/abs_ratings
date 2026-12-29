@@ -261,7 +261,7 @@ def spoken2317(A, it, b=''):
         except (OSError, ValueError): return ''
     d = _HEARD2317[p][1]; h = (d.get(it.get('id')) if isinstance(d, dict) else None) or {}; dur, was = _length(it) or 0, h.get('duration') or 0
     if not h or not dur or not was or abs(dur - was) > 0.01 * was: return ''
-    t = re.sub(r'\s+', ' ', f"{h.get('intro') or ''} . {h.get('credits') or ''}"); ys = {y for r in RE_SPOKEN2317 for y in r.findall(t)}; y = next(iter(ys), '')
+    t = re.sub(r'\s+', ' ', f"{h.get('intro') or ''} . {h.get('credits') or ''}"); ys = {y for r in RE_SPOKEN2317 for y in r.findall(t)} | {y for y, _ in __import__('spoken_check').closing3349(__import__('spoken_check').ends3349(h))}; y = next(iter(ys), '')
     return y if len(ys) == 1 and FIRST_REC <= int(y) <= time.localtime().tm_year and not (year4(b) and int(y) < int(b)) else ''
 
 

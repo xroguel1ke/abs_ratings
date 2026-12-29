@@ -13165,6 +13165,12 @@ def drama_of3015(iid):
     return _DRAMA3015['st'].get(iid) or []
 
 
+def drama_audience3352(iid):
+    """F3352: the audience genre keys Audible does not name for the dramas of this very book (none known: nothing is judged)."""
+    import abs_series as S
+    return S.unnamed_all3352([[[str(n.get('name') or '') for n in l_.get('ladder') or [] if isinstance(n, dict)] for l_ in p.get('category_ladders') or [] if isinstance(l_, dict)] for e in drama_of3015(iid) for p in (e.get('hit') or {}).get('aud') or [] if isinstance(p, dict)])
+
+
 def drama_genres3015(iid):
     """The genres of its own drama, when Audible or the publisher gave them: what the drama has from this e-book proves nothing."""
     return next(([g.strip() for g in str(e['w']['genres']).split(',') if g.strip()] for e in drama_of3015(iid) if (e.get('w') or {}).get('genres') and re.search(r'(?i)audible|publisher', str((e.get('src') or {}).get('genres') or ''))), [])
@@ -13800,6 +13806,7 @@ def genre_pass985(books, dry, st):
                 off = off | audience_now1450(key, [], A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)), author_list732(m.get('authorName')), votes_.get(key))
             if not tw and juvenile2853(key, cur, lid): off = off | S.KIDS845
             alone_ = not tw and not _same_twin(m, {}, _AUDIO_BY750, {}, it.get('path'))[0] and not hc_twin834(key, m)
+            if alone_: off = off | drama_audience3352(it['id'])
             if not tw and lent_classics2542(key, m, cur) and (A.journal_last(key, 'genres') or {}).get('source') == 'ebook_series_genres761': off = off | {'classics'}
             if 'childrensaudiobooks' in off: off = off | S.KIDS845  # the e-book's own name: "Children's Books"
             new = [S.canonical_genre(g) if S.genre_key(g) in S.RENAMED983 else g for g in cur if isinstance(g, str) and S.genre_key(g) not in off]

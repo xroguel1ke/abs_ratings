@@ -16385,7 +16385,11 @@ def journal_last(key, field):
                             and 'undo' not in str(e.get('source') or '') and not off1044_:
                         _SUB_DROPPED672.setdefault(e.get('key'), set()).add(normalize_title_text(str(e.get('old'))))  # F672
                     if e.get('field') == 'title' and not off1044_: title_note1740(e)
-                    if e.get('field') == 'asin' and str(e.get('source') or '').startswith(__import__('spoken_check').YOURS):  # F3342: ours only while no later line is yours
+                    if e.get('field') == 'narrators' and not off1044_ and isinstance(e.get('old'), list) and isinstance(e.get('new'), list) and (o_ := narr_keys(e['old'])) and (n_ := narr_keys(e['new'])) and not o_ & n_: _JOURNAL_LAST[(e.get('key'), 'narr_run3346')] = {'run': e.get('run'), 'old': [n_ for n_ in e['old'] if isinstance(n_, str)]}
+                    if e.get('field') == 'asin' and e.get('old') and not off1044_:  # F3346: the edition that went (spoken_check.leftover3346)
+                        if e.get('source') == __import__('spoken_check').SOURCE and not e.get('new'): _JOURNAL_LAST[(e.get('key'), 'asin_gone3346')] = e
+                        elif e.get('new'): _JOURNAL_LAST[(e.get('key'), 'asin_swap3346')] = e
+                    if e.get('field') == 'asin' and RE_YOURS981.match(str(e.get('source') or '')):  # F3342: ours only while no later line is yours
                         if e.get('source') == 'manual' and e.get('run') == __import__('spoken_check').REPAIR3342: _JOURNAL_LAST[(e.get('key'), 'asin_repair3342')] = e
                         else: _JOURNAL_LAST.pop((e.get('key'), 'asin_repair3342'), None)
                     if e.get('field') in ('authors', 'publisher') and not off1044_: swap_note1780(e)

@@ -2670,6 +2670,16 @@ def audience_unnamed(ladders):
     named_ = {genre_key(GENRE_TOP.get(str(l_[0] or '').strip(), '')) for l_ in lads_} \
         | {genre_key(canonical_genre(str(x_ or '').strip()) or str(x_ or '')) for l_ in lads_ for x_ in l_ if str(x_ or '').strip()}
     return set(AUDIENCE_GENRES) - named_
+
+
+def unnamed_all3352(products):
+    """F3352 ('The Sword and the Flame', The Dragon King Trilogy 3: the e-book's "Children's Books" is one reading of the file's 'Juvenile Fiction', its drama took it over; Audible files all three dramas under Fantasy alone): the audience genre keys that no Audible product of this very work names (F626, user 2026-12-08), the
+    e-book's name of the children's genre included. products: the ladders of each; one without ladders says nothing, no ladders at all judge nothing."""
+    un = [audience_unnamed(L) for L in products or [] if any(L or [])]
+    if not un: return set()
+    un = set.intersection(*un); return un | KIDS845 if "childrensaudiobooks" in un else un
+
+
 FORMAT_GENRES = {genre_key(x) for x in ('Manga', 'Graphic Novel')}
 # Audible files these under Science Fiction, but they are as common in fantasy: no evidence that a book IS science fiction (genre loop
 # 2026-11-16: 'Blood over Bright Haven', 'Second Chance Swordsman' are fantasy) - the genre itself stays
