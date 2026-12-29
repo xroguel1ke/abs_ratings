@@ -421,7 +421,18 @@ def test_f1984_a_run_stopped_in_the_middle_writes_nothing_twice(w):
 @pytest.mark.parametrize('author,series,no,title,mins,asin', [('Peter David', 'Marvel', '01', 'Planet Hulk', 400, 'B00TANTOR0'), ('Brandon Sanderson', 'Elantris', '02', "The Emperor's Soul", 95, 'B00TANTOR'), ('J.R.R. Tolkien', 'Herr der Ringe', '01', 'Der Herr der Ringe. Das Hörspiel', 687, None),
                                                               ('Douglas Adams', 'Hitchhiker', '01', "The Emperor's Soul", 211, None), ('Brandon Sanderson', 'Cosmere', '', "Arcanum Tales and The Emperor's Soul", 700, None)])
 def test_f1983_what_no_source_proves_stays_as_it_came(w, author, series, no, title, mins, asin):
-    soul(w); w.its = {}; chain(w, 'n', author, series, no, title, mins, asin); old = copy.deepcopy(w.m('n')); w.run(); assert not w.wrote and not w.covers and w.m('n') == old and w.state()['books'][f'{GA}_n']['kind'] == 'none'
+    soul(w); w.its = {}; chain(w, 'n', author, series, no, title, mins, asin); old = copy.deepcopy(w.m('n')); w.run(); form = [("n", {"genres": []})] if mins == 95 else []  # F3375: a product of another length is no missing answer (F2780): the form goes
+    assert w.wrote == form and not w.covers and w.m("n") == {**old, **(form[0][1] if form else {})} and w.state()['books'][f'{GA}_n']['kind'] == 'none'
+
+
+@pytest.mark.parametrize('had,new,cover', [(['Audiobook'], [], None), (['Audiobook', 'Fantasy'], ['Fantasy'], '/c'), (['Science Fiction'], None, None), (['Fiction', 'Superhero Audiobook'], None, '/c')])
+def test_f3375_a_drama_without_proof_and_without_the_mark_loses_only_the_form(w, caplog, had, new, cover):
+    """The chain's '(Dramatized)' is no 'Dramatized Adaptation': the path of The Secondary Phase before its verdict. One with the mark goes the way of F2739, and without an answer nothing is written there (F2780, the test above)."""
+    soul(w); w.its = {'n': item('n', 'Planet Hulk (Dramatized)', 400, ('Peter David',), 'Peter David/Marvel/01 - Planet Hulk (Dramatized) {Full Cast}', readers=['Full Cast'], series=[('Marvel', '1')], meta={'genres': list(had)})}; w.its['n']['media']['coverPath'] = cover
+    old = copy.deepcopy(w.m('n')); w.run(); e = w.state()['books'][f'{GA}_n']; assert e['kind'] == 'none' and not w.covers and 'not processed' not in caplog.text
+    assert w.wrote == ([('n', {'genres': new})] if new is not None else []) and w.m('n') == {**old, 'genres': had if new is None else new}
+    assert e.get('bare') == (None if cover else 1) and ('no cover, no text and no year' in caplog.text) == (not cover)
+    w.wrote.clear(); w.run(); assert not w.wrote and w.m('n')['genres'] == (had if new is None else new)
 
 
 def test_f1980_the_same_books_again_after_a_growing_wait():

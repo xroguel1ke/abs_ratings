@@ -16,7 +16,7 @@ FILE, SRC = 'graphic_audio1970.json', 'graphic_audio1970'
 SITE = 'https://www.graphicaudio.net/'  # sends visitors from Europe to graphicaudiointernational.net, same pages
 UA = 'Mozilla/5.0 (compatible; book-metadata-check/1.0)'
 GAP, CATALOG_DAYS, OPEN_DAYS, PAGE_DAYS = 1.1, 7, 2, 180
-RULES2264 = 6  # F2264: raise it with every change that makes `find` prove more: the books without proof are then looked at once in the next full run
+RULES2264 = 7  # F2264: raise it with every change that makes `find` prove more: the books without proof are then looked at once in the next full run
 PER_RUN, PER_QUICK, SAVE_EVERY = 300, 100, 25  # books looked up in one run (about 3 s each), the rest in the next one; the state is saved in between
 CAST_MAX = 12  # readers per book: the publisher's order (narrator and leading roles first); F2505: 'Full Cast' only when nobody is named
 NAME, SUB = 'GraphicAudio', 'Dramatized Adaptation'
@@ -143,7 +143,8 @@ def facts(item):
             'readers': [str(n) for n in m.get('narrators') or []], 'asin': m.get('asin') or '', 'min': float(me.get('duration') or 0) / 60, 'tags': tag, 'say': say, 'ga': bool(RE_DRAMA.search(f"{path} | {m.get('title')} | {m.get('subtitle')} | {tag.get('tagTitle')} | {tag.get('tagAlbum')} | {m.get('publisher')} | {say}")),
             'shop': bool(RE_SHOP.search(f"{path} | {m.get('title')} | {m.get('subtitle')} | {tag.get('tagTitle')} | {tag.get('tagAlbum')} | {m.get('publisher')} | {say}")), 'text': m.get('description') or '', 'lang': m.get('language') or '', 'genres': list(m.get('genres') or []),
             'marks': [float(c.get('end') or 0) - float(c.get('start') or 0) for c in (fs[0].get('chapters') or [])] if len(fs) == 1 else [float(f.get('duration') or 0) for f in fs],  # F3302: of the file itself, never ABS's list (that may be Audible's)
-            'size': [round(float(me.get('duration') or 0)), len(fs), path]}
+            'size': [round(float(me.get('duration') or 0)), len(fs), path], 'id': str(item.get('id') or ''),
+            'place': '/'.join([*str(item.get('path') or '').rstrip('/').removesuffix(path).rstrip('/').split('/')[-1:], path])}  # F3374: '<library folder>/<book folder>'
 
 
 def small(t, *others):
@@ -598,7 +599,8 @@ def find_hit(A, b, st):
         return {'kind': 'ga', 'part': g[3], 'of': g[4] if g[3] else 1, 'pages': [g[5][i] for i in sorted(g[5])], 'aud': [g[6][i] for i in sorted(g[6])], 'why': g[7], 'short': g[0] == 2.2, 'key': g[2][2], 'label': next((p for k, (p, _) in pages.items() if k == g[2]), None) or ({**label(g[6][min(g[6])]['title']), 'pages': {}} if g[6] and not g[5] else None)}
     if o_ := other(A, b, st): return licensed2740(o_, b['path'], st)
     if (p_ := reading2739(A, b, st)) and (o_ := licensed2740({'kind': 'other', 'part': None, 'of': 1, 'pages': [], 'aud': [p_], 'why': f"length {b['min']:.0f} = {p_['runtime_length_min']} min at Audible"}, b['path'], st))['kind'] == 'ga': return o_
-    return {'kind': 'none', 'why': why}
+    if v_ := version3374(A, b, st): return v_
+    return {'kind': 'none', 'why': why, **({'more': r_} if (r_ := reason3375(A, b, st)) else {})}
 
 
 def ask(A, st, title, author, host='api.audible.com', keep=None, of=''):
@@ -684,6 +686,66 @@ def same_parts3302(A, b, p):
     m = p.get('runtime_length_min') or 0
     if not m or not 0 < b['min'] - m <= 0.05 * m or len(b.get('marks') or []) < 20: return 0
     aud = A.audible_chapters(p['asin'], str(p.get('host') or 'api.audible.com').replace('api.', 'www.')); return parts3302([c[1] for c in aud[0]], b['marks']) if aud else 0
+
+
+VERDICTS3374, VERDICT_SLACK = 'import_verdicts.json', lambda s: max(5, s * 0.001)  # seconds the two programs may measure one file differently ('The Secondary Phase': 3.8 s of 2.9 h)
+_VERDICTS = {}  # path -> (mtime, size, content)
+RE_PRODUCT3374 = re.compile(r"(?i)\bre-?master|\bre-?record|\bre-?mix|\bre-?(?:issue|release)|\bnew(?:ly)? (?:mix|recorded|restored|edited|digital|edition|version|release)|\b(?:digitally|specially) (?:restored|recorded|edited)|\bbonus\b|\bextra (?:chapters?|materials?|content|scenes?|features?|interviews?|episodes?)\b|\balso (?:included|includes|features?|contains?)\b|\binterviews? (?:with|by|between) (?:the |its |their )?(?:author|writer|director|producer|cast|actors?|stars?|creators?)\b|\bexclusive (?:audio|interviews?|content|materials?|to audible)\b|\b(?:previously )?(?:unreleased|unheard|unbroadcast)\b|\b(?:with an|new|includes an) introduction by\b|\bsleeve ?notes\b|\bbooklet\b|\b(?:CDs?|(?:\d+|two|three|four|five|six)[ -]discs?|audiobook|audio edition|running time)\b|\bthis (?:(?:new|audio|special|digital|unabridged|remastered|complete) )?(?:edition|release|recording|version)\b|\btheme tune\b")
+
+
+def verdicts3374(A):
+    """The importer's own file (what it proved about each recording), written by ANOTHER program: read quietly, never written, copied or taken for a state of ours. Missing, broken or half-written = empty, which is as before F3374: nothing is ever taken away because of it."""
+    p = os.path.join(A.SCRIPT_DIR, VERDICTS3374)
+    try:
+        s = os.stat(p); k = (s.st_mtime_ns, s.st_size)
+        if (_VERDICTS.get(p) or ((), {}))[0] != k:
+            with open(p, encoding='utf-8') as f: d = json.load(f)
+            _VERDICTS[p] = (k, d if isinstance(d, dict) else {})
+        return _VERDICTS[p][1]
+    except (OSError, ValueError): return {}
+
+
+def verdict3374(A, b):
+    """The verdict about exactly this file: by the item id, which outlives a renamed folder, else '<library folder>/<book folder>'; and the same duration (another file since then: none)."""
+    d = verdicts3374(A); i = b.get('id'); of = lambda v: isinstance(v, dict) and v.get('item_id') or ''; at = d.get(b.get('place') or '')
+    def fits(v):
+        try: return isinstance(v, dict) and b['min'] and abs(float(v['duration']) - b['min'] * 60) <= VERDICT_SLACK(b['min'] * 60)
+        except (KeyError, TypeError, ValueError): return False
+    return next((v for v in [*(x for x in d.values() if i and of(x) == i), *([at] if not i or of(at) in ('', i) else [])] if fits(v)), {})  # a folder's entry that belongs to another item says nothing
+
+
+def play_text3374(t):
+    """The product's text without the sentences about the product: a bonus interview, the new mix, the theme tune recorded again are not in our recording. What is left has to say something, else ''."""
+    out = []
+    for x in re.split(r'(?i)(?:<br\s*/?>\s*){2,}|\s*</?p\b[^>]*>\s*', t or ''):
+        s = re.split(r'(?<=[.!?…])((?:</\w+>)*)\s+(?=(?:<\w+>)*["“‘\'(]?[A-Z0-9])', x); s = [a + (c or '') for a, c in zip(s[::2], [*s[1::2], ''])]
+        k = ' '.join(y for y in s if not RE_PRODUCT3374.search(re.sub(r'<[^>]+>|&\w+;', ' ', y))).strip()
+        if len(k) < len(x.strip()) and re.search(r'<', k) and any(len(re.findall(rf'(?i)<{g}>', k)) != len(re.findall(rf'(?i)</{g}>', k)) for g in ('b', 'i', 'em', 'strong', 'u')): k = re.sub(r'<[^>]+>', '', k)
+        if re.search(r'\w', re.sub(r'<[^>]+>|&\w+;', '', k)): out.append(f'<p>{k}</p>')
+    return ''.join(out) if len(re.sub(r'<[^>]+>', '', ''.join(out))) >= 100 else ''
+
+
+def version3374(A, b, st):
+    """F3374 ('The Hitchhiker's Guide to the Galaxy: The Secondary Phase': our file is the broadcast, Audible sells a new mix with an interview behind it): the importer has proved the play and its volume, and says whose title, series, cover and text belong to it (`other_version`, `data_of`).
+    The product comes without everything that is true of ITS recording only: ASIN, ISBN, length (so no chapters), ratings, publisher, dates. The readers only when they are the file's own or heard in it (`narrators_from`; 'audible' is this very product's list again), all stand in the product's cast and it proved the whole play by its episodes. Another writer or title: nothing. -> hit or None"""
+    v = verdict3374(A, b); a = str(v.get('data_of') or '')
+    if v.get('kind') != 'other_version' or v.get('asin') or not re.fullmatch(r'[0-9A-Z]{10}', a): return None
+    for h in ('api.audible.com', 'api.audible.co.uk', 'api.audible.de'):
+        for p in ask(A, st, '', a, h):
+            if p['asin'] != a or not writers2789([x['name'] for x in p['authors']], b['authors']) or not any(n in key(p['title']) for n in names(b)): continue
+            has = {name(x['name']) for x in p.get('narrators') or []}; r = [str(x) for x in v.get('narrators') or [] if not nobody(x)] if isinstance(v.get('narrators'), list) else []
+            ok = 'episodes' in (v.get('basis') or []) and v.get('narrators_from') in ('file', 'heard') and len(r) > 1 and {name(x) for x in r} <= has
+            q = {**p, 'subtitle': None if RE_PRODUCT3374.search(str(p.get('subtitle') or '')) else p.get('subtitle'), 'asin': '', 'isbn': None, 'runtime_length_min': 0, 'rating': {}, 'publisher_name': None, 'release_date': None, 'copyright': '', 'narrators': [{'name': x} for x in r] if ok else [], 'publisher_summary': play_text3374(p.get('publisher_summary'))}
+            return {'kind': 'other', 'part': None, 'of': 1, 'pages': [], 'aud': [q], 'why': f"another version of {a} (the importer: {', '.join(map(str, v.get('basis') or []))})", 'label': None, 'version': a}
+    return None
+
+
+def reason3375(A, b, st):
+    """The true reason of a drama without proof whose own ASIN Audible knows: 'no production of this title' was wrong for 'The Secondary Phase'. No question that `other` has not asked."""
+    p = next((p for h in ('api.audible.com', 'api.audible.co.uk', 'api.audible.de') for p in (st['audible'].get(f"{h}||{b['asin']}") or {}).get('p') or []), None) if b['asin'] else None
+    if not p: return ''
+    if not writers2789([a['name'] for a in p['authors']], b['authors']) or not any(n in key(p['title']) for n in names(b)): return f"its ASIN {b['asin']} is '{p['title']}' by {', '.join(a['name'] for a in p['authors'])} at Audible"
+    return f"its ASIN {b['asin']} has {p.get('runtime_length_min')} min at Audible, the file {b['min']:.0f}" if not close(b['min'], p.get('runtime_length_min')) else ''
 
 
 def other(A, b, st):
@@ -1669,6 +1731,7 @@ def want(A, S, b, hit, w, ys, st, row=''):
     if au and 'genres' not in v:
         g_ = [g for g in S.rebuild_genres([], ladders(A, au[0], ga), A.GENRE_MAX or 6) or [] if isinstance(g, str)]; gk = {S.genre_key(g) for g in g_}
         put('genres', g_ + [g for q in ps[:1] for x in re.split(r'\s*,\s*', q['genre']) if (g := S.canonical_genre(x)) and g != 'Graphic Novel' and not any(S.genre_key(g).rstrip('s') == y.rstrip('s') for y in gk)], 'Audible + publisher')
+    if hit.get('version') and not w and len(v.get('genres') or []) > 1: v['genres'] = [g for g in v['genres'] if g != 'Drama']  # F3374: the shop's shelf for the form, no other volume of the row is on it; alone it stays
     if ps and 'genres' not in v: put('genres', [g for x in re.split(r'\s*,\s*', ps[0]['genre']) if (g := S.canonical_genre(x)) and g != 'Graphic Novel'], 'publisher')
     formed_ = lambda g: name(S.canonical_genre(g) or g) in FORM2710
     if 'genres' not in v and b.get('genres') and (ga and any(S.canonical_genre(g) == 'Graphic Novel' for g in b['genres']) or all(map(formed_, b['genres']))):  # F2743 ('The City on the Edge of Forever': only 'Audiobook', and Audible has no category for it): the form alone is no genre
@@ -1789,9 +1852,9 @@ def old_values(e):
     return 'classics' in g.lower() and S.modern_book(((e.get('years') or {}).get('book') or {}).get('y')) or bool(re.search(RE_ASIDE.pattern[:-1] + r'(?:#|$)', s)) or not s and bool(l.get('series') and any(p.get('series') for p in e['hit'].get('aud') or []))
 
 
-def due(e, b, now, refresh):
+def due(e, b, now, refresh, said=''):
     """A new book, another file, or the answers are old; a book without proof every OPEN_DAYS, and at once when the rules prove more than those it failed with (F2264: 'DRUDEN' waited two days for the version made for it)."""
-    if not e or e.get('size') != b['size'] or e.get('kind') == 'none' and e.get('rules') != RULES2264 or old_values(e): return True
+    if not e or e.get('size') != b['size'] or e.get('kind') == 'none' and e.get('rules') != RULES2264 or old_values(e) or said and said != e.get('vt') and (e.get('kind') == 'none' or (e.get('hit') or {}).get('version')): return True
     return not 0 <= now - e.get('t', 0) < (refresh if e.get('kind') != 'none' else min(refresh, OPEN_DAYS)) * 86400
 
 
@@ -1830,7 +1893,7 @@ def run(A, E, only_new=False, report=None, only=None):
         try:
             it = E.full(i['id']); b, m, tags = facts(it), it['media']['metadata'], it['media'].get('tags') or []; b['series'] = [(s_, next((o_ for k_, q1, o_ in e.get('no2810') or [] if k_ == key(s_) and q1 == q_), q_)) for s_, q_ in b['series'] if key(s_) != key(e.get('own2812'))]; b['own2812'] = e.get('own2812'); locks = S.expand_locks({t.strip() for t in tags if isinstance(t, str)})
             if 'lock_all' in locks or (A.OVERRIDES.get(k) or {}).get('ignore'): e.pop('cr', None); n['left'] = n.get('left', 0) + 1; continue  # F3031: not looked at
-            d = only is not None or due(e, b, now, A.REFRESH_DAYS)
+            said_v = str(verdict3374(A, b).get('time') or ''); d = only is not None or due(e, b, now, A.REFRESH_DAYS, said_v)
             if d and (bad >= 3 or left <= 0): n['later'] += 1; continue  # a source is away, or enough for one run: the rest in the next one
             left -= bool(d)
             if d and left % SAVE_EVERY == 0: save()
@@ -1841,13 +1904,19 @@ def run(A, E, only_new=False, report=None, only=None):
                 try: cat(CATALOG_DAYS if e else 1); hit = find(A, b, st); bad = 0
                 except Outage as x: bad += 1; n['later'] += 1; logging.warning(f"🎭 '{b['title']}': {x} - again in the next run"); continue
                 same = not e.get('hit') or e['hit'].get('key') == hit.get('key')  # still the same production
-                e = {'t': int(now), 'size': b['size'], 'hit': hit, 'kind': hit['kind'], **({'rules': RULES2264} if hit['kind'] == 'none' else {'vals': VALUES2545}), 'w': e.get('w') or {}, 'cover': (e.get('cover') or '') if same else '', 'work': e.get('work') if same else None, **({f_: e[f_] for f_ in ('row', 'turn', 'lines', 'links', 'lvl') if e.get(f_)} if same else {}), **({f_: e[f_] for f_ in ('ch', 'spelt') if e.get(f_)})}
+                e = {'t': int(now), 'size': b['size'], 'hit': hit, 'kind': hit['kind'], **({'vt': said_v} if said_v and (hit['kind'] == 'none' or hit.get('version')) else {}), **({'rules': RULES2264} if hit['kind'] == 'none' else {'vals': VALUES2545}), 'w': e.get('w') or {}, 'cover': (e.get('cover') or '') if same else '', 'work': e.get('work') if same else None, **({f_: e[f_] for f_ in ('row', 'turn', 'lines', 'links', 'lvl') if e.get(f_)} if same else {}), **({f_: e[f_] for f_ in ('ch', 'spelt') if e.get(f_)})}
             hit = e['hit']
             if hit['kind'] == 'none' and not (said_ := hit['why'] == NONE2739 and not reading2739(A, b, st) and said2739(b)):
-                n['open'] += 1; said.append(f"{b['title']} ({hit['why']})"); FRESH.extend([k] * (k not in st['books'])); st['books'][k] = e
+                n['open'] += 1; said.append(f"{b['title']} ({hit.get('more') or hit['why']})"); FRESH.extend([k] * (k not in st['books'])); st['books'][k] = e
                 if e.get('ch'): chapters(A, i['id'], k, b, it, hit, e, locks, m.get('asin'), now)  # another file came: the times of the old one go
-                v_, done = {}, {}; number2810(st, e, b, hit, v_, {}); c_ = changes(A, b, m, locks, v_, e['w'], A.MANUAL_FIELDS.get(k) or {})  # F2810: the number needs no source, the title says it
-                if c_ and A.abs_update(i['id'], k, b['title'], c_, m, SRC, written=done) and done.get('series'): n['changed'] += 1; e['w']['series'] = A.listing_value('series', done['series'])
+                v_, done = {}, {}; number2810(st, e, b, hit, v_, {})
+                if (g75_ := [g for g in b['genres'] if name(g) not in ('audiobook', 'audiobooks')]) != b['genres']: v_['genres'] = g75_  # F3375: 'Audiobook' is no genre, without a proven production, too (only this word: 'Fiction' stays where nothing is proven)
+                c_ = changes(A, b, m, locks, v_, e['w'], A.MANUAL_FIELDS.get(k) or {})  # F2810: the number needs no source, the title says it
+                if c_ and A.abs_update(i['id'], k, b['title'], c_, m, SRC, written=done) and done:
+                    n['changed'] += 1
+                    for f_ in done: e['w'][f_] = A.listing_value(f_, done[f_])
+                if not it['media'].get('coverPath'): e['bare'] = 1; logging.warning(f"🎭 '{b['title']}': no cover, no text and no year: {hit.get('more') or hit['why']}")  # F3375
+                else: e.pop('bare', None)
                 if report is not None: report.append({'id': i['id'], 'b': b, 'm': m, 'hit': hit, 'new': {}, 'src': {}, 'years': {}, 'chg': {}})
                 continue
             if hit['kind'] == 'none':  # F2739: no product, but the file says whose production it is: still without proof (asked again every OPEN_DAYS), the values that need none are written
@@ -1944,7 +2013,7 @@ def open2263(A, st, now):
         if not kind: continue
         aud = sum(x.get('runtime_length_min') or 0 for x in h.get('aud') or [])
         if kind == 'short' and A.settled1360(k, sec, round(aud - sec / 60)): continue
-        o = old.get(k) or {}; out[k] = {'title': path.split('/')[-1], 'kind': kind, 'why': h.get('why') or '', 'item_id': k.split('_', 1)[-1], 'path': path, 'asin': h['aud'][0]['asin'] if len(h.get('aud') or []) == 1 else '',
+        o = old.get(k) or {}; out[k] = {'title': path.split('/')[-1], 'kind': kind, 'why': h.get('more') or h.get('why') or '', **({'no_cover': True} if e.get('bare') else {}), 'item_id': k.split('_', 1)[-1], 'path': path, 'asin': h['aud'][0]['asin'] if len(h.get('aud') or []) == 1 else '',
                                         'min': round(sec / 60), 'audible_min': aud, 'since': o['since'] if o.get('kind') == kind and o.get('since') else time.strftime('%Y-%m-%d', time.localtime(now))}
     if out != old: A.rw_json(p, out)
     for t, ks in (('new', out.keys() - old.keys()), ('settled', old.keys() - out.keys())):
@@ -1957,6 +2026,7 @@ def put_cover(A, E, iid, k, b, it, hit, e, locks, foreign=False):
     if not url or 'lock_cover' in locks or 'cover' in (A.MANUAL_FIELDS.get(k) or {}) or A.cover_undone(k): e.pop('cr', None); return ''
     pic = ''; path = it['media'].get('coverPath') or ''; has = bool(path); why = 'no cover'; failed = lambda: cover_failed(A, k, e, path, time.time(), pic)
     if has and HC2620.chosen(A, k): e.pop('cr', None); return ''  # F2620: you put it into ABS yourself, or chose it in the web UI
+    if has and hit.get('version'): e.pop('cr', None); return ''  # F3374: the picture of the other version only where there is none
     if has and e.get('cover'): return ''  # F1977: looked at once - what stands there now is ours or yours
     if has:
         r = A.abs_session.get(f'{A.ABS_URL}/api/items/{iid}/cover', params={'raw': 1}, timeout=60)
@@ -1992,7 +2062,7 @@ def chapters(A, iid, k, b, it, hit, e, locks, asin, now):
     Written once per file (e['ch']['size']): what stands there afterwards is ours or yours, also when you removed it. Marks the file does not have are yours. A replaced file for which nothing fits gets its own marks (`own`: only a stopgap, Audible's may still come):
     the times of the old one are wrong for it."""
     import chapter_audio as CA
-    one = hit['aud'][0] if len(hit.get('aud') or []) == 1 else {}; old = it['media'].get('chapters') or []; dur = float(it['media'].get('duration') or 0); c = e.get('ch') or {}; size = b['size'][:2]
+    one = hit['aud'][0] if len(hit.get('aud') or []) == 1 and hit['aud'][0]['asin'] else {}; old = it['media'].get('chapters') or []; dur = float(it['media'].get('duration') or 0); c = e.get('ch') or {}; size = b['size'][:2]
     if not A.MATCH_CHAPTERS or not dur or 'lock_chapters' in locks or 'chapters' in (A.MANUAL_FIELDS.get(k) or {}) or CA.duplicate_audio(it): return ''
     if (asin or one.get('asin')) != one.get('asin'): one = {}
     j = A.journal_last(k, 'chapters') or {}; ours = A.same_chapters(j.get('new'), old, tol=1.0)
