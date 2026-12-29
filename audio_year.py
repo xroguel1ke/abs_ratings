@@ -247,12 +247,14 @@ def proof(A, it, rec, b='', kept=''):
         p = next(iter(years)); said = RE_READER.search(text)  # 'Read by William Dufris (p) 2006': the text of another recording
         if FIRST_REC <= int(p) <= int(shop or today[:4]) and not (said and names and not A.narr_keys([said[1]]) & A.narr_keys(names)) and not (year4(b) and int(p) < int(b)): return p, 'recording', asin, ''
     if not shop and why in ('none', 'edition') and (y := spoken2317(A, it, b, why == 'edition')): return y, 'spoken', asin, ''
+    if shop and (y := spoken2317(A, it, b, shop=shop)): return y, 'spoken', asin, ''
     return (shop, 'audible', rec['asin'], '') if shop else ('', '', '', why)
 
 
-def spoken2317(A, it, b='', house=False):
+def spoken2317(A, it, b='', house=False, shop=''):
     """F2317: the year of the recording its reader names in the credits, or ''. Not from the transcript of another recording (length), not a year before the first publication, not two different years.
-    house, F3356 ('King Rat', 'All the Weyrs of Pern': Audible's kept answer is another reader's edition, so the year of the text was not even looked for): only a year that stands beside a house which makes nothing but recordings."""
+    house, F3356 ('King Rat', 'All the Weyrs of Pern': Audible's kept answer is another reader's edition, so the year of the text was not even looked for): only a year that stands beside a house which makes nothing but recordings.
+    shop, F3358 ('The Alienist': 'This recording is copyrighted 2002 by Recorded Books', Audible sells it since 2012): the year of Audible's own record; the recording's goes first when it is two years older or more (one year: it was made before it came out), and only from the very file that was heard."""
     p = os.path.join(A.SCRIPT_DIR, 'spoken_narrators.json')
     try: at = os.stat(p).st_mtime_ns
     except OSError: return ''
@@ -262,9 +264,10 @@ def spoken2317(A, it, b='', house=False):
         except (OSError, ValueError): return ''
     d = _HEARD2317[p][1]; h = (d.get(it.get('id')) if isinstance(d, dict) else None) or {}; dur, was = _length(it) or 0, h.get('duration') or 0
     if not h or not dur or not was or abs(dur - was) > 0.01 * was: return ''
+    if shop and abs(dur - was) > __import__('spoken_check').SAME_S: return ''  # not the path: a renamed folder would show the shop's year until it is heard again
     if house and (h.get('path') != it.get('path') or abs(dur - was) > __import__('spoken_check').SAME_S): return ''  # right after a file was exchanged Audible's kept answer fits no more either: only the very file that was heard
     t = re.sub(r'\s+', ' ', f"{h.get('intro') or ''} . {h.get('credits') or ''}"); SC = __import__('spoken_check'); own = {y for y, _ in SC.closing3349(SC.ends3349(h))} | SC.made3356(t); ys = {y for r in RE_SPOKEN2317 for y in r.findall(t)} | own; y = next(iter(ys), '')
-    return y if len(ys) == 1 and (own or not house) and FIRST_REC <= int(y) <= time.localtime().tm_year and not (year4(b) and int(y) < int(b)) else ''
+    return y if len(ys) == 1 and (own or not house) and (not shop or int(y) <= int(shop) - 2) and FIRST_REC <= int(y) <= time.localtime().tm_year and not (year4(b) and int(y) < int(b)) else ''
 
 
 def target(e, audio):

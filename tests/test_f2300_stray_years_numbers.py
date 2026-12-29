@@ -171,7 +171,7 @@ def test_f2317_the_year_the_reader_names(tmp_path):
                  ('Production copyright 1950 by Y Audio.', ''), ('Production copyright 2001. Recording copyright 2004.', '')):
         AY._HEARD2317.clear(); say(credits=t); assert AY.spoken2317(A, it, '1963') == y, t
     AY._HEARD2317.clear(); say(credits='Production copyright 2009'); rec = {'asin': 'B1', 'release': '2012-01-01', 'runtime_sec': 16866, 'narrators_raw': ['Eric Michael Summerer']}
-    assert AY.proof(A, {**it, 'media': {'duration': 16866, 'metadata': {**it['media']['metadata'], 'asin': 'B1'}}}, rec, '1963')[:2] == ('2012', 'audible')  # Audible's date where there is one
+    assert AY.proof(A, {**it, 'media': {'duration': 16866, 'metadata': {**it['media']['metadata'], 'asin': 'B1'}}}, rec, '1963')[:2] == ('2009', 'spoken')  # F3358: two years older or more is the recording's, else Audible's date
 
 
 # ---- review

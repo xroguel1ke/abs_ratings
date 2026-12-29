@@ -35,7 +35,7 @@ RE_MADE2737 = re.compile(r'(?i)(?<!as a )(?<!as the )(?<!with the )(?<!with a )g
 # whole paragraphs / sentences of the shop, no word about the story
 RE_ADS = re.compile(r"(?i)(?:^|(?<=[.!?]\s))\s*(?:adapted from the (?:novel|book|novella|graphic novel)s?\b[^.!?]{0,200}\b(?:full cast|cinematic music)[^.!?]*[.!?]|don['’]t miss this [^.!?]*graphic ?audio[^.!?]*[.!?])")  # such a sentence inside a paragraph
 RE_AD = re.compile(r"(?i)^(?:(?:an? )?graphic\s*audio\W*production\W*$|adapted from the (?:novel|book|novella|graphic novel)s?\b.{0,160}\b(?:full cast|sound effects|cinematic music).*|(?:performed|starring|with performances|narrated|directed|written) by\b.*|director [A-Z][\w. ]+ says\b.*"
-                   r"|don['’]t miss the (?:start|beginning|first) of the next\b.*|\*? ?(?:the )?bonus chapters? (?:are|is) included\b.*|also listen to\b.*|earphones award winner\b.{0,30}|please visit\b.*|.{0,60}\bgraphic ?audio\b.{0,80}\b(?:proud to present|a movie in your mind)\b.*|a movie in your mind\W*|.{0,40}#1 new york times best-?selling (?:author|series)[^.!?]{0,60}[.!]?|for the first time ever in audio!?.*)$")
+                   r"|don['’]t miss the (?:start|beginning|first) of the next\b.*|\*? ?(?:the )?bonus chapters? (?:are|is) included\b.*|also listen to\b.*|earphones award winner\b.{0,30}|please visit\b.*|.{0,60}\bgraphic ?audio\b.{0,80}\b(?:proud to present|a movie in your mind)\b.*|a movie in your mind\W*|.{0,40}#1 new york times best-?selling (?:author|series)[^.!?]{0,60}[.!]?|for the first time ever in audio!?.*|(?:click (?:here )?to )?listen to (?:the|a) (?:audio )?sample\W*|your browser does not support\b.*)$")
 
 
 RE_SPACE2697 = re.compile(r"(?i)\b(?:wander\w*|roam\w*|cross\w*|across|throughout|edges? of|reaches of|corners? of|rul\w+|conquer\w*|travel\w*) (?:of )?(?:the )?(?:entire |whole |known )?galaxy\b|\bspaceships?\b|\bstarships?\b|\binterstellar\b|\bspace stations?\b|\bouter space\b|\bintergalactic\b")
@@ -303,6 +303,7 @@ def note2810(st, pairs):
     _TAKEN2810.clear(); _ROWS2812.clear()
     for k, t, au, rows in pairs:
         p, made_ = bare(t)[1], {n for _, n, _ in (st['books'].get(k) or {}).get('no2810') or []}
+        t = next((str(t)[len(a) + 3:] for a in au if str(t or '').lower().startswith(f'{a} - '.lower())), t)  # F3361: 'Brandon Sanderson - Warbreaker', as the file came, is the book 'Warbreaker'
         for s, q in rows:
             _ROWS2812.setdefault(key(s), []).append((key(bare(t)[0]), list(au)))
             if re.fullmatch(r'\d+\.\d+', str(q or '')) and str(q) not in made_ and whole2810(q, p) == q: _TAKEN2810.setdefault((key(s), str(q)), set()).update(au)
@@ -508,7 +509,36 @@ def shared(b, cast):
 
 
 # ---------------------------------------------------------------- the match
-def find(A, b, st):
+def whole3359(b, part, n, ps, sets):
+    """F3359 ('Mistborn 7: The Lost Metal 1 of 2', the album of the first of 14 files): the file or its folder says 'part 1 of 2', but all parts are there: the length is the whole production's and not this part's, by Audible's minutes or the publisher's hours."""
+    if not part or n < 2: return False
+    for e in sets:
+        if len(e) == n and part in e: return close(b['min'], sum(v['runtime_length_min'] for v in e.values())) and not close(b['min'], e[part]['runtime_length_min'])
+    off = lambda x, k: abs(b['min'] - x) <= 35 * k + 0.03 * x
+    return len(ps) == n and all(q.get('min') for q in ps.values()) and part in ps and off(hours2786(b['min'], [q['min'] for q in ps.values()]), n) and not off(ps[part]['min'], 1)
+
+
+_WORDS3360 = {'all': (), 'w': None}  # the listings of this run and, once asked, their words
+
+
+def words3360(A):
+    if _WORDS3360['w'] is None: _WORDS3360['w'] = A.glue_words3360((m.get('title'), m.get('language'), A.RE_RATING_BLOCK.sub('', m.get('description') or '')) for _, i in _WORDS3360['all'] for m in [(i.get('media') or {}).get('metadata') or {}])
+    return _WORDS3360['w']
+
+
+def row3361(hit):
+    """F3361 ('Cemetery Girl': the publisher's 'Cemetery Girl Trilogy' 1, Audible's 'Cemetery Girl' 1): the word for the kind of row is not its name when Audible gives the same recording the same number in the row without it. Never 'Saga': it belongs to the name."""
+    l = hit.get('label') or {}; m = re.fullmatch(r'(?i)(.{3,}?)\s+(?:trilogy|duology|quartet|tetralogy|series)', str(l.get('series') or '').strip())
+    if hit['kind'] != 'ga' or not m or not l.get('no'): return hit
+    s = [x for p in hit.get('aud') or [] for x in p.get('series') or [] if x.get('title')]
+    ok = any(key(x['title']) == key(m[1]) and str(x.get('sequence') or '') == str(l['no']) for x in s) and not any(key(x['title']) == key(l['series']) for x in s)
+    return {**hit, 'label': {**l, 'series': m[1]}} if ok else hit
+
+
+def find(A, b, st): return row3361(find_hit(A, b, st))
+
+
+def find_hit(A, b, st):
     """-> {'kind': 'ga' / 'other' / 'none', 'part', 'of', 'pages': [...], 'aud': [...], 'why'}. Raises Outage when a source did not answer."""
     prods = productions(st['catalog']['rows']); au = lambda xs: writers2789(xs, b['authors']) or not [a for a in b['authors'] if name(a) != 'fullcast']
     own_part = next((x for x in (bare(b['title'])[1:], bare(b['folder'])[1:], bare(b['album'])[1:]) if x[0]), (None, None))
@@ -534,7 +564,7 @@ def find(A, b, st):
         for (k, n), s in sets.items():
             if (k in ks or s.get('alt') in ks) and (n == of or n == 1) and (e := {q: v for q, v in s.items() if q != 'alt'}) and len(e) == n: yield n, e
     for k, (p, ps) in pages.items():
-        ks = {k[2], key(RE_LINE.sub('', p['title'])), f'{k[0]} {k[2]}'.strip()}; ks |= {x for x, _ in sets if own and n_own_(own) and misspelt2830(x, ks)}; n = p['of']; part = own_part[0] if own_part[1] == n else None; use = ({part: ps[part]} if part in ps else {}) if part else ps
+        ks = {k[2], key(RE_LINE.sub('', p['title'])), f'{k[0]} {k[2]}'.strip()}; ks |= {x for x, _ in sets if own and n_own_(own) and misspelt2830(x, ks)}; n = p['of']; part = own_part[0] if own_part[1] == n and not whole3359(b, own_part[0], n, ps, [e for m, e in pick(ks, n) if m == n]) else None; use = ({part: ps[part]} if part in ps else {}) if part else ps
         if len(use) != (1 if part else n): why = 'the publisher shows not every part' if not part else f'the publisher shows no part {part}'  # F1983: never the page of another part; Audible may still have it
         if not part and len(ps) != n: continue
         for m, e in [*pick(ks, n), (0, {})]:
@@ -1187,10 +1217,20 @@ def no_story2785(st, hit, ns):
     return [n for n in ns if key(n) not in ts or many[name(n)] > n_[name(n)] or name(n) in READERS2714]
 
 
-def cast(names_):
+FULL3361 = 5  # user rule 2026-11-17: five or more named readers are a full cast, fewer are not
+
+
+def crew3361(names_, had=False):
+    """F3361: the readers of a drama of another house, every one of them (never cut to CAST_MAX: 'The Sandman: Act II' has 13). 'Full Cast' beside five or more names says nothing ('Northern Lights'); beside fewer it does, and stands behind them ('Space: 1969' with Natasha Lyonne alone
+    would look like a solo reading). had: 'Full Cast' stood here already."""
+    ns = cast([str(n) for n in names_], None); full = had or any(name(n) in ('fullcast', 'afullcast') for n in names_)
+    return ns if ns == ['Full Cast'] else [*ns, 'Full Cast'] if full and len(ns) < FULL3361 else ns
+
+
+def cast(names_, most=CAST_MAX):
     names_ = [p if (p := __import__('abs_series').RE_MS2714.sub('', str(n))) != n and name(p) in {*READERS2714, *map(name, names_)} else str(n) for n in names_]  # F2714: only a name known as a reader's without it ('Mr. Creepy Pasta' stays)
     ns = [n for i, n in enumerate(names_) if name(n) not in ('fullcast', 'afullcast', 'graphicaudioplayers') and name(n) not in {name(x) for x in names_[:i]}]
-    return ns[:CAST_MAX] or (['Full Cast'] if names_ else [])
+    return ns[:most] or (['Full Cast'] if names_ else [])
 
 
 RE_TOLD = re.compile(r"(?i)\b(?:narrated|performed|read) by:?\s+([^:!?]{20,3000}?)\s*\.?\s*$")
@@ -1477,6 +1517,7 @@ def drama_of(A, S, b, one):
         t = bare(re.sub(r'(?i)\s*[(\[](?:bbc (?:radio(?: \d)? )?)?(?:full[- ]cast )?dramati[sz](?:ed|ation)[)\]]\s*$', '', str(t or '')))[0]; m = re.search(r'\s*[(\[]([^()\[\]]+)[)\]]$', t); return t[:m.start()] or t if m and key(m[1]) in {key(n) for n, _ in rows} else t  # 'Doctor Aphra (Star Wars)'
     sub = str(one.get('subtitle') or '').strip(); ours, theirs = (own_title3151(no_call3154(cut(t_)), [*rows, *b['series']], b.get('authors') or [], sub) for t_ in (b['title'], one.get('title')))
     if sub and theirs and key(ours) == key(f'{theirs}: {sub}') and ours.lower().endswith(sub.lower()) and re.search(r'[\s:–-]$', ours[:-len(sub)]): ours = ours[:-len(sub)].strip(' :–-,')  # F2711 ('Arkham County: An Audible Original Drama', 'A Crazy Inheritance: Ghostsitter 1'): the file has title and subtitle in one
+    if sub and theirs and key(ours) == key(sub) != key(theirs) and RE_SUB3357.fullmatch(ours): ours = theirs  # F3365 ('Arabian Nights: Volume 1', cut to 'An Audible Original Drama' before F3357): only the form is left, which is the product's subtitle: its title is the title
     if RE_LABEL2892.fullmatch(ours) and key(theirs).endswith(' ' + key(ours)): ours = theirs  # F2892 ('Act II' -> 'The Sandman: Act II')
     if name(ours) != name(theirs) and name(ours) == name(re.sub(r'(?i)full[- ]cast', '', theirs)): ours = theirs  # F2716: heals what was written without the words
     if ': ' in theirs and name(theirs.rsplit(': ', 1)[1]) == name(ours) and not any(key(n) and key(n) in key(theirs.rsplit(': ', 1)[0]) for n, _ in [*rows, *b['series']]) \
@@ -1614,7 +1655,8 @@ def want(A, S, b, hit, w, ys, st, row=''):
     c = spelled(st, no_story2785(st, hit, [x for q in ps for x in q['cast']])); c = [x for i, x in enumerate(c) if name(x) not in {name(y) for y in c[:i]}]
     if ga: put('narrators', cast(c), 'publisher'); put('narrators', cast(spelled(st, [n for p in au for n in told(p)])), 'Audible')
     elif w and w.get('same'): put('narrators', [x for x in w['cast'] if x], lib)
-    elif au and len(b['readers']) < 2: put('narrators', cast([n['name'] for n in au[0]['narrators']]), 'Audible')
+    elif au and len([n for n in b['readers'] if name(n) not in ('fullcast', 'afullcast')]) < 2: put('narrators', crew3361([n['name'] for n in au[0]['narrators']], len(b['readers']) > 1), 'Audible')  # more than one entry with fewer than two real names: 'Full Cast' was one of them
+    elif any(name(n) in ('fullcast', 'afullcast') for n in b['readers']): put('narrators', crew3361(b['readers']), 'the file')
     if one: put('asin', one['asin'], 'Audible')
     if len(ps) == 1: put('isbn', ps[0]['isbn'], 'publisher')
     elif one: put('isbn', one.get('isbn'), 'Audible')
@@ -1638,8 +1680,10 @@ def want(A, S, b, hit, w, ys, st, row=''):
     if v.get('genres'): v['genres'] = S.main_first3174(v['genres'])
     if y := shown(ys): put('publishedYear', y, 'years')
     if not ga and len(A._plain_text(A.strip_rating_block(b['text']))) >= 100 and not (one and cut_text2713(A, b, one.get('publisher_summary'))): return v, src  # a full text of its own stays
-    if ps: put('description', text(A, ps[0]['text']), 'publisher')
-    if au: put('description', text(A, au[0]['publisher_summary']), 'Audible')
+    def glue_(t):  # F3360: the publisher's page has 'theone', the text here stands apart already
+        own_ = A.strip_rating_block(b.get('text') or ''); return own_ if A.respaced3360(own_, t) else A.glued3360(t, [own_], words3360(A), ' '.join([b['title'], *(s for s, _ in b['series'])])) if str(b.get('lang') or 'English').lower() in ('en', 'english') else t
+    if ps: put('description', glue_(text(A, ps[0]['text'])), 'publisher')
+    if au: put('description', glue_(text(A, au[0]['publisher_summary'])), 'Audible')
     return v, src
 
 
@@ -1769,6 +1813,7 @@ def run(A, E, only_new=False, report=None, only=None):
     if not rows: return n
     idx = index(E, [(l, i, True) for l in A.LIBRARY_IDS for i in E.items(l)] + [(l, i, False) for l in A.EBOOK_LIBRARY_IDS for i in E.items(l)]); bad, said, short, cov = 0, [], [], None
     note2810(st, [*((f"{l}_{i['id']}", m_.get('title'), [a['name'] for a in m_['authors']] if isinstance(m_.get('authors'), list) else E.author_list732(m_.get('authorName')), E.eb_series849(m_, l)) for l, i in all_ for m_ in [(i.get('media') or {}).get('metadata') or {}]), *((x['id'], x['title'], x['authors'], x['series']) for x in idx)])
+    _WORDS3360.update(all=[*all_, *((l, i) for l in [*A.LIBRARY_IDS, *A.EBOOK_LIBRARY_IDS] for i in E.items(l))], w=None)  # the words of all libraries (review)
     names_ = lambda i: [a['name'] for a in m_['authors']] if isinstance((m_ := (i.get('media') or {}).get('metadata') or {}).get('authors'), list) else E.author_list732(m_.get('authorName')); note2831([names_(i) for _, i in all_], [x['authors'] for x in idx])
     if _PRODS['rows'] is not st['catalog']['rows']: _PRODS.update(rows=st['catalog']['rows'], p=productions(st['catalog']['rows']))
     def cat(days):

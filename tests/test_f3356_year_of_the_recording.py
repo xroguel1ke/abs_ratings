@@ -30,8 +30,8 @@ def test_the_four_books(year, text, book, want, rec):
     assert year(text, book, rec) == (want, 'spoken') and year('', book, rec, intro=text) == (want, 'spoken')
 
 
-def test_audibles_own_record_goes_first(year):
-    assert year(RAT, rec={**OTHER, 'narrators_raw': ['David Case']}, asin='B011SVAZ5Y') == ('2015', 'audible')
+def test_audibles_own_record_goes_first(year):  # F3358: when it is less than two years younger
+    assert year(RAT.replace('1999', '2014'), rec={**OTHER, 'narrators_raw': ['David Case']}, asin='B011SVAZ5Y') == ('2015', 'audible')
 
 
 @pytest.mark.parametrize('text', ['Copyright 1962 by James Clavill.', 'Text Copyright 1999, Recorded Books.', 'Copyright renewed 1990 by James Clavell.', 'Preface copyright 1988 by Barbara W. Tuckman.', 'This play was produced in 1994 by the National Theatre.',

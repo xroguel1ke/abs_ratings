@@ -13398,6 +13398,7 @@ def normalize_desc(d):
     d = RE_A_OPEN.sub(lambda m_: f'<a href="{m_.group(2)}">' if m_.group(2) is not None else '<a>', d)
     if '<ul' in d or '<ol' in d:  # F2582 (the cast lists of 'The Blinding Knife' and 'Beyond the Shadows', written in every run): '<p><ul>...</ul></p>' is no valid HTML, ABS keeps it as '<p></p><ul>...</ul><p></p>'
         d = re.sub(r'\s*(?:<p>\s*(?:</p>\s*)?)*(<[uo]l\b[^>]*>)\s*', r'\1', d); d = re.sub(r'\s*(</[uo]l>)\s*(?:(?:<p>\s*)?</p>\s*)*', r'\1', d)
+    d = re.sub(r'(?i)(?:</(?:b|strong|i|em|u)>){2,}', lambda m_: ''.join(sorted(re.findall(r'<[^>]+>', m_[0].lower()))), d)  # F3362 ('Playing Gods: Isolation': the publisher closes '<strong><em>...</strong></em>', ABS stores them the other way round: a write in every run)
     return re.sub(r'\s+', ' ', re.sub(r'<br\s*/?>', '<br>', d)).strip()
 
 @_desc_cache1041
@@ -14146,6 +14147,65 @@ def continues944(cur, src):
     if len(ws) < 6 or not dots and re.search(r'[.!?…"”“»«’\')\]*★]$', t): return False
     s = _plain_text(src); m = re.search(r'\W+'.join(map(re.escape, ws)) + r"(?!\w)", s)
     return bool(m and re.match(r"[,;:]?\s*\w|['’]\w" if dots else r'[,;]?\s+[a-zäöüß]', s[m.end():]))
+
+
+_GLUE_A, _GLUE_E = (frozenset(x.split()) for x in ('the of to from his that and an', 'the of to from his that and an has but are about can in or'))
+_GLUE_C = frozenset('the from for not it against what how where when why who and but in on at by with this that his her he she they we you if as is are was all one after before while'.split())
+_GLUE_NOT = frozenset('walkabout runabout turnabout roundabout layabout knockabout hereabout thereabout whereabout thereof whereof hereof thereto hereto whereto therein wherein herein canto everyday anyone everyone someone anybody nobody somebody anything everything something nothing anyway anyhow somehow somewhat somewhere anywhere nowhere everywhere elsewhere into onto unto upon maybe sometimes sometime someday altogether already always almost although awhile meanwhile worthwhile erstwhile forever however whatever whichever whoever whomever whenever wherever whatsoever howsoever without within therefore therefor heretofore hereafter thereafter afterward afterwards afternoon aftermath afterlife afterglow afterword aftershock aftertaste aftereffects hereby thereby whereby nearby standby passerby herewith therewith forthwith wherewithal whereas whereupon thereupon nonetheless nevertheless notwithstanding inasmuch insofar oneself himself itself herself himself another otherwise onetime inside inland inborn inbound input income insight intake inroads infighting inmate instep inlaid indoor inflight onboard ongoing online onlooker onlookers onset onshore onstage onrush oncoming bystander bystanders byline byproduct bypass bygone byway withstand withhold withdraw overall login plugin allover allspice notable'.split())
+RE_GLUE3360 = re.compile(r"(?<![\w'’.@/-])([A-Za-z]{5,})(?![\w'’@/-]|\.[A-Za-z])")
+
+
+def glue_words3360(texts):
+    """{word: number of works whose description has it} for glued3360. texts = [(title, language, text)]; the e-book and the audiobook of one title are one work."""
+    seen = {}
+    for t, l, d in texts:
+        if map_language(l) in (None, 'English'):
+            k = re.sub(r'[^a-z0-9]+', '', str(t or '').lower())  # the whole title (review): with its first 14 letters ten volumes of 'Reign of the Seven Spellblades' were one work, and 'spellblades' a word nobody else has
+            for w in set(re.findall(r'[a-z]+', _plain_text(d).lower())): seen.setdefault(w, set()).add(k)
+    return {w: len(k) for w, k in seen.items()}
+
+
+def glued3360(html, others, count, own=''):
+    """F3360 ('Spice and Wolf, Vol. 3': 'turns hisattention to', 'how longcan a', 'The Dolphins of Pern': 'spores calledThread', 'The Andromeda Evolution': 'the worldfrom an'): a line break got lost and two words stand as one. An English text only,
+    and only a word no other work's description has (count = glue_words3360). Another text of this book (others) that has the two words apart, with the same neighbour, decides at once when a capital stands at the seam or one half is such a small word: 'hand prints' there and 'handprints' here are two spellings. Else both halves are common words (40 works) and one is a word like
+    'the', 'of', 'from' in a place where no real word has it, or a capital stands in the middle ('haveThe', 'HISThe', 'HomeNot'; not 'TheForce', 'LitRPG'). Compounds ('upland', 'topmost', 'beforehand', 'walkabout') stay. A text with three such words lost
+    its breaks all along ('they did not comealone', 'settled the vastcontinents'): there two words of four letters or more are enough, 20 works each, and never a word in quotation marks ('shipfish'), one of the title or the series (own) or one that stands there twice ('spellblades').
+    DO NOT part every capital inside a word of such a text ('The Bone ShipsCall'): 'RainWing', 'DeepMind', 'RoyalRoad', 'AllMother' and a dozen more names of the stock are two ordinary words, too."""
+    if not html or not count: return html
+    n = lambda w: count.get(w, 0); plain = [' ' + ' '.join(re.findall(r'\w+(?:-\w+)*', _plain_text(o or '').lower())) + ' ' for o in others if o]; hits = set(); here = re.findall(r'[a-z]+', _plain_text(html).lower()); known = set(re.findall(r'[a-z]+', str(own or '').lower())); mine = ' ' + ' '.join(re.findall(r'\w+', _plain_text(html).lower())) + ' '
+    def seam(w, i):  # 'calledThread', 'HISThe', 'HomeNot'; of two halves like the ones of a name ('RainWing', 'DeepMind') this very text has to write them apart, too ('MistVillage', 'SirHereward')
+        return bool(re.fullmatch(r'[a-z]+|[A-Z]{2,}|[A-Z][a-z]+', w[:i]) and re.fullmatch(r'[A-Z][a-z]+', w[i:])) and (not re.fullmatch(r'[A-Z][a-z]+', w[:i]) or w[i:].lower() in _GLUE_C | {'so', 'these', 'those', 'there', 'their', 'your', 'our', 'my'} or f' {w[:i].lower()} {w[i:].lower()} ' in mine)
+    def split(w, before, after, loose, quoted):
+        l = w.lower()
+        if n(l) > 1 or l in _GLUE_NOT: return None
+        for i in range(2, len(w) - 1):
+            if before and after and (seam(w, i) if w[i].isupper() and not w.isupper() else l[:i] in _GLUE_C | _GLUE_A or l[i:] in _GLUE_C | _GLUE_E) and any(f' {before} {l[:i]} {l[i:]} ' in p or f' {l[:i]} {l[i:]} {after} ' in p for p in plain): return i  # not 'wetsuit' / 'wet suit', 'Outislands' / 'Out Islands', 'handprints' / 'hand prints', 'heartbreakers': two spellings
+        if m := re.fullmatch(r'([a-z]{3,}|[A-Z]{3,}|[A-Z][a-z]{2,})([A-Z][a-z]+)', w):
+            return len(m[1]) if n(m[1].lower()) >= 40 and n(m[2].lower()) >= 5 and (m[1][0].islower() or m[2].lower() in _GLUE_C) else None
+        if not w.islower(): return None
+        for i in range(2, len(w) - 1):
+            a, c = w[:i], w[i:]; k = min(n(a), n(c)); end = c in _GLUE_E and not (c in ('to', 'an', 'can', 'or') and len(a) < 4 or c == 'in' and len(a) < 6 or c == 'or' and not re.search(r'[^s]s$', a))
+            if (a in _GLUE_A or end) and k >= (5 if loose else 40) or loose and not quoted and l not in known and here.count(l) < 2 and min(len(a), len(c)) >= 4 and k >= 20: return i
+        return None
+    def run(s, loose):
+        def f(m):
+            t = m[0]
+            def one(x):
+                b, a = re.findall(r'\w+', t[:x.start()]), re.findall(r'\w+', t[x.end():])
+                i = split(x[1], b[-1].lower() if b else '', a[0].lower() if a else '', loose, t[x.start() - 1:x.start()] in ('"', '“', "'", '‘') and x.start() > 0)
+                if i is None: return x[0]
+                hits.add(x[1].lower()); return x[1][:i] + ' ' + x[1][i:]
+            return RE_GLUE3360.sub(one, t)
+        return re.sub(r'(?<![^>])[^<>]+(?![^<])', f, s)
+    out = run(html, False)
+    if len(hits) >= 3: out = re.sub(r'(?<=[a-z]{3})"(?=[a-z]{3,}[.,]")', ' "', run(out, True))
+    return out
+
+
+def respaced3360(own, new):
+    """F3360: the same letters, and the own text only has more words: glued3360 took them apart. The source's text does not come back."""
+    f = lambda t: re.sub(r'[\W_]+', '', _plain_text(t)).lower()
+    return bool(own and new and len(re.findall(r'\w+', _plain_text(own))) > len(re.findall(r'\w+', _plain_text(new))) and f(own) == f(new))
 
 
 def desc_tidy940(d):
@@ -21371,6 +21431,8 @@ def process_queue(work_queue, history, failed, recheck):
                     if aud_good and audible_broken944((aud_data or {}).get('summary'), own_, b_lang):
                         # F944: Audible's own summary is cut / a page of trade reviews and the book has a whole text (its e-book's, texts_pass940): no flip back
                         aud_good = False; kept_f89_ = True; logging.info("        ℹ️ Description kept: Audible's summary is not a whole text")
+                    if aud_good and respaced3360(own_, summary):
+                        aud_good = False; kept_f89_ = True; logging.info("        ℹ️ Description kept: Audible's summary is the same text with words run together")  # F3360
                     if summary and not ov.get('identity') and series_text1210(key, own_):
                         aud_good = False; kept_f89_ = True; summary = None; logging.info("        ℹ️ Description kept: Audible's summary is mostly the text of the whole series, this one is the e-book's")
                     if aud_good and _sum_norm(own_) != _sum_norm(summary):  # text only: Audible's <p> vs ABS's <br> is no difference

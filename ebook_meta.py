@@ -14269,7 +14269,7 @@ def texts_pass940(all_, state, dry=False, st=None, only=None, limit=400, memo=No
     st = st if st is not None else {}; n, late_, locks_, voc_ = 0, 0, __import__('abs_series').expand_locks, []
     m_ = lambda i: (i.get('media') or {}).get('metadata') or {}; eb_ = lambda l: l not in A.LIBRARY_IDS
     body, press_ = {}, set(); tw_, head_ = {}, {}
-    norm = lambda t: re.sub(r'\W+', '', A._plain_text(t)).lower(); k_ = lambda t: re.sub(r'\W+', '', fold(t))
+    glue_ = [None]; norm = lambda t: re.sub(r'\W+', '', A._plain_text(t)).lower(); k_ = lambda t: re.sub(r'\W+', '', fold(t))
     tkey = lambda m: (core_title(m.get('title')), surname(str(m.get('authorName') or '').split(',')[0]), lang_of(m.get('language')))  # 'Lieutenant Hornblower' lies in two differently named series folders
     other = lambda a, b: not (k_(a) in k_(b) or k_(b) in k_(a)) or not same_volume767(a, b)  # really another book
     alike = lambda a, b: a == b or abs(len(a) - len(b)) <= 0.1 * len(a) and __import__('difflib').SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.95  # 'Shield Hero 17': the text of volume 1 + '--Page 4 of cover.'
@@ -14326,7 +14326,9 @@ def texts_pass940(all_, state, dry=False, st=None, only=None, limit=400, memo=No
                     if not new and e_ and (a_ := audio_sentences820(cur, m.get('language'))): new, w_ = a_, 'audio'
                     if not new and e_ and (a_ := note1165(cur)): new, w_ = a_, 'audio'
                 finally: _NARR755['rx'] = None
-                return (new, w_) if new else (lost_chars943(A.desc_tidy940(cur), src_, vocab), '')
+                if glue_[0] is None: glue_[0] = A.glue_words3360((md_[q_].get('title'), md_[q_].get('language'), t) for q_, t in body.items())
+                t_ = lost_chars943(A.desc_tidy940(cur), src_, vocab)
+                return (new, w_) if new else (A.glued3360(t_, src_, glue_[0], f"{m.get('title')} {m.get('seriesName') or ''}") if A.map_language(m.get('language')) in (None, 'English') else t_, '')  # F3360
             def full_(t, d):  # the rating block stays letter for letter where it stands
                 t = A.build_description(t, {}, {}); b_ = A.RB.cut(d)
                 return A.RB.join(t, b_[1], A.RB.side(d) or A.RATING_POSITION) if b_ else t
