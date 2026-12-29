@@ -14166,6 +14166,12 @@ def audible_broken944(summary, own, lang):
     return bool(own and len(_plain_text(own)) >= DESC_MIN_LEN and not fault942(own, lang) and (fault942(summary, lang) or continues944(summary or '', own)))
 
 
+RE_SHOP3337 = re.compile(r'(?is)<(script|style|iframe|video|audio|object|svg|form|button|select|noscript|template)\b[^>]*>.*?</\1\s*>|<!--.*?-->|</?(?:img|picture|source|script|style|iframe|video|audio|object|embed|svg|form|input|button|select|noscript|template|link|meta)\b[^>]*>')
+def shop_html3337(t):
+    """F3337 ('Dark End': the publisher's page begins with the badge of a prize as '<img src="/pub/media/...">'): pictures, scripts, players and forms of a shop's page are no description. ABS takes them out by itself, so such a text was written again in every run."""
+    return RE_SHOP3337.sub('', t) if t and '<' in t else t or ''
+
+
 def build_description(current_desc, fresh, old, links=None, tidy=True):
     """fresh: {source: data from this run}, old: {source: text from the existing block} (kept if nothing new).
     Sources appear in RATING_ORDER. links (F637): {source: cached page URL} for recycled lines without a link (cached_rating_urls)."""
@@ -14178,7 +14184,7 @@ def build_description(current_desc, fresh, old, links=None, tidy=True):
         elif old.get(src):
             stats['recycled'] += 1; lines.append(_refresh_line(old[src], (links or {}).get(src)))  # F281: current labels and symbols
 
-    clean_d = RB.without(current_desc)
+    clean_d = shop_html3337(RB.without(current_desc))  # F3337
     clean_d = re.sub(r'(?s)^\s*\*\*Audible\*\*.*?---\s*\n*', '', clean_d)  # F282: only the old block at the start, never the user's text
     clean_d = re.sub(r'^(?:\s|<br\s*/?>|<p>\s*</p>)+', '', clean_d, flags=re.I).strip()  # F333: Audible's leading empty <p></p> (26 books)
     clean_d = re.sub(r'^[\]\)}]+(?=\s|<)\s*', '', clean_d)  # F407: a stray closing bracket in front of Audible's text (The Lost Plot)
@@ -16379,6 +16385,9 @@ def journal_last(key, field):
                             and 'undo' not in str(e.get('source') or '') and not off1044_:
                         _SUB_DROPPED672.setdefault(e.get('key'), set()).add(normalize_title_text(str(e.get('old'))))  # F672
                     if e.get('field') == 'title' and not off1044_: title_note1740(e)
+                    if e.get('field') == 'asin' and str(e.get('source') or '').startswith(__import__('spoken_check').YOURS):  # F3342: ours only while no later line is yours
+                        if e.get('source') == 'manual' and e.get('run') == __import__('spoken_check').REPAIR3342: _JOURNAL_LAST[(e.get('key'), 'asin_repair3342')] = e
+                        else: _JOURNAL_LAST.pop((e.get('key'), 'asin_repair3342'), None)
                     if e.get('field') in ('authors', 'publisher') and not off1044_: swap_note1780(e)
                     if e.get('field') == 'publisher' and not off1044_: pub_note3304(e)
                     if e.get('field') == 'title' and not off1044_ and _RE_LINE1440.search(str(e.get('old') or '')) and not _RE_LINE1440.search(str(e.get('new') or '')) and not str(e.get('source') or '').startswith(_TOOL_SRC_DENY689):
@@ -17281,7 +17290,7 @@ def process_queue(work_queue, history, failed, recheck):
 
                 asin, lang = meta.get('asin'), meta.get('language')
                 authors = [a.get('name') if isinstance(a, dict) else a for a in meta.get('authors', [])]
-                ov = OVERRIDES.get(key) or {}
+                ov = __import__('spoken_check').override3342(sys.modules[__name__], key, OVERRIDES.get(key) or {})
                 if DRY_RUN and isinstance(ov.get('test'), dict): ov = {**ov, **ov['test']}  # F238/F255: test values only in test runs
                 asin_switched_ = False  # F515
                 if ov.get('asin') and ov['asin'] != asin:

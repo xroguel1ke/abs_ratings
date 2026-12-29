@@ -1014,7 +1014,7 @@ def save(dry=False):
     x.update({h: {**e, 'x': json.dumps(e['x'], ensure_ascii=False, separators=(',', ':'))} for h, e in s['x'].items()})
     i = {k: v for k, v in (d.get('i') if isinstance(d.get('i'), dict) else {}).items() if k not in gone}
     i = {**s['i'], **i, **{k: s['i'][k] for k in seen if k in s['i']}}
-    A.rw_json(p, {'x': x, 'i': i, **{k: s[k] for k in ('n', 'f_stock', 'f_new') if s.get(k)}}); _S['new'] = 0
+    A.rw_json(p, {'x': x, 'i': i, **{k: s[k] for k in ('n', 'f_stock', 'f_new', 'cvq') if s.get(k)}}); _S['new'] = 0
 
 
 def begin(mod, em, rows=()):
@@ -1204,6 +1204,21 @@ def signed1696(data, m):
     """F1696: the surname of an author can be read on the picture."""
     _bind(); b = book_of(m, '', False); r = lettering(data); T = Text(r['x']) if r else None
     return bool(T and any((w := fold(a).split()) and len(w[-1]) >= 3 and T.near(w[-1]) >= 0.8 for a in b['a']))
+
+
+def readable3344(data, m):
+    """F3344: title or author can be read on the picture: True / False. None: it was not read, the reading broke off, or there is nothing to look for: that decides nothing.
+        False only when the lettering was read WELL: three clear words and more, and nothing doubtful beside them. Drawn or widely spaced letters are often not read at all ('Our Dark Duet', 'A Dance with Dragons', 'Quicksilver', the film edition of 'Dune': of eight pictures
+        'without title' since 2026-12-21 seven had it in large letters)."""
+    _bind(); b = book_of(m, '', False); r = lettering(data)
+    if not r or r.get('c') or not [x for x in content(b['t']) if len(x) >= 3 or x.isdigit()] and not b['a']: return None
+    if titled(r, b) or worded1697(r, b) or signed1696(data, m): return True
+    x = [(len(_k(t)), c) for t, c, *_ in r['x'] if c >= 45 and _k(t)]; return False if sum(n >= 3 and c >= 90 for n, c in x) >= 3 and all(c >= 90 for _, c in x) else None
+
+
+def mute3344(data, cur, m):
+    """F3344 ('Ali', 1800 x 2220 with title and author, a little squat, gave way to the bare photo of 1400 x 2153): neither title nor author can be read on data, on the present picture they can. The same picture in another size is never meant: there only the reading differs."""
+    return bool(data and cur) and data != cur and readable3344(data, m) is False and readable3344(cur, m) is True and not E.same_picture763(data, cur)
 
 
 def titled(r, b):

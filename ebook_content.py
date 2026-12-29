@@ -23,7 +23,7 @@ FILE = 'ebook_content.json'
 DOUBT_FILE, DOUBT3261 = 'ebook_doubt.json', 20000   # F3261 ('Arabian Nights: Volume 1', a drama's title, held another translation): a whole book that names somebody else and never our author, not proven: the chain hears of it (kind 'ebook_doubtful_file'), nothing is ordered
 FAN_FILE = 'ebook_fan.json'   # F1153: {key: order for the chain, with 'p' = [size, time] of the file it was seen in}
 VERSION = 3            # of the judgement: books that were not 'right' are read again under a new one
-JUDGE = 10              # 9: F2950, for F2870 and F2890. A new rule in judge() or verdict() needs a new number, else it reaches new books only. Of judge() alone: the books with a digest ('wrong', new 'unclear' ones) are judged again from it, no file is read (F1133)
+JUDGE = 11              # 11: F3333. 9: F2950, for F2870 and F2890. A new rule in judge() or verdict() needs a new number, else it reaches new books only. Of judge() alone: the books with a digest ('wrong', new 'unclear' ones) are judged again from it, no file is read (F1133)
 MODE = os.getenv('EBOOK_TEXT_CHECK', 'auto').strip().lower()  # auto = new files at once, the stock 02:00-05:00; all = the stock now; new = only new files; off
 PER_NIGHT = int(os.getenv('EBOOK_TEXT_PER_NIGHT', '1500') or 0)
 SEVERAL = 1            # F1290 / F1154: version of the rules that need the file itself: a book judged before them is read once more at night, newest books first, and judged anew by all rules
@@ -827,7 +827,48 @@ def several(d, b, lib):
     return {'sure': sure and named_ and not omnibus(b) and not RE_TOGETHER.search(b.get('sub') or ''), 'titles': [x[:80] for _, x in sorted([(ours['p'], t), *found.values()])][:12]}
 
 
+RE_PERSON3333 = re.compile(r"(?:[A-ZÄÖÜ][\w.'’-]*\.?\s+){1,3}[A-ZÄÖÜ][\w'’.-]+")
+RE_FIRM3333 = re.compile(r'(?i)\b(?:press|publish\w*|books?|verlag|gmbh|ltd|limited|inc|llc|media|group|house|holdings?|estate|trust|company|corp\w*|entertainment|comics|studios?|productions?|edition|copyright|rights|heirs|erben)\b')
+RE_ALIAS3333 = re.compile(r'(?i)\b(?:pseudonym|pen ?name|writing as|writes as|written as|also known as|a\.?k\.?a)\b')
+
+
+def sole3333(d, b):
+    """F3333 ('Deadworld: Volume 1' by Gary Reed held 'Deadworld' by Bryan Smith and stayed 'unclear': our description names too few persons for the rule of F1002). All together: our author is nowhere in the text, the title page
+    names OUR title and exactly one other person, and the copyright line names that same person and nobody else. -> name or ''. A copyright line alone proves nothing ('Sparring Partners': Belfry Holdings), nor does an editor,
+    a translator, a second person on the page, or a file that speaks of a pen name."""
+    x = other_author(d, b) if d['n'] >= 5000 else ''; w = key(x); au = surnames(b['au'])
+    if len(RE_WORD.findall(x)) < 2 or RE_FIRM3333.search(x) or any(written3210(a, x) or alike(a, fold(y)) for a in au for y in RE_WORD.findall(x)): return ''
+    t = plain_title(b['t']); T = [k for k in dict.fromkeys([*variants(b), key(split_number(t)[0]), key(re.sub(rf'(?i)\W*\b{_L}\W{{0,3}}{_N}\W*$', '', t))]) if len(k) >= 4]
+    P = [pg for pg in d['start'][:12] if by_line({'start': [pg]}, x, T)]
+    if not P: return ''
+    own = False
+    for pg in [*(p[:60] for p in d['start'][:12]), *(d.get('prints') or [])]:
+        front = any(w in key(y) or re.search(r'(?i)©|copyright', y) for y in pg)   # in the first chapter 'also known as' says nothing about the author
+        for y in pg:
+            if front and RE_ALIAS3333.search(y) or w in key(y) and re.search(r'(?i)\b(?:edit(?:ed|or|ors)|herausgegeben|translat\w*|übersetz\w*|aus dem \w+)\b', y): return ''
+            if not (m := re.search(r'(?i)©|\(c\)|copyright', y)) or RE_CREDIT.search(re.sub(r'(?i)all rights.*|first published.*|published.*', '', y)): continue
+            for z in re.split(r'(?i)\s+(?:and|und)\s+|[&,;/]|\.\s+(?=(?:All|Published|First|This)\b)', re.sub(r'(?i)©|\(c\)|\bcopyright\b|\bby\b|\d+', ' ', y[m.start():])):
+                z = z.strip(' .:-–—'); own = own or key(z) == w
+                if key(z) != w and RE_PERSON3333.fullmatch(z) and not RE_FIRM3333.search(z) and not re.match(r'(?i)(?:all|no|first|this|published|printed)\b', z): return ''
+    if not own: return ''
+    for pg in P:   # nobody else on the title page
+        at = {i for i, y in enumerate(pg) if w in key(y)}
+        for i, y in enumerate(pg[:60]):
+            if i in at and not re.search(r'(?i)©|copyright', y) and key(re.sub(r'(?i)^\W*(?:by|von)\b', '', y)) != w and not any(key(y) in (k + 'by' + w, k + 'von' + w, k + w) for k in T): return ''
+            if i in at or RE_CREDIT.search(y): continue
+            if re.match(r'(?i)\W*(?:and|und|with|mit)\b|\W*&', y) or (m := re.match(r'(?i)\W*(?:by|von)\s+(.+)', y)) and RE_PERSON3333.match(m[1]): return ''
+            if at & {i - 1, i + 1} and RE_PERSON3333.fullmatch(y.strip()) and not RE_FIRM3333.search(y) and not any(key(y) in k or k in key(y) for k in T): return ''
+    return x
+
+
 def judge(d, b, lib):
+    """judge_() and F3333: ev 'pen' = the one other person who wrote this file by its own title page and copyright line; Check.verdict() looks whether that is a pen name before it is an order."""
+    r = judge_(d, b, lib); h, n = map(int, str(r['ev'].get('names') or '0/0').split('/'))
+    if r['v'] != 'wrong' and not r.get('many') and not r['ev'].get('several') and not r['ev'].get('isbn') and not (h >= 3 and h >= 0.2 * n or h >= 2 and h >= 0.34 * n) and (x := sole3333(d, b)): r = {**r, 'ev': {**r['ev'], 'pen': x}}   # the persons of our description: it is ours
+    return r
+
+
+def judge_(d, b, lib):
     """judge_text() and F1290: a file that holds this book and others besides is the wrong one for a single volume (its ISBN, years and record are the collection's); only very probably = 'unclear' + 'many'."""
     r = judge_text(d, b, lib); s = several(d, b, lib); told = r['v'] == 'right'
     if not s and r['v'] == 'unclear': r = proof(d, b, lib, r)
@@ -1430,6 +1471,27 @@ class Check:
         try: return self.E.shelf762('a', [v for a in b['au'][:2] for v in self.E.name_forms762(a)]) or None
         except Exception as x: logging.info(f"   📕 '{b['t']}': the author's books not asked ({type(x).__name__}: {x})"); return None
 
+    def joined3333(self, k, b, x):
+        """F3333: does anything we know join our author and this person (a pen name, two who write together)? The library, the kept Hardcover answers, the aliases of authors_meta, last Hardcover's books of that person
+        (one request): our own book among them, or one of this title that names ours. -> True / False. None = nobody can say: Hardcover is off, did not answer, or knows no book of that person (review: an empty answer is what a pen name's missing record or another
+        spelling looks like, too). A name printed in capitals is asked in normal ones as well."""
+        M = __import__('authors_meta'); A, E = self.A, self.E; one = lambda n, L: any(M.same_name(str(n), str(y)) for y in L or []); both = lambda L: one(x, L) and any(one(a, L) for a in b['au'])
+        if any(both(E.author_list732(((it.get('media') or {}).get('metadata') or {}).get('authorName'))) for _, it in [*self.items.values(), *self.audio]): return True
+        lib = self.library()
+        if any(both(o['au']) for a in surnames(b['au']) for o in lib.more.get(a, [])): return True
+        J = lambda f: d if isinstance(d := A.rw_json(os.path.join(A.SCRIPT_DIR, f), track=False), dict) else {}
+        if any(isinstance(L, list) and both(L) for L in J('co_authors889.json').values()): return True
+        c = J('author_meta_cache.json'); R = [r for v in (c.get('hc') or {}).values() for r in (v or {}).get('a') or [] if isinstance(r, dict)]; own = {}
+        for r in R: own.setdefault(r.get('canon') or r.get('id'), []).extend([r.get('name'), *(r.get('alt') or [])])
+        if any(both(L) for L in own.values()) or any(both([*(v.get('lab') or []), *(v.get('n') or [])]) for v in (c.get('wdp') or {}).values() if isinstance(v, dict)): return True
+        if not getattr(A, 'HARDCOVER_ENABLED', False): return None
+        q = sorted({f for n in (x, __import__('abs_series').caps_name_fix(x)) if n for f in E.name_forms762(n)})
+        try: shelf = E.shelf762('a', q)
+        except Exception as y: logging.info(f"   📕 '{b['t']}': the books of {x} not asked ({type(y).__name__}: {y})"); return None
+        if not any(one(x, o.get('authors')) for o in shelf or []): return None
+        hid = str((A.HC_CACHE.get(k) or {}).get('id') or '-'); full = title_words(plain_title(b['t']))
+        return any(str(o.get('id')) == hid or both(o.get('authors')) or title_words(plain_title(str(o.get('title') or ''))) == full and any(one(a, o.get('authors')) for a in b['au']) for o in shelf)
+
     def file(self, it):
         """[size, time] of the e-book file itself: the time of the folder also changes when the mover or a cover touches it."""
         try: f = (self.E.full(it['id'])['media'].get('ebookFile') or {}).get('metadata') or {}; return [f['size'], f.get('mtimeMs')]
@@ -1452,6 +1514,10 @@ class Check:
                 except Exception as y: logging.info(f"   📕 '{b['t']}': the books of {x} not asked ({type(y).__name__}: {y})")
             if shelf is None: asked = False
             elif t := their_book3210(b, x, d.get('opf'), shelf, hid_): r = {**r, 'v': 'wrong', 'why': f"its record and its text name {x} as the author, and Hardcover has '{t[:80]}' by {x}; our author is nowhere in it"}
+        if r['v'] != 'wrong' and (x := r['ev'].get('pen')):   # F3333
+            j_ = self.joined3333(k, b, x)
+            if j_ is None: asked = False
+            elif not j_: r = {**r, 'v': 'wrong', 'why': f"another book of this name: its title page and its copyright line name {x} alone; our author is nowhere in it"}
         for x in ('why', 'miss', 'dg', 'bad', 'f', 'many', 'mf', 'mw', 'kind', 'size', 'df'): e.pop(x, None)
         h_, n_ = map(int, str(r['ev'].get('names') or '0/0').split('/')); self.found[k] = {'isbn': bool(r['ev'].get('isbn')), 'names': h_ >= 3 and h_ >= 0.2 * n_ or h_ >= 2 and h_ >= 0.34 * n_} if not r['ev'].get('several') else {'isbn': False, 'names': False}   # F1290: a collection proves neither
         e.update(v=r['v'], m=meta_sig(b), tv=1, bj=BRANDS2973, rv=RECORD3210); e.pop('o', None); e.pop('tt', None)
@@ -1547,11 +1613,12 @@ class Check:
         except Exception as x: yr = {}; logging.warning(f"   📕 '{b['t']}': imprint not understood ({type(x).__name__}: {x})")
         if yr: e['yr'] = yr
         e['nv'], e['nd'] = YI.NAMES, 1   # F3257; F2530: the houses and numbers the page names
-        for x in ('np', 'ni', 'hf', 'hw'): e.pop(x, None)
+        for x in ('np', 'ni', 'hf', 'hw', 'ne'): e.pop(x, None)
+        if d.get('imp_off'): e['ne'] = 1   # F3335: the page was not read (to the end): that it names no number proves nothing
         try:
             h, n = YI.names(d['imp']); n += [[y, 'r'] for x in d.get('ids') or [] if (y := _isbn13(x))]
             e.update({x: v for x, v in (('np', h), ('ni', n)) if v})
-        except Exception as x: logging.warning(f"   📕 '{b['t']}': copyright page not understood ({type(x).__name__}: {x})")
+        except Exception as x: e['ne'] = 1; logging.warning(f"   📕 '{b['t']}': copyright page not understood ({type(x).__name__}: {x})")
 
     @staticmethod
     def fan(e, d):
@@ -1730,7 +1797,7 @@ class Check:
                 try:
                     if e.get('m') == meta_sig(self.book(k)) or time.time() > end or time.time() - e.get('w', 0) < 86400: continue
                     if not e.get('m') and not self.recent(self.items[k][1]) and not night(): continue   # F1154, Hardcover did not answer: an old book's file is opened again at night only
-                    if (r_ := judge(d := unpack(e['dg']), self.book(k), self.library()))['v'] == 'wrong' or r_['ev'].get('work') or r_['ev'].get('by'):   # only the file itself is evidence for an order
+                    if (r_ := judge(d := unpack(e['dg']), self.book(k), self.library()))['v'] == 'wrong' or r_['ev'].get('work') or r_['ev'].get('by') or r_['ev'].get('pen'):   # only the file itself is evidence for an order
                         try: self.count['read'] += 1; d = read(fetch(self.A, self.items[k][1]['id'], (e.get('p') or [self.items[k][1].get('size') or 0])[0]))
                         except Exception as x:
                             e['w'] = int(time.time()); self.changed = True

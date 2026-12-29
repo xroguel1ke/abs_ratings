@@ -126,7 +126,7 @@ def test_the_wait_outlives_the_first_run():
 
 def test_a_source_that_is_down_is_not_nothing_found(small):
     W = small; W['far'] = [W['other']]; W['down'] = True; day = 86400; near = lambda t, d: abs(t - time.time() - d * day) < 60
-    assert W['step']() is False and W['cov']['e'] == W['cur']; s = W['st']['e']; assert near(s['cx'][0], 1) and s['cx'][1:3] == [0, 1] and near(s['cv'][0] + 7 * day, 1) and s['cv'][1] == 1  # no other design, tomorrow again
+    assert W['step']() is False and W['cov']['e'] == W['cur']; s = W['st']['e']; assert near(s['cx'][0], 1) and s['cx'][1:3] == [0, 1] and near(s['cv'][0] + E.wait765(1, W['it']), 1) and s['cv'][1] == 1  # no other design, tomorrow again
     W['step'](small=True); assert s['cx'][1:3] == [0, 2] and s['cv'][1] == 1; W['step'](small=True); assert near(s['cx'][0], 30) and s['cx'][1:3] == [1, 0]  # the third time in a row it counts
     W['down'] = False; assert W['step'](small=True) is True and W['cov']['e'] == W['other']
 
@@ -195,7 +195,7 @@ def test_put_in_by_hand(monkeypatch):
 # ---- F2364
 def test_a_cover_that_could_not_be_read_is_not_searched(ebook, monkeypatch):
     W = ebook; W['add']('a', 'I, Claudius', jpg(art(900, 900)), author='Robert Graves', path='/data/audiobooks/Robert Graves/I, Claudius'); E._AUDIO_BY750[('__folder__', E.folder_key739(W['it']['path']))] = (LIB, W['items'][0]); step = lambda: E.cover_step742(EB, W['it'], False, {})
-    monkeypatch.setattr(CT, '_READER', {'proc': None, 'inside': False, 'off': None, 'bad': 0, 'next': time.monotonic() + 300}); monkeypatch.setattr(CT, '_S', {**CT._S, 'd': {'x': {}, 'i': {}}}); near = lambda c, d: abs(c[0] + 30 * 86400 - time.time() - d * 86400) < 60
+    monkeypatch.setattr(CT, '_READER', {'proc': None, 'inside': False, 'off': None, 'bad': 0, 'next': time.monotonic() + 300}); monkeypatch.setattr(CT, '_S', {**CT._S, 'd': {'x': {}, 'i': {}}}); near = lambda c, d: abs(c[0] + E.wait765(2, W['it']) - time.time() - d * 86400) < 60
     s = E._CVSTATE765['e'] = {'cv': [5, 2]}; due = lambda: s['cv'].__setitem__(0, 5)
     assert step() is False and near(s['cv'], 1) and s['cv'][1] == 2 and s['cu'] == 1; due(); step(); assert s['cv'][1] == 2 and s['cu'] == 2; due(); step(); assert s['cv'][1] == 3  # the third time in a row it counts
     s.update(cv=[5, 2], cu=1); monkeypatch.setattr(CT, 'sound2279', lambda *a: ''); assert step() is True and 'cu' not in s

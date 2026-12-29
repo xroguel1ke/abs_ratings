@@ -844,7 +844,7 @@ def genres_follow2832(A, E, S, st, libs, only=None):
 # ---------------------------------------------------------------- the values
 def text(A, t, lang='English'):
     """The publisher's text without its advertising -> HTML."""
-    t = re.sub(r'(?i)</?(?:div|h\d)\b[^>]*>', '<br><br>', re.sub(r'(?i)</?(?:span|a)\b[^>]*>', '', t or '')); t = re.sub(r'\s*\n\s*', ' ', t); bl = [x for x in re.split(r'(?i)(?:<br\s*/?>\s*){2,}|\s*</?p\b[^>]*>\s*', t) if re.search(r'\w', re.sub(r'<[^>]+>|&\w+;', '', x))]
+    t = re.sub(r'(?i)</?(?:div|h\d)\b[^>]*>', '<br><br>', A.shop_html3337(t or '')); t = re.sub(r'(?i)</?(?!(?:p|br|b|strong|i|em|u|ul|ol|li)\b)[a-z][^>]*>', '', t); t = re.sub(r'\s*\n\s*', ' ', t); bl = [x for x in re.split(r'(?i)(?:<br\s*/?>\s*){2,}|\s*</?p\b[^>]*>\s*', t) if re.search(r'\w', re.sub(r'<[^>]+>|&\w+;', '', x))]
     keep = [x for x in bl if not RE_AD.match(A._plain_text(x).strip())]
     keep = [y for x in keep if re.sub(r'<[^>]+>|\s', '', y := RE_ADS.sub('', x).strip())]
     if not keep: return ''

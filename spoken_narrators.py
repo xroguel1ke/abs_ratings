@@ -335,7 +335,7 @@ def edition2787(A, name, title, authors, series, text, minutes):
         if not isinstance(p, dict): continue
         ns, house, rt = L(p, 'narrators'), ''.join(words(A, p.get('publisher_name'))), p.get('runtime_length_min') or 0
         if len(ns) == 1 and valid_name(A, ns[0]) and parts(A, ns[0])[0] == first and len(first) >= 3 and len(house) >= 6 and house in said and minutes and abs(rt - minutes) <= max(2, 0.02 * minutes) \
-                and ''.join(words(A, arabic(p.get('title')))) in forms and any(A.name_key(a) == A.name_key(b) for a in L(p, 'authors') for b in authors): out[A.name_key(ns[0])] = {'n': ns[0], 'w': str(p.get('asin') or '')}
+                and ''.join(words(A, arabic(p.get('title')))) in forms and any(A.name_key(a) == A.name_key(b) for a in L(p, 'authors') for b in authors): out[A.name_key(ns[0])] = {'n': ns[0], 'w': str(p.get('asin') or ''), 'm': rt}
     return next(iter(out.values())) if len(out) == 1 else {}
 
 

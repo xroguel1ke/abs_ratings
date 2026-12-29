@@ -108,7 +108,7 @@ def ask_owners(A, E, numbers, most=8):
         part = todo[i:i + 50]; done, r = E._ask853(E.OL_BASE + '/api/books', {'bibkeys': ','.join(f'ISBN:{n}' for n in part), 'format': 'json', 'jscmd': 'data'}, E._OL734, E.OL_GAP, E.OL_PER_RUN)
         try: got = r.json() if done and r is not None else None
         except ValueError: got = None
-        if not isinstance(got, dict): ok = False; break
+        if not isinstance(got, dict) or got.get('error'): ok = False; break   # F3335: a message of the server is no 'does not know'
         for n in part:
             b = got.get(f'ISBN:{n}') or {}; new[n] = [str(b.get('title') or ''), [str(a.get('name') or '') for a in b.get('authors') or [] if isinstance(a, dict)], int(time.time()), str(next((p.get('name') for p in b.get('publishers') or [] if isinstance(p, dict) and p.get('name')), ''))]; new[n][0] += f": {b['subtitle']}" if b.get('subtitle') and RE_RETOLD.search(str(b['subtitle'])) and not RE_RETOLD.search(new[n][0]) else ''
     if new:
@@ -131,7 +131,7 @@ def stranger(A, E, i13, m):
     return f"'{v[0]}' by {v[1][0]}"
 
 
-_PAGES = {'own': {}, 'read': {}, 'kinds': {}, 'np': {}, 'npk': {}}  # npk: np with the way the page names each; kinds: book -> {number: {how the page calls it}}, np: book -> [houses the page names] (review of F2636); F2532: number -> [the book whose file prints it as its own]; book -> the numbers its file names
+_PAGES = {'own': {}, 'read': {}, 'seen': set(), 'kinds': {}, 'np': {}, 'npk': {}}  # npk: np with the way the page names each; kinds: book -> {number: {how the page calls it}}, np: book -> [houses the page names] (review of F2636); F2532: number -> [the book whose file prints it as its own]; book -> the numbers its file names
 
 
 def book2532(E, m): m = m or {}; a = m.get('authors'); return E.fold(m.get("title")), E.fold((a[0].get('name') if isinstance(a[0], dict) else a[0]) if a else str(m.get('authorName') or '').split(',')[0])
@@ -148,11 +148,12 @@ def key3270(x):
 def pages(A, E, ebooks, content):
     """F2532 ('The General of Izril' had the number that the file of 'The Witch of Webs' prints): what the files themselves say about the numbers, once per run. A number is a file's own when the page calls it the e-book's or it is the only one
     without a word, the file holds one book, and the number does not belong to another language area."""
-    own, read, kinds, np, npk = {}, {}, {}, {}, {}
+    own, read, kinds, np, npk = {}, {}, {}, {}, {}; seen = set()   # F3335: the books whose copyright page certainly was read: it gave a year, a house or a number
     for l_, it in ebooks:
         e = content.get(f"{l_}_{it['id']}") or {}; m = (it.get('media') or {}).get('metadata') or {}
         if e.get('v') not in ('right', 'unclear') or 'nv' not in e: continue
         b = book2532(E, m); n = [(E.isbn13_755(x), q) for x, q in e.get('ni') or () if not key3270(x)]; read.setdefault(b, set()).update(i for i, _ in n)
+        if not e.get('ne') and any(e.get(x) for x in ('yr', 'np', 'ni')): seen.add(b)
         mine = {i for i, q in n if q == 'e'} or {i for i, q in n if q == ''}
         if len({i for i, q in n if q in ('e', 'p', '')} - {None}) > 4 and len(mine) == 1 and (rec_ := {i for i, q in n if q == 'r'} & {i for i, q in n if q == ''}) - mine - {i for i, q in n if q == 'p'} and not rec_ & mine:
             continue   # F2534: 'Firefight' lists the numbers of the whole series, one of them as an e-book's: that of 'Calamity'; the file's record names another printed one. Review: 16 more books print as many, one for each format ('Six of Crows', 'Der Schwarm'): those keep theirs
@@ -161,7 +162,7 @@ def pages(A, E, ebooks, content):
                 if i: kinds.setdefault(b, {}).setdefault(i, set()).add(q)
             np.setdefault(b, []).extend(h for _, h in e.get('np') or ()); npk.setdefault(b, []).extend((q, h) for q, h in e.get('np') or ())
         if len(mine) == 1 and not e.get('many') and not E.other_market830(i := mine.pop(), m.get('language')): own.setdefault(i, []).append((b, m.get('title'), A.map_language(m.get('language')) or '', (i, 'r') in n))
-    _PAGES.update(own=own, read=read, kinds=kinds, np=np, npk=npk)
+    _PAGES.update(own=own, read=read, seen=seen, kinds=kinds, np=np, npk=npk)
 
 
 def not_a_recording(E, e, m):
@@ -247,6 +248,16 @@ def edition(A, i13, m):
 def block(i13):
     import ebook_meta as E
     return bool(E.RE_ISBN_REC1165.match(i13) or i13.startswith('978') and E.RE_ISBN_REC832.match(i13))
+
+
+def unbacked3335(A, E, e, m, twin):
+    """F3335 ('The Goblin Horde', 'The Grand Tournament', both 47North, with 9798200342419 and 9798200342402): a kept edition of Hardcover that is no witness for a number: Blackstone's block, though the book is from another house; Hardcover names
+    neither a house nor a language nor calls it an e-book; Open Library, asked, does not know it; this book's own file was read and does not print it; and an audiobook house (Tantor, sold by Blackstone) made the recording here. All together: the number
+    is the recording's, it is neither kept nor taken again. A question without an answer is no 'does not know': Open Library not asked, too long ago or failed, Hardcover silent or empty, a copyright page not read. The block alone proves nothing: 'Vein Pursuits', 'Hell Divers' and 'Cold as Hell' are Blackstone's own e-books."""
+    i13 = E.isbn13_755((e or {}).get('isbn_13')) or E.isbn13_755((e or {}).get('isbn_10')); m = m or {}; pub = m.get('publisher')
+    if not i13 or not RE_BLACKSTONE.match(i13) or not no_house(e) or e.get('reading_format_id') == 4 or ((e.get('language') or {}).get('language')): return False
+    if E.publisher_clean755(pub)[1] != 'ok' or RE_OWN.search(str(pub)) or E.publisher_clean755((twin or {}).get('publisher'))[1] != 'audio': return False
+    b = book2532(E, m); return owner_known(A, i13) and not owners(A)[i13][0] and b in _PAGES['seen'] and b in _PAGES['read'] and i13 not in _PAGES['read'][b] and not own_page(E, i13, m)
 
 
 def sure(E, i13): return block(i13) or i13 in asin_numbers(E)

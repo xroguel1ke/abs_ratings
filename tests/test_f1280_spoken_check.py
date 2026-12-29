@@ -64,7 +64,7 @@ def test_dragonsteel_prime(lab):
 
 def test_white_wolf(lab):
     lab.answer.update(KAY); k = wolf(lab); A.ASIN_OWNERS['B072R6QKHW'] = {k}
-    assert lab.run() == {('ww', 'narrators'): ['Christopher Kay'], ('ww', 'asin'): ''} and lab.asked == [('api.audible.com', 'Christopher Kay')]
+    assert lab.run() == {('ww', 'narrators'): ['Christopher Kay'], ('ww', 'asin'): ''} and lab.asked == [('api.audible.com', 'Christopher Kay')]  # nobody here has proven 'Clipper Audio' as a publisher: Orion stays (F3340)
     assert SN.SET[k]['x'] == ['B072R6QKHW'] and not A.ASIN_OWNERS['B072R6QKHW'] and lab.run() == {} and lab.asked == [('api.audible.com', 'Christopher Kay')]
 
 
@@ -78,7 +78,7 @@ def test_white_wolf_nobody_knows_the_name(lab):
     lab.md('ww').update(narrators=['Christopher Kay'], narratorName='Christopher Kay'); lab.run(); assert lab.reviews() == []  # you wrote it: off the list
 
 
-@pytest.mark.parametrize('k', [{'publisher': 'Clipper'}, {'release': '2004-01-01'}, {'mins': 1029}, {'release': None}])
+@pytest.mark.parametrize('k', [{'publisher': 'Clipper'}, {'publisher': 'Clipper', 'release': '2004-01-01'}, {'mins': 1029}, {'mins': 1029, 'release': None}])
 def test_nearly_as_long_and_no_house_of_its_own(lab, k):
     lab.answer.update(KAY); wolf(lab, **k); assert lab.run() == {} and lab.verdict('ww') == 'unsure' and lab.reviews() == [] and lab.md('ww')['asin'] == 'B072R6QKHW'
 
@@ -331,7 +331,7 @@ def test_white_wolf_as_the_small_model_heard_it(lab, caplog):  # the real transc
     caplog.set_level('INFO'); wolf(lab); t = 'Clipper Audio presents an unabridged recording of White Wolf by David Gemmell, narrated by {}. This work is copyrighted 2003 by David Gemmell. This recording is copyrighted 2003 by WF House Limited. In a world torn by war.'
     lab.say('ww', t.format('Christopher K'), '', ['Christopher K']); assert lab.run() == {} and lab.reviews() == [] and any('Christopher K,' in r.message for r in caplog.records)
     assert SC.other_house(A, {'intro': t, 'credits': ''}, ['David Gemmell'], ['Orion'], '2017') and not SC.other_house(A, {'intro': t, 'credits': ''}, ['David Gemmell'], ['Clipper'], '2017') and not SC.other_house(A, {'intro': t, 'credits': ''}, ['David Gemmell'], ['Orion'], '2004')
-    lab.answer.update(KAY); lab.say('ww', t.format('Christopher Kay'), '', ['Christopher Kay']); assert lab.run() == {('ww', 'narrators'): ['Christopher Kay'], ('ww', 'asin'): ''}
+    lab.answer.update(KAY); lab.say('ww', t.format('Christopher Kay'), '', ['Christopher Kay']); assert lab.run() == {('ww', 'narrators'): ['Christopher Kay'], ('ww', 'asin'): ''}  # nobody here has proven 'Clipper Audio' as a publisher: Orion stays (F3340)
 
 
 def test_the_length_of_the_last_pass_does_not_end_it(lab):  # the file was replaced, then heard, then the book step comes

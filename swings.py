@@ -20,10 +20,11 @@ NOT_OURS = ('applied:', 'manual', 'user_decision', 'review', 'series_page', 'boo
 PROOF = {4: ('series_proofs1610', 'main_fields924', 'proven_edition1250', 'spoken_narrator', 'year_origin851', 'year_imprint1107', 'series_fixed860', 'number880', 'raw_number2205', 'final_check2660'),
          3: ('genre_cleanup', 'role_credit_removed', 'duplicate_series', 'series_merge', 'year_'),
          1: ('folder_', 'ebook_fields733', 'ebook_opf731', 'title_folder_prefix', 'file_narrator873', 'series_gap1161', 'ebook_fill812', 'hardcover_subtitle')}
+LONG = {}  # F3341: the same history without the cut at a new version: {(key, field): [(source, value, t)]}
 HIST, ASINS, STATE, SAID, SEEN = {}, {}, {}, set(), set()  # SAID: stopped in this run, SEEN: only noted
 
 
-def reset(): HIST.clear(); ASINS.clear(); STATE.clear(); SAID.clear(); SEEN.clear()
+def reset(): LONG.clear(); HIST.clear(); ASINS.clear(); STATE.clear(); SAID.clear(); SEEN.clear()
 
 
 def proof(source): return next((n for n, names in PROOF.items() if str(source or '').startswith(names)), 2)
@@ -34,14 +35,29 @@ def value(A, field, v):
     return A.listing_value(field, v)
 
 
-def note(A, key, field, source, old, new, t=None, run=None):
+def far(key, field, source, new, t): LONG[(key, field)] = [*LONG.get((key, field), ())[1 - ENOUGH:], (source, new, t)]
+
+
+def over_versions(now=None):
+    """F3341 ('Blood of Dragons', ISBN: five writes in 16 hours, `ebook_isbn_pub755` in the pass a new version makes over the finished books, `page_isbn2646` in the run after it): each new version began the history anew, so a rule that speaks once per version never came to a third write here. The last four writes are two rules in turn, each with its own value,
+    the last one within three days: noted, nothing is stopped. -> [(key, field, [(source, value, t)])]"""
+    now = now or time.time(); out = []
+    for (k, f), h in LONG.items():
+        h = [x for x in h if now - x[2] < DAYS * 86400 and x[2] > ASINS.get(k, 0)][-4:]
+        if len(h) == 4 and now - h[-1][2] < 3 * 86400 and len({x[0] for x in h}) == len({x[1] for x in h}) == len({x[:2] for x in h}) == 2 and all(x[1] != y[1] for x, y in zip(h, h[1:])): out.append((k, f, h))
+    return out
+
+
+def note(A, key, field, source, old, new, t=None, run=None, old_version=False):
     """A write that is in the journal (or goes there now)."""
     s = str(source or ''); t = time.time() if t is None else t
     if field == 'asin': ASINS[key] = t; return
     if field not in FIELDS: return
-    if s.startswith(NOT_OURS) or 'undo' in s: HIST.pop((key, field), None); return
+    if s.startswith(NOT_OURS) or 'undo' in s: HIST.pop((key, field), None); LONG.pop((key, field), None); return
     o, n = value(A, field, old), value(A, field, new)
     if o == n: return
+    far(key, field, s, n, t)
+    if old_version: return
     HIST[(key, field)] = [*HIST.get((key, field), ())[1 - ENOUGH:], (s, o, n, t, run or A.RUN_ID)]
 
 
@@ -49,7 +65,7 @@ def past(A, e):
     """A line of the change journal (journal_last reads it once per run)."""
     if e.get('field') not in FIELDS and e.get('field') != 'asin': return
     try:
-        if (t := datetime.fromisoformat(str(e.get('ts'))).timestamp()) >= since(A): note(A, e.get('key'), e['field'], e.get('source'), e.get('old'), e.get('new'), t, str(e.get('run')))
+        t = datetime.fromisoformat(str(e.get('ts'))).timestamp(); note(A, e.get('key'), e['field'], e.get('source'), e.get('old'), e.get('new'), t, str(e.get('run')), t < since(A))
     except (TypeError, ValueError, AttributeError): pass
 
 
@@ -122,6 +138,12 @@ def hold(A, key, title, updates, old_meta, source, now=None):
 def summary(A):
     """One line at the end of the run. The list is swings.json; the journal has the noted ones, the stopped ones stand nowhere else."""
     n = lambda ks: '; '.join(f"'{e.get('title')}' {e.get('field')} ({e.get('by')} / {e.get('wants')})" for k in sorted(ks)[:5] if (e := (STATE.get('d') or {}).get(k)))
+    for k, f, h in (o_ := over_versions()):
+        q = f'{k}|{f}'; d = _load(A); e = d.get(q) or {}
+        if not A.DRY_RUN and e.get('t') != int(h[-1][2]): d[q] = {**e, 'title': e.get('title') or k[-36:], 'field': f, 'a': h[-1][1], 'by': h[-1][0], 'b': h[-2][1], 'wants': h[-2][0], 'since': e.get('since') or int(h[0][2]), 't': int(h[-1][2]), 'n': e.get('n', 0) + 1, 'only noted': True, 'over versions': True}
+    if o_:
+        logging.info(f"⏸️ Two rules in turn over several versions of the program: {len(o_)} fields, e.g. {'; '.join(f'{k[-36:][:8]} {f} ({h[-1][0]} / {h[-2][0]})' for k, f, h in o_[:5])} - {FILE}")
+        if not A.DRY_RUN: _save(A, time.time())
     if SAID - {'broken'} or SEEN: logging.info(f"⏸️ Two rules against each other: {len(SEEN)} main fields only noted{': ' + n(SEEN) if n(SEEN) else ''}, {len(SAID - {'broken'})} fields stopped{': ' + n(SAID) if n(SAID) else ''} - {FILE}")
 
 

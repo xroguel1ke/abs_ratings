@@ -34,7 +34,8 @@ RE_MADE = re.compile(r'\bProduktion:\s*[^.<>\d]{3,60}\b((?:19|20)\d\d)(?!\d)')  
 RE_READER = re.compile(r'(?i:\b(?:read|narrated|performed) by|\bgelesen von)\s+((?:[^\W\d_a-z][\w.\'’-]*\s+){1,3}[^\W\d_a-z][\w\'’-]+)')
 _Y2317 = r'((?:19|20)\d\d)(?![\d-])'  # not '2020-6' (misheard 2026)
 RE_SPOKEN2317 = [re.compile(r'(?i)(?<!music master )\b(?:audio|sound|production|recording|audiobook)(?:\s+(?:recording|production|edition))?,?\s+(?:is\s+|was\s+)?copyright(?:ed)?,?\s+' + _Y2317),
-                 re.compile(r'(?i)\bcopyright,?\s+(?:by\s+)?(?:[a-z][\w.&\'’-]*\s+){0,3}(?:audio|audiobooks|recorded books)(?:\s+(?:inc\w*|llc|ltd|limited|publishing))?[.,]?\s+' + _Y2317)]
+                 re.compile(r'(?i)\bcopyright,?\s+(?:by\s+)?(?:[a-z][\w.&\'’-]*\s+){0,3}(?:audio|audiobooks|recorded books)(?:\s+(?:inc\w*|llc|ltd|limited|publishing))?[.,]?\s+' + _Y2317),
+                 re.compile(r'(?i)\bthis recording\b[^.]{0,200}?\bwas produced in\s+' + _Y2317 + r'\s+by\b')]  # F3345 ('King Rat': 'This recording ... was produced in 1999 by Books on Tape')
 _HEARD2317 = {}  # file -> (stamp, transcripts)
 _LOCK = threading.RLock()
 PLANNED = set()  # a test run: (key, year) it would have written itself
