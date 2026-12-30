@@ -60,7 +60,8 @@ def quick(monkeypatch, tmp_path):
         def poll(self, **s):
             Q.started, Q.asked = [], []; C._quick['t'] = 0
             C.quick_poll({'QUICK_MODE_MINUTES': 5, 'LIBRARY_IDS': 'L', 'MATCH_CHAPTERS': True, 'DRY_RUN': False, 'ABS_URL': 'http://abs.invalid', 'API_TOKEN': 'x', **s}); return Q.started
-        def night(self): Q.asked = []; return C.chapter_auto_keys({'MATCH_CHAPTERS': True, 'LIBRARY_IDS': 'L', 'ABS_URL': 'http://abs.invalid', 'API_TOKEN': 'x'}, listing={'L': [listing(d) for d in Q.items]})
+        def night(self):  # F3391: the books have no ASIN; their files were looked at, here only a swap counts
+            self.put('cache/chapter_marks3391.json', {f"L_{d['id']}": C.file_print(listing(d)) for d in Q.items}); Q.asked = []; return C.chapter_auto_keys({'MATCH_CHAPTERS': True, 'LIBRARY_IDS': 'L', 'ABS_URL': 'http://abs.invalid', 'API_TOKEN': 'x'}, listing={'L': [listing(d) for d in Q.items]})
         def put(self, f, v): C._save_json(str(tmp_path / f), v)
     Q.items, q = [], Q()
     class Resp:

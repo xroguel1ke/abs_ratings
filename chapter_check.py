@@ -15,6 +15,7 @@ from datetime import datetime
 import abs_ratings as A
 import chapter_audio as CA
 import chapter_ends as CE
+import chapter_marks as CM
 import embed_new as EN
 import settle as RL
 import text_chapters as TC
@@ -47,6 +48,25 @@ def open_chapter_entries():
         if isinstance(x, dict) and x.get('kind') == 'chapters' and x.get('status', 'open') == 'open' and x.get('key'):
             out.setdefault(x['key'], set()).add(str(x.get('candidate') or ''))
     return out
+
+
+CM_WHY = 'the list does not fit the file'
+
+
+MARKS_FILE = os.path.join(A.SCRIPT_DIR, 'cache', 'chapter_marks3391.json')  # {key: print of the file whose own marks were compared}: only for books without a list at Audible, the others have FILES_FILE
+MARKS3391, YOURS3391 = {}, {}
+
+
+def theirs3391(key):
+    """F3391: the list is yours (written by hand, from a book page): no rule of ours moves it."""
+    return 'chapters' in (YOURS3391.get(key) or {}) or str(A.chapter_source1251(key)).startswith(('manual', 'review', 'book_page'))
+
+
+def marks3391(key, d, chs, dur, aud, changed):
+    """F3391-F3394: the pauses decide which list fits this file. Without a list at Audible nobody else compares it: once per file."""
+    if 'lock_chapters' in tags_of(d) or CA.duplicate_audio(d) or theirs3391(key): return False
+    if not aud and (p_ := MARKS3391.get(key)): return not EN.same_audio(p_, d) and CM.due(d, chs, dur, aud, True)
+    return CM.due(d, chs, dur, aud, changed or not aud)
 
 
 def own_named(chs):
@@ -333,6 +353,7 @@ def main():
     todo, past = [], set()  # past (F1140): books whose chapters run past the end of the file
     prints, seen = A.rw_json(FILES_FILE) or {}, {}
     embedded = EN.load(EMBEDDED_FILE)  # F633
+    for m_, f_ in ((MARKS3391, MARKS_FILE), (YOURS3391, A.MANUAL_FIELDS_FILE)): m_.clear(); m_.update(A.rw_json(f_, track=False) or {})  # F3391
     replaced = set()  # keys of this run whose audio file changed
     srcs = A.rw_json(A.SOURCE_STATE_FILE, track=False) or {}; A.FILLED_NARR.update(A.rw_json(A.FILLED_NARR_FILE, track=False) or [])  # F1251: the proof of the language
     def names(key, d, title, chs0):
@@ -378,6 +399,8 @@ def main():
                 past.add(key); st['checked'] += 1; todo.append((key, d, title, chs0, dur, None, 'no ASIN; ' + A.chapters_poor(chs0, dur))); continue
             if not asin and dur and key in tkeys and 'lock_chapters' not in tags_of(d) and not CA.duplicate_audio(d):  # F1150
                 st['checked'] += 1; todo.append((key, d, title, chs0, dur, None, 'no ASIN')); continue
+            if not asin and dur and marks3391(key, d, chs0, dur, None, changed): st['checked'] += 1; todo.append((key, d, title, chs0, dur, None, 'no ASIN; ' + CM_WHY)); continue
+            if not asin and dur and fp: MARKS3391[key] = fp  # F3391: looked at, the web UI sends it again when the file is another one
             if not asin or not dur: st['no_asin'] += 1; names(key, d, title, chs0); continue  # F538: no print - with an ASIN later, a file swapped meanwhile is still 'changed'
             if 'lock_chapters' in tags_of(d):
                 # F538 (round 74): a locked book keeps the print of its current file - the check never acts on it, so a missing print would make
@@ -415,6 +438,7 @@ def main():
                 st['no_audible'] += 1
                 if over_: todo.append((key, d, title, chs0, dur, None, 'no list at Audible; ' + A.chapters_poor(chs0, dur))); continue  # F1140
                 if key in tkeys: todo.append((key, d, title, chs0, dur, None, 'no list at Audible')); continue  # F1150
+                if marks3391(key, d, chs0, dur, None, changed): todo.append((key, d, title, chs0, dur, None, 'no list at Audible; ' + CM_WHY)); continue
                 if changed: seen.pop(key, None)  # F180: a replaced file that was not checked keeps its old print (checked again)
                 names(key, d, title, chs0); continue
             if (po := parts_out_of_order(chs0, aud)):
@@ -445,6 +469,7 @@ def main():
                 replaced.add(key)
                 if what == 'ok': what, why = 'audio', f"open review entry: {CHANGED} ({why})"
             if key in open_ch: auto.add(key)
+            if what == 'ok' and marks3391(key, d, chs0, dur, aud, changed): what, why = 'audio', f'{CM_WHY} ({why})'
             if what == 'ok' and key in refine_:
                 what, why = 'audio', f"Audible's chapters as listed ({str((refine_[key] or {}).get('why') or '')[:70]}): laid on the file's pauses (F712)"
             if what == 'ok':  # (a file without Audible's bonus excerpt / end credits is no redownload: Witch King, Holly ... 2026-11-26)
@@ -478,6 +503,8 @@ def main():
         try:
             sil = CA.book_silences(d, A.SILENCE_CACHE_DIR)
             if sil is None: return job, None, None, 'the audio cannot be read here'
+            if not theirs3391(key) and (r_ := CM.decide(d, chs0, dur, aud, sil, title, ((d.get('media') or {}).get('metadata') or {}).get('language')))[0]:  # F3391: before Audible's list
+                ruled.add(key); return job, sil, A.chapter_names1251(key, r_[0]), r_[1]
             if aud is None:
                 new, why = past_list1140(d, chs0, dur, sil) if key in past else (None, 'no list of Audible to compare with')  # F1140
                 if not new: from_text(job, sil)
@@ -494,7 +521,7 @@ def main():
             logging.exception(f"   {title}: chapter check failed")
             return job, None, None, f'error: {type(e).__name__}: {e}'[:200]
 
-    done = 0
+    done, ruled = 0, set()  # ruled: F3391
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
         for job, sil, new, why in ex.map(work, todo):
             try:  # code loop 2026-12-01 (F141): one ABS timeout while writing (chapters, review list) stopped the whole check - fingerprints unsaved
@@ -504,6 +531,7 @@ def main():
                 if sil is None:
                     # F180 (parallel review 2026-12-02): the new file's print was saved although its audio was never read - never checked again
                     st['unreadable'] += 1; seen.pop(key, None); logging.info(f"{pre}: ⚠️ {why}"); continue
+                if not (aud and aud[0]) and CA.file_print(d): MARKS3391[key] = CA.file_print(d)  # F3391
                 if key in tkeys:  # F1150
                     t_new, t_why = texts.get(key) or (None, f"another list fits the file ({why})")
                     if t_new:
@@ -522,12 +550,13 @@ def main():
                     if w_: st['written'] += 1; chapters_present(key, len(new)); settled(key)
                     else: st['not_aligned'] += 1
                     if w_ is False: seen.pop(key, None); st['failed'] = st.get('failed', 0) + 1  # F537
+                    if w_ is False: MARKS3391.pop(key, None)
                     logging.info(f"{pre}: " + (f"📑 {'would set' if A.DRY_RUN else 'set'} {len(new)} chapters ({why})" if w_ else f"ℹ️ {why}")); continue
                 if key in refine_: A.refine_update712(drop=[key])  # F712: the pauses were read - decided (aligned, or Audible's list stays)
                 # (0.5 s, not 3 s - loop 2026-11-29: The Bare Hunt's list 1.3 s off the pauses was kept; a start 1-3 s late cuts the chapter's
                 # first words. Only the 'moved' list below uses 3 s: it moves the old chapters by the file's own marks, which sit at no pause)
-                own_first = False
-                if new and AUTO_ALIGN and key in replaced and own_named(chs0) and CA.on_pause_share(chs0, sil) < 0.6:
+                own_first = key in ruled  # F3391: no list of Audible's, no chapter of it is 'lost'
+                if new and not own_first and AUTO_ALIGN and key in replaced and own_named(chs0) and CA.on_pause_share(chs0, sil) < 0.6:
                     # F631: a replaced file takes the book's OWN chapter list (its names) moved onto the new pauses when that passes the same
                     # acceptance as Audible's list (>= 80 % hits, chance < 1e-12, no rival offset / piecewise / prop / drift); else Audible's
                     o_new, o_why = CA.realign_own(chs0, dur, sil)
@@ -652,6 +681,7 @@ def main():
                     except Exception as e_: logging.warning(f"   {job[2]}: not noted on the review list ({type(e_).__name__}: {e_})")
     if not A.DRY_RUN and seen:
         cur = A.rw_json(FILES_FILE) or {}; cur.update(seen); A.rw_json(FILES_FILE, cur)
+    if not A.DRY_RUN and MARKS3391: A.rw_json(MARKS_FILE, dict(MARKS3391))
     if not A.DRY_RUN and tfiles: A.rw_json(os.path.join(A.SCRIPT_DIR, TC.STATE), {n_: x_ for n_, x_ in tst.items() if n_ in tfiles})  # F1150
     logging.info('-' * 60)
     logging.info(f"Checked {st['checked']} books: {st['ok']} already fine, {st['written']} chapters {'planned' if A.DRY_RUN else 'written'}, "

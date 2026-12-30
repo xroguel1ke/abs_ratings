@@ -1109,7 +1109,8 @@ def chapter_auto_keys(s, listing=None):
     try: roll_max_ = max(0, int(os.getenv('CHAPTER_ROLL_MAX', '300') or 300))
     except ValueError: roll_max_ = 300
     now_, roll_ = time.time(), []
-    listed = {}  # F1140
+    listed, marks_, bare_ = {}, _load_json(os.path.join(CONFIG_DIR, 'cache', 'chapter_marks3391.json'), {}), []  # F1140; F3391: books without an ASIN whose file nobody has looked at yet
+    marks_ = marks_ if isinstance(marks_, dict) else {}
     for lib in [l.strip() for l in (s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if l.strip()]:
         try: items = (listing or {}).get(lib) if listing is not None else (abs_get(s, f'/api/libraries/{lib}/items', timeout=60).json().get('results') or [])
         except (requests.RequestException, ValueError): continue  # the review entries still go
@@ -1122,6 +1123,7 @@ def chapter_auto_keys(s, listing=None):
                     roll_.append((-age_, f"{lib}_{it.get('id')}"))
             k, fp = f"{lib}_{it.get('id')}", file_print(it)
             if fp: listed[k] = it
+            if fp and not asin_ and not ((m_ := marks_.get(k)) and (EN.same_print(m_, fp) or EN.embed_only_change(k, m_, fp, emb))) and not ((p_ := (ipaths.get(k) or [None])[0]) and it.get('path') and p_ != it.get('path')): bare_.append(k)  # not for our own embed (F633), not for another folder behind the entry (F318)
             if not fp or not isinstance(prints, dict) or k not in prints or EN.same_print(prints[k], fp): continue
             if EN.embed_only_change(k, prints[k], fp, emb):  # F633: our embed (same length), no replaced file; the look below stores its print
                 if not it.get('updatedAt'): upd[k] = fp  # no look without it
@@ -1139,6 +1141,7 @@ def chapter_auto_keys(s, listing=None):
     try: keys += __import__('chapter_audio').finer_due3191(CONFIG_DIR, listed)  # F3191
     except Exception: _loop_error('Finer chapters')
     keys += [k for _, k in sorted(roll_)[:roll_max_]]  # F714: never-compared (missing list) first, then the oldest lists
+    keys += bare_[:roll_max_]
     return list(dict.fromkeys(keys))
 
 

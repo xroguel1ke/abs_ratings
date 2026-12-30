@@ -148,3 +148,13 @@ def test_a_no_of_one_shop_alone_is_asked_again(lab, monkeypatch):
     asked = []; monkeypatch.setattr(SN, 'MAX_ASK', 9); monkeypatch.setattr(SN, 'edition2787', lambda *a: asked.append(a[1]) or {'n': 'Simon Vance', 'w': 'B0000NEW01', 'm': 608})
     quiet(lab, ['George Guidall'], ['Simon Vance'], file_mins=608); q = 'simonvance@thequietharbour@annmoon'; SN.ASKED[q] = {'q': 'Simon Vance', 'p': []}
     monkeypatch.setattr(SN, 'load', lambda A_: None); r = lab.run(); assert r[('q', 'asin')] == 'B0000NEW01' and asked == ['Simon Vance'] and SN.ASKED[q]['uk'] == 1
+
+
+def test_a_book_that_waits_says_so_and_goes_on_in_the_next_run(lab, monkeypatch, caplog):
+    """F3402: every waiting run names the book and why."""
+    monkeypatch.setattr(A, 'USE_AUDIBLE_API', True); monkeypatch.setattr(A, 'SOURCE_DOWN', set()); assert SC.wait3402(A, []).startswith(f'the {SN.MAX_ASK} questions') and 'no answer' in SC.wait3402(A, [1])
+    monkeypatch.setattr(A, 'SOURCE_DOWN', {'audible'}); assert 'does not answer' in SC.wait3402(A, []); monkeypatch.setattr(A, 'SOURCE_DOWN', set())
+    monkeypatch.setattr(SN, 'load', lambda A_: None); quiet(lab, ['George Guidall'], ['Simon Vance'], file_mins=608); SN.ASKED.pop('simonvance@thequietharbour@annmoon', None)
+    monkeypatch.setattr(SN, 'edition2787', lambda *a: {'n': 'Simon Vance', 'w': 'B0000NEW01', 'm': 608}); monkeypatch.setattr(SC, 'OWN_ASK', 0); monkeypatch.setattr(SN, 'MAX_ASK', 0); caplog.set_level('INFO')
+    assert lab.run() == {} and "'The Quiet Harbour': the recording names Simon Vance, the book keeps George Guidall for now - the 0 questions of this run are used up" in caplog.text
+    monkeypatch.setattr(SC, 'OWN_ASK', 15); assert lab.run()[('q', 'asin')] == 'B0000NEW01'

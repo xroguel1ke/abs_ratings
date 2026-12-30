@@ -98,6 +98,14 @@ def test_f1970_the_other_libraries_do_not_see_it_and_the_setting_is_there():
     f = {x[0]: x for x in core.FIELDS}['GRAPHIC_AUDIO_LIBRARY_IDS']; assert f[2] == 'libraries' and f[3] == '' and 'GRAPHIC_AUDIO_LIBRARY_IDS' in core.SCRIPT_KEYS
     s = open(A.__file__, encoding='utf-8').read(); assert 'l.strip() not in LIBRARY_IDS and l.strip() not in EBOOK_LIBRARY_IDS]  # F1970' in s
     assert s.count('GRAPHIC_AUDIO_LIBRARY_IDS') <= 6  # read in the setting, in its own step, in the look at the covers set by hand (F2620) and in the scan of chosen books (F3010)
+    # ... and through author_libs2120, which names them all: whoever calls it is listed here with what it may do there
+    import ast, glob; who = []; root = os.path.dirname(A.__file__)
+    for p in sorted([*glob.glob(os.path.join(root, '*.py')), *glob.glob(os.path.join(root, 'webui', '*.py'))]):
+        t = open(p, encoding='utf-8').read()
+        if 'author_libs2120' in t:
+            for f in (f for f in ast.walk(ast.parse(t)) if isinstance(f, ast.FunctionDef)): who += [(os.path.basename(p), f.name)] * sum((isinstance(n, ast.Name) and n.id == 'author_libs2120') or (isinstance(n, ast.Attribute) and n.attr == 'author_libs2120') for n in ast.walk(f))
+    assert sorted(who) == [('abs_ratings.py', 'author_rows3399'),  # F3399: reads the listing (authors, series names), writes nothing there
+                           ('abs_ratings.py', 'main'), ('abs_ratings.py', 'main'), ('abs_ratings.py', 'new_authors2124')]  # F2120, F2124: photo and biography of an author, no field of a book
     for n in ('Dockerfile', os.path.join('.github', 'workflows', 'docker.yml')): assert 'graphic_audio.py' in open(os.path.join(ROOT, n), encoding='utf-8').read()
     assert G.SRC in BR.EVERY_RUN
 
@@ -114,6 +122,29 @@ def test_f1971_one_production_all_values(w):
     assert m['narrators'] == ['Colleen Delany', 'Kimberly Gilbert', 'Mort Shelby', 'Nora Achrati', 'Thomas Keegan'] and m['series'] == [{'name': 'Elantris', 'sequence': '2'}] and m['genres'] == ['Fantasy', 'Novella']
     assert '4.6 / 5' in m['description'] and '1645419134' in m['description'] and 'Moon Scepter' in m['description'] and 'B00TANTOR' not in m['description']
     assert w.asked.count('https://www.graphicaudio.net/soul-mp3-cd.html') == 0
+
+
+def test_f3398_the_small_words_of_a_title_from_the_other_libraries(w):
+    """'The Trouble With Fate': its e-book is corrected in the same run, the drama had taken the capital from it and would have been asked again after 90 days."""
+    t = 'The Trouble With Fate'; w.map = [('fate.html', t)]; w.pages['fate.html'] = html_('', t, 'Leigh Evans', 'Jul 24, 2019', 3, 'Colleen Delany as Hedi. With Nora Achrati'); w.prods = [prod('1645419134', f'{t} [Dramatized Adaptation]', 211, authors=('Leigh Evans',))]
+    w.its['a'] = item('a', f'{t} [Dramatized Adaptation]', 211, authors=('Leigh Evans',)); w.other = [item('o', t, 600, authors=('Leigh Evans',))]; w.run(); assert w.m('a')['title'] == 'The Trouble with Fate'
+
+
+def test_f3398_hellboy_is_looked_at_again():
+    e = {'kind': 'ga', 'vals': 1, 'w': {'title': 'hellboy and the bprd: the goddess of manhattan'}, 'hit': {'pages': [{'title': 'Hellboy And The BPRD: The Goddess Of Manhattan', 'authors': []}], 'aud': []}}
+    assert G.old_values(e) and not G.old_values({**e, 'vals': G.VALUES2545}) and not G.old_values({**e, 'hit': {'pages': [{'title': 'The Goddess of Manhattan', 'authors': []}], 'aud': []}})
+
+
+def test_f3398_audible_says_that_the_the_is_small():
+    import abs_series as S
+    p, g = 'Hellboy And The BPRD: The Goddess Of Manhattan', 'Hellboy and the B.P.R.D.: The Goddess of Manhattan'; assert G.small_of2876(S, p) == p == G.small_of2876(S, p, 'Hellboy And The B.P.R.D.: The Goddess Of Manhattan') == G.small_of2876(S, p, 'Hellboy and the Goddess')
+    assert G.small_of2876(S, p, g) == 'Hellboy and the BPRD: The Goddess of Manhattan' and G.small_of2876(S, 'Red Dragon And The Silence Of The Lambs', 'Red Dragon and The Silence of the Lambs') == 'Red Dragon And The Silence Of The Lambs'
+
+
+def test_f3398_behind_a_series_name(w):
+    p = 'Hellboy And The BPRD: The Goddess Of Manhattan'; w.map = [('hb.html', p)]; w.pages['hb.html'] = html_('Hellboy And The BPRD', p, 'Thomas E. Sniegoski', 'Jul 24, 2019', 3, 'Colleen Delany as Liz. With Nora Achrati')
+    w.prods = [prod('1645419134', 'Hellboy and the B.P.R.D.: The Goddess of Manhattan (Dramatized Adaptation)', 211, authors=('Thomas E. Sniegoski',))]; w.its['a'] = item('a', 'Hellboy and the BPRD: The Goddess Of Manhattan', 211, authors=('Thomas E. Sniegoski',))
+    w.run(); assert w.m('a')['title'] == 'Hellboy and the BPRD: The Goddess of Manhattan'; w.wrote.clear(); w.run(); assert not [x for _, u in w.wrote for x in u if x == 'title']
 
 
 def test_f1971_the_ordinary_edition_is_no_proof(w):

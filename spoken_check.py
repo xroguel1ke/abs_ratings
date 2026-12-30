@@ -23,6 +23,7 @@ import spoken_narrators as SN
 STATE_FILE, SOURCE, KIND, RULES = 'spoken1280.json', 'spoken_narrator1280', 'narrators', 6  # 2: F1722, 3: F2787, 4: F3340, 5: F3349, 6: F3385, every transcript is judged once more
 SHARE, MIN_STOP, WINDOW, SAME_S = 0.04, 5, 86400, 1.5
 MAX_DAY, MAX_OPEN = 30, 5  # books written in a day; open entries on the review list
+OWN_ASK = 15  # F3403: questions a run may ask for the books whose recording contradicts the reader shown, and for the books of a quick run (a new import is decided in its first one); the rest shares SN.MAX_ASK
 # another length = another recording: 117 of 4,807 books here whose reader is Audible's differ by more than 5 min and 1 %, 69 by more than 2 %, 42 by more than 3 % (other speed, other intros)
 OTHER_S, OTHER_SHARE, HOUSE_S = 300, 0.03, 180  # HOUSE_S: beside a maker and a year of its own; above the 2 min (+ rounding) within which spoken_narrators.mark() takes a file for the same one
 # one reader under several names, as the makers' own credits have them: never 'somebody else'
@@ -696,6 +697,19 @@ def close_reviews(A, seen, now):
         if n: A.rw_json(A.REVIEW_FILE, q)
 
 
+def contra3403(A, e, shown):
+    """The recording names somebody who is none of the readers shown (not 'Full Cast' and the like): decided first, with questions of their own."""
+    hs = [h for h in e.get('heard') or [] if isinstance(h, str) and h.strip()]
+    return bool(hs and shown) and not any(A.name_key(n) in A.NARR_PLACEHOLDERS for n in shown) and not nearest(A, hs, shown)
+
+
+def wait3402(A, silent, top=0):
+    """F3402 (2026-12-30: 'The Physician', 'The Story of Russia', 'The Honourable Schoolboy' and 'Danse Macabre' waited behind the three questions a run may ask; the log only counted them): why a book is not decided in this run."""
+    if not A.USE_AUDIBLE_API: return 'Audible is not asked in this installation'
+    if 'audible' in A.SOURCE_DOWN: return 'Audible does not answer today, the next run asks'
+    return 'Audible gave no answer, the next run asks' if silent else f'the {top or SN.MAX_ASK} questions of this run are used up, the next run asks'
+
+
 def run(A, only=()):
     """Every run, directly behind spoken_narrators.run(). only: the books of a quick run ('<lib>_<item>'). -> number of books written"""
     if A.recorder.RECORD_DIR or A.recorder.REPLAY_DIR: return 0
@@ -713,9 +727,9 @@ def run(A, only=()):
         fresh.append((l_, it, m, e, k, shown, asin, mk))
     A.journal_last('', 'title'); drop_override3348(A); MAKERS3340.clear(); MAKERS3340.update(makers3340(A, books)); rest_ = leftover3346(A, MF, Q, E, books, T, ids) + fill3350(A, MF, Q, E, books, T, ids)
     if not fresh: dramas3389(A, books, T); return rest_
-    fresh.sort(key=lambda x: (seen.get(x[4]) or ['', ''])[1] not in ('unsure', 'review'))  # F3353 ('King Rat': 3 questions a run, asked in the order of the listing): books an older rule could not decide come first, only their verdict can change by a new one
+    fresh.sort(key=lambda x: (not contra3403(A, x[3], x[5]), (seen.get(x[4]) or ['', ''])[1] not in ('unsure', 'review')))  # F3353 ('King Rat': 3 questions a run, asked in the order of the listing): books an older rule could not decide come first, only their verdict can change by a new one
     ser = lambda l_, m: [n for n, _ in A.split_series_name(m.get('seriesName') or '', E.lib_series_names732(l_)) if n]
-    pool = SN.known(A, E, [(f"{l_}_{it['id']}", m, ser(l_, m)) for l_, it, m in books]); titles, plan, count, waits, asks = {}, [], {}, 0, False
+    pool = SN.known(A, E, [(f"{l_}_{it['id']}", m, ser(l_, m)) for l_, it, m in books]); titles, plan, count, waits, asks = {}, [], {}, 0, False; silent, own_ask = [], [0]
     def said_(e, l_, m):
         try: L = SN.credits(A, e, m.get('title'), au_, ser(l_, m), (), ()) if (au_ := E.author_list732(m.get('authorName'))) else []
         except Exception: return []
@@ -723,6 +737,7 @@ def run(A, only=()):
     alias_ = aliases3340(A, T, books, said_); twins_ = twins3349(A, E, T, books, said_)  # F3340, F3349
     for _, _, m in books: titles.setdefault(A.name_key((E.author_list732(m.get('authorName')) or [''])[0]), set()).update(''.join(f) for f in SN.title_forms(A, m.get('title'), ()))
     for l_, it, m, e, k, shown, asin, mk in fresh:
+        cnt, top = (own_ask, OWN_ASK) if ids or contra3403(A, e, shown) else (SN.ASKS, SN.MAX_ASK)  # F3403
         try:
             authors, series = E.author_list732(m.get('authorName')), ser(l_, m); here = {E.series_key732(n) for n in series if not Q.umbrella_series692(n)} - {''}
             own = SN.SET.get(k); aud = (A.SOURCE_STATE.get(k) or {}).get('aud'); aud = aud if isinstance(aud, dict) and asin and str(aud.get('asin') or '').upper() == asin else None
@@ -733,38 +748,38 @@ def run(A, only=()):
             def ask(h, beside):
                 nonlocal asks
                 a = SN.ASKED.get(A.name_key(h)); uk = bool(a and not a['p'] and not a.get('uk') and A.map_language(str(e.get('language') or m.get('language') or '')) != 'German')
-                if a and not uk or SN.ASKS[0] >= SN.MAX_ASK or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return False
-                SN.ASKS[0] += 1; r = SN.ask(A, h, e.get('language') or m.get('language'), beside, **({'store': 'www.audible.co.uk'} if uk else {}))
-                if r is None: SN.ASKS[0] = SN.MAX_ASK; return False  # no answer: next run
+                if a and not uk or cnt[0] >= top or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return False
+                cnt[0] += 1; r = SN.ask(A, h, e.get('language') or m.get('language'), beside, **({'store': 'www.audible.co.uk'} if uk else {}))
+                if r is None: silent.append(1); SN.ASKS[0], own_ask[0] = SN.MAX_ASK, OWN_ASK; return False  # no answer: next run
                 SN.ASKED[A.name_key(h)] = {**r, **({'uk': 1} if uk else {})}; asks = True; return True
             def edition(h):  # F2787, kept with the other answers
                 nonlocal asks
                 q = f"{A.name_key(h)}@{A.name_key(str(m.get('title')))}@{A.name_key(authors[0])}"
                 if q not in SN.ASKED or not SN.ASKED[q]['p'] and not SN.ASKED[q].get('uk'):  # F3389: a 'no' of the American shop alone is asked once more
-                    if SN.ASKS[0] >= SN.MAX_ASK or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return None
-                    SN.ASKS[0] += 1; r = SN.edition2787(A, h, m.get('title'), authors, series, e['intro'] + ' . ' + e['credits'], float(it['media']['duration']) / 60, [x_ for x_ in e['heard'] if isinstance(x_, str)])
-                    if r is None: SN.ASKS[0] = SN.MAX_ASK; return None
+                    if cnt[0] >= top or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return None
+                    cnt[0] += 1; r = SN.edition2787(A, h, m.get('title'), authors, series, e['intro'] + ' . ' + e['credits'], float(it['media']['duration']) / 60, [x_ for x_ in e['heard'] if isinstance(x_, str)])
+                    if r is None: silent.append(1); SN.ASKS[0], own_ask[0] = SN.MAX_ASK, OWN_ASK; return None
                     SN.ASKED[q] = {'q': h, 'p': [[r['n'], [r['w']]]] if r else [], 'uk': 1, **({'m': r['m']} if r and r.get('m') else {})}; asks = True
                 p = SN.ASKED[q]['p']; return {'n': p[0][0], 'w': p[0][1][0], 'm': SN.ASKED[q].get('m')} if p else {}
             def by_author(hs, twice):  # F3385, kept with the other answers
                 nonlocal asks
                 q = f"{'+'.join(sorted(A.name_key(h) for h in hs))}@@{A.name_key(authors[0])}" + ('' if twice else '@once')
                 if q not in SN.ASKED:
-                    if SN.ASKS[0] >= SN.MAX_ASK or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return None
-                    SN.ASKS[0] += 1; r = SN.by_author3385(A, hs, authors, twice)
-                    if r is None: SN.ASKS[0] = SN.MAX_ASK; return None
+                    if cnt[0] >= top or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return None
+                    cnt[0] += 1; r = SN.by_author3385(A, hs, authors, twice)
+                    if r is None: silent.append(1); SN.ASKS[0], own_ask[0] = SN.MAX_ASK, OWN_ASK; return None
                     SN.ASKED[q] = r; asks = True
                 p = SN.ASKED[q]['p']; return p[0][0] if p else ''
             def house():  # F3389, kept with the other answers -> the publisher of the book's own ASIN, '' = none named, None = no answer
                 nonlocal asks
                 q = f"{asin}@house"
                 if q not in SN.ASKED:
-                    if SN.ASKS[0] >= SN.MAX_ASK or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return None
-                    SN.ASKS[0] += 1; found = ''
+                    if cnt[0] >= top or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return None
+                    cnt[0] += 1; found = ''
                     for d_ in dict.fromkeys(((aud or {}).get('domain') or 'www.audible.com', 'www.audible.com', 'www.audible.co.uk')):
                         try: r = A.get_audible_api(asin, d_)
                         except Exception as x_: logging.info(f"   🎙️ {asin}: its publisher is not known ({type(x_).__name__})"); r = None
-                        if r is None: SN.ASKS[0] = SN.MAX_ASK; return None
+                        if r is None: silent.append(1); SN.ASKS[0], own_ask[0] = SN.MAX_ASK, OWN_ASK; return None
                         if isinstance(r, dict): found = house_name3389((r.get('meta_raw') or {}).get('publisher')); break  # else 'missing' in this shop
                     SN.ASKED[q] = {'q': asin, 'p': [[found, [asin]]] if found else []}; asks = True
                 p = SN.ASKED[q]['p']; return p[0][0] if p else ''
@@ -783,7 +798,7 @@ def run(A, only=()):
             if v == 'other' and {A.name_key(n) for n in ns} == {A.name_key(n) for n in shown}: v = 'same'
             if v in ('other', 'main', 'asin') and (ns and A.listing_value('narrators', ns) in A._UNDONE_VAL.get((k, 'narrators'), ()) or why != 'keep' and A.listing_value('asin', '') in A._UNDONE_VAL.get((k, 'asin'), ())): v = 'unsure'  # you undid it
         except Exception as x_: logging.warning(f"   🎙️ '{m.get('title')}': narrator not compared with the recording ({type(x_).__name__}: {x_})"); continue
-        if v == 'wait': waits += 1; continue
+        if v == 'wait': waits += 1; logging.info(f"   🎙️ '{m.get('title')}': the recording names {', '.join(dict.fromkeys(h for h in e['heard'] if isinstance(h, str))) or 'somebody else'}, the book keeps {', '.join(shown)} for now - {wait3402(A, silent, top)}"); continue
         if v == 'unsure' and ns and why: logging.info(f"   🎙️ '{m.get('title')}': the recording names {', '.join(ns)}, the book keeps {', '.join(shown)} - {why}")
         if v in ('other', 'main', 'asin', 'review'): plan.append((it, m, e, k, shown, asin, mk, v, ns, why, aud))
         else: seen[k] = [mk, v, start]

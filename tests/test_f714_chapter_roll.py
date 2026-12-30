@@ -18,7 +18,7 @@ def test_roll_takes_missing_and_due_lists_first(monkeypatch):
         'FAIL': {'ts': now - 2 * 86400, 'aud': None},
         'FAILNEW': {'ts': now - 3600, 'aud': None}})
     listing = {'L': [_it('f', 'FRESH'), _it('o', 'OLD'), _it('x', 'FAIL'), _it('y', 'FAILNEW'), _it('m', 'MISSING'), _it('n', '')]}
-    s = {'MATCH_CHAPTERS': True, 'LIBRARY_IDS': 'L'}
+    s = {'MATCH_CHAPTERS': True, 'LIBRARY_IDS': 'L'}; C._save_json(os.path.join(cfg, 'cache', 'chapter_marks3391.json'), {'L_n': '100|50'})  # F3391: the one without an ASIN was looked at
     assert C.chapter_auto_keys(s, listing=listing) == ['L_m', 'L_o', 'L_x']
     monkeypatch.setenv('CHAPTER_ROLL_MAX', '1')
     assert C.chapter_auto_keys(s, listing=listing) == ['L_m']

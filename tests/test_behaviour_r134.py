@@ -208,6 +208,7 @@ def test_scheduled_scan_gets_the_chapter_follow_up(monkeypatch):
         {'key': 'L_d', 'kind': 'title', 'candidate': 'x', 'status': 'open'}])
     C._save_json(C.CHAPTER_FILES, {'L_s': '100|50', 'L_u': '100|50', 'L_m': '100|50'})
     C._save_json(os.path.join(cfg, 'item_paths.json'), {'L_m': ['/old']})
+    os.makedirs(os.path.join(cfg, 'cache')); C._save_json(os.path.join(cfg, 'cache', 'chapter_marks3391.json'), {k: '200|50' for k in ('L_s', 'L_n')} | {'L_u': '100|50'})  # F3391: looked at already
     s = {'MATCH_CHAPTERS': True, 'LIBRARY_IDS': 'L'}
     listing = {'L': [{'id': 's', 'media': {'size': 200, 'duration': 50}},             # swapped in place (quick mode off / unreadable)
                      {'id': 'u', 'media': {'size': 100, 'duration': 50}},             # unchanged

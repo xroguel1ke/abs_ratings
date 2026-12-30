@@ -818,7 +818,7 @@ def run(A, only=()):
                 proven, where = recorded(A, got, first, mins)
                 if got and not proven: judged(); logging.info(f"   🎙️ '{t}': the recording names {', '.join(first)}, the Library of Congress has it from {', '.join(n or '?' for n in got[0]['n'])} - nothing written"); continue
             strict = RE_TALKING.search(e['intro'] + ' ' + e['credits']) and ('model' if e.get('model') else 'old') or False; names, open_ = narrators(A, lists, authors, book, pool, proven, strict) if proven or not lone else (None, [])  # lone: only from a catalogue
-            while open_ and not stop and asked < MAX_ASK:
+            while open_ and not stop and asked < (__import__('spoken_check').OWN_ASK if only else MAX_ASK):  # F3403
                 h = open_[0]; asked += 1; ASKS[0] += 1; a = ask(A, h, e.get('language') or m.get('language'), [x for L in lists if h in L for x in L if x and x != h])
                 if a is None: stop = True; logging.info(f"   🎙️ '{t}': Audible gave no answer about the narrator '{h}' - next run"); break
                 ASKED[A.name_key(h)] = a; changed = True; names, open_ = narrators(A, lists, authors, book, pool, proven, strict)

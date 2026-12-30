@@ -68,6 +68,7 @@ def test_scheduled_follow_up_skips_embedded_files_and_stores_their_print(monkeyp
     monkeypatch.setattr(C, 'CONFIG_DIR', cfg); monkeypatch.setattr(C, 'CHAPTER_FILES', os.path.join(cfg, 'chapter_files.json'))
     C._save_json(C.CHAPTER_FILES, {'L_e': '100|50', 'L_s': '100|50'})
     C._save_json(os.path.join(cfg, 'embedded.json'), {'L_e': '2026-12-08T10:00:00+00:00', 'L_s': '2026-12-08T10:00:00+00:00'})
+    os.makedirs(os.path.join(cfg, 'cache')); C._save_json(os.path.join(cfg, 'cache', 'chapter_marks3391.json'), {'L_e': '100|50', 'L_s': '100|50'})  # F3391: looked at before the embed
     listing = {'L': [_it('e', 200, 50), _it('s', 200, 61)]}  # e: embed only; s: embedded, then swapped (other length)
     assert C.chapter_auto_keys({'MATCH_CHAPTERS': True, 'LIBRARY_IDS': 'L'}, listing=listing) == ['L_s']
     assert json.load(open(C.CHAPTER_FILES)) == {'L_e': '200|50', 'L_s': '100|50'}

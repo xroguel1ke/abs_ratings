@@ -227,10 +227,26 @@ def test_small_runs_count_together(lab):
     many(lab, 6, 10); keys = [f'{AU}_b{i}' for i in range(16)]; w = [len(lab.run(keys[:2])), len(lab.run(keys[2:4])), len(lab.run(keys[4:]))]; assert w == [4, 4, 0]
 
 
-def test_the_question_limit_of_a_run_is_shared(lab):
+def five(lab, heard):
     for i, n in enumerate(['Aron Belt', 'Cora Dunn', 'Egon Frisk', 'Hanno Tilly', 'Ivo Jansen']):
-        t = f'Harbour {"abcde"[i] * 5}'; lab.book(f'e{i}', t, 'Ann Moon', [] if i < 2 else ['George Guidall'], file_mins=660); lab.say(f'e{i}', f'{t}, by Ann Moon, read by {n}. One.', f'This has been {t}, by Ann Moon, read by {n}.', [n])
-    lab.run(); assert len(lab.asked) == SN.MAX_ASK and lab.verdict('e4') is None; lab.run(); lab.run(); lab.run(); lab.run(); assert lab.verdict('e4') == 'unsure' and len(lab.asked) == 2 + 3 * 2; lab.run(); assert len(lab.asked) == 8
+        t = f'Harbour {"abcde"[i] * 5}'; lab.book(f'e{i}', t, 'Ann Moon', [] if i < 2 else ['George Guidall'], file_mins=660); lab.say(f'e{i}', f'{t}, by Ann Moon, read by {n}. One.', f'This has been {t}, by Ann Moon, read by {n}.', [n] if heard else [])
+
+
+def test_a_contradiction_has_questions_of_its_own(lab, monkeypatch):
+    """F3403: two books without a reader share the three, the three contradicted ones are decided in the same run; with a limit of its own used up, too, the rest follows in the next one."""
+    five(lab, True); lab.run(); assert len(lab.asked) == 2 + 3 * 2 and {lab.verdict(f'e{i}') for i in (2, 3, 4)} == {'unsure'}; lab.run(); assert len(lab.asked) == 8
+
+
+def test_the_own_limit_holds(lab, monkeypatch):
+    monkeypatch.setattr(SC, 'OWN_ASK', 3); five(lab, True); lab.run(); assert len(lab.asked) == 5 and [lab.verdict(f'e{i}') for i in (2, 3, 4)].count(None) == 2; lab.run(); assert len(lab.asked) == 8; assert None not in [lab.verdict(f'e{i}') for i in (2, 3, 4)]
+
+
+def test_a_new_import_is_decided_in_its_first_run(lab, monkeypatch):
+    monkeypatch.setattr(SN, 'MAX_ASK', 1); five(lab, False); lab.run([f'{AU}_e{i}' for i in range(5)]); assert len(lab.asked) == 8 and {lab.verdict(f'e{i}') for i in (2, 3, 4)} == {'unsure'}
+
+
+def test_the_question_limit_of_a_run_is_shared(lab):
+    five(lab, False); lab.run(); assert len(lab.asked) == SN.MAX_ASK and lab.verdict('e4') is None; lab.run(); lab.run(); lab.run(); lab.run(); assert lab.verdict('e4') == 'unsure' and len(lab.asked) == 2 + 3 * 2; lab.run(); assert len(lab.asked) == 8
 
 
 def test_a_dry_run_keeps_nothing(lab, monkeypatch):

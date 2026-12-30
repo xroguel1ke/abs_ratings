@@ -1,9 +1,9 @@
 """F1251 ('How to Train Your Dragon': an English recording with 'Kapitel 1' ... 'Kapitel 20'): numbers get the word of the book's language; no time moves."""
-import os, sys
+import json, os, sys
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); sys.path.insert(0, os.path.dirname(__file__))
 import abs_ratings as A
-import chapter_check as CC
+import chapter_check as CC, ebook_meta as E
 import test_behaviour_r74 as R
 from test_f1250_proven_editions import run, KEY  # noqa: F401 (the fixture: a real book step)
 
@@ -96,3 +96,47 @@ def test_the_chapter_check_knows_the_narrators_languages(monkeypatch):
     seen = []; monkeypatch.setattr(A, 'chapter_lang1251', lambda *a, **k: seen.append({k_: dict(v) for k_, v in A.NARR_LANG801.items()}))
     b = R._book('w', L(['Kapitel 1'] * 3), asin='B0TEST'); b['media']['metadata'].update(narratorName='Ann Reader', language='English'); R._run(monkeypatch, [b], decide=(None, 'x'))
     assert seen and seen[0] == {A.name_key('Ann Reader'): {'English': 1}}
+
+
+# ------------------------------------------------------------------------------------------------ F3405: every book in a full run, the proof from the recording or its edition
+def names(it, aud=AUD, now=None, **k):
+    NOW[:] = [now or json.loads(json.dumps(it))]; A.CH_WRITTEN1251.clear(); return A.names3405('L_w', it, aud, **k), [c['title'] for c in it['media']['chapters']]
+
+
+@pytest.fixture
+def dry(monkeypatch): out = []; monkeypatch.setattr(A, 'journal_change', lambda *a, **k: out.append(a)); monkeypatch.setattr(A, 'undone_before', lambda *a: False); monkeypatch.setattr(A, 'DRY_RUN', True); monkeypatch.setattr(A, 'MANUAL_FIELDS', {}); monkeypatch.setattr(A, 'MATCH_CHAPTERS', True); monkeypatch.setattr(E, 'full', lambda iid: NOW[0] if isinstance(NOW[0], dict) else 1 / 0); return out
+
+
+NOW = [None]  # what ABS holds when the list is written
+
+
+def test_what_was_changed_since_the_listing_stays(dry):
+    """The series task listed the book long ago, and the whole list is written, times included."""
+    K = [f'Kapitel {i}' for i in (1, 2, 3)]
+    def now(f): it = item(K); f(it['media']); return it
+    for f in (lambda m: m['chapters'][1].update(start=130.0), lambda m: m['chapters'][2].update(end=290.0), lambda m: m['chapters'][0].update(title='Kapitel Eins'), lambda m: m['chapters'].pop(), lambda m: m.update(duration=290.0), lambda m: m.update(tags=['lock_chapters'])): assert names(item(K), now=now(f)) == (False, K)
+    old, new = (dict(item(K), media={**item(K)['media'], 'size': 5, 'audioFiles': [{'metadata': {'mtimeMs': t}}]}) for t in (1000, 9000)); assert names(old, now=new) == (False, K)  # another file
+    assert names(item(K), now='gone') == (False, K) and not dry and names(item(K))[0] is True and len(dry) == 1
+
+
+def test_the_old_stock(dry, monkeypatch):
+    K, C, F = ([f'{w} {i}' for i in (1, 2, 3)] for w in ('Kapitel', 'Chapter', 'Chapitre')); it = item(K); t = [(c['start'], c['end']) for c in it['media']['chapters']]
+    assert names(it) == (True, C) and [(c['start'], c['end']) for c in it['media']['chapters']] == t and names(it) == (False, C) and len(dry) == 1  # the second run: nothing
+    assert names(item(F)) == (True, C) and names(item(C, lang='German'), {**AUD, 'meta_raw': {'language': 'german'}}) == (True, K) and names(item(C)) == (False, C) and names(item(K, lang='German')) == (False, K) and names(item(F, lang='French')) == (False, F)
+
+
+def test_the_field_in_abs_and_the_other_books_of_a_reader_prove_nothing(dry, monkeypatch):
+    K = [f'Kapitel {i}' for i in (1, 2, 3)]; monkeypatch.setattr(A, 'NARR_LANG801', {A.name_key('Ann Reader'): {'English': 9}})
+    assert names(item(K), None) == (None, K) and names(item(K), {**AUD, 'meta_raw': {'language': 'german'}}) == (None, K) and names(item(K), {**AUD, 'asin': 'B0OTHER001'}) == (None, K) and not dry
+    monkeypatch.setattr(A.SN, 'read', lambda a: {'w': {'path': '/b/w', 'language': 'de', 'duration': 300}}); assert names(item(K)) == (None, K) == names(item(K), None, proven=True) and not dry  # a German reading with a wrong 'English'
+    monkeypatch.setattr(A.SN, 'read', lambda a: {'w': {'path': '/b/w', 'language': 'en', 'duration': 300}}); assert names(item(K), None)[0] is True
+
+
+def test_yours_and_locked_lists_stay(dry, monkeypatch):
+    K = [f'Kapitel {i}' for i in (1, 2, 3)]; it = item(K); it['media']['tags'] = ['lock_chapters']; assert names(it) == (False, K)
+    monkeypatch.setattr(A, 'MANUAL_FIELDS', {'L_w': {'chapters': 1}}); assert names(item(K)) == (False, K); monkeypatch.setattr(A, 'MANUAL_FIELDS', {}); monkeypatch.setattr(A, 'undone_before', lambda *a: True); assert names(item(K)) == (False, K) and not dry
+
+
+@pytest.mark.parametrize('hit, ok', [({'kind': 'other', 'aud': [{'language': 'english'}]}, True), ({'kind': 'ga', 'aud': [], 'pages': [{}]}, True), ({'kind': 'other', 'aud': [{'language': 'german'}]}, None), ({'kind': 'other', 'aud': []}, None), ({'kind': 'none'}, None), ({}, None)])
+def test_a_drama_by_its_production(dry, hit, ok):
+    import graphic_audio as GA; it = item([f'Kapitel {i}' for i in (1, 2, 3)], nar=('Full Cast',)); NOW[:] = [json.loads(json.dumps(it))]; A.CH_WRITTEN1251.clear(); assert GA.names3405(A, 'L_w', it, {'hit': hit}) is ok

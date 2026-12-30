@@ -4059,6 +4059,14 @@ def author_seed769(lib_ids, weight=1):
     return dict(out)
 
 
+def author_rows3399(own):
+    """F3399: [(authors, series names)] of the books of the libraries the task does not work on itself (author_libs2120 without own and without manga; listing only, nothing is written there), a proof that two spellings of an author are one person; [] when a listing fails."""
+    import ebook_meta as em_
+    if em_.A is None: em_.A = sys.modules[__name__]
+    try: return [(em_.author_list732(m.get('authorName')), [n for n, _ in split_series_name(m.get('seriesName') or '', em_.lib_series_names732(l_))]) for l_ in author_libs2120() if l_ not in own and l_ not in MANGA_LIBRARY_IDS for it in em_.items(l_) for m in [(it.get('media') or {}).get('metadata') or {}]]
+    except Exception as e: logging.warning(f"Authors of the other libraries not read ({type(e).__name__}) - not compared in this run"); return []
+
+
 def library_fiction756(lib_id):
     lib_id = str(lib_id or '')
     if lib_id not in _LIB_NF756 and not _LIB_NF756.get('_loaded'):
@@ -4187,6 +4195,12 @@ def genre_heads2647():
     em_.A = em_.A or sys.modules[__name__]
     try: return em_.genre_heads2647()
     except Exception as e: logging.warning(f"   🏷️ Kinds of the series: failed ({type(e).__name__}: {e})"); return _Unknown2647()
+
+
+def row_fronts3395():
+    import ebook_meta as em_
+    em_.A = em_.A or sys.modules[__name__]
+    return em_.row_fronts3395()
 
 
 def votes1167():
@@ -4873,7 +4887,7 @@ def genres_late1332():
         import abs_series, ebook_meta
         ebook_meta.A = sys.modules[__name__]
         n_ = abs_series.genres_again1332({'session': abs_session, 'abs_url': ABS_URL, 'abs_update': abs_update, 'dry_run': DRY_RUN, 'genre_max': GENRE_MAX, 'audible_genres': AUD_GENRES, 'genre_ladders': GENRE_LADDERS, 'genre_de_en': de_genre_en,
-            'genre_votes1167': votes1167(), 'genre_heads2647': genre_heads2647, 'genre_blocked': genre_blocked756, 'library_nf': lambda l_: not library_fiction756(l_), 'user_genre_drops3214': lambda k_: user_dropped(k_, 'genres'), 'user_tag_drops': {k_: v_.get('tags') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('tags')}},
+            'genre_votes1167': votes1167(), 'genre_heads2647': genre_heads2647, 'row_fronts3395': row_fronts3395, 'genre_blocked': genre_blocked756, 'library_nf': lambda l_: not library_fiction756(l_), 'user_genre_drops3214': lambda k_: user_dropped(k_, 'genres'), 'user_tag_drops': {k_: v_.get('tags') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('tags')}},
             [(l_, i_) for l_ in LIBRARY_IDS for i_ in ebook_meta.items(l_)], only_)
         logging.info(f"   🏷️ Genres of {len(only_)} new book(s) looked at once more: {n_} changed")
         return n_
@@ -5559,9 +5573,9 @@ CH_BOOK1251 = {}  # key -> (the audiobook's certain language, the words of its o
 CH_WRITTEN1251 = set()  # keys whose chapters this run has written (or planned)
 CH_NAMES1251 = 'chapter_names1251'  # journal source: names only, no time ever moves
 _CHW1251 = {'chapter': ('Chapter', 'Kapitel'), 'kapitel': ('Chapter', 'Kapitel'), 'ch': ('Chapter', 'Kapitel'), 'part': ('Part', 'Teil'), 'pt': ('Part', 'Teil'), 'teil': ('Part', 'Teil'), '': ('Part', 'Teil'),
-            'track': ('Track', 'Track'), 'cd': ('CD', 'CD'), 'disc': ('Disc', 'CD'), 'disk': ('Disc', 'CD')}
-_CHN1251 = r'(chapter|kapitel|part|teil)\s*(\d{1,4})'
-RE_CHN1251 = re.compile(rf'(?i)^\W*(?:{_CHN1251}|(\d{{1,4}})\.\s*(chapter|kapitel|part|teil))(?:\s*[-–—,:]\s*{_CHN1251})?\W*$')
+            'track': ('Track', 'Track'), 'cd': ('CD', 'CD'), 'disc': ('Disc', 'CD'), 'disk': ('Disc', 'CD'), 'chapitre': ('Chapter', 'Kapitel')}
+_CHN1251 = r'(chapter|kapitel|chapitre|part|teil)\s*(\d{1,4})'
+RE_CHN1251 = re.compile(rf'(?i)^\W*(?:{_CHN1251}|(\d{{1,4}})\.\s*(chapter|kapitel|chapitre|part|teil))(?:\s*[-–—,:]\s*{_CHN1251})?\W*$')
 _CHFILL1252 = frozenset('unabridged unabr unb ungekurzt ungekurzte by von the a an book books band vol volume teil part series saga novel'.split())
 
 
@@ -5570,9 +5584,9 @@ def chapter_words1252(*texts):
     return {f for t in texts for g in (fold_accents, fold_translit) for f in re.findall(r'[^\W\d_]+|\d+', re.sub(r"['’‘´`]", '', g(str(t or ''))).lower())}
 
 
-def chapter_lang1251(key, iid, meta, dur, aud, path=None):
+def chapter_lang1251(key, iid, meta, dur, aud, path=None, edition=False):
     """The language the recording was certainly read in: the book's own language AND one proof - Audible's product of the ASIN with a common narrator, narrators
-    who read only this language in the library, the chain's transcript of this very file. Another language anywhere = None."""
+    who read only this language in the library, the chain's transcript of this very file. Another language anywhere = None. edition (F3405): only what comes from the recording or its edition counts, not what the narrators read elsewhere."""
     l = map_language(meta.get('language') or '') if meta.get('language') else None
     if l not in ('English', 'German'): return None
     al = ((aud or {}).get('meta_raw') or {}).get('language'); n = lambda xs: narr_keys(xs or [])
@@ -5581,21 +5595,21 @@ def chapter_lang1251(key, iid, meta, dur, aud, path=None):
     if heard and heard != l: return None
     ns = [c for x in meta.get('narrators') or [] if (c := NARR_LANG801.get(name_key(x)))]
     same = al and n(meta.get('narrators')) & n(aud.get('narrators_raw')) and (key not in FILLED_NARR or abs(float(dur or 0) - float(aud.get('runtime_sec') or 0)) <= 120)  # copied from Audible: the length has to say it
-    return l if heard or same or ns and key not in FILLED_NARR and all(set(c) == {l} for c in ns) and any(sum(c.values()) >= 2 for c in ns) else None
+    return l if heard or same or not edition and ns and key not in FILLED_NARR and all(set(c) == {l} for c in ns) and any(sum(c.values()) >= 2 for c in ns) else None
 
 
-def chapter_book1251(key, item_data, aud=None):
+def chapter_book1251(key, item_data, aud=None, edition=False):
     md, m = (item_data.get('media') or {}).get('metadata') or {}, item_data.get('media') or {}
     if aud and (aud.get('related_edition') or str(aud.get('asin') or '').upper() != str(md.get('asin') or '').upper()): aud = None
     nm = lambda v: [x.get('name') if isinstance(x, dict) else x for x in v or []]
-    CH_BOOK1251[key] = (chapter_lang1251(key, item_data.get('id'), md, m.get('duration'), aud, item_data.get('path')), md.get('title'),
+    CH_BOOK1251[key] = (chapter_lang1251(key, item_data.get('id'), md, m.get('duration'), aud, item_data.get('path'), edition), md.get('title'),
                         chapter_words1252(md.get('title'), md.get('subtitle'), *nm(md.get('series')), *nm(md.get('authors')), *[x.get('sequence') for x in md.get('series') or [] if isinstance(x, dict)]), md.get('asin'))
 
 
 def other_words1251(ts, lang):
     """F1251 ('How to Train Your Dragon': an English recording with 'Kapitel 1' ...): a mark that is only a number gets the word of the book's language, whatever has
     text of its own stays. Nothing at all when a name with text speaks the other language: then the book's language is in doubt."""
-    i = ('English', 'German').index(lang); other, o = ('kapitel', 'teil') if i == 0 else ('chapter', 'part'), ('German', 'English')[i]
+    i = ('English', 'German').index(lang); other, o = ('kapitel', 'teil', 'chapitre') if i == 0 else ('chapter', 'part', 'chapitre'), ('German', 'English')[i]
     rest = [t for t in ts if not RE_CHN1251.match(t)]
     if any(re.match(rf'(?i)\W*(?:{"|".join(other)})\s*\d', t) for t in rest) or text_language('. '.join(rest)) == o: return ts
     def new(t):
@@ -5680,6 +5694,32 @@ def clean_chapters1251(iid, key, title, chs):
     if new is chs or not abs_set_chapters(iid, key, title, new, chs, CH_NAMES1251): return chs
     logging.info(f"        🏷️ Chapter names{' (test run)' if DRY_RUN else ''}: '{chs[0].get('title')}' ... '{chs[-1].get('title')}' -> '{new[0]['title']}' ... '{new[-1]['title']}' ({len(new)} marks, no time moved)")
     return new
+
+
+def foreign3405(item):
+    """Does a mark that is only a number carry the word of another language than the book's own one?"""
+    m = (item or {}).get('media') or {}; l = (m.get('metadata') or {}).get('language'); l = map_language(l) if l else None
+    if l not in ('English', 'German') or not m.get('chapters'): return False
+    ts = [re.sub(r'\s+', ' ', str(c.get('title') or '')).strip() for c in m['chapters']]; return other_words1251(ts, l) != ts
+
+
+def names3405(key, item, aud=None, proven=False):
+    """F3405 (2026-12-30: 'Kapitel 1' on 39 English books, the model case of F1251 among them, 'Chapitre 1' on 'Malice'): F1251 saw only the books a run visited, the finished ones never. In every full run, with the list it has
+    read anyway: names only, no time moves. The language is proven by the recording (transcript) or its edition (Audible's product with this narrator; proven: the caller knows the production, Graphic Audio), the field in ABS is not enough.
+    -> True = written, None = another word, but no proof, False = nothing to do"""
+    import chapter_audio as CA_, embed_new as EN_
+    if not MATCH_CHAPTERS or key in CH_WRITTEN1251 or not foreign3405(item) or EN_.chapters_locked(item) or 'chapters' in (MANUAL_FIELDS.get(key) or {}) or CA_.duplicate_audio(item) or EN_.past_end(item): return False
+    md = item['media'].get('metadata') or {}; chapter_book1251(key, item, aud, True)
+    hd = SN.read(sys.modules[__name__]).get(item.get('id')) or {}  # heard in another language: no production found outweighs that
+    if proven and not CH_BOOK1251[key][0] and not (hd.get('language') and map_language(hd['language']) != map_language(md['language'])): CH_BOOK1251[key] = (map_language(md['language']), *CH_BOOK1251[key][1:])
+    if not CH_BOOK1251[key][0]: return None
+    old = item['media']['chapters']; t_ = lambda i_: ([(c.get('start'), c.get('end'), c.get('title')) for c in (i_.get('media') or {}).get('chapters') or []], (i_.get('media') or {}).get('duration')); fp_ = lambda i_: EN_.file_print(i_)
+    try: now_ = __import__('ebook_meta').full(item.get('id'))  # the whole list is written, and the item may have been loaded long ago (series task): what was changed since is yours
+    except Exception as e: logging.info(f"        ℹ️ '{md.get('title')}': chapters not looked at again ({type(e).__name__}) - left for the next run"); return False
+    if t_(now_) != t_(item) or fp_(now_) != fp_(item) and not EN_.same_print(fp_(now_), fp_(item)) or EN_.chapters_locked(now_): logging.info(f"        ℹ️ '{md.get('title')}': the chapters or the file were changed in the meantime - left alone"); return False
+    new = clean_chapters1251(item.get('id'), key, md.get('title') or '?', old)
+    if new is old: return False
+    item['media']['chapters'] = new; return True
 
 
 def undone_chapters1251(key, new):
@@ -22091,7 +22131,7 @@ def ebook_series_task754(update, kinds):
         'summary_index': {}, 'author_links': {n: sorted(a) for n, a in AUTHOR_LINKS.items()},
         'remove_role_credits': REMOVE_ROLE_CREDITS, 'new_rules_library': NEW_RULES_LIBRARY, 'new_book_days': NEW_BOOK_DAYS,
         'genre_cleanup': False, 'book_languages': [], 'remove_empty_authors': REMOVE_EMPTY_AUTHORS, 'role_names': sorted(ROLE_NAMES),
-        'aud_authors': {}, 'journal': journal_change, 'author_seed': author_seed769(LIBRARY_IDS, 2),  # F769: the audiobooks' spelling counts double
+        'aud_authors': {}, 'journal': journal_change, 'author_rows3399': author_rows3399(EBOOK_LIBRARY_IDS), 'author_seed': author_seed769(LIBRARY_IDS, 2),  # F769: the audiobooks' spelling counts double
         'audible_series_names': set(SERIES_ASINS), 'franchise_members': franchise_members692(),
         'lead_editors': MF.lead_editors(sys.modules[__name__]), 'role_proofs': __import__('role_proofs').Proofs(sys.modules[__name__]).names, 'hc_facts': hc_facts, 'twin_kinds': kinds,  # F924 / F2685 / F1081
         'genre_max': GENRE_MAX, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3), 'extra': {},
@@ -22432,7 +22472,11 @@ def main():
             PU.at('Series and authors of the audiobooks')
             wait_for_abs_scan('the series & library task')
             life_marks2319()
-            ends3384_ = []
+            ends3384_, foreign3405_ = [], []
+            def full3384_(l_, d_):
+                m_ = d_.get('media') or {}
+                if __import__('chapter_ends').suspect(m_.get('chapters'), m_.get('duration')): ends3384_.append((l_, d_))  # F3384
+                elif foreign3405(d_): foreign3405_.append((l_, d_))
             series_result = abs_series.run({
                 'session': abs_session, 'abs_url': ABS_URL, 'library_ids': LIBRARY_IDS, 'dry_run': DRY_RUN,
                 'abs_update': lib_update, 'written': True, 'report_dir': REPORT_DIR, 'folder_gone': folder_gone2150, 'merge': SERIES_MERGE, 'report': LIBRARY_REPORT,
@@ -22441,10 +22485,10 @@ def main():
                 'decisions_file': os.path.join(SCRIPT_DIR, 'merge_decisions.json'), 'merges_file': os.path.join(SCRIPT_DIR, 'merges.json'),
                 'review_file': os.path.join(SCRIPT_DIR, 'merge_review.json'), 'shared_desc_file': SHARED_DESC_FILE, 'summary_index': SUMMARY_INDEX,
                 'author_links': {n: sorted(a) for n, a in AUTHOR_LINKS.items()},
-                'remove_role_credits': REMOVE_ROLE_CREDITS, 'new_rules_library': NEW_RULES_LIBRARY, 'new_book_days': NEW_BOOK_DAYS, 'genre_cleanup': GENRE_CLEANUP, 'audible_genres': AUD_GENRES, 'genre_drops': GENRE_DROPS, 'genre_series_drops': GENRE_SERIES_DROPS, 'user_genre_drops': {k_: v_.get('genres') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('genres')}, 'user_tag_drops': {k_: v_.get('tags') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('tags')}, 'genre_ladders': GENRE_LADDERS, 'genre_votes984': {k_: v_['gva'] for k_, v_ in HC_CACHE.items() if isinstance(v_, dict) and v_.get('gva')}, 'genre_votes1167': votes1167(), 'genre_heads2647': genre_heads2647, 'genre_de_en': de_genre_en, 'genre_blocked': genre_blocked756, 'author_seed': {a_: n_ / 2 for a_, n_ in author_seed769(EBOOK_LIBRARY_IDS).items()} if EBOOK_LIBRARY_IDS else None, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3),
-                'genres_late': GENRES_LATE,  # F1332
+                'remove_role_credits': REMOVE_ROLE_CREDITS, 'new_rules_library': NEW_RULES_LIBRARY, 'new_book_days': NEW_BOOK_DAYS, 'genre_cleanup': GENRE_CLEANUP, 'audible_genres': AUD_GENRES, 'genre_drops': GENRE_DROPS, 'genre_series_drops': GENRE_SERIES_DROPS, 'user_genre_drops': {k_: v_.get('genres') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('genres')}, 'user_tag_drops': {k_: v_.get('tags') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('tags')}, 'genre_ladders': GENRE_LADDERS, 'genre_votes984': {k_: v_['gva'] for k_, v_ in HC_CACHE.items() if isinstance(v_, dict) and v_.get('gva')}, 'genre_votes1167': votes1167(), 'genre_heads2647': genre_heads2647, 'row_fronts3395': row_fronts3395, 'genre_de_en': de_genre_en, 'genre_blocked': genre_blocked756, 'author_seed': {a_: n_ / 2 for a_, n_ in author_seed769(EBOOK_LIBRARY_IDS).items()} if EBOOK_LIBRARY_IDS else None, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3),
+                'author_rows3399': author_rows3399(LIBRARY_IDS), 'genres_late': GENRES_LATE,  # F1332
                 'genre_hc': genre_hc2648(), 'classics_years646': classics_years646(), 'genre_max': GENRE_MAX, 'book_languages': list(BOOK_LANGUAGES), 'remove_empty_authors': REMOVE_EMPTY_AUTHORS, 'role_names': sorted(ROLE_NAMES), 'aud_authors': {k_: v_['compare']['Autor'][1] for k_, v_ in list(RESULTS.items()) if isinstance(v_, dict) and isinstance(v_.get('compare'), dict) and isinstance(v_['compare'].get('Autor'), list) and len(v_['compare']['Autor']) > 1 and v_['compare']['Autor'][1]},  # F676: each book's Audible author list (remove_role_credits)
-                'full3384': lambda l_, d_: ends3384_.append((l_, d_)) if __import__('chapter_ends').suspect((d_.get('media') or {}).get('chapters'), (d_.get('media') or {}).get('duration')) else None,  # F3384
+                'full3384': full3384_,  # F3384, F3405
                 'products': {k_: (a_.get('asin'), [(x_.get('name'), x_.get('part')) for x_ in (a_.get('meta_raw') or {}).get('series') or [] if isinstance(x_, dict)], a_.get('runtime_sec')) for k_, v_ in SOURCE_STATE.items() if isinstance(v_, dict) and isinstance(a_ := v_.get('aud'), dict)},  # F1117
                 'journal': journal_change,
                 'audible_series_names': set(SERIES_ASINS),
@@ -22462,6 +22506,11 @@ def main():
                 try: k_ = f"{l_}_{d_['id']}"; new_ = chapter_ends3384(d_['id'], k_, ((d_.get('media') or {}).get('metadata') or {}).get('title') or '?', d_)
                 except Exception as e: logging.warning(f"        ⚠️ Chapters at the end of the file not checked for {d_.get('id')} ({type(e).__name__}: {e})"); continue
                 if new_: stats['chapters'] += 1; lib_written.add(k_)
+            for l_, d_ in foreign3405_ if series_done_ else ():
+                try: k_ = f"{l_}_{d_['id']}"; r_ = names3405(k_, d_, (SOURCE_STATE.get(k_) or {}).get('aud'))
+                except Exception as e: logging.warning(f"        ⚠️ Names of the chapters not checked for {d_.get('id')} ({type(e).__name__}: {e})"); continue
+                if r_: stats['chapters'] += 1; lib_written.add(k_)
+                elif r_ is None: logging.info(f"        ℹ️ '{((d_.get('media') or {}).get('metadata') or {}).get('title')}': its chapters carry the word of another language, but neither the recording nor its edition proves the language - they stay (F3405)")
             stats['series_merged'] = series_result.get('merges', 0)
             if not DRY_RUN and AUD_GENRES: rw_json(AUD_GENRES_FILE, {'genres': sorted(AUD_GENRES)})
             if not DRY_RUN: rw_json(GENRE_DROPS_FILE, GENRE_DROPS); rw_json(GENRE_SERIES_DROPS_FILE, GENRE_SERIES_DROPS); rw_json(GENRE_LADDERS_FILE, GENRE_LADDERS)

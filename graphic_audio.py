@@ -385,6 +385,47 @@ def apart3232(xs):
     return out
 
 
+CALLED3397 = frozenset('mother father mom dad king queen prince princess lord lady sir captain major general colonel sergeant lieutenant commander admiral doctor dr professor uncle aunt brother sister grandma grandpa grandmother grandfather master mistress mr mrs ms miss'.split())
+
+
+def glued3397(s, only=None):
+    """F3397: two more ways a name of the publisher's cast lists is no name ('Kimberly Gilbert Mother Leahlabel', 'Andrew Quilpa Eric Larsson'). More than three words, no such reader at Audible.
+    A role behind the reader: the first two words are a reader in three other casts and more, the rest begins with a title or a word of kinship and is no reader itself, nor is one of its other words the surname of one -> the rest goes.
+    A reader nobody else lists: one half (two words) is a reader of other casts and stands alone in a sister part of this production, the other half is a first name of at least three other readers and one word -> two readers.
+    Anything else stays as it stands and is named in the report (graphic_open.json). only: this page alone. -> [(page, name)] left open"""
+    casts = {u: [str(x) for x in p.get('cast') or []] for u, p in s['pages'].items() if isinstance(p, dict)}; aud = {name(a['name']) for e in s['audible'].values() for p in e.get('p') or [] for a in p.get('narrators') or [] if isinstance(a, dict) and a.get('name')}; left = []
+    todo = {u: [x for x in c if len(x.split()) > 3 and name(x) not in aud] for u, c in casts.items() if only in (None, u)}
+    if not any(todo.values()): return left
+    in_, plain = {}, set()  # reader -> pages; every name of two or three words
+    for u, c in casts.items():
+        for x in c:
+            if len(x.split()) < 4: in_.setdefault(name(x), set()).add(u); plain.add(x)
+    plain |= {a['name'] for e in s['audible'].values() for p in e.get('p') or [] for a in p.get('narrators') or [] if isinstance(a, dict) and 1 < len(str(a.get('name') or '').split()) < 4}
+    first, last = {}, {name(x.split()[-1]) for x in plain}
+    for x in plain: first.setdefault(name(x.split()[0]), set()).add(name(x))
+    of = lambda p: (key(p.get('series') or ''), key(bare(p.get('title') or '')[0]))
+    for u, xs in todo.items():
+        for x in xs:
+            w = x.split(); a, b = ' '.join(w[:2]), ' '.join(w[2:]); at = in_.get(name(a), set()) - {u}; new = None
+            if len(at) > 2 and name(w[2]) in CALLED3397 and name(b) not in in_ and name(b) not in aud and not {name(y) for y in w[3:]} & last: new = [a]
+            elif len(w) == 4:
+                for one, two in ((a, b), (b, a)):
+                    if any(of(s['pages'][o]) == of(s['pages'][u]) and bare(s['pages'][o].get('title') or '')[1] for o in in_.get(name(one), set()) - {u}) and name(two.split()[0]) not in CALLED3397 and len(first.get(name(two.split()[0]), set()) - {name(two)}) > 2: new = [a, b]; break
+            if not new:
+                if at: left.append((u, x))
+                continue
+            c = s['pages'][u]['cast']; i = c.index(x); have = {name(y) for y in c}; c[i:i + 1] = [y for y in new if name(y) not in have]
+            if len(new) == 2 and not {name(y) for y in new} & have and (q := [name(y) for y in new]) not in (l_ := s.setdefault('pairs', [])): l_.append(q)
+    return left
+
+
+def places3397(st, c):
+    """Two readers that stood in one name take one place of CAST_MAX, on every later run, too: the split must not push a real reader out ('Dies the Fire' 1: Zeke Alton, the last of the twelve)."""
+    ns, k = [name(x) for x in cast(c, None)], 0
+    for i in range(1, len(ns)): k += i < CAST_MAX + k + 1 and [ns[i - 1], ns[i]] in (st.get('pairs') or [])
+    return CAST_MAX + k
+
+
 def people(t):
     """'Dylan Lynch as Narrator, Andy Clemence as Dalinar Kholin and Chris Genebach as Pattern. With Mort Shelby, ...' -> the names in the publisher's order."""
     out, bits, role = [], re.split(r'(\s*[,;]\s*|\.\s+(?=(?:With|Also|Featuring)\s)|\s+(?:and|with)\s+(?=[A-Z]))', re.sub(r'\([^()]*\)', '', t or '')), False
@@ -551,7 +592,7 @@ def find_hit(A, b, st):
             if u not in st['pages'] or time.time() - st['pages'][u].get('t', 0) > PAGE_DAYS * 86400:
                 h = fetch(A, SITE + u); q = page(h) if h else None
                 if h and q is None: raise Outage(f'{u}: page not readable')
-                st['pages'][u] = {**(q or {'gone': 1}), 't': int(time.time())}
+                st['pages'][u] = {**(q or {'gone': 1}), 't': int(time.time())}; glued3397(st, u)
         ps = {n: st['pages'][u] for n, u in p['pages'].items() if not st['pages'][u].get('gone')}
         if ps and au([a for q in ps.values() for a in q['authors']]): pages[k] = (p, ps)
     sets, own = {}, []
@@ -1653,9 +1694,10 @@ RE_HOUSE2733 = re.compile(r"(?i)(?:(?:vault|archie|dynamite|image|valiant|boom!?
 OF2876 = frozenset('of in on at to from for with by into'.split())
 
 
-def small_of2876(S, t):
-    """F2852, F2876 ('Fury Of The Orcas'), F2894 ("The Hitchhiker's Guide To The Galaxy: Tertiary Phase"): small words small. Behind 'of' a 'The' begins no title; else it needs the library to say so: then the title stays as it is."""
-    x = S.small_words795(t); return x if all(a == c or a != 'The' or p.lower() in OF2876 for p, a, c in zip(['', *t.split(' ')], t.split(' '), x.split(' '))) else t
+def small_of2876(S, t, *others):
+    """F2852, F2876 ('Fury Of The Orcas'), F2894 ("The Hitchhiker's Guide To The Galaxy: Tertiary Phase"): small words small. Behind 'of' a 'The' begins no title; else it needs the library to say so: then the title stays as it is. others: titles of this very production, a small 'the' in one of them says so, too ('Hellboy And The BPRD: The Goddess Of Manhattan')."""
+    x = S.small_words795(t); w = t.split(' '); flat = lambda x_: re.sub(r'[^\w ]', '', x_).lower(); same = [o.split(' ') for o in others if flat(o) == flat(t) and len(o.split(' ')) == len(w)]
+    return x if all(a == c or a != 'The' or p.lower() in OF2876 or any(o[i] == 'the' for o in same) for i, (p, a, c) in enumerate(zip(['', *w], w, x.split(' ')))) else t
 
 
 RE_LABEL2892 = re.compile(r'(?i)(?:act|part|season|series|volume|vol\.?|book|episode|phase|year)\s+(?:\d+|[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten)')  # 'Act II' alone is no title
@@ -1819,6 +1861,67 @@ def comic_writers(A, st, b, hit, names_):
     return [*got, *(a for a in b['authors'] if not nobody(a) and not any(near(a, n) for n in names_))] if got else None
 
 
+_LIST3401 = rf"({RE_NAME3370}(?:\s*\([^()]*\))?(?:\s*(?:,\s*(?:and\b)?|&|\band\b|\bwith\b)\s*{RE_NAME3370}(?:\s*\([^()]*\))?)*)"
+RE_AUTHORS3401 = re.compile(rf"(?:\b(?:[Aa]uthors|[Nn]ovelists|[Ww]riters)|\b(?:[Ww]ritten|[Ss]cripted|[Ss]tory) by),?\s+{_LIST3401}")
+RE_AUTHOR3401 = re.compile(rf"\b(?:[Aa]uthor|[Nn]ovelist|(?:[Ss]creen)?[Ww]riter),?\s+({RE_NAME3370})")
+RE_PAIR3401 = re.compile(rf"\b(?:collection|series|saga|stor(?:y|ies)|novels?|book|comics?) by (?:[a-z]+ ){{0,2}}{_LIST3401}")
+
+
+ROLES3401 = 'query($l:[String!],$n:[String!]){ books(where:{_and:[{contributions:{author:{name:{_in:$l}}}},{contributions:{author:{name:{_in:$n}}}}]}, limit:100){ title subtitle contributions{ contribution author{ name } } } }'
+RE_DRAWS3401 = re.compile(r'(?i)^(?!.*\b(?:cover|colou?rs?|variant)\b).*(?:illustrat|artist|pencil|drawing|visual art|artwork|^art$)')  # who drew it; colours, letters and covers say nothing about the story
+
+
+def roles3401(A, st, hit, lead, more):
+    """The roles Hardcover states on the records of this very comic (title, or row and number): [[(name, role)]] per record. ONE question per drama; the answer is kept with the state, one without a proof for 90 days; [] without an answer (then the next run asks)."""
+    l = hit.get('label') or {}; t, s, no = str(l.get('title') or ''), str(l.get('series') or ''), str(l.get('no') or ''); n_ = lambda x: re.sub(r'\bvol\b', 'volume', key(x))
+    ks = {n_(x) for x in (t, *([f'{s} {t}'] if s else []), *([f'{s} volume {no}', f'{s} volume {no} {t}'] if s and no else []), *([s] if no == '1' else []))} - {''}  # 'The Black Ghost' = 'The Black Ghost' 1, 'Hard Revolution'
+    if not t: return []
+    k = f"{name(lead)}|{'|'.join(sorted(ks))}|{','.join(sorted(name(x) for x in more))}"; kept = st.setdefault('roles', {}); e = kept.get(k) or {}
+    if not e or time.time() - e['t'] > 90 * 86400 and not any(writes3401(e['r'], n, pen3401(st, n)) for n in more):
+        if not A.HARDCOVER_ENABLED or A.HC_STATE.get('disabled'): return e.get('r') or []
+        d = __import__('ebook_meta').hc_ask760(ROLES3401, {'l': [lead], 'n': sorted(more)})
+        if not isinstance(d, dict) or not isinstance(d.get('books'), list): return e.get('r') or []
+        kept[k] = {'t': int(time.time()), 'r': [[[str((c.get('author') or {}).get('name') or ''), str(c.get('contribution') or '')] for c in r.get('contributions') or [] if isinstance(c, dict)] for r in d['books']
+                   if not RE_DRAMA.search(f"{r.get('title')} {r.get('subtitle')}") and {n_(r.get('title')), n_(f"{r.get('title')} {r.get('subtitle') or ''}")} & ks]}
+    return kept[k]['r']
+
+
+def pen3401(st, n):
+    """Wikidata calls the one of this very name a writer (asked for by `artist` before). Nobody known = no; somebody else of this name who is no writer = no, too: nothing says which of the two it is ('Jason Smith': five people)."""
+    d = [x for x in (st.get('people') or {}).get(name(n)) or [] if x.strip()]; return bool(d) and all(RE_PEN.search(x) and not RE_ART.search(x) for x in d)
+
+
+def writes3401(rows, n, pen=False):
+    """Hardcover's proof that n wrote it: 'Writer'. 'Author' is what Hardcover puts beside everybody nobody gave a role ('Jughead: The Hunger vs. Vampironica': nine 'Author', the letterer among them), also beside a named artist (Ron Garney on 'Captain America by Mark Waid, Ron Garney and Andy Kubert',
+    Chris Samnee on 'Daredevil' 4; on up to half of the records with an artist and two 'Author' one of them is listed elsewhere as artist, colourist or letterer): it counts only with pen, when Wikidata calls him a writer. A missing name is better than a wrong one; no role says nothing.
+    Any record of this comic that has n draw it speaks against him ('Batman & Robin' 1: Philip Tan is 'Author' on one, 'Penciller' on the other)."""
+    his = [(r, role.strip()) for r in rows for x, role in r if near(n, x)]
+    if any(RE_DRAWS3401.search(role) for _, role in his): return False
+    return any(re.fullmatch(r'(?i)(?:co-?)?writer', role) or pen and re.fullmatch(r'(?i)(?:co-?)?author', role) and any(RE_DRAWS3401.search(o) for x, o in r if not near(n, x)) for r, role in his)
+
+
+def cowriters3401(A, st, hit, have):
+    """F3401 ('The Pretenders' by Charlaine Harris and Christopher Golden stood there with her alone, 'Vampironica' without Meg Smallwood): the publisher's page names further people beside the author. Mostly they drew, coloured and lettered it, so the page alone is no proof; a name comes in
+    when the text of the page or of Audible says that he WROTE: 'author X', 'authors A and B', 'written by A with B', or 'first collection by siblings A & B' of a page that names just these two. Nobody whom the text or Wikidata calls an artist and no writer. Without such a sentence Hardcover's roles decide (`roles3401`); Open Library lists artists as authors and is not asked.
+    have: the authors so far. -> all authors in the page's order, None = nothing to add, False = Wikidata did not answer (nothing is written, asked again)"""
+    names_ = list({name(a): a for q in hit.get('pages') or [] for a in q.get('authors') or [] if not nobody(a)}.values()); more = [n for n in names_ if not any(near(n, h) or writer2789(n, h) for h in have)]
+    if not have or not more or not any(near(n, h) or writer2789(n, h) for n in names_ for h in have): return None
+    t = re.sub(r'\s+', ' ', ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', str(x or ''))) + ' .' for x in (*(q.get('text') for q in hit.get('pages') or []), *(p.get('publisher_summary') for p in hit.get('aud') or []))))
+    split = lambda s: [x.strip(' .') for x in re.split(r'\s*(?:,|&|\band\b|\bwith\b)\s*', re.sub(r'\s*\([^()]*\)', '', s)) if x.strip(' .')]
+    wrote = [x for m in RE_AUTHORS3401.finditer(t) for x in split(m[1])] + [m[1].strip(' .') for m in RE_AUTHOR3401.finditer(t)] + ([x for m in RE_PAIR3401.finditer(t) for x in split(m[1])] if len(names_) == 2 else [])
+    tale = lambda n: re.search(rf"(?i)\b(?:art(?:work|ists?)?|illustrat\w+|pencils?|inks?|colou?r\w*|letter\w*)(?: (?:and|&) \w+)? (?:by )?{re.escape(n)}|{re.escape(n)} \([^()]*\b(?:art|artist|illustrator|colou?rist|inker|letterer)\b", t)
+    out, ask = [], []
+    for n in more:
+        if tale(n): continue
+        if (a := artist(A, st, n)) is None:
+            if any(near(n, x) for x in wrote): return False
+        elif not a: (out if any(near(n, x) for x in wrote) else ask).append(n)
+    if ask and (rows := roles3401(A, st, hit, next(n for n in names_ if any(near(n, h) or writer2789(n, h) for h in have)), ask)): out += [n for n in ask if writes3401(rows, n, pen3401(st, n))]
+    if not out: return None
+    rest = [h for h in have if not any(near(n, h) or writer2789(n, h) for n in names_)]
+    return [*(next((h for h in have if near(n, h) or writer2789(n, h)), n) for n in names_ if n in out or any(near(n, h) or writer2789(n, h) for h in have)), *rest]
+
+
 def want(A, S, b, hit, w, ys, st, row=''):
     """-> ({field: value}, {field: where from}); only what is proven."""
     v, src = {}, {}; ps, au = hit['pages'], hit['aud']; ga = hit['kind'] == 'ga'; l = hit.get('label') or {}; l = {**l, 'title': bare(l['title'])[0]} if l.get('title') else l  # a kept label may still have '(Dramatized)'
@@ -1832,10 +1935,10 @@ def want(A, S, b, hit, w, ys, st, row=''):
         for a in b['authors']: t = t[len(a) + 3:] if t.lower().startswith(a.lower() + ' - ') else t
         if not w: t = small(t, *(bare(p['title'])[0] for p in au), b.get('folder'), b['title'])
         if not w: t = own_writing2735(t, hit)
-        if not w and (t_ := small_of2876(S, t)) != t: t = t_  # F2852 ('Megalodon In Paradise'): what spelling_pass790 does later
+        if (t_ := small_of2876(S, t, *(bare(p['title'])[0] for p in au))) != t: t = t_  # F2852 ('Megalodon In Paradise'): what spelling_pass790 does later; F3398: the other libraries' title, too ('The Trouble With Fate': its e-book is put right in the same run, this answer would have stood 90 days)
         put('title', t + (f", Part {hit['part']} of {hit['of']}" if hit['part'] else ''), lib if w else 'publisher'); put('subtitle', f'{ed}, {SUB}' if ed else SUB, 'form')
         put('publisher', NAME, 'publisher')
-    elif w: put('title', w['title'], lib); put('subtitle', w['sub'] if w.get('same') and not b['sub'] else '', lib); put('publisher', w['publisher'] if w.get('same') else '', lib)
+    elif w: put('title', small_of2876(S, w['title']), lib); put('subtitle', w['sub'] if w.get('same') and not b['sub'] else '', lib); put('publisher', w['publisher'] if w.get('same') else '', lib)
     if not ga and one: put('publisher', one['publisher_name'], 'Audible')
     if not ga and one and not w:
         t_, s_, r_ = drama_of(A, S, b, one); put('title', t_, 'Audible'); put('subtitle', s_, 'Audible'); put('series', r_, 'Audible'); own_ = [a for a in b['authors'] if not nobody(a)]
@@ -1853,6 +1956,9 @@ def want(A, S, b, hit, w, ys, st, row=''):
         if ga and comic(hit): a_ = comic_writers(A, st, b, hit, a_) or []  # F2688
         art = [False, *(name(a) in all_ and artist(A, st, a) for a in a_[1:])]
         if a_ and None not in art: put('authors', [a for a, x in zip(a_, art) if not x], s_)
+    if ga and ps and (x_ := cowriters3401(A, st, hit, v.get('authors') or [a for a in b['authors'] if not nobody(a)])) is not None:
+        if x_: v['authors'], src['authors'] = x_, src.get('authors') or 'publisher'
+        elif x_ is False: v.pop('authors', None); src.pop('authors', None)
     if v.get('authors'): v['authors'] = one_spelling2831(v['authors'])
     both_ = ga and l.get('series') and any(key(line(x['title'])) == key(aside(l['series'])) for p in au for x in p.get('series') or [] if x.get('title'))
     if w: put('series', [{'name': s, 'sequence': q or None} for s, q in w['series']], lib)
@@ -1872,9 +1978,9 @@ def want(A, S, b, hit, w, ys, st, row=''):
     if front_ and 'title' in v or ga and not w and l.get('series') and not both_ and 'title' in v and not v.get('series') and not any(q for _, q in b['series']):
         # F2687 ('Living with the Dead: A Zombie Bromance', 'The Mask: I Pledge Allegiance to the Mask'): the words in front are cut only for a series that is written; no source gives one here, so the title stays whole as the sources have it (both_, review: F2544 wrote the series in the first look, it stands there in the second: the title went back and forth)
         f_ = next((x for t_ in (*(q.get('title') for q in ps), *(p.get('title') for p in au), b['title'], b.get('album')) if key(x := bare(t_)[0]) == key(f"{l['series']}: {l.get('title') or ''}")), '')
-        if f_: v['title'] = f_ + (f", Part {hit['part']} of {hit['of']}" if hit.get('part') else '')
+        if f_: v['title'] = small_of2876(S, f_, *(bare(p['title'])[0] for p in au)) + (f", Part {hit['part']} of {hit['of']}" if hit.get('part') else '')
     c = spelled(st, no_story2785(st, hit, [x for q in ps for x in q['cast']])); c = [x for i, x in enumerate(c) if name(x) not in {name(y) for y in c[:i]}]
-    if ga: put('narrators', cast(c), 'publisher'); put('narrators', cast(spelled(st, [n for p in au for n in told(p)])), 'Audible')
+    if ga: put('narrators', cast(c, places3397(st, c)), 'publisher'); put('narrators', cast(spelled(st, [n for p in au for n in told(p)])), 'Audible')
     elif w and w.get('same'): put('narrators', [x for x in w['cast'] if x], lib)
     elif au and len([n for n in b['readers'] if name(n) not in ('fullcast', 'afullcast')]) < 2: put('narrators', crew3361([n['name'] for n in au[0]['narrators']], any(name(n) in ('fullcast', 'afullcast') for n in b['readers'])), 'Audible')  # also when 'Full Cast' stands alone (review)
     elif any(name(n) in ('fullcast', 'afullcast') for n in b['readers']): put('narrators', crew3361(b['readers']), 'the file')
@@ -1973,6 +2079,8 @@ def load(A):
     _KNOWN3232.update({name(x): x for e in s['audible'].values() for p in e.get('p') or [] for a in p.get('narrators') or [] if isinstance(a, dict) and len((x := str(a.get('name') or '')).split()) > 3})  # one reader of Audible's stays one
     for e in [*s['pages'].values(), *(q for b in s['books'].values() for q in (b.get('hit') or {}).get('pages') or [])]:
         if any(len(str(x).split()) > 3 for x in e.get('cast') or []): e['cast'] = apart3232(e['cast'])  # F3232
+    was_ = {u: list(p.get('cast') or []) for u, p in s['pages'].items() if any(len(str(x).split()) > 3 for x in p.get('cast') or [])}; glued3397(s)
+    for q in (q for b in s['books'].values() for q in (b.get('hit') or {}).get('pages') or [] if q.get('cast') and q['cast'] in was_.values()): q['cast'] = list(s['pages'][next(u for u, c in was_.items() if c == q['cast'])]['cast'])  # F3397: the pages kept with a book
     aliases(s); return s
 
 
@@ -2001,7 +2109,7 @@ def covers(A):
     return out
 
 
-VALUES2545 = 5  # F2545: raise it when `old_values` finds more, and with every rule that reads a kept answer in another way (F3363 was in 336 without it: four books stayed as they were)
+VALUES2545 = 6  # F2545: raise it when `old_values` finds more, and with every rule that reads a kept answer in another way (F3363 was in 336 without it: four books stayed as they were)
 RE_VOLUME3363 = re.compile(r'(?i)(?<=\w)[,:]?\s+(?:volume|vol\.?|issue)$')
 
 
@@ -2009,6 +2117,10 @@ def old_values(e):
     """F2545: what F2540, F2541, F2544 decide otherwise than this step wrote it: looked at once, not when the answers are 90 days old."""
     import abs_series as S
     if e.get('kind') != 'ga' or e.get('vals') == VALUES2545 or not e.get('w'): return False
+    h_ = e.get('hit') or {}; ps_, by_ = h_.get('pages') or [], str(e['w'].get('authors') or '')  # version 6: F3397, F3398, F3401 (a further name on the page, two readers in one, 'With' in a title)
+    if len({name(a) for q in ps_ for a in q.get('authors') or []}) > 1 and any(name(a) not in name(by_) for q in ps_ for a in q.get('authors') or []) or any(len(x.split()) > 3 for x in str(e['w'].get('narrators') or '').split(', ')) \
+            or any(re.search(r'\w (?:Of|From|With|As) \w', t) and S.small_words795(t) != t for q in [*ps_, *(h_.get('aud') or [])] if (t := bare(q.get('title'))[0])): return True
+    if e.get('vals') == 5: return False
     if RE_VOLUME3363.search(str(((e.get('hit') or {}).get('label') or {}).get('series') or '')): return True  # version 5: F3363 ('X Volume', 'Ghost Volume' were kept with the answers)
     if e.get('vals') == 4: return False
     if range3351(e.get('hit') or {}): return True  # version 4: F3351
@@ -2025,6 +2137,14 @@ def due(e, b, now, refresh, said=''):
     """A new book, another file, or the answers are old; a book without proof every OPEN_DAYS, and at once when the rules prove more than those it failed with (F2264: 'DRUDEN' waited two days for the version made for it)."""
     if not e or e.get('size') != b['size'] or e.get('kind') == 'none' and e.get('rules') != RULES2264 or old_values(e) or said and said != e.get('vt') and (e.get('kind') == 'none' or (e.get('hit') or {}).get('version')): return True
     return not 0 <= now - e.get('t', 0) < (refresh if e.get('kind') != 'none' else min(refresh, OPEN_DAYS)) * 86400
+
+
+def names3405(A, k, it, e):
+    """F3405: 'Kapitel 1' in an English drama. The production found says the language: Audible's product(s) of it, or GraphicAudio's own page (English only)."""
+    h = (e or {}).get('hit') or {}; ls = {A.map_language(p.get('language') or '') for p in h.get('aud') or []}; l = ((it.get('media') or {}).get('metadata') or {}).get('language') or ''
+    r = A.names3405(k, it, None, proven=h.get('kind') not in (None, 'none') and (ls == {A.map_language(l)} if ls else h.get('kind') == 'ga' and bool(h.get('pages')) and A.map_language(l) == 'English'))
+    if r is None: logging.info(f"   ℹ️ '{it['media']['metadata'].get('title')}': its chapters carry the word of another language, but neither the recording nor its edition proves the language - they stay (F3405)")
+    return r
 
 
 def run(A, E, only_new=False, report=None, only=None):
@@ -2063,6 +2183,7 @@ def run(A, E, only_new=False, report=None, only=None):
             it = E.full(i['id']); b, m, tags = facts(it), it['media']['metadata'], it['media'].get('tags') or []; b['series'] = [(s_, next((o_ for k_, q1, o_ in e.get('no2810') or [] if k_ == key(s_) and q1 == q_), q_)) for s_, q_ in b['series'] if key(s_) != key(e.get('own2812'))]; b['own2812'] = e.get('own2812'); locks = S.expand_locks({t.strip() for t in tags if isinstance(t, str)})
             if 'lock_all' in locks or (A.OVERRIDES.get(k) or {}).get('ignore'): e.pop('cr', None); n['left'] = n.get('left', 0) + 1; continue  # F3031: not looked at
             said_v = str(verdict3374(A, b).get('time') or ''); d = only is not None or due(e, b, now, A.REFRESH_DAYS, said_v)
+            if not d: names3405(A, k, it, e)
             if d and (bad >= 3 or left <= 0): n['later'] += 1; continue  # a source is away, or enough for one run: the rest in the next one
             left -= bool(d)
             if d and left % SAVE_EVERY == 0: save()
@@ -2077,7 +2198,7 @@ def run(A, E, only_new=False, report=None, only=None):
             hit = e['hit']
             if hit['kind'] == 'none' and not (said_ := hit['why'] == NONE2739 and not reading2739(A, b, st) and said2739(b)):
                 n['open'] += 1; said.append(f"{b['title']} ({hit.get('more') or hit['why']})"); FRESH.extend([k] * (k not in st['books'])); st['books'][k] = e
-                if e.get('ch') or __import__('chapter_ends').suspect(it['media'].get('chapters'), it['media'].get('duration')): chapters(A, i['id'], k, b, it, hit, e, locks, m.get('asin'), now)  # another file came: the times of the old one go; F3384
+                if e.get('ch') or __import__('chapter_ends').suspect(it['media'].get('chapters'), it['media'].get('duration')) or __import__('chapter_marks').due(it, it['media'].get('chapters') or [], float(it['media'].get('duration') or 0), None, True): chapters(A, i['id'], k, b, it, hit, e, locks, m.get('asin'), now)  # another file came: the times of the old one go; F3384; F3391
                 v_, done = {}, {}; number2810(st, e, b, hit, v_, {})
                 if (g75_ := no_form3375(b['genres'])) != b['genres']: v_['genres'] = g75_  # F3375: 'Audiobook' is no genre, without a proven production, too (only this word: 'Fiction' stays where nothing is proven)
                 c_ = changes(A, b, m, locks, v_, e['w'], A.MANUAL_FIELDS.get(k) or {})  # F2810: the number needs no source, the title says it
@@ -2188,6 +2309,8 @@ def open2263(A, st, now):
         if kind == 'short' and A.settled1360(k, sec, round(aud - sec / 60)): continue
         o = old.get(k) or {}; out[k] = {'title': path.split('/')[-1], 'kind': kind, 'why': h.get('more') or h.get('why') or '', **({'no_cover': True} if e.get('bare') else {}), 'item_id': k.split('_', 1)[-1], 'path': path, 'asin': h['aud'][0]['asin'] if len(h.get('aud') or []) == 1 else '',
                                         'min': round(sec / 60), 'audible_min': aud, 'since': o['since'] if o.get('kind') == kind and o.get('since') else time.strftime('%Y-%m-%d', time.localtime(now))}
+    for u, x in glued3397(st):  # F3397
+        k = 'reader ' + u + ' ' + x; out[k] = {'title': f"{st['pages'][u].get('title')}: '{x}'", 'kind': 'reader', 'item_id': '', 'path': '', 'why': "two readers or a reader and a role in one name of the publisher's list", 'since': (old.get(k) or {}).get('since') or time.strftime('%Y-%m-%d', time.localtime(now))}
     if out != old: A.rw_json(p, out)
     for t, ks in (('new', out.keys() - old.keys()), ('settled', old.keys() - out.keys())):
         if ks: logging.info(f"🎭 GraphicAudio report ({REPORT2263}), {t}: " + '; '.join(f"{(out.get(k) or old[k]).get('title')} ({(out.get(k) or old[k]).get('kind')})" for k in sorted(ks)[:20]))
@@ -2229,6 +2352,20 @@ def file_marks(it, dur, name_):
     return [{'id': i, 'start': round(s, 3), 'end': round(out[i + 1][0] if i + 1 < len(out) else dur, 3), 'title': t or f'Chapter {i + 1}'} for i, (s, t) in enumerate(out)]
 
 
+def marks3391(A, iid, k, b, it, old, dur, c, size, e, one, now):
+    """F3391 / F3394 ('Dawnshard': 4 of the 6 chapters its file has, 42 min without one; 'Forget This Ever Happened': 65 min): ABS keeps the list of the file before when one is replaced under the same id, no journal of ours says so. The marks inside the file and the pauses
+    decide (chapter_marks), at night, once per file. -> why when a list was written, '' when ABS did not take it, None = nothing here, the rest decides."""
+    import chapter_audio as CA, chapter_marks as CM
+    if c.get('m') == size or not CM.due(it, old, dur, None, True) or len(READ2262) >= NIGHT2262 or not A.CHAPTER_AUDIO or A.DRY_RUN or CA.CACHE_ONLY or not CA.audio_window_open() or not CA.available(): return None
+    READ2262.append(k); sil = CA.book_silences(it, A.SILENCE_CACHE_DIR)
+    if sil is None: return None
+    aud = A.audible_chapters(one['asin'], one['host'].replace('api.', 'www.')) if one else None; new, why = CM.decide(it, old, dur, aud, sil, b['title'], 'English'); done = A.abs_set_chapters(iid, k, b['title'], new, old, SRC) if new else None
+    if done is False: return ''
+    e['ch'] = {**c, 'm': size, **({'t': int(now), 'seen': size, 'size': size, 'asin': one.get('asin', ''), 'n': len(((aud or [None])[0]) or []), 'why': why, 'audio': size} if done else {})}
+    if not done: c['m'] = size; return None
+    logging.info(f"📑 '{b['title']}': {len(new)} chapters (before: {len(old)}; {why})"); return why
+
+
 def chapters(A, iid, k, b, it, hit, e, locks, asin, now):
     """F2250: Audible's chapters of the proven production, when the file has none, one, or only marks hours apart. In ABS only, never the file. -> why, or ''
     match_chapters decides, but its loose rule (length within 60 s: the list as listed, laid on the file's pauses at night) does not count here: no night step sees this library, 'The Desert Prince' (-35 s) would get every mark 28 s late.
@@ -2244,6 +2381,7 @@ def chapters(A, iid, k, b, it, hit, e, locks, asin, now):
     ours = A.same_chapters(j.get('new'), old, tol=1.0)
     swapped = c['size'] != size if c.get('size') else abs(float(((j.get('new') or [{}])[-1]).get('end') or dur) - dur) > 2  # (without a state: our list ends where the old file did)
     if j and (j.get('source') != SRC or not swapped and not (ours and c.get('own') == size)): return ''
+    if (w_ := marks3391(A, iid, k, b, it, old, dur, c, size, e, one, now)) is not None: return w_
     stale = bool(j) and ours  # the file was replaced, ABS still has the times of the old one
     if not one and not stale: return ''
     if not stale and len(old) > 1 and (dur / len(old) <= CH_MARK or any(min(abs(float(x.get('start') or 0) - y['start']) for y in file_marks(it, dur, '')) > 2 for x in old)): return ''
@@ -2270,7 +2408,7 @@ def chapters(A, iid, k, b, it, hit, e, locks, asin, now):
         own = size if poor else None
     elif done: own = None
     wait = enough and not new and audio != size and (not done or own)
-    e['ch'] = {'t': int(now), 'seen': size, 'size': size if done else c.get('size'), 'asin': one.get('asin', ''), 'n': len(real), 'why': why, **({'audio': audio} if audio else {}), **({'wait': 1} if wait else {}), **({'own': own} if own else {}), **({'bad': bad} if bad else {})}
+    e['ch'] = {**({'m': size} if c.get('m') == size else {}), 't': int(now), 'seen': size, 'size': size if done else c.get('size'), 'asin': one.get('asin', ''), 'n': len(real), 'why': why, **({'audio': audio} if audio else {}), **({'wait': 1} if wait else {}), **({'own': own} if own else {}), **({'bad': bad} if bad else {})}
     logging.info(f"📑 '{b['title']}': " + (f"{n_} chapters from {'Audible' if new else 'the file itself'} (before: {len(old)}; {why})" if done else f'no chapters from Audible ({why})')); return why if done else ''
 
 

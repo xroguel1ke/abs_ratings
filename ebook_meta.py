@@ -1228,6 +1228,9 @@ def twin_up1092(lid, it, em, am, akey, journal, item=None, lang=None):
     if up.get('genres') and (g_ := genres_kept1092(key, akey, lid, em, am, up['genres'])) != up['genres']:
         notes.append(f"genres kept: {', '.join(x for x in g_ if x not in up['genres']) or '-'}, not taken: {', '.join(x for x in up['genres'] if x not in g_) or '-'}"); up['genres'] = g_
         if g_ == list(em.get('genres') or []): up.pop('genres')
+    if up.get('genres') and (g_ := copied3395(lid, it, key, up['genres'])) != up['genres']:  # F3395: the same order as genre_pass985, whatever the audiobook has
+        up['genres'] = g_
+        if g_ == list(em.get('genres') or []): up.pop('genres')
     # F846: the genres as abs_update will write them - a twin without 'LitRPG' (locked) was reported as a change in every run
     if up.get('genres') and A.litrpg846(key, up['genres'], em.get('title'), em.get('subtitle')) == list(em.get('genres') or []): up.pop('genres')
     if 'genres' in up and set(em.get('genres') or []) - set(up['genres']) and A.genres_from_ebook1092(akey): up.pop('genres'); notes.append("genres not taken (the audiobook has them from this e-book)")
@@ -1413,7 +1416,7 @@ def genre_index1092(audio, books):
     cnt_ = Counter(g for _, a_ in audio.values() for g in ((a_.get('media') or {}).get('metadata') or {}).get('genres') or [] if isinstance(g, str))
     _AUDIO_GENRE_NAMES755.clear()
     for g, _ in cnt_.most_common(): _AUDIO_GENRE_NAMES755.setdefault(_gk752(g), g)
-    _AUDIO_GENRES752.clear(); _AUDIO_GENRES752.update(map(_gk752, cnt_)); orders1092([*audio.values(), *books]); _EBROWS2858.clear()
+    _AUDIO_GENRES752.clear(); _AUDIO_GENRES752.update(map(_gk752, cnt_)); orders1092([*audio.values(), *books]); _EBROWS2858.clear(); _ORDER3395.clear()
     for l_, it in books:
         m = (it.get('media') or {}).get('metadata') or {}
         if not it.get('isMissing') and m.get('seriesName'):
@@ -3551,7 +3554,8 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
         for l_, it_ in src_:
             m_ = (it_.get('media') or {}).get('metadata') or {}
             if m_.get('genres') and m_.get('seriesName'):
-                for sn, _ in A.split_series_name(m_.get('seriesName'), lib_series_names732(l_)): tgt_.setdefault(series_key732(ebook_series_name748(sn)), []).append(Vol2916(m_['genres'], ebook_series_name748(sn), m_))
+                for sn, _ in A.split_series_name(m_.get('seriesName'), lib_series_names732(l_)):
+                    if not __import__('abs_series').works_row3400(sn, author_list732(m_.get('authorName'))): tgt_.setdefault(series_key732(ebook_series_name748(sn)), []).append(Vol2916(m_['genres'], ebook_series_name748(sn), m_))
     for k_, v_ in ebv_.items():
         if k_ not in _SER_GENRES761: _SER_GENRES761[k_] = v_
     _SER_GENRES_EB2916.clear(); _SER_GENRES_EB2916.update(ebv_); _DRAMA2916[0] = None
@@ -6326,6 +6330,33 @@ def gaps1161(books, behind=False):
     return out
 
 
+def behind3396(books):
+    """F3396 ('Warheart', #15 of 'Sword of Truth': 12 - 14 are #1 - 3 of 'Richard and Kahlan', too): the books of the stock that could be the volume right behind the last one of an inner series, because three volumes and more stand in both at one distance.
+    That alone proves nothing (35 editions on 2026-12-30, right for one book: 'The Alloy of Law' is no #4 of 'Era 1'); it only says for which book Hardcover's list of its series is worth one question, and only that list, with this very number, counts.
+    Never a fourth volume of a 'Trilogy' (F1742). books as in gaps1161 -> {(series key, surname): (number, {keys}, {names}, {languages})}"""
+    whole = lambda q: int(num(q)) if re.fullmatch(r'\d+', num(q)) else None; rows, out = {}, {}
+    for b in books:
+        if b[2]: rows.setdefault((surname(b[2][0]), b[4]), []).append((b[0], b[1], {series_key732(n): (whole(q), n) for n, q in b[3]}))
+    for (who, la), bs in rows.items():
+        in_ = {}
+        for _, t, s in bs:
+            for a, (x, n) in s.items():
+                if x: in_.setdefault(a, {}).setdefault(x, set()).add(n)
+        for k, t, s in bs:
+            for p, (x, _) in s.items():
+                if not x: continue
+                both = {}
+                for _, t2, s2 in bs:
+                    if (y := s2.get(p, (None,))[0]): [both.setdefault(g, set()).add((core_title(t2), y - z)) for g, (z, _) in s2.items() if g != p and z]
+                for g, v in both.items():
+                    if g in s or len(v) < 3 or len({d for _, d in v}) != 1: continue
+                    q = x - next(iter(v))[1]; names = set().union(*in_[g].values())
+                    if q != max(in_[g]) + 1 or closed1742(names, in_[g]): continue
+                    e = out.setdefault((g, who), (q, set(), names, set()))
+                    if e[0] == q: e[1].add(k); e[3].add(la)
+    return out
+
+
 def taken_off1161(k, skey):
     """The last write of this book's series had the series before or after it, and it is not there now: another rule or you took it off - never added again (else to and fro in every run)."""
     j_ = A.journal_last(k, 'series') or {}
@@ -6426,7 +6457,11 @@ def sub_series1161(ebooks, audio, dry, st, only=None):
         m = (it.get('media') or {}).get('metadata') or {}; k = f"{l_}_{it['id']}"; by[k] = it
         books.append((k, str(m.get('title') or ''), author_list732(m.get('authorName')), A.split_series_name(m.get('seriesName') or '', lib_series_names732(l_)), lang_of(m.get('language'))))
     alone2219(by, books, only, dry, st)
-    gaps = gaps1161(books); st['gaps1161'] = len(gaps); ask, same, clash = {}, {}, set(); new_ = {b[0] for b in books if only is not None and b[0] in only}
+    gaps = gaps1161(books); st['gaps1161'] = len(gaps); next_ = {}  # next_: F3396
+    if only is None:
+        for g, (q, ks_, names_, las_) in behind3396(books).items(): next_[g] = (q, ks_, g not in gaps); e_ = gaps.setdefault(g, (set(), names_, set())); e_[0].add(q); e_[2].update(las_)
+    for_ = lambda k, g: g not in next_ or not next_[g][2] or k in next_[g][1]
+    ask, same, clash = {}, {}, set(); new_ = {b[0] for b in books if only is not None and b[0] in only}
     if only is not None:  # F1390: the series of the new books' authors with a number to give, the next one included
         who = {surname(b[2][0]) for b in books if b[0] in new_ and b[2]}; gaps = {g: v for g, v in gaps1161([b for b in books if b[2] and surname(b[2][0]) in who], True).items() if g[1] in who}
     for k, t, au, ser, la in books:
@@ -6436,7 +6471,7 @@ def sub_series1161(ebooks, audio, dry, st, only=None):
             if (g := (series_key732(n), surname(au[0]))) in gaps and isinstance(sp, (list, tuple)) and len(sp) > 1 and sp[1] is not None and num(q) and same_counting915(sp[0], n) and num(sp[1]) != num(q): clash.add(g)
         mine = {series_key732(n) for n, _ in ser}
         if A.is_boxset_title(t) or RE_OMNI759.search(t) or len(ser) > 2 or any(Q.franchise_series692(n) for n, _ in ser) or not str(h := A.hc_facts(k).get('id') or '').isdigit(): continue
-        if (only is None or k in new_) and any(a == surname(au[0]) and s not in mine and la in gaps[(s, a)][2] for s, a in gaps): ask[k] = int(h)
+        if (only is None or k in new_) and any(a == surname(au[0]) and s not in mine and la in gaps[(s, a)][2] and for_(k, (s, a)) for s, a in gaps): ask[k] = int(h)
     if not ask or not A.HARDCOVER_ENABLED: return done
     def vols_(gs):
         """series -> our number -> the Hardcover ids of the volume"""
@@ -6459,7 +6494,7 @@ def sub_series1161(ebooks, audio, dry, st, only=None):
         for g, (miss, names, las) in gaps.items():
             if g[1] != surname(au[0]) or la not in las or g[0] in {series_key732(n) for n, _ in ser}: continue
             q = {q for n, q in src if named_(n, g)}
-            if len(q) == 1 and (q := q.pop()).isdigit(): out.append((g, int(q)))
+            if len(q) == 1 and (q := q.pop()).isdigit() and for_(k, g) and (g not in next_ or int(q) != next_[g][0] or k in next_[g][1]): out.append((g, int(q)))
         return out
     cl = [(k, g, q) for k, h in ask.items() for g, q in claims(k, h)]; vols, rank, theirs = vols_({g for _, g, _ in cl}), {}, {}  # theirs: work -> Hardcover's numbers
     for k, g, q in cl:
@@ -6508,7 +6543,7 @@ def sub_series1161(ebooks, audio, dry, st, only=None):
     row, by_row = {}, set()
     for k in ask:
         for g, (miss, _, las) in gaps.items():
-            if tt[k][4] not in las or g[1] != surname(tt[k][2][0]) or not (r := row2040(tt[k], books, g, miss)): continue
+            if tt[k][4] not in las or g[1] != surname(tt[k][2][0]) or not (r := row2040(tt[k], books, g, miss - {next_[g][0]} if g in next_ else miss)): continue
             row.setdefault((g, core_title(tt[k][1]), tt[k][4]), set()).add(r[0] if sign2040(k, g, r) else None)
     fill = {}  # F2042: our number -> the new books Hardcover's number says so for
     for k, g, q in cl: fill.setdefault(g, {}).setdefault(ours(g, q), set()).add(core_title(tt[k][1]))
@@ -13765,6 +13800,46 @@ def genre_heads2647():
     return S.GO.heads(rows)
 
 
+def row_fronts3395():
+    """F3395: {book: the genre its row begins with, taken from its front by a later write of ours}, over all libraries of stories."""
+    import row_front as RF
+    rows = []
+    for l in dict.fromkeys([*A.LIBRARY_IDS, *A.EBOOK_LIBRARY_IDS]):
+        if not A.library_fiction756(l): continue
+        for it in items(l):
+            m = (it.get('media') or {}).get('metadata') or {}; ser = A.split_series_name(m.get('seriesName') or '', lib_series_names732(l))
+            if m.get('genres'): rows.append((f"{l}_{it['id']}", l, (core_title(m.get('title')), tuple(sorted(A.name_key(x) for x in author_list732(m.get('authorName'))))), [series_key732(n) for n, _ in ser if not __import__('abs_series').works_row3400(n, author_list732(m.get('authorName')))], m['genres']))
+    try: return RF.fronts(A, rows)
+    except Exception as e: logging.warning(f"   🏷️ First genre of the series: failed ({type(e).__name__}: {e})"); return {}
+
+
+def folder_twin985(it):
+    """The audiobook of the e-book's folder with the same title and language, or None."""
+    md = lambda i_: (i_.get('media') or {}).get('metadata') or {}; m, tw = md(it), _AUDIO_BY750.get(('__folder__', folder_key739(it.get('path'))))
+    return None if tw and (core_title(md(tw[1]).get('title')) != core_title(m.get('title')) or lang_of(md(tw[1]).get('language')) != lang_of(m.get('language'))) else tw
+
+
+def order3395(lid, m, key, tw, new, votes, heads, fronts):
+    """The ONE place for the order of an e-book's genres, asked by genre_pass985 and by the copy of the audiobook's (twin_up1092): the main genre first (F2457, F2458: with the votes of its audiobook, both of a pair in the same order), places last (F1245), the genre its row begins with in front (F3395)."""
+    import abs_series as S
+    if A.library_fiction756(lid):
+        tv_ = votes.get(f"{tw[0]}_{tw[1]['id']}") if tw else votes.get(key)
+        new = S.GO.tidy(S.leaf3214(new, A.GENRE_MAX or 6, A.user_dropped(key, 'genres')), [] if 'sciencefiction' in A.user_dropped(key, 'genres') else [m.get('title'), *(n for n, _ in A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)))], tv_, A.GENRE_MAX or 6, heads.get(series_key732(main2647(m, lid))))  # F2647
+    return __import__('row_front').front(S.places_last1245(new), fronts.get(key))
+
+
+_ORDER3395 = {}  # what the copies of this run need for it (cleared with the genre index)
+
+
+def copied3395(lid, it, key, genres):
+    """The audiobook's genres in the order genre_pass985 gives this e-book ('The Great Cleric' 5: copied back every day and turned again there while the audiobook kept its old order). An audiobook with genres of your own is followed in its own order (F3326), as there."""
+    if not _ORDER3395:
+        try: _ORDER3395.update(votes=A.votes1167(), heads=genre_heads2647(), fronts=row_fronts3395(), held=held_audio3326())
+        except Exception as e: _ORDER3395['no'] = True; logging.warning(f"   🏷️ Order of the copied genres: failed ({type(e).__name__}: {e})")
+    if 'no' in _ORDER3395 or follows3326(lid, it, _ORDER3395['held']): return genres
+    x = (it.get('media') or {}).get('metadata') or {}; return order3395(lid, x, key, folder_twin985(it), list(genres), _ORDER3395['votes'], _ORDER3395['heads'], _ORDER3395['fronts']) or genres
+
+
 def juvenile2853(key, cur, lid):
     """F2853 ('The Sword and the Flame': "Children's Books" out of the file's 'Juvenile Fiction'): publishers filed every book for the young under 'Juvenile Fiction', a children's shelf is no more than one reading of it. Hardcover's readers say 'Young Adult' and
     nobody 'Children' or 'Middle Grade': the children's genre goes, when the clean-up of the file's own line made it and another genre is left. No vote: it stays."""
@@ -13829,13 +13904,12 @@ def genre_pass985(books, dry, st):
     md = lambda it: (it.get('media') or {}).get('metadata') or {}; done = 0; lone = {k[len(S.LONE984_PREFIX):]: set(v) for k, v in A.GENRE_SERIES_DROPS.items() if str(k).startswith(S.LONE984_PREFIX)}
     try: single, back = single_marks2345(books, dry)
     except Exception as e: single, back = {}, {}; logging.warning(f"   🏷️ Genres of single volumes: failed ({type(e).__name__}: {e})")
-    heads_ = genre_heads2647()
+    heads_, fronts_ = genre_heads2647(), row_fronts3395()
     try: held26_ = held_audio3326()
     except Exception as e: held26_ = set(); logging.warning(f"   🏷️ Audiobooks with genres of your own: failed ({type(e).__name__}: {e})")
     r39_ = rows3339(books); r73_ = rows3273(books); aud_ = S.KIDS845 | {'youngadult'}; gk_ = lambda gs: {S.genre_key(g) for g in gs or [] if isinstance(g, str)}; votes_ = None
     for lid, it in books:
-        m, key = md(it), f"{lid}_{it['id']}"; cur = list(m.get('genres') or []); tw = _AUDIO_BY750.get(('__folder__', folder_key739(it.get('path')))); why = ''
-        if tw and (core_title(md(tw[1]).get('title')) != core_title(m.get('title')) or lang_of(md(tw[1]).get('language')) != lang_of(m.get('language'))): tw = None
+        m, key = md(it), f"{lid}_{it['id']}"; cur = list(m.get('genres') or []); tw = folder_twin985(it); why = ''
         h26_ = follows3326(lid, it, held26_)
         if h26_ and cur and not S.only_places1245(cur): continue  # F3326: the audiobook's genres stay as they are and twin_step copies them here: a second writer would turn them round in every run
         if cur and not S.only_places1245(cur):
@@ -13907,11 +13981,8 @@ def genre_pass985(books, dry, st):
                 votes_ = A.votes1167() if votes_ is None else votes_; off = audience_now1450(key, [], A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)), author_list732(m.get('authorName')), votes_.get(key))
                 got = [g for g in got if S.genre_key(g) not in (off | S.KIDS845 if 'childrensaudiobooks' in off else off)]
             if got: keep_ = [g for g in new if S.genre_key(g) not in gk_(got)]; new = [*(got[:max(1, A.GENRE_MAX - len(keep_))] if A.GENRE_MAX else got), *keep_]; why = w_
-        if h26_ and why == 'of its audiobook': pass  # F3326: in the audiobook's order
-        elif A.library_fiction756(lid):  # F2457, F2458: with the votes of its audiobook - both of a pair in the same order
-            votes_ = A.votes1167() if votes_ is None else votes_; tv_ = votes_.get(f"{tw[0]}_{tw[1]['id']}") if tw else votes_.get(key)
-            new = S.GO.tidy(S.leaf3214(new, A.GENRE_MAX or 6, A.user_dropped(key, 'genres')), [] if 'sciencefiction' in A.user_dropped(key, 'genres') else [m.get('title'), *(n for n, _ in A.split_series_name(m.get('seriesName') or '', lib_series_names732(lid)))], tv_, A.GENRE_MAX or 6, heads_.get(series_key732(main2647(m, lid))))  # F2647
-        if not (h26_ and why == 'of its audiobook'): new = S.places_last1245(new)
+        if not (h26_ and why == 'of its audiobook'):  # F3326: that one in the audiobook's order
+            votes_ = A.votes1167() if votes_ is None and A.library_fiction756(lid) else votes_; new = order3395(lid, m, key, tw, new, votes_, heads_, fronts_)
         if not new or new == cur or 'genres' in (A.MANUAL_FIELDS.get(key) or {}) or cur and A.yours981(key, 'genres', cur): continue
         f_ = full(it['id']); em = f_['media']['metadata']; tags = S.expand_locks({t.strip() for t in f_['media'].get('tags') or [] if isinstance(t, str)})
         if {'lock_all', 'lock_genres', 'lock_metadata'} & tags or list(em.get('genres') or []) != cur: continue

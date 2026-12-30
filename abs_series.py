@@ -2226,7 +2226,14 @@ def mid_key1370(k):
     w = k.split(); return ' '.join(x for i, x in enumerate(w) if not (len(x) == 1 and 0 < i < len(w) - 1))
 
 
-def find_author_fixes(records, decisions=None, links=None, role_names=(), initials=False, seed=None):
+def works_row3400(name, authors):
+    """F3400 ('The Yoru Sumino Collection': a fantasy, two love stories and a school novel lent each other 'Fantasy' and 'Contemporary Romance'): a row named after its author and 'Collection', 'Works' or 'Library' is no story in volumes, its books share no genres.
+    Not 'The Invisible Library' or 'The Library Trilogy' (no author in the name)."""
+    n = " " + author_key(re.sub(r"(?i)[\u2019']s?(?=\s)", "", str(name or ""))) + " "
+    return any(f' {w} ' in n for w in ('collection', 'collected', 'works', 'library')) and any(f' {k} ' in n for a in authors or () if isinstance(a, str) and len((k := author_key(a)).split()) > 1)
+
+
+def find_author_fixes(records, decisions=None, links=None, role_names=(), initials=False, seed=None, others=()):
     """Spelling variants of the same author ('R. A. Salvatore' / 'R.A. Salvatore'): a spelling with accents wins over the same name
     without them, otherwise the spelling used by more books (tie: alphabetical). Returns ({variant: canonical}, counts, review list).
     Uncertain pairs ('J. Smith' / 'John Smith') go to the review list; your decisions win."""
@@ -2335,6 +2342,10 @@ def find_author_fixes(records, decisions=None, links=None, role_names=(), initia
         for r in records:
             for a in r['authors']:
                 for x in r.get('series') or []: ser_[author_key(a)].add(str((x or {}).get('name') or '').strip().lower())
+        # F3399 ('Robert R. McCammon' on seven books, 'Robert McCammon' on 'The Hunter from the Woods' of 'Michael Gallatin': the one book of that series with the initial is a drama): the other libraries' books are a proof, too; renamed are only this one's
+        for as_, ss_ in others or ():
+            ks_ = {author_key(a) for a in as_}
+            for a in ks_: co_[a] |= ks_ - {a}; ser_[a] |= {str(x).strip().lower() for x in ss_}
         roles_ = {author_key(x) for x in role_names or ()}
         by_mid = defaultdict(list)
         for k in count:
@@ -4889,7 +4900,7 @@ def series_genre_fill(ctx, records):
     _strict669 = lambda n_: re.sub(r'[^a-z0-9]', '', fold_accents(str(n_ or '')).lower())
     for r in records:
         for x in r['series']:
-            if x.get('name') and not RE_PUB_COLLECTION659.match(str(x['name'])):
+            if x.get('name') and not RE_PUB_COLLECTION659.match(str(x['name'])) and not works_row3400(x['name'], r.get('authors')):
                 by_series[(r['lib'], series_key(x['name']))].append(r); snames669[(id(r), series_key(x['name']))].add(_strict669(x['name']))
     auk950_, old950_, big950_ = {}, {}, {}  # F950: asked 900,000 times - authors, dates and ladders do not change in here
     def _auk669(r_):
@@ -4956,6 +4967,14 @@ def series_genre_fill(ctx, records):
             eff_ = xl688_effective(xl688_[key_(r)], r, sib688_, xl688_)
             if eff_: sdrops.setdefault(key_(r), set()).update(eff_)
 
+    m3400_ = ctx.get('mod')
+    for r in records if m3400_ and callable(getattr(m3400_, 'genre_history1092', None)) else ():  # F3400: what such a row has lent goes again, but for what Audible's categories of the book say themselves
+        if not isinstance(r.get('genres'), list) or not r['series'] or not all(works_row3400(x.get('name'), r.get('authors')) for x in r['series']) or r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'} \
+                or 'genres' in ((getattr(m3400_, 'MANUAL_FIELDS', None) or {}).get(key_(r)) or {}) or callable(getattr(m3400_, 'yours981', None)) and m3400_.yours981(key_(r), 'genres', r['genres']): continue
+        l_ = lads_all.get(key_(r)) if isinstance(lads_all, dict) else None; l_ = l_.get('ladders') if isinstance(l_, dict) else l_
+        if not l_ or not (off_ := set(m3400_.genre_history1092(key_(r)).get('lent') or ()) - {genre_key(g) for g in rebuild_genres([], l_, 99, None) or () if isinstance(g, str)}): continue
+        left_ = [g for g in r['genres'] if not (isinstance(g, str) and genre_key(g) in off_)]
+        if any(isinstance(g, str) and canonical_genre(g) for g in left_): r['genres'] = left_
     lone984_, lad984_ = {}, {k_: (v_.get('ladders') if isinstance(v_, dict) else v_) for k_, v_ in lads_all.items()} if isinstance(lads_all, dict) and ctx.get('genre_votes984') else {}
     for r in records if lad984_ else ():  # F984, before anything is filled: judged on what the books carry now
         if not isinstance(r.get('genres'), list) or not lad984_.get(key_(r)) or r['tags'] & {'lock_genres', 'lock_all', 'lock_metadata'}: continue
@@ -5541,6 +5560,7 @@ def normalize_genres(ctx, records, only=None):
         | {genre_key(x) for x in UMBRELLA_NODES}  # genre names known without the library (Audible's categories, synonyms, themes)
     known_.discard('')
     props = []; aud_g = {genre_key(x) for x in ctx.get('audible_genres') or ()}; heads_, hkey_ = (ctx['genre_heads2647']() if ctx.get('genre_heads2647') else {}), __import__('ebook_meta').series_key732
+    fronts_ = ctx['row_fronts3395']() if ctx.get('row_fronts3395') else {}
     de_en_ = ctx.get('genre_de_en') or (lambda x_: x_)
     _gl646 = ctx.get('genre_ladders') if isinstance(ctx.get('genre_ladders'), dict) else {}
     _lads646 = lambda r_: (lambda v_: v_.get('ladders') if isinstance(v_, dict) else v_)(_gl646.get(f"{r_['lib']}_{r_['id']}"))  # F646
@@ -5613,7 +5633,7 @@ def normalize_genres(ctx, records, only=None):
                                                        -cnt_all.get(genre_key(g) if isinstance(g, str) else '', 0)))[:gmax])
                 out = [g for g in out if g in keep_]  # the book's own order
         out = GO.tidy(leaf3214(out, gmax or 6, (ctx.get('user_genre_drops3214') or (lambda k: ()))(f"{r['lib']}_{r['id']}")), GO.names_of(r) if not (ctx.get('library_nf') and ctx['library_nf'](r.get('lib'))) else (), votes_.get(f"{r['lib']}_{r['id']}"), gmax, heads_.get(hkey_(next((s_.get('name') if isinstance(s_, dict) else s_ for s_ in r.get('series') or ()), ''))))  # F2457, F2458, F2647
-        props.append((r, places_last1245(out)))
+        props.append((r, __import__('row_front').front(places_last1245(out), fronts_.get(f"{r['lib']}_{r['id']}"))))  # F3395
     if gmax:
         # rarity on the RESULT (a genre left on one book after the cap goes now, not one run later - stable in one run)
         aud_g = {genre_key(x) for x in ctx.get('audible_genres') or ()}
@@ -8058,7 +8078,7 @@ def run(ctx):
     fixes, author_review = {}, []
     if ctx.get('author_normalize'):
         fixes, count, author_review = find_author_fixes(records, ctx['decisions'], ctx.get('author_links'), ctx.get('role_names') or (), seed=ctx.get('author_seed'),
-                                                        initials=bool(ctx.get('new_rules_library')))
+                                                        initials=bool(ctx.get('new_rules_library')), others=ctx.get('author_rows3399') or ())
         logging.info(f"   Author spelling variants: {len(fixes)} (review: {len(author_review)})")
         authors_changed = apply_author_fixes(ctx, records, fixes, count)
     if ctx.get('remove_role_credits'):
@@ -8646,7 +8666,8 @@ def folder_name810(title, subtitle, path, series=()):
     return f, None
 
 
-SMALL795 = {w.capitalize(): w for w in 'of the and to in a an for on at by or'.split()}
+SMALL795 = {w.capitalize(): w for w in 'of the and to in a an for on at by or from with as'.split()}  # F3398: from, with, as ('Gone With the Wind' beside 66 titles with a small 'with'); 'over' not: half of it belongs to a verb ('Taking Over')
+BEHIND3398 = frozenset(('Of', 'From', 'With', 'As'))  # they begin no title: small behind a colon, too ('Hellboy and the BPRD: The Goddess Of Manhattan')
 
 
 def folder_title800(title, path, authors, series, lang=None):
@@ -8687,4 +8708,7 @@ def small_words795(title, known=None):
     for i in range(1, len(w) - 1):
         if w[i] == 'The' and (re.search(r"(?:\w['\u2019]s|s['\u2019])$", p_ := w[i - 1]) and p_[:1].isupper() and p_.lower().replace('\u2019', "'") not in NO_OWNER2749 or known and p_.lower() in ('and', '&') and known(' '.join(w[:i - 1]), ' '.join(w[i:]))): continue
         if w[i] in SMALL795 and re.search(r"[A-Za-z'\u2019]$", w[i - 1]): w[i] = SMALL795[w[i]]
-    return ' '.join(w) + sep + tail
+    v = tail.split(' ')
+    for i in range(2, len(v) - 1):
+        if v[i] in BEHIND3398 and re.search(r"[A-Za-z'\u2019]$", v[i - 1]): v[i] = SMALL795[v[i]]
+    return ' '.join(w) + sep + ' '.join(v)
