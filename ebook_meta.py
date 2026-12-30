@@ -3561,6 +3561,10 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
     except Exception as e: logging.warning(f"   📕 Hardcover's edition lists for missing publishers: failed ({type(e).__name__}: {e})")
     try: RI.own_numbers(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], dry, st, {i_['id'] for _, i_ in all_} if new_only else None)  # F2646
     except Exception as e: logging.warning(f"   📚 The file's own ISBN: failed ({type(e).__name__}: {e})")
+    try:
+        RI.ebook_strangers3366(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], dry, st, {i_['id'] for _, i_ in all_} if new_only else None)  # F3366
+        RI.waiting3368(A, sys.modules[__name__], [*((l_, i_) for l_ in lib_ids for i_ in items(l_)), *audio.values()], dry, st)  # F3368
+    except Exception as e: logging.warning(f"   📚 Numbers of other editions: failed ({type(e).__name__}: {e})")
     for l_, it_ in all_:
         k9_ = f"{l_}_{it_['id']}"; m9_ = (it_.get('media') or {}).get('metadata') or {}; _EB_INFO792[k9_] = m9_.get('title') or ''
         if t9_ := text_key792(m9_.get('description')): _EB_TEXT792.setdefault((l_, t9_), set()).add(k9_); _EB_FULL1115[k9_] = m9_.get('description') or ''
@@ -13168,7 +13172,7 @@ def drama_of3015(iid):
 def drama_audience3352(iid):
     """F3352: the audience genre keys Audible does not name for the dramas of this very book (none known: nothing is judged)."""
     import abs_series as S
-    return S.unnamed_all3352([[[str(n.get('name') or '') for n in l_.get('ladder') or [] if isinstance(n, dict)] for l_ in p.get('category_ladders') or [] if isinstance(l_, dict)] for e in drama_of3015(iid) for p in (e.get('hit') or {}).get('aud') or [] if isinstance(p, dict)])
+    return S.unnamed_all3352([[[str(n.get('name') or '') for n in l_.get('ladder') or [] if isinstance(n, dict)] for l_ in p.get('category_ladders') or [] if isinstance(l_, dict)] for e in drama_of3015(iid) for p in e.get('parts71') or (e.get('hit') or {}).get('aud') or [] if isinstance(p, dict)])  # F3371: all parts, also those that are not here yet
 
 
 def drama_genres3015(iid):

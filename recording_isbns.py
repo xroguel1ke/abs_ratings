@@ -85,6 +85,7 @@ RE_RETOLD = re.compile(r"(?i)\bclassic starts\b|\bgreat illustrated classics\b|\
 # F3071 (level check 2026-12-27): numbers of the comic of the same name on nine light novels ('Spice and Wolf, Vol. 14' with that of 'Spice and Wolf, Vol. 14 (manga)') and of another volume ('Mother of Learning Arc 2' with that of 'ARC 1').
 RE_COMIC3071 = re.compile(r'(?i)\bmanga\b|\bgraphic novel\b|(?:^|[.:,(\[-]\s*)comics?\W*$')
 _OWN = {'path': None, 'd': {}}
+_LOCK3368 = __import__('threading').RLock()
 
 
 def no_house(e): return not str(((e or {}).get('publisher') or {}).get('name') or '').strip()
@@ -100,7 +101,11 @@ def owner_known(A, i13): v = owners(A).get(i13 or ''); return bool(v and (v[0] o
 
 
 def ask_owners(A, E, numbers, most=8):
-    """Open Library's title and authors of these numbers. -> False when one was not answered. Nothing goes out in a replay."""
+    """Open Library's title and authors of these numbers. -> False when one was not answered. Nothing goes out in a replay. One thread at a time (F3368: the books are worked on side by side); who goes through all cards takes a list of them first."""
+    with _LOCK3368: return ask_owners_(A, E, numbers, most)
+
+
+def ask_owners_(A, E, numbers, most):
     todo = [n for n in dict.fromkeys(numbers) if n and not owner_known(A, n)]; new, ok = {}, True
     if todo and (A.recorder.REPLAY_DIR or A.recorder.RECORD_DIR): return False
     for i in range(0, len(todo), 50):
@@ -128,7 +133,7 @@ def stranger(A, E, i13, m):
     # F2634: asked for every number now, so a wrong card of Open Library counts, too: its 'author' is our publisher ('Treadle' by Random House Worlds), or our book's own kept edition is the e-book of a named house or has the number from another house than that card ('Endymion', 'Assorted Coloring Books')
     pub = w([m.get('publisher')]) - {'books', 'press', 'publishing', 'group', 'the', 'and', 'house'}
     if pub & w(v[1]) or any(e.get('reading_format_id') == 4 and not no_house(e) and e.get('title') and not E.other_title761(e['title'], m['title']) for _, e in numbers(A, E).get(i13, ())) or len(v) > 3 and v[3] and same_house(A, E, i13, m, v[3]) is False: return ''
-    return f"'{v[0]}' by {v[1][0]}"
+    return '' if contradicts3366(A, E, i13) else f"'{v[0]}' by {v[1][0]}"
 
 
 _PAGES = {'own': {}, 'read': {}, 'seen': set(), 'kinds': {}, 'np': {}, 'npk': {}}  # npk: np with the way the page names each; kinds: book -> {number: {how the page calls it}}, np: book -> [houses the page names] (review of F2636); F2532: number -> [the book whose file prints it as its own]; book -> the numbers its file names
@@ -151,6 +156,7 @@ def pages(A, E, ebooks, content):
     own, read, kinds, np, npk = {}, {}, {}, {}, {}; seen = set()   # F3335: the books whose copyright page certainly was read: it gave a year, a house or a number
     for l_, it in ebooks:
         e = content.get(f"{l_}_{it['id']}") or {}; m = (it.get('media') or {}).get('metadata') or {}
+        note3366(A, f"{l_}_{it['id']}", m)
         if e.get('v') not in ('right', 'unclear') or 'nv' not in e: continue
         b = book2532(E, m); n = [(E.isbn13_755(x), q) for x, q in e.get('ni') or () if not key3270(x)]; read.setdefault(b, set()).update(i for i, _ in n)
         if not e.get('ne') and any(e.get(x) for x in ('yr', 'np', 'ni')): seen.add(b)
@@ -235,6 +241,110 @@ def another3071(A, E, i13, m):
     return f"another volume, '{v[0]}'"
 
 
+# F3366, F3367 (coordinator's list of 2026-12-29): the number of ANOTHER edition's writer under the very same title ('Weaveworld' with that of Marvel's comic by Eric Saltzgaber, 'The Lost World' with Gail Herman's retelling, 'Casual Farming' with 'Mini farming').
+BOOKS3366 = {}  # book -> (number, title, [authors]) of the listings of this run
+SRC_HOUSE3366 = ('ebook_isbn_pub755', 'publisher_isbn1011', 'publisher_hc1012', 'publisher_house1164')  # these take the publisher from the number or its edition: no witness for the number
+COMICS3367 = [(re.compile('(?i)' + h), re.compile('978(?:' + b + ')')) for h, b in ((r'\bmarvel\b', '07851|087135|1302'), (r'\bdc comics\b|\bvertigo\b|\bwildstorm\b', '14012|177950|156389|0930289'), (r'\bidw\b', '160010|161377|163140|168405'),
+                                                                               (r'\bimage comics\b', '158240|160706|163215|15343'), (r'\bdynamite\b|\bdynamic forces\b', '1933305|160690|15241'), (r'\bboom! studios\b', '160886|168415'))]  # not Dark Horse: it prints novels, too ('Will Destroy the Galaxy for Cash')
+_BLOCKS3366, _PEN3366 = {'n': None, 'b': {}}, {'n': None, 'p': {}}
+
+
+def _one3366(n): return re.sub(r'[\W_]+', '', __import__('ebook_meta').fold(str(n or '')))
+
+
+def _names3366(m): m = m or {}; return [str(a.get('name') if isinstance(a, dict) else a) for a in m.get('authors') or ()] or [x.strip() for x in str(m.get('authorName') or '').split(',') if x.strip()]
+
+
+def note3366(A, key, md):
+    import ebook_meta as E
+    if E.A is None: E.A = A
+    BOOKS3366[key] = (E.isbn13_755((md or {}).get('isbn')), str((md or {}).get('title') or ''), _names3366(md)); _PEN3366['n'] = None
+
+
+def pen_name3366(A, E, ours, theirs):
+    """Two names of one person: both stand on one card of Open Library, or the same two stand against each other on two titles of the library ('Shirtaloon' / 'Travis Deverell')."""
+    if _PEN3366['n'] != (id(owners(A)), len(owners(A)), len(BOOKS3366)):
+        d = {}
+        for i, t, au in list(BOOKS3366.values()):
+            v = owners(A).get(i or '')
+            if v and v[0] and v[1]:
+                for a in au:
+                    for b in v[1]: d.setdefault((_one3366(a), _one3366(b)), set()).add(E.fold(t))
+        for v in list(owners(A).values()):
+            if len(v[1]) > 1:
+                for a in v[1]:
+                    for b in v[1]:
+                        if a != b: d.setdefault((_one3366(a), _one3366(b)), set()).update(('card', 'card2'))
+        _PEN3366.update(n=(id(owners(A)), len(owners(A)), len(BOOKS3366)), p=d)
+    return any(len(_PEN3366['p'].get((_one3366(a), _one3366(b)), ())) >= 2 for a in ours for b in theirs)
+
+
+def block3366(A, E, i13):
+    """The group whose numbers these are, by Hardcover's kept editions, or ''."""
+    import main_fields as MF
+    k = (E._KEEP855['path'], id(numbers(A, E)))
+    if _BLOCKS3366['n'] != k: _BLOCKS3366.update(n=k, b=blocks3270(A, E, MF, ()))
+    return MF.block_family1164(i13, '', _BLOCKS3366['b'])
+
+
+def publisher_part3366(i13):
+    """How many digits of an English number name its publisher, 978 and the language included ('978-0-7522' = 8): shorter starts are shared by strangers. None: not an English number, or a range that was divided anew later (then the block proves nothing)."""
+    i13 = str(i13 or '')
+    if not re.fullmatch(r'978[01]\d{9}', i13): return None
+    g, r = i13[3], int(i13[4:9])
+    if any(a <= r <= b for a, b in {'0': ((22800, 22899), (36900, 36999), (63900, 63999), (64500, 64599), (64800, 64899), (65500, 65599)), '1': ((3500, 3999), (7000, 9999), (65000, 67999), (68600, 71399), (71700, 73999), (79000, 79999), (97300, 98779))}[g]): return None
+    return 4 + next(n for top, n in {'0': ((20000, 2), (70000, 3), (85000, 4), (90000, 5), (95000, 6), (100000, 7)), '1': ((10000, 2), (39800, 3), (55000, 4), (86980, 5), (99900, 6), (100000, 7))}[g] if r < top)
+
+
+def contradicts3366(A, E, i13):
+    """Open Library's card names another house than the one the number belongs to ('How to Defeat a Demon King': a card of Louisiana State University Press on a number of Hachette): the card is wrong, it proves nothing.
+    Only numbers with the whole publisher's part in common say so: 978-0-752 is Orion's (0-7528) and Boxtree's (0-7522), 978-1-602 Skyhorse's (1-60239) and others'."""
+    import main_fields as MF
+    if not (part := publisher_part3366(i13)): return False
+    block3366(A, E, i13); near_ = {i13[:n]: _BLOCKS3366['b'].get(i13[:n], {}) for n in range(max(7, part), 13)}
+    v = owners(A).get(i13 or ''); h = v[3] if v and len(v) > 3 else ''; f = MF.block_family1164(i13, '', near_) if h else ''
+    return bool(f) and MF.family1164(h) != f and not any({f, MF.family1164(h)} == k for k in MF._KIN1164) and re.sub(r'\W', '', f).lower() not in _one3366(h)
+
+
+def own_house3366(A, E, i13, m, card):
+    """The book's own publisher is the house of the card or of the number's block."""
+    import main_fields as MF
+    p = str((m or {}).get('publisher') or ''); f = MF.family1164(p)
+    if not p: return False
+    return bool(MF.house_key1011(p)) and MF.house_key1011(p) == MF.house_key1011(card) or bool(f) and (f == MF.family1164(card) or f == block3366(A, E, i13)) or _one3366(p) == _one3366(card)
+
+
+def other_writer3366(A, E, i13, m, derived=False, readers=()):
+    """F3366: whose number it is when Open Library's card of this very number names other writers under the same (or any) title, or ''. A fitting title is no proof of the edition: a retelling, the stage play and the comic are called like the book.
+    It stays when one name is common or only spelled otherwise, when the card names nobody or in another script, when its 'writer' is our publisher or reader or stands in our text (a translator), when the two are names of one person (pen_name3366),
+    when the file itself carries the number, when the house is ours (derived: the publisher was taken from this number, it proves nothing) and when card and block contradict each other."""
+    from difflib import SequenceMatcher
+    v = owners(A).get(i13 or ''); m = m or {}
+    if not v or not v[0] or not v[1] or not m.get('title'): return ''
+    ours, theirs = _names3366(m), [str(x) for x in v[1]]; o, t = [_one3366(x) for x in ours], [_one3366(x) for x in theirs]
+    if not all(x and x.isascii() for x in [*o, *t]) or not o or not all(re.search('[A-Za-z]', x) for x in theirs): return ''
+    words = lambda names: {x for n in names for x in E.fold(n).split() if len(x) > 2}; first = lambda names: {y[0] for n in names if len(y := E.fold(n).split()) > 1}
+    if any(len(x) > 1 for x in first(ours) & first(theirs)) and E.fold(v[0]) == E.fold(m['title']): return ''  # 'The Lost Bookshop': Evie Gaughan writes as Evie Woods; two people with one first name and one title are rarer than a pen name
+    if (words(ours) & words(theirs)) - (first(ours) & first(theirs)) or any(a in b or b in a or SequenceMatcher(None, a, b).ratio() >= 0.75 for a in o for b in t): return ''
+    card = str(v[3] or '') if len(v) > 3 else ''; said = _one3366(A._plain_text(A.strip_rating_block(str(m.get('description') or '')))); mine = {_one3366(x) for x in [*readers, *(m.get('narrators') or []), *str(m.get('narratorName') or '').split(',')]} - {''}
+    if (words([m.get('publisher') or '']) - {'books', 'press', 'publishing', 'group', 'the', 'and', 'house'}) & words(theirs) or set(t) & mine or any(len(x) > 6 and x in said for x in t): return ''
+    if own_page(E, i13, m) or i13 in _PAGES['read'].get(book2532(E, m), ()) or not derived and own_house3366(A, E, i13, m, card) or contradicts3366(A, E, i13) or pen_name3366(A, E, ours, theirs): return ''
+    return f"'{v[0]}' by {theirs[0]}"
+
+
+def comic3367(A, E, i13, m, derived=False):
+    """F3367 ('Road Rage' and 'Stardust', novels with the numbers of IDW's and DC's comics, whose cards name the same writer): card AND block of numbers are those of a house that prints comics, and the book is of another house. A comic itself and a novel this
+    house prints ('Iron Man: Extremis Prose Novel') keep theirs."""
+    v = owners(A).get(i13 or ''); m = m or {}
+    if not v or len(v) < 4 or not v[0] or not v[3] or not m.get('title') or not any(h.search(v[3]) and b.match(i13) for h, b in COMICS3367) or re.search(r'(?i)\bprose\b|\bnovel\b', re.sub(r'(?i)graphic novel', '', v[0])): return ''
+    p = str(m.get('publisher') or '')
+    if not derived and (not p or any(h.search(p) and b.match(i13) for h, b in COMICS3367)) or re.search(r'(?i)\bmanga\b|graphic novel|\bcomics?\b', ' | '.join([m['title'], str(m.get('subtitle') or ''), *map(str, m.get('genres') or [])])): return ''
+    return '' if own_page(E, i13, m) or i13 in _PAGES['read'].get(book2532(E, m), ()) else f"the comic '{v[0]}' ({v[3]})"
+
+
+def derived3366(A, key): return str((A.journal_last(key, 'publisher') or {}).get('source') or '') in SRC_HOUSE3366
+
+
 def edition(A, i13, m):
     """F2634: what kind of edition has this number, when it is none of the e-book here, or ''."""
     m = m or {}; lang = A.map_language(m.get('language')) if m.get('language') else None
@@ -267,7 +377,7 @@ def why(A, E, i13, pub, twin, m=None):
     """Why the number is a recording's, or ''. twin: the audiobook's metadata, m: the book's own. 'strong ...': against Hardcover's e-book edition, too. Asks nobody."""
     if not i13: return ''
     own_ = own_page(E, i13, m)
-    if o := other(i13, m) or not own_ and stranger(A, E, i13, m): return f'strong: the number of {o}'
+    if o := other(i13, m) or not own_ and (stranger(A, E, i13, m) or other_writer3366(A, E, i13, m, readers=_names3366({'authorName': (twin or {}).get('narratorName')})) or comic3367(A, E, i13, m)): return f'strong: the number of {o}'
     if t := printed_elsewhere(A, E, i13, m): return f"strong: the number of '{t}', whose file prints it"
     if m and not own_ and (o := edition(A, i13, m)): return f'strong: the number of {o}'  # F2634
     if sure(E, i13): return 'strong: only recordings have such a number'
@@ -292,14 +402,87 @@ def audio_strangers(A, E, audio, dry, st, only=None):
     for k, it, m in rows:
         i13 = E.isbn13_755(m.get('isbn')); hid = str(A.hc_facts(k).get('id') or '')
         if not i13: continue
-        got = numbers(A, E).get(i13, ()); why_ = stranger(A, E, i13, m) or another3071(A, E, i13, m)  # F3071
+        got = numbers(A, E).get(i13, ()); why_ = stranger(A, E, i13, m) or another3071(A, E, i13, m) or other_writer3366(A, E, i13, m, derived3366(A, k)) or comic3367(A, E, i13, m, derived3366(A, k))  # F3071, F3366, F3367
         if not why_ and hid and got and all(str(h) != hid and e.get('title') and E.other_title761(e['title'], m.get('title')) and E.other_title761(e['title'], f"{m.get('title')} {m.get('subtitle') or ''}") for h, e in got) \
                 and not any(E.fold(m.get('title')) in E.fold(e['title']) for _, e in got): why_ = f"'{got[0][1]['title']}'"
-        if not why_ or held_(A, Q, k, it, 'isbn') or str((A.journal_last(k, 'isbn') or {}).get('source') or '').startswith(('applied:', 'manual', 'review', 'book_page')): continue
+        if not why_ or held_(A, Q, k, it, 'isbn') or A.yours981(k, 'isbn', m.get('isbn')): continue
         f_ = E.full(it['id']); em = f_['media']['metadata']
         if E.isbn13_755(em.get('isbn')) != i13 or held_(A, Q, k, it, 'isbn', f_['media'].get('tags')) or A.undone_before(k, 'isbn', ''): continue
         if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'isbn': ''}, em, 'isbn_owner2634'):
             m['isbn'] = ''; st['isbn_owner'] = st.get('isbn_owner', 0) + 1; logging.info(f"   📚 '{em.get('title')}': ISBN {i13} taken off - it is the number of {why_}")
+
+
+def ebook_strangers3366(A, E, ebooks, dry, st, only=None):
+    """F3366, F3367, the e-books: the ISBN step looks at a number once; this looks at every one in every run, from the kept answers. A publisher taken from that very number goes with it ('Boxtree Ltd' of Gail Herman's 'The Lost World')."""
+    import logging
+    import abs_series as Q, main_fields as MF
+    for l, it in ebooks:
+        k, m = f"{l}_{it['id']}", (it.get('media') or {}).get('metadata') or {}; i13 = E.isbn13_755(m.get('isbn'))
+        if not i13 or only is not None and it['id'] not in only: continue
+        d_ = derived3366(A, k) if owners(A).get(i13, [''])[0] else False; why_ = other_writer3366(A, E, i13, m, d_) or comic3367(A, E, i13, m, d_)
+        if not why_ or MF.held_(A, Q, k, it, 'isbn') or A.yours981(k, 'isbn', m.get('isbn')): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']; v = owners(A)[i13]; up = {'isbn': ''}
+        if E.isbn13_755(em.get('isbn')) != i13 or em.get('title') != m.get('title') or MF.held_(A, Q, k, it, 'isbn', f_['media'].get('tags')) or A.undone_before(k, 'isbn', ''): continue
+        if d_ and len(v) > 3 and em.get('publisher') and own_house3366(A, E, i13, em, v[3]) and not MF.held_(A, Q, k, it, 'publisher', f_['media'].get('tags')): up['publisher'] = ''
+        if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), up, em, 'isbn_owner2634'):
+            m.update(up); st['isbn_owner'] = st.get('isbn_owner', 0) + 1; logging.info(f"   📚 '{em.get('title')}': ISBN {i13} taken off - it is the number of {why_}" + (f", and so the publisher '{em.get('publisher')}'" if 'publisher' in up else ''))
+
+
+WAIT3368 = 'isbn_waiting3368.json'  # book -> [number, source, when]: Open Library did not answer
+RANK3368 = {'goodreads_isbn': 1, 'isbn_fix_audible': 2, 'isbn_fill_audible': 2}  # which number is the better one: the print edition's (all others), Goodreads', the audio edition's
+REFUSED3368 = {}  # book -> {numbers this run did not write, for they are another edition's}
+
+
+def waits3368(A, key):
+    """The number of this book that waits for Open Library's answer: [number, source, when] or None."""
+    v = (A.rw_json(os.path.join(A.SCRIPT_DIR, WAIT3368), track=False) or {}).get(key); return v if isinstance(v, list) and len(v) == 3 and time.time() - v[2] < 30 * 86400 else None
+
+
+def guard3368(A, key, title, updates, old, source):
+    """F3368: the one check in front of every step that writes a number (called by abs_update): Open Library is asked whose it is. Another writer's or a comic's is not written; without an answer it waits and is asked again in the next run (waiting3368).
+    'Not known' is an answer: the number is written as before. -> the updates without the number, or as they are. Not for dramas and manga (the publisher's own page, the comic itself), not for your own choice and what is put back, nor a number that already stands there."""
+    import logging, ebook_meta as E
+    if E.A is None: E.A = A  # a run over audiobooks alone
+    new = E.isbn13_755(updates.get('isbn')); lib = str(key or '').split('_', 1)[0]; old = old or {}
+    if new and new == E.isbn13_755(old.get('isbn')) or A.RE_YOURS981.match(str(source)) or re.search('undo|restore', str(source)) or str(source) in ('graphic_audio1970', 'manga1950') or lib in [*A.GRAPHIC_AUDIO_LIBRARY_IDS, *A.MANGA_LIBRARY_IDS]: return updates
+    off = lambda: {k: v for k, v in updates.items() if k != 'isbn'}
+    if not str(updates.get("isbn") or "").strip(): return updates
+    if not new: logging.info(f"        ⛔ ISBN '{str(updates.get('isbn'))[:20]}' not taken ({source}): it is no valid number"); return off()
+    if not key: return updates
+    rank_ = RANK3368.get(str(source), 0)
+    if rank_ and (w_ := waits3368(A, key)) and RANK3368.get(w_[1], 0) < rank_ and new != w_[0]:  # the audio edition's number would stay for good
+        logging.info(f"        ⏳ ISBN {new} not taken ({source}): the better one, {w_[0]} ({w_[1]}), waits for Open Library's answer"); return off()
+    def answered_():
+        try: return ask_owners(A, E, [new], 1) or owner_known(A, new)
+        except Exception as x: logging.info(f"        ⚠️ Open Library not asked ({type(x).__name__}: {x})"); return False
+    if not owner_known(A, new) and not (A.recorder.REPLAY_DIR or A.recorder.RECORD_DIR) and not answered_():
+        logging.info(f"        ⏳ ISBN {new} waits ({source}): Open Library has not answered whose it is")
+        if not A.DRY_RUN:
+            with _LOCK3368: d = A.rw_json(p := os.path.join(A.SCRIPT_DIR, WAIT3368)) or {}; d[key] = [new, str(source), int(time.time())]; A.rw_json(p, d)  # a weaker one never gets here while a better one waits
+        return off()
+    had = BOOKS3366.get(key) or ('', '', []); m = {**old, **{f: v for f, v in updates.items() if f in ('title', 'authors', 'narrators', 'publisher', 'subtitle', 'genres')}}; m['title'] = m.get('title') or title or had[1]
+    if not _names3366(m): m['authors'] = had[2]
+    d_ = 'publisher' in updates and str(source) in SRC_HOUSE3366 or derived3366(A, key)
+    if w := other_writer3366(A, E, new, m, d_) or comic3367(A, E, new, m, d_): logging.info(f"        ⛔ ISBN {new} not taken ({source}): it is the number of {w}"); REFUSED3368.setdefault(key, set()).add(new); return off()
+    return updates
+
+
+def waiting3368(A, E, rows, dry, st):
+    """F3368: the numbers that waited for Open Library's answer: written now, when the book has none since. rows: (library, item) of all books."""
+    p = os.path.join(A.SCRIPT_DIR, WAIT3368); d = {k: v for k, v in (A.rw_json(p) or {}).items() if isinstance(v, list) and len(v) == 3}
+    if not d or dry or A.DRY_RUN or A.recorder.REPLAY_DIR: return
+    import abs_series as Q
+    from main_fields import held_
+    ask_owners(A, E, [v[0] for v in d.values()], 4); by = {f"{l}_{it['id']}": it for l, it in rows}; left = dict(d)
+    for k, (i, src, t) in d.items():
+        it = by.get(k)
+        if it is None and time.time() - t < 30 * 86400: continue   # not in this run
+        if it is not None and not owner_known(A, i): continue
+        left.pop(k)
+        if it is None or held_(A, Q, k, it, 'isbn'): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']
+        if not str(em.get('isbn') or '').strip() and not held_(A, Q, k, it, 'isbn', f_['media'].get('tags')) and not A.undone_before(k, 'isbn', i) and A.abs_update(it['id'], k, em.get('title'), {'isbn': i}, em, src): st['isbn_waited'] = st.get('isbn_waited', 0) + 1
+    if left != d: A.rw_json(p, left)
 
 
 OURS = {'ebook_isbn_pub755', 'ebook_twin725', 'ebook_hc725', 'isbn_owner2634', 'isbn_pair2636'}  # sources of this tool that gave an e-book its number

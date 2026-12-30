@@ -109,6 +109,7 @@ def test_what_was_written_since_stays(lab, later):
 def test_reader_and_asin_changed_in_one_run(lab, monkeypatch, case):  # 'The Long Way to a Small, Angry Planet'
     import recording_isbns as RI
     monkeypatch.setattr(RI, 'kept', lambda A_: {'0062969536': ['9780062969538', 1]})
+    monkeypatch.setattr(RI, 'owner_known', lambda *a: True)  # F3368: Open Library has answered
     k = lab.book('l', 'The Long Way to a Small, Angry Planet', 'Becky Chambers', ['Rachel Dulude'], asin='0062969536', reads=['Patricia Rodriguez'] if case == 'other reader' else None, publisher='Hodderscape', isbn='9781500453305')
     lab.book('o', 'Other', 'Some Writer', ['Some Reader']); lab.say('o', 'Other by Some Writer, read by Some Reader. Chapter one.', '', ['Some Reader'])
     A._JOURNAL_LAST[(k, 'asin_swap3346')] = {'ts': '2026-11-10T07:47', 'old': 'B00W8DCTJ2', 'new': '0062969536', 'run': 'r1'}; A._JOURNAL_LAST[(k, 'narr_run3346')] = {'run': 'r2' if case == 'other run' else 'r1', 'old': ['Becky Chambers' if case == 'author' else 'Patricia Rodriguez']}

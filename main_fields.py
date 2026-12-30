@@ -1567,6 +1567,32 @@ def row_house3254(A, E, ebooks, dry, st, only=None):
 NO_RIVAL3322 = {'disney electronic content': '', 'random house worlds': 'Del Rey'}  # F3322: names Hardcover and Open Library give an edition that are no house beside the imprint: a distribution of the group ('' = beside any), or the division the imprint belongs to (only beside that one)
 
 
+RE_TAIL3369 = re.compile(r'(?i)[\s,]+(?:pub(?:lishing|lishers?)?\.?\s+group|group|books|press|pub\.?|publishing|publishers?)\.?$')
+
+
+def full_name3369(A, E, ebooks, dry, st, only=None):
+    """F3369 ('Lucifer's Hammer' with 'Ballantine Pub. Group', its page "Ballantine Books"; 'What Is Real?' with 'John Murray Press', its page "John Murray"): the group carries the name of its house, so F3070, which compares the names without 'Books', 'Group' and 'Press', saw no difference.
+    What the book's own page says in full stands: only when the present name ends in 'Group' or 'Press', the page names this one house and no other, and three other e-books here have it in that form (one, when the page names it in two places)."""
+    from collections import Counter
+    Q = __import__('abs_series'); md = lambda it: (it.get('media') or {}).get('metadata') or {}; pub = lambda it: str(md(it).get('publisher') or '').strip()
+    def base(p):
+        p = str(p or '').strip()
+        while (x := RE_TAIL3369.sub('', p)) != p: p = x
+        return Q.spell_key790(p)
+    todo = [(l_, it) for l_, it in ebooks if (only is None or it['id'] in only) and re.search(r'(?i)\b(?:group|press)\.?$', pub(it))]
+    if not todo: return
+    read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}; uses = Counter(pub(it) for _, it in ebooks if pub(it))
+    for l_, it in todo:
+        k, m, was = f"{l_}_{it['id']}", md(it), pub(it); e = read_.get(k) or {}
+        if e.get('v') != 'right' or e.get('many') or A.yours981(k, 'publisher', was) or held_(A, Q, k, it, 'publisher'): continue
+        said = {Q.house980(c) for q, h in e.get('np') or () if q in ('e', 'p', 'u', 'l', 'f') for c, s in [E.publisher_clean755(h)] if s == 'ok'}; twice = Counter(Q.house980(E.publisher_clean755(h)[0]) for _, h in e.get('np') or ())  # named in two places of its page, one other e-book is enough
+        if len(said) != 1 or (p := said.pop()) == was or re.search(r'(?i)\bgroup\b', p) or base(p) != base(was) or not base(p) or uses[p] < (1 if twice[p] > 1 else 3): continue
+        f_ = E.full(it['id']); em = f_['media']['metadata']
+        if str(em.get('publisher') or '').strip() != was or em.get('title') != m.get('title') or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or A.undone_before(k, 'publisher', p) or A.listing_value('publisher', p) in A._UNDONE_VAL.get((k, 'publisher'), ()): continue
+        if not (dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publisher': p}, em, 'imprint3070')): continue
+        m['publisher'] = p; st['imprint3070'] = st.get('imprint3070', 0) + 1; logging.info(f"   📕 '{em.get('title')}': publisher '{was}' -> '{p}' (the house's full name on its own copyright page)")
+
+
 def imprint3070(A, E, ebooks, dry, st, only=None):
     """F3070 (M29 of the checklist; 'The Bear and the Nightingale' with 'Random House Publishing Group', its page says "Del Rey, an imprint of Random House"): an e-book shows the group, its own copyright page names the house -> the house.
     Only when the page names ONE house (page_house2530, the group's own names left out), it belongs to the group that stands there (family1164), three other e-books here have it, and the other volumes of the series name no other house of that group,
@@ -1579,6 +1605,8 @@ def imprint3070(A, E, ebooks, dry, st, only=None):
     todo = [(l_, it) for l_, it in ebooks if (only is None or it['id'] in only) and RE_GROUP3070.search(pub(it)) and family1164(pub(it)) and not A.yours981(f"{l_}_{it['id']}", 'publisher', pub(it)) and not held_(A, Q, f"{l_}_{it['id']}", it, 'publisher')]
     try: row_house3254(A, E, ebooks, dry, st, only)
     except Exception as x: logging.warning(f"   📕 Publishers of one row: failed ({type(x).__name__}: {x})")
+    try: full_name3369(A, E, ebooks, dry, st, only)
+    except Exception as x: logging.warning(f"   📕 The house's full name: failed ({type(x).__name__}: {x})")
     if not todo: return
     read_ = (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}; uses, spelt, near = Counter(), {}, {}
     for l_, it in ebooks:

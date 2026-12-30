@@ -99,3 +99,9 @@ def test_the_shelf_of_the_form_does_not_stand_beside_a_genre(sd):
     sd({KEY: V}); b = facts(); play = {'ladder': [{'name': 'Literature & Fiction'}, {'name': 'Drama & Plays'}]}; q = {**P, 'category_ladders': [play, *P['category_ladders']]}
     def got(p, own=False): h = G.version3374(A, b, st(p)); h = {**h, 'aud': [p]} if own else h; own and h.pop('version'); return G.want(A, S, b, h, None, {}, st(p))[0]['genres']
     assert got(q) == got(P) and 'Science Fiction' in got(q) and 'Drama' in got(q, True) and got({**P, 'category_ladders': [play]}) == ['Drama']
+
+
+def test_how_far_two_programs_may_measure_one_file(sd):
+    """5 s for a short file, 0.1 % for a long one, both ways."""
+    f = lambda had, dur: bool(sd({KEY: {**V, 'duration': had}}) and G.version3374(A, facts(dur=dur), st()))
+    assert f(1200, 1204.9) and f(1200, 1195.1) and not f(1200, 1206) and not f(1200, 1194) and f(36000, 36035) and not f(36000, 36040) and not f(36000, 35960)

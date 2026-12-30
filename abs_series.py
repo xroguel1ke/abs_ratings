@@ -8296,7 +8296,7 @@ _HOUSES980 = {
     'HighBridge Audio': ['HighBridge, a Division of Recorded Books'], 'Hörbuch Hamburg': ['HörbucHHamburg HHV'], 'Houghton Mifflin': ['Houghton Mifflin Co.', 'Houghton Mifflin Company'],
     'Houghton Mifflin Harcourt': ['Houghton Mifflin Harcourt Publishing Company'], 'Hugh Howey': ['H. Howey'], 'Independently published': [], 'Joseph R. Lallo': ['Joseph Lallo', 'Joseph Lallo, via Smashwords'],
     'Kiepenheuer & Witsch': ['Kiepenheuer & Witsch GmbH & Co. KG', 'Kiepenheuer & Witsch Verlag', 'Verlag Kiepenheuer & Witsch', 'eBook by Kiepenheuer&Witsch', 'KIWI GE'], 'Klett-Cotta': ['Klett-Cotta Verlag'],
-    'Knaur eBook': ['Knaur e-books'], 'Large Print Press': ['Large Print Pr'], 'Little, Brown & Company': ['Little, Brown and Company'], 'Little, Brown Book Group': ['Little Brown UK'], 'Little, Brown Books for Young Readers': ['Little, Brown Young Readers'],
+    'Knaur': ['Knaur eBook', 'Knaur e-books', 'Knaur eBooks'], 'Large Print Press': ['Large Print Pr'], 'Little, Brown & Company': ['Little, Brown and Company'], 'Little, Brown Book Group': ['Little Brown UK'], 'Little, Brown Books for Young Readers': ['Little, Brown Young Readers'],
     'Loewe': ['Loewe Verlag'], 'Mango Media LLC': ['Mango Media Publishing LLC'], 'Mariner Books': ['Mariner'], 'MC Publications Inc.': ['MC Publishing Inc.', 'Michael Chatfield Publications Inc.',
     'Michael Chatfield Publications Incorporated', 'Chatfield Publications Incorporated, Michael'], 'Michael G. Manning': ['Michael Manning'], 'Open Road Media': ['Open Road', 'Open Road Integrated Media'],
     'One Peace Books': ['One Peace Ebooks', 'One Peace E-Books'], 'Orbit': ['Orbit Books'], 'Oxford University Press': ['OUP Oxford', 'OxfordUP', 'Oxford University Press, USA'], 'Pan': ['Pan Books', 'Pan Books, Macmillan'],
@@ -8306,9 +8306,14 @@ _HOUSES980 = {
     "Random House Children's Books": ["Random House Children's"], 'ReadyMan Publishing, LLC': ['ReadyMan', 'ReadyMan Series'], 'Roc': ['ROC Hardcover', 'Penguin ROC', 'Penguin (ROC imprint)', 'Roc Books'],
     'Rowohlt': ['Rowohlt Verlag'], 'Saga Press': ['S&S/Saga Press', 'Gallery / Saga Press'], 'Sand Hill Publishing': ['Sand Hill Publising'], 'Scholastic': ['Scholastic Books'],
     'Scholastic Audio': ['Scholastic Audio Books'], 'Scribner': ['Scribner Book Company'], 'Seven Seas Entertainment': ['Seven Seas', 'Seven Seas Entertainment, Seven Seas Siren'], 'Shadow Mountain': ['Shadow Mountain Publishing'],
-    'Signet': ['Signet Books'], 'Simon & Schuster': [], 'Sky Pony Press': ['Sky Pony'], 'Spectra': ['Spectra Books', 'Bantam Spectra'], "St. Martin's Press": ["St. Martin's"], 'Sterling': ['Sterling Publishing Company'], 'Subterranean Press': ['Subterranean Pr'],
+    'Signet': ['Signet Books'], 'Simon & Schuster': [], 'Sky Pony Press': ['Sky Pony'], 'Spectra': ['Spectra Books', 'Bantam Spectra'], "St. Martin's Press": ["St. Martin's"], 'Sterling': ['Sterling Publishing Company'], 'Subterranean Press': ['Subterranean Pr', 'Subterranean'],
     'Titan Books': ['Titan'], 'Tor Books': ['Tor; Tom Doherty Associates'], 'Tor UK': ['Tor; Pan Macmillan'], 'Tordotcom': ['Tor.com'], 'Tom Doherty Associates': ['A Tom Doherty Associates Book'],
     'Transworld': ['Transworld Publishers', 'Transworld Publishers Limited'], 'TSR': ['TSR, Incorporated'], 'Ullstein Buchverlage': ['Ullstein Buchverlage GmbH, Berlin'], 'Viking': ['Viking Adult', 'Viking Books'],
+    # F3364 (coordinator's list of 2026-12-29): legal and shop words of ONE house. A group is no spelling of its house ('Headline Publishing Group', 'Droemer Knaur', 'Ullstein Buchverlage'), nor is a country ('Egmont UK Ltd')
+    'Severn House': ['Severn House Publishers', 'Severn House Publishers Ltd', 'Severn House Pub Ltd'], 'HiJinks Ink': ['Hijinks Ink Publishing'], 'Jabberwocky Literary Agency': ['JABberwocky Literary Agency, Incorporated', 'JABberwocky Literary Agency, Inc.'],
+    'Kensington': ['Kensington Publishing Corp.', 'Kensington Publishing Corporation'], 'Red Wombat Tea Company': ['Red Wombat Tea Co.'], 'Dressler Verlag': ['Dressler', 'Dressler E-Books', 'Cecilie Dressler Verlag'], 'Gallery Books': ['Gallery'],
+    'Night Shade Books': ['Night Shade'], 'Vintage': ['Vintage Books'], 'Piper': ['Piper ebooks'], 'Ullstein': ['Ullstein eBooks', 'Ullstein Verlag'], 'Arrow': ['Arrow Books', 'Arrow Books Ltd'],
+    'Marvel': ['Marvel Worldwide', 'Marvel Characters, Inc.'], "Bloomsbury Children's Books": ['Bloomsbury Childrens', "Bloomsbury Children's"], "Hachette Children's Books": ['Hachette Childrens', "Hachette Children's"],
     'W. W. Norton & Company': ['W. W. Norton', 'W. W. Norton Company', 'W.W. Norton & Co.', 'Norton'], 'Wizards of the Coast': ['Wizards of the Coast Publishing'],
 }
 # F2315: two houses in one field ('Aethon Audio, Soundbooth Theater', 47 x 'Seven Seas Entertainment, Seven Seas Siren'): the first, under which its other books stand here - on the lists above

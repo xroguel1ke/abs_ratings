@@ -4390,6 +4390,9 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
             updates = dict(updates, genres=g756_)
             if g756_ == list((old_meta or {}).get('genres') or []) or not g756_ and (old_meta or {}).get('genres'): updates = {k_: v_ for k_, v_ in updates.items() if k_ != 'genres'}
             if not updates and tags is None: return True
+    if updates.get('isbn') and (u3368_ := __import__('recording_isbns').guard3368(sys.modules[__name__], key, title, updates, old_meta, source)) is not updates:  # F3368
+        updates = u3368_
+        if not updates and tags is None: return False
     if isinstance(updates.get('series'), list) and any(isinstance(x_, dict) and seq_words3355(x_.get('sequence')) != x_.get('sequence') for x_ in updates['series']) and not RE_YOURS981.match(str(source)) and not re.search('undo|restore', str(source)):  # F3355: one place for all writes, in every library; yours stay
         nk3355_ = lambda x_: normalize_title_text(str(x_.get('name') or '')); had3355_ = {nk3355_(x_): seq_words3355(x_.get('sequence')) for x_ in (old_meta or {}).get('series') or [] if isinstance(x_, dict) and x_.get('sequence')}  # the word says nothing about the number that stands there
         ser3355_ = [{**x_, 'sequence': seq_words3355(x_['sequence']) or had3355_.get(nk3355_(x_)) or None} if isinstance(x_, dict) and x_.get('sequence') else x_ for x_ in updates['series']]; rows3355_ = lambda xs: [(x_.get('name'), str(x_.get('sequence') or '')) for x_ in xs or [] if isinstance(x_, dict)]
@@ -14151,7 +14154,7 @@ def continues944(cur, src):
 
 _GLUE_A, _GLUE_E = (frozenset(x.split()) for x in ('the of to from his that and an', 'the of to from his that and an has but are about can in or'))
 _GLUE_C = frozenset('the from for not it against what how where when why who and but in on at by with this that his her he she they we you if as is are was all one after before while'.split())
-_GLUE_NOT = frozenset('walkabout runabout turnabout roundabout layabout knockabout hereabout thereabout whereabout thereof whereof hereof thereto hereto whereto therein wherein herein canto everyday anyone everyone someone anybody nobody somebody anything everything something nothing anyway anyhow somehow somewhat somewhere anywhere nowhere everywhere elsewhere into onto unto upon maybe sometimes sometime someday altogether already always almost although awhile meanwhile worthwhile erstwhile forever however whatever whichever whoever whomever whenever wherever whatsoever howsoever without within therefore therefor heretofore hereafter thereafter afterward afterwards afternoon aftermath afterlife afterglow afterword aftershock aftertaste aftereffects hereby thereby whereby nearby standby passerby herewith therewith forthwith wherewithal whereas whereupon thereupon nonetheless nevertheless notwithstanding inasmuch insofar oneself himself itself herself himself another otherwise onetime inside inland inborn inbound input income insight intake inroads infighting inmate instep inlaid indoor inflight onboard ongoing online onlooker onlookers onset onshore onstage onrush oncoming bystander bystanders byline byproduct bypass bygone byway withstand withhold withdraw overall login plugin allover allspice notable'.split())
+_GLUE_NOT = frozenset('walkabout andiron andirons hisself rightabout gadabout hitherto leanto linkedin runabout turnabout roundabout layabout knockabout hereabout thereabout whereabout thereof whereof hereof thereto hereto whereto therein wherein herein canto everyday anyone everyone someone anybody nobody somebody anything everything something nothing anyway anyhow somehow somewhat somewhere anywhere nowhere everywhere elsewhere into onto unto upon maybe sometimes sometime someday altogether already always almost although awhile meanwhile worthwhile erstwhile forever however whatever whichever whoever whomever whenever wherever whatsoever howsoever without within therefore therefor heretofore hereafter thereafter afterward afterwards afternoon aftermath afterlife afterglow afterword aftershock aftertaste aftereffects hereby thereby whereby nearby standby passerby herewith therewith forthwith wherewithal whereas whereupon thereupon nonetheless nevertheless notwithstanding inasmuch insofar oneself himself itself herself himself another otherwise onetime inside inland inborn inbound input income insight intake inroads infighting inmate instep inlaid indoor inflight onboard ongoing online onlooker onlookers onset onshore onstage onrush oncoming bystander bystanders byline byproduct bypass bygone byway withstand withhold withdraw overall login plugin allover allspice notable'.split())
 RE_GLUE3360 = re.compile(r"(?<![\w'’.@/-])([A-Za-z]{5,})(?![\w'’@/-]|\.[A-Za-z])")
 
 
@@ -14178,13 +14181,14 @@ def glued3360(html, others, count, own=''):
     def split(w, before, after, loose, quoted):
         l = w.lower()
         if n(l) > 1 or l in _GLUE_NOT: return None
+        small = _GLUE_C if w[0].islower() or w.isupper() else frozenset()  # 'Allfather' beside 'the All Father' is a name
         for i in range(2, len(w) - 1):
-            if before and after and (seam(w, i) if w[i].isupper() and not w.isupper() else l[:i] in _GLUE_C | _GLUE_A or l[i:] in _GLUE_C | _GLUE_E) and any(f' {before} {l[:i]} {l[i:]} ' in p or f' {l[:i]} {l[i:]} {after} ' in p for p in plain): return i  # not 'wetsuit' / 'wet suit', 'Outislands' / 'Out Islands', 'handprints' / 'hand prints', 'heartbreakers': two spellings
+            if before and after and (seam(w, i) if w[i].isupper() and not w.isupper() else l not in known and here.count(l) < 2 and (l[:i] in small | _GLUE_A or l[i:] in small | _GLUE_E)) and any(f' {before} {l[:i]} {l[i:]} ' in p or f' {l[:i]} {l[i:]} {after} ' in p for p in plain): return i  # not 'wetsuit' / 'wet suit', 'Outislands' / 'Out Islands', 'handprints' / 'hand prints', 'heartbreakers': two spellings
         if m := re.fullmatch(r'([a-z]{3,}|[A-Z]{3,}|[A-Z][a-z]{2,})([A-Z][a-z]+)', w):
-            return len(m[1]) if n(m[1].lower()) >= 40 and n(m[2].lower()) >= 5 and (m[1][0].islower() or m[2].lower() in _GLUE_C) else None
+            return len(m[1]) if n(m[1].lower()) >= 40 and n(m[2].lower()) >= 5 and (m[1][0].islower() or m[2].lower() in _GLUE_C - {'in', 'on', 'one', 'at', 'by', 'all'}) else None  # not 'CapitalOne'
         if not w.islower(): return None
         for i in range(2, len(w) - 1):
-            a, c = w[:i], w[i:]; k = min(n(a), n(c)); end = c in _GLUE_E and not (c in ('to', 'an', 'can', 'or') and len(a) < 4 or c == 'in' and len(a) < 6 or c == 'or' and not re.search(r'[^s]s$', a))
+            a, c = w[:i], w[i:]; k = min(n(a), n(c)); end = c in _GLUE_E and not (c in ('to', 'an', 'can', 'or') and len(a) < 4 or c == 'in' and (len(a) < 6 or not hits) or c == 'or' and not re.search(r'[^s]s$', a))
             if (a in _GLUE_A or end) and k >= (5 if loose else 40) or loose and not quoted and l not in known and here.count(l) < 2 and min(len(a), len(c)) >= 4 and k >= 20: return i
         return None
     def run(s, loose):
@@ -14198,6 +14202,7 @@ def glued3360(html, others, count, own=''):
             return RE_GLUE3360.sub(one, t)
         return re.sub(r'(?<![^>])[^<>]+(?![^<])', f, s)
     out = run(html, False)
+    if hits: out = run(out, False)  # 'nothingin' beside a proven place; 'wonderin', 'followin' alone are dialect
     if len(hits) >= 3: out = re.sub(r'(?<=[a-z]{3})"(?=[a-z]{3,}[.,]")', ' "', run(out, True))
     return out
 
@@ -14745,6 +14750,7 @@ def note_listing_item(lib_id, it):
     LISTING690[key] = listing_facts690(it)
     if t_ := normalize_title_text(md_.get('title') or ''): TITLE_OWNERS.setdefault((lib_id, t_), set()).add((key, _first_author(md_.get('authorName'))))
     if i_ := normalize_isbn(md_.get('isbn')): ISBN_OWNERS.setdefault(i_, set()).add(key)
+    if i_: __import__('recording_isbns').note3366(sys.modules[__name__], key, md_)  # F3366
     for a_ in {a.strip() for a in str(md_.get('authorName') or '').split(',') if a.strip()}:
         with IO_LOCK: AUTHOR_FORMS1420[a_] = AUTHOR_FORMS1420.get(a_, 0) + 1
     if (an_ := [a.strip() for a in str(md_.get('authorName') or '').split(',') if a.strip()]) and len(an_) == 1:
@@ -21305,6 +21311,7 @@ def process_queue(work_queue, history, failed, recheck):
                             else:
                                 logging.info(f"        🔧 ISBN added: {fix[0]} ({fix[1]}, Hardcover){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
                                 stats['isbn_added'] += 1
+                        elif fix and fix[0] in __import__('recording_isbns').REFUSED3368.get(key, ()): fix = None  # F3368: another edition's number: the next sources are asked in this run (one that waits keeps its place)
                     if not fix and bad_isbn and 'lock_isbn' not in tags and not skip_meta and not isbn_confirmed_:  # last fallback: the audio edition ISBN from Audible
                         a_i = audio_isbn_fallback(asin, aud_data, abs_dur, meta.get('narrators'), asin_from_search, key, meta.get('isbn'))
                         if a_i and abs_update(iid, key, title, {'isbn': a_i}, meta, 'isbn_fix_audible'):

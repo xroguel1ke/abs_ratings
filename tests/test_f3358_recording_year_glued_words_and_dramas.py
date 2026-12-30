@@ -151,3 +151,11 @@ def test_a_coined_word_is_not_parted():
     c = {**dict.fromkeys('the of to from his that and an his attention world how long can spell blades vast lands'.split(), 90), 'spellblades': 1}; t = 'turns hisattention to it, saves the worldfrom an end, how longcan a man, '
     assert 'vast lands' in A.glued3360(t + 'the vastlands here', [], c) and 'spellblades here' in A.glued3360(t + 'the spellblades here', [], c, 'Reign of the Seven Spellblades, Vol. 5') and A.glued3360(t + 'the spellblades and spellblades here', [], c).count('spellblades') == 2
     n = A.glue_words3360([(f'Reign of the Seven Spellblades, Vol. {v}', 'English', 'the spellblades') for v in (1, 2, 3)] + [('Reign of the Seven Spellblades, Vol. 1', 'English', 'the spellblades')]); assert n['spellblades'] == 3
+
+
+def test_words_and_names_that_only_look_glued():  # review of 334
+    c = {**COUNT, **dict.fromkeys('iron self right wonder follow linked in capital one player nothing one at all'.split(), 400)}
+    for w in ('andiron', 'hisself', 'rightabout', 'gadabout', 'followin', 'wonderin', 'LinkedIn', 'CapitalOne', 'PlayerOne'): assert A.glued3360(f'he saw {w} again', [], c) == f'he saw {w} again'
+    assert A.glued3360('turns hisattention to all or nothingin this battle', [], c) == 'turns his attention to all or nothing in this battle'
+    for w, p in (('Allfather', 'All Father'), ('Aftercare', 'After Care')): assert A.glued3360(f'he saw {w} again', [f'he saw {p} again'], c) == f'he saw {w} again'
+    assert A.glued3360('the afterparty here', ['the after party here'], c, 'The Afterparty') == 'the afterparty here' and A.glued3360('the oneshot here and the oneshot there', ['the one shot here'], c).count('oneshot') == 2
