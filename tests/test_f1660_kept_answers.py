@@ -16,6 +16,7 @@ class World:
         mp.setattr(A.YS, 'CACHE', w.yc); mp.setattr(A.YS, 'ENABLED', True); mp.setattr(A.YS, '_get', lambda *a, **k: w.got.append('years')); mp.setattr(A, 'HARDCOVER_ENABLED', True); mp.setattr(A, 'HC_STATE', {'disabled': None, 'requests': 0}); mp.setattr(A, 'throttle', lambda *a: w.got.append('hardcover') or 1 / 0)
         mp.setattr(E, 'apple_description770', lambda *a, **k: w.got.append('apple') or ''); mp.setattr(E, 'review758', lambda *a, **k: w.got.append('review')); mp.setattr(A, 'library_nonfiction1103', lambda l: True); mp.setattr(A, 'year_writes666', lambda: {})
         for n in ('_AUDIO_BY750', '_CTX759', '_EB_ISBN755', '_EB_TEXT792', '_EDS766'): mp.setattr(E, n, {})
+        mp.setattr(E, '_HCF760', {**E._HCF760, 'failed': False})  # 'no answer from Hardcover' stayed set behind these tests: test_f729 failed when it ran after them
         w.book()
     def full(w, i): w.got.append('item'); m = w.it['media']['metadata']; return json.loads(json.dumps({'id': 'b', 'path': w.it['path'], 'media': {'tags': w.it['media']['tags'], 'metadata': {**m, 'authors': [{'name': m['authorName']}], 'series': []}}}))
     def update(w, iid, key, title, up, old, src, tags=None, old_tags=None, written=None, **k):

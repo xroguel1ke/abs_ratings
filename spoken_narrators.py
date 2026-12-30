@@ -52,7 +52,7 @@ RE_SAYS = re.compile(r"(?i)(?:^\s*(?:is|was|has\s+been|wird|wurde)|\bit(?:['’]
 # behind the names: somebody else reads, too, or the name goes on ('Grace Hall Miller')
 RE_CAST = re.compile(r"(?i)[\s,.]*(?:(?:(?:and|und|with|mit)(?!\s+(?:produ|post|direct|publish|record|edit|is\b|was\b|musi))|&|as|als|sowie|plus|featuring|feat|among|unter|u\.\s*a\b|et\s+al)(?!\w)|(?:a\s+)?full\s+cast\b|others\b|andere\w*\b|(?:also\s+)?(?:read|narrated|performed|gelesen|gesprochen)\s+(?:by|von)\b)")
 RE_ON = re.compile(r"-\w|\s+(?-i:[A-ZÄÖÜ])")
-RE_CREWNAME = re.compile(r"(?i)(?:regie|musik|produ\w+|direct\w*|record\w*|copyright|redaktion|ton|music|übersetz\w*|translat\w*|audible|audio\w*|penguin|random|hörbuch\w*|der|die|das|in|for|the|this|chapter|kapitel|erste\w*|part|teil)\b")
+RE_CREWNAME = re.compile(r"(?i)(?:executive|senior\s+produ\w+|co-?produ\w+|regie|musik|produ\w+|direct\w*|record\w*|copyright|redaktion|ton|music|übersetz\w*|translat\w*|audible|audio\w*|penguin|random|hörbuch\w*|der|die|das|in|for|the|this|chapter|kapitel|erste\w*|part|teil)\b")
 RE_SELF = re.compile(r'(?i)\bthis\s+is\s+the\s+author,?\s+')
 RE_IAM = re.compile(r"(?:^|[.!?,:]\s+)(?i:this\s+is|i['’]?m|i\s+am|my\s+name\s+is|hier\s+ist|ich\s+bin)\s+((?:[A-ZÀ-ÖØ-Þ][\w.'’-]*\s+){1,3}[A-ZÀ-ÖØ-Þ][\w'’-]*),?\s+(?i:(?:and\s+)?(?:i['’](?:m|ll\s+be)\s+)?reading|(?:und\s+)?(?:ich\s+)?lese)\s+")  # F2787
 RE_BYE = re.compile(r"(?i)\bthis\s+is\s+((?:\w+\.?\s+){0,3}\w+)\.\s+(?:i|we)\s+hope\s+you(?:['’]ve|\s+have)?\s+enjoyed\b")
@@ -321,9 +321,35 @@ def i_am2787(A, e, title, authors, series, others=()):
     return None
 
 
-def edition2787(A, name, title, authors, series, text, minutes):
-    """F2787: who is 'Gene Agony'? Audible's edition of this very title and author, asked for with the heard first name: exactly one, read by one person with that first name to the letter, of the house the recording names, and as long as the file (2 %). -> {'n': spelling, 'w': ASIN}, {} = none, None = no answer"""
-    host = A.AUDIBLE_API_HOSTS['www.audible.com']; A.throttle('audible_api', host); first = parts(A, name)[0]
+def by_author3385(A, heard, authors, twice=True):
+    """F3385 ('The Three-Body Problem', read by 'Bruno Rubecek' / 'Bruno Rubiczek'): nobody has the name as it was heard, but the reader has read other books of the same author: Audible is asked for the author's products with the heard first name, first its American, then its British shop.
+    Every hearing has to be this one reader (same_reader: first name to the letter, the last one as it sounds), and he the only one.    'The only one' needs both shops and no full page (more may follow); a name that was heard only once has to be this one to the letter. -> {'q', 'p': [[Audible's spelling, [author]]]}, 'p' empty = nobody; None = no answer"""
+    first = parts(A, heard[0])[:1]; got = {}
+    if not first or len(first[0]) < 3 or any(parts(A, h)[:1] != first for h in heard): return {'q': heard[0], 'p': []}
+    for store in ('www.audible.com', 'www.audible.co.uk'):
+        host = A.AUDIBLE_API_HOSTS[store]; A.throttle('audible_api', host)
+        try:
+            r = A.requests.get(f"https://{host}/1.0/catalog/products", params={'author': authors[0], 'narrator': heard[0].split()[0], 'num_results': 50, 'response_groups': 'product_attrs,contributors'},
+                               headers={'User-Agent': A.FIXED_USER_AGENT, 'Accept': 'application/json'}, timeout=15)
+            prods = r.json().get('products') if r.status_code == 200 else None
+        except (A.requests.RequestException, ValueError, AttributeError): return None
+        if not isinstance(prods, list): return None
+        L = lambda p, k: [x['name'] for x in p.get(k) or [] if isinstance(x, dict) and isinstance(x.get('name'), str)]
+        if len(prods) >= 50: return {'q': heard[0], 'p': []}
+        for p in prods:
+            if isinstance(p, dict) and any(A.name_key(a) == A.name_key(authors[0]) for a in L(p, 'authors')): got.update({A.name_key(n): n for n in L(p, 'narrators') if valid_name(A, n) and all(same_reader(A, h, n) if twice else A.name_key(h) == A.name_key(n) for h in heard)})
+    return {'q': heard[0], 'p': [[n, [authors[0]]] for n in got.values()] if len(got) == 1 else []}
+
+
+def edition2787(A, name, title, authors, series, text, minutes, heard=()):
+    """F2787: who is 'Gene Agony'? Audible's edition of this very title and author, asked for with the heard first name: exactly one, read by one person with that first name to the letter, of the house the recording names - or (F3389) one of the hearings sounds like him: the British edition has another house than the recording ('Hodder' / 'Brilliance Audio') - and as long as the file (2 %). -> {'n': spelling, 'w': ASIN}, {} = none, None = no answer"""
+    for store in ('www.audible.com', 'www.audible.co.uk'):  # F3389: David Sibley's 'The Story of Russia', Simon Russell Beale's 'The Honourable Schoolboy' and William Dufris' 'Danse Macabre' are sold in the British shop only
+        if (r := _edition3389(A, store, name, title, authors, series, text, minutes, heard)) != {}: return r if r is None else r or {}
+    return {}
+
+
+def _edition3389(A, store, name, title, authors, series, text, minutes, heard):
+    host = A.AUDIBLE_API_HOSTS[store]; A.throttle('audible_api', host); first = parts(A, name)[0]
     try:
         r = A.requests.get(f"https://{host}/1.0/catalog/products", params={'title': title, 'author': authors[0], 'narrator': name.split()[0], 'num_results': 50, 'response_groups': 'product_attrs,contributors,product_desc'},
                            headers={'User-Agent': A.FIXED_USER_AGENT, 'Accept': 'application/json'}, timeout=15)
@@ -334,9 +360,9 @@ def edition2787(A, name, title, authors, series, text, minutes):
     for p in prods:
         if not isinstance(p, dict): continue
         ns, house, rt = L(p, 'narrators'), ''.join(words(A, p.get('publisher_name'))), p.get('runtime_length_min') or 0
-        if len(ns) == 1 and valid_name(A, ns[0]) and parts(A, ns[0])[0] == first and len(first) >= 3 and len(house) >= 6 and house in said and minutes and abs(rt - minutes) <= max(2, 0.02 * minutes) \
+        if len(ns) == 1 and valid_name(A, ns[0]) and parts(A, ns[0])[0] == first and len(first) >= 3 and (len(house) >= 6 and house in said or any(same_reader(A, h, ns[0]) for h in heard)) and minutes and abs(rt - minutes) <= max(2, 0.02 * minutes) \
                 and ''.join(words(A, arabic(p.get('title')))) in forms and any(A.name_key(a) == A.name_key(b) for a in L(p, 'authors') for b in authors): out[A.name_key(ns[0])] = {'n': ns[0], 'w': str(p.get('asin') or ''), 'm': rt}
-    return next(iter(out.values())) if len(out) == 1 else {}
+    return next(iter(out.values())) if len(out) == 1 else False if out else {}  # False: two that fit, no other shop decides between them
 
 
 def near2788(A, heard, author):
@@ -386,7 +412,7 @@ def credits(A, e, title, authors, series, mates=(), others=(), guests=None, own=
                 # F1720: a confirmed name needs no title the recogniser understood, but it must not be the reader of something else: an advertisement, a piece of the book, another book of this author
                 if not all(h and A.name_key(h) in conf for h in names) or RE_AD.search(before) or RE_AD.search(re.match(r'[^.]{0,80}', behind)[0]) or RE_PIECE.search(re.split(r'[.!?]\s', before)[-1]) or RE_PIECE_AT.search(before) or any(o in ''.join(words(A, arabic(before))) for o in foreign): continue
                 put = late
-            if joined and (RE_LIST.match(rest) or RE_MORE.match(rest) and (joined.strip() != ',' or not RE_CREWNAME.match(rest))): return None
+            if joined and not (joined.strip() == ',' and RE_CREWNAME.match(rest)) and (RE_LIST.match(rest) or RE_MORE.match(rest)): return None  # F3389: 'performed by Richard Higgins, Executive Producers Kristin Lang and Mike Charsuk'
             if guests is not None and len(names) == 1 and not joined and RE_GUESTS.match(rest) and (a := next((a for a in authors if names[0] and A.name_key(a) == A.name_key(names[0])), authors[0] if names[0] is None and len(authors) == 1 else None)): guests.append(a)  # F1722
             elif RE_CAST.match(joined + rest) or not joined and not ended and RE_ON.match(rest) and not RE_CREWNAME.match(rest.strip()) and not re.match(RE_HEADING.pattern + r'(?!\w)(?!\W+(?i:(?:written\s+and\s+)?(?:read|narrated|performed|gelesen|gesprochen))\b)', rest.strip()): return None  # 'and a full cast', 'and others', 'as Billy'; F3349 'read by Mark Rolston Prologue 102 years after': only the full stop is missing; 'Prologue read by C D' is another reader
             if names not in put: put.append(names)

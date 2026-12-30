@@ -438,6 +438,7 @@ def test_f740_hc_subtitle_match(monkeypatch):
 
 
 def test_f740_no_hc_due_once(monkeypatch, tmp_path):
+    monkeypatch.setitem(E._HCF760, 'failed', False)
     now = int(time.time() * 1000)
     lib = [{'id': i, 'updatedAt': now - 10000, 'media': {'metadata': {'title': i}}, 'path': '/p/' + i} for i in ('hc', 'nohc', 'nohc_done')]
     sf = str(tmp_path / 's.json')
@@ -488,6 +489,7 @@ def test_f743_title_rules():
 
 
 def test_f742_cover(monkeypatch):
+    monkeypatch.setitem(E._HCF760, 'failed', False)
     monkeypatch.setattr(E, 'best_cover765', lambda *a, **k: (None, '')); monkeypatch.setattr(E, '_CVSTATE765', {})   # the sources after Kindle / Apple / Hardcover
     monkeypatch.setattr(E, 'CV_DAYS765', (0,))
     monkeypatch.setattr(A, 'HC_CACHE', {})

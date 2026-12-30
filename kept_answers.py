@@ -52,6 +52,7 @@ def year(E, key, em, hc, path):
     A = E.A; cur = str(em.get('publishedYear') or '').strip(); t = em.get('title') or ''; au = [a['name'] for a in em['authors'] if a.get('name')]
     if A.origin_year851(key, t, cur) or A.imprint_year1107(key, t, cur) or A.user_year666(key, cur) or not au: return False  # other passes see every book for these
     e = A.YS.lookup(key, A.year690_titles(t, t.split(':')[0].strip()), au, live=False)[0]; hy = (hc or {}).get('year'); w = A.YS.wd_year(e.get('wd'), None)[0]; weak = A.hc_weak697(hc, em.get('language'))
+    e, hy = A.possible3388(e, hy, au); w = A.YS.wd_year(e.get('wd'), None)[0]  # F3388
     ol = 'ol' in e or not ((str(hy or '').isdigit() and (not w or int(hy) < w)) or weak and not w)  # else year690 asks Open Library first
 
     def says(people):

@@ -71,7 +71,8 @@ def test_f2447_years_before_the_birth(monkeypatch, tmp_path):
     (tmp_path / 'author_meta_cache.json').write_text(json.dumps({'wdp': {'Q1': {'lab': ['Jostein Gaarder'], 'born': 1952}}, 'aud': {'B': {'name': 'Joan Didion', 'description': 'Joan Didion was born in Sacramento, California, in 1934.'}, 'C': {'name': 'Wolfgang Herrndorf', 'description': 'Wolfgang Herrndorf wurde 2013 ausgezeichnet.'}},
         'hc': {'1': {'a': [{'name': 'Two Dates', 'bio': 'Two Dates (born 1900)'}, {'name': 'Two Dates', 'bio': 'Two Dates (1850 - 1920) was a poet.'}]}}})); monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); S._BORN2447.update(m=None, d={})
     f = S.too_early2447; assert f('1905', ['Jostein Gaarder']) == 1952 and f('1991', ['Jostein Gaarder']) == 0 and f(1859, ['Joan Didion']) == 1934 and f('2010', ['Wolfgang Herrndorf']) == 0 and f('1901', ['Two Dates']) == 0 and f('1800', ['Nobody Known']) == 0
-    sent = wire(monkeypatch); assert A.abs_update('x', 'l_x', "Sophie's World", {'publishedYear': '1905'}, {'title': "Sophie's World", 'authors': [{'name': 'Jostein Gaarder'}]}, 'year_hc767') is True and not sent
+    sent = wire(monkeypatch); assert A.abs_update('x', 'l_x', "Sophie's World", {'publishedYear': '1905'}, {'title': "Sophie's World", 'authors': [{'name': 'Jostein Gaarder'}]}, 'year_hc767') is False and not sent  # F3388: not written, the next source has its turn
+    assert A.abs_update('x', 'l_x', "Sophie's World", {'publishedYear': '1905', 'language': 'English'}, {'title': "Sophie's World", 'authors': [{'name': 'Jostein Gaarder'}]}, 'audible_meta') is True and 'publishedYear' not in str(sent)
     S._BORN2447.update(m=None, d={})
 
 

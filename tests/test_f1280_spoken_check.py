@@ -74,13 +74,14 @@ def test_white_wolf_a_british_reader(lab, monkeypatch):
 
 
 def test_white_wolf_nobody_knows_the_name(lab):
-    wolf(lab); assert lab.run() == {} and [r[:2] for r in lab.reviews()] == [(SC.KIND, 'Christopher Kay')] and len(lab.asked) == 2 and lab.run() == {} and len(lab.asked) == 2 and len(lab.reviews()) == 1
+    wolf(lab); assert lab.run() == {} and [r[:2] for r in lab.reviews()] == [(SC.KIND, 'Christopher Kay')] and len(lab.asked) == 4 and lab.run() == {} and len(lab.asked) == 4 and len(lab.reviews()) == 1  # two shops by the name, two by the author (F3385)
     lab.md('ww').update(narrators=['Christopher Kay'], narratorName='Christopher Kay'); lab.run(); assert lab.reviews() == []  # you wrote it: off the list
 
 
 @pytest.mark.parametrize('k', [{'publisher': 'Clipper'}, {'publisher': 'Clipper', 'release': '2004-01-01'}, {'mins': 1029}, {'mins': 1029, 'release': None}])
 def test_nearly_as_long_and_no_house_of_its_own(lab, k):
-    lab.answer.update(KAY); wolf(lab, **k); assert lab.run() == {} and lab.verdict('ww') == 'unsure' and lab.reviews() == [] and lab.md('ww')['asin'] == 'B072R6QKHW'
+    lab.answer.update(KAY); wolf(lab, **k); own = k.get('publisher') == 'Clipper'  # F3385: Audible's own house made the recording: it stays, but it is said
+    assert lab.run() == {} and lab.verdict('ww') == ('review' if own else 'unsure') and len(lab.reviews()) == own and lab.md('ww')['asin'] == 'B072R6QKHW'
 
 
 # ------------------------------------------------------------------------------------------------ agreement
@@ -123,7 +124,7 @@ def test_only_the_asin_is_wrong(lab):
 
 def test_as_long_as_audibles_edition_stays(lab, caplog):
     caplog.set_level('INFO')  # one reader under two names (Nadia May = Wanda McCaddon)?
-    quiet(lab, ['George Guidall'], ['Simon Vance'], file_mins=604); assert lab.run() == {} and lab.reviews() == [] and lab.verdict('q') == 'unsure' and any('600 / 604 min' in r.message for r in caplog.records)
+    quiet(lab, ['George Guidall'], ['Simon Vance'], file_mins=602); assert lab.run() == {} and lab.reviews() == [] and lab.verdict('q') == 'unsure' and any('600 / 602 min' in r.message for r in caplog.records)
 
 
 def test_without_asin_one_credit_is_a_question(lab):
@@ -262,7 +263,7 @@ def test_a_chapter_file_survives_our_embed(monkeypatch, tmp_path):
 
 
 # ------------------------------------------------------------------------------------------------ review of package 109
-@pytest.mark.parametrize('mins, wrote', [(618, False), (606, False), (619, True)])  # the same recording is up to 3 % longer or shorter at Audible (75 books here by more than 1 %)
+@pytest.mark.parametrize('mins, wrote', [(602, False), (598, False), (603, True), (597, True)])  # F3385: a length that merely fits proves nothing beside a reader who names himself, only two minutes do; the same recording is up to 3 % longer or shorter at Audible (75 books here by more than 1 %)
 def test_another_length_has_to_be_clear(lab, mins, wrote):
     quiet(lab, ['George Guidall'], ['Simon Vance'], file_mins=mins); assert bool(lab.run()) is wrote and lab.reviews() == []
 

@@ -160,5 +160,5 @@ def test_a_name_asked_twice_does_not_move_again(monkeypatch):
 
 def test_every_form_goes_to_the_end_of_the_way(monkeypatch):
     f = lambda p, q, o: (monkeypatch.setattr(G, 'persons2322', lambda st: p), monkeypatch.setattr(G, 'near3381', lambda st: q), monkeypatch.setattr(G, 'one_person', lambda st: o), G.reader_forms({}))[-1]
-    assert f({'x': 'y'}, {'y': 'w'}, {'o': 'x'}) == {'x': 'w', 'y': 'w', 'o': 'w'} and f({'b': 'a'}, {'a': 'b'}, {}) == {'b': 'a'}  # F2322 has the last word
+    assert f({'x': 'y', 'y': 'y'}, {'y': 'w'}, {'o': 'x'}) == {'x': 'w', 'y': 'w', 'o': 'w'} and f({'b': 'a', 'a': 'a'}, {'a': 'b'}, {}) == {'b': 'a', 'a': 'a'}  # F2322 has the last word
     r = f({'a': 'b'}, {'b': 'c'}, {'c': 'a'}); assert len(set(r.values())) == 1 and set(r) == {'a', 'b', 'c'}  # a ring hangs nothing, all three end at one form

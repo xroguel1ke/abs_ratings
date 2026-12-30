@@ -14,6 +14,7 @@ from datetime import datetime
 
 import abs_ratings as A
 import chapter_audio as CA
+import chapter_ends as CE
 import embed_new as EN
 import settle as RL
 import text_chapters as TC
@@ -249,8 +250,7 @@ def past_decide1140(d, key, title, chs0, dur, ordered=False):
     (the chain goes on looking), unless the chain has proved this very file complete; else the book stands on the review list. The entry carries the time of the file, so
     an old 'discarded' about the file before it (review_decisions.json hides it, also from add_review) counts for that file only."""
     if (ordered or key in (A.rw_json(A.REDOWNLOAD_FILE) or {})) and not proved1140(key, dur): return
-    fp = str(CA.file_print(d) or '').split('|'); t_ = fp[2] if len(fp) > 2 else ''
-    cand = f"{RL.PAST_END} {datetime.fromtimestamp(int(t_)).strftime('%Y-%m-%d %H:%M') if t_.isdigit() else t_ or fp[0]}"
+    cand = CE.cand1140(CA.file_print(d))
     if 'replaced_file' in open_chapter_entries().get(key, ()) and not decided1140(key, 'replaced_file'): return  # asked already
     over = round(max(float(c.get('end') or 0) for c in chs0) - dur)
     logging.info(f"{title}: ⚠️ its chapters run {over} s past the end of the file and nothing fits it for certain - review list (F1140)")
@@ -372,7 +372,8 @@ def main():
             fp = CA.file_print(d); A.chapter_book1251(key, d, (srcs.get(key) or {}).get('aud'))  # F1251
             changed = force or bool(fp and prints.get(key) and not EN.same_audio(prints[key], d))
             over_ = EN.past_end(d) and 'lock_chapters' not in tags_of(d)
-            if not over_ and any(c.startswith(RL.PAST_END) for c in open_ch.get(key, ())): past_settled1140(key)
+            if not over_ and any(c.startswith(RL.PAST_END) for c in open_ch.get(key, ())):  # F3384: only what lay behind the end went, whose list it is stays open for this file
+                past_settled1140(key, only=CE.cand1140(fp) if A.chapter_source1251(key) == CE.SOURCE else None)
             if over_ and dur and not asin:  # F1140: nobody else looks at it; no print is stored (F538)
                 past.add(key); st['checked'] += 1; todo.append((key, d, title, chs0, dur, None, 'no ASIN; ' + A.chapters_poor(chs0, dur))); continue
             if not asin and dur and key in tkeys and 'lock_chapters' not in tags_of(d) and not CA.duplicate_audio(d):  # F1150

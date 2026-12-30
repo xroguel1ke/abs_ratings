@@ -59,6 +59,7 @@ KNOWN = {
     '_EB_AUTHORS2580',  # F2580: the e-books' authors by title, read once per run, never changed
     '_STALE1045', '_KNOWN1044', '_DOWN1049',  # F1049: ABS did not come back (a run's own state) / F1045: the listings our own writes made old (same lock) / F1044: the genre keys of AUD_GENRES as it was (IO_LOCK, compared at every call)
     'CH_BOOK1251', 'CH_WRITTEN1251', '_CHW1251',  # F1251: item key -> its language + own words / keys whose chapters this run wrote (a key belongs to one thread, single operations) / constant
+    'AUD3384',  # F3384: run-wide ASIN -> Audible's chapter list asked in this run (the ASIN's own fact; single operations)
     'AUD_COUNT1852',  # F1852: run-wide ASIN -> number of chapters of Audible's list asked in this run (the ASIN's own fact, the same for every book; single operations)
     'REVAL698', '_AUDCH698',  # F698: run-wide review re-check counts (queue build, one thread) / the chapter-list cache read once per process
 }

@@ -32,7 +32,7 @@ def test_the_house_and_the_length_prove_the_misheard_name(lab, monkeypatch):
 
 @pytest.mark.parametrize('ps', [(), (prod(house='Hill Audio'),), (prod(mins=260),), (prod(n='Eugene Engene'),), (prod(n='Gene Engene + Bea Row'),), (prod(title='White Fang'),), (prod(author='Bo Else'),), (prod(), prod(n='Gene Other', asin='B0OTHER'))])
 def test_an_unproven_name_goes_to_the_review_list(lab, monkeypatch, ps):
-    asked = shop(monkeypatch, *ps); wild(lab); assert lab.run() == {} and [r[:2] for r in lab.reviews()] == [('narrators', 'Gene Agony')] and lab.run() == {} and len(asked) == 1 and len(lab.reviews()) == 1
+    asked = shop(monkeypatch, *ps); wild(lab); assert lab.run() == {} and [r[:2] for r in lab.reviews()] == [('narrators', 'Gene Agony')] and lab.run() == {} and len(asked) == (1 if len(ps) == 2 else 2) and len(lab.reviews()) == 1  # F3389: the British shop, too, unless two editions fit already
 
 
 def test_no_answer_is_asked_again(lab, monkeypatch):
@@ -73,8 +73,12 @@ def test_a_misheard_author_does_not_hide_the_reader(lab, monkeypatch):
     shop(monkeypatch); body(lab); assert lab.run() == {} and lab.run() == {} and lab.verdict('b') == 'review' and [r[:2] for r in lab.reviews()] == [('narrators', 'Bruno Rubecek, Bruno Rubiczek')] and lab.run() == {} and len(lab.reviews()) == 1
 
 
-def test_a_known_reader_beside_an_edition_as_long_as_the_file(lab, monkeypatch):  # Audible has another reader for this length: a question, never 'not certain'
-    shop(monkeypatch); lab.answer['Bruno Roubicek'] = [(['Bruno Roubicek'], ['Cixin Liu'])]; body(lab, OPEN.replace('Rubecek', 'Roubicek'), heard=('Bruno Roubicek', 'Bruno Rubiczek')); assert lab.run() == {} and lab.run() == {} and lab.verdict('b') == 'review' and lab.reviews()[0][1] == 'Bruno Roubicek'
+def test_a_known_reader_beside_an_edition_nearly_as_long_as_the_file(lab, monkeypatch):  # F3385: eight minutes apart, heard at the start and at the end: his own words count (until 337 a question for the list)
+    shop(monkeypatch); lab.answer['Bruno Roubicek'] = [(['Bruno Roubicek'], ['Cixin Liu'])]; body(lab, OPEN.replace('Rubecek', 'Roubicek'), heard=('Bruno Roubicek', 'Bruno Rubiczek')); got = lab.run(); assert got[('b', 'narrators')] == ['Bruno Roubicek'] and got[('b', 'asin')] == ''
+
+
+def test_a_known_reader_beside_an_edition_as_long_as_the_file(lab, monkeypatch):  # Audible has another reader for this very length: a question, never 'not certain'
+    shop(monkeypatch); lab.answer['Bruno Roubicek'] = [(['Bruno Roubicek'], ['Cixin Liu'])]; body(lab, OPEN.replace('Rubecek', 'Roubicek'), heard=('Bruno Roubicek', 'Bruno Rubiczek'), file_mins=885); assert lab.run() == {} and lab.run() == {} and lab.verdict('b') == 'review' and lab.reviews()[0][1] == 'Bruno Roubicek'
 
 
 @pytest.mark.parametrize('k', [{'end': 'And sunset for humanity. The End.'}, {'end': CLOSE.replace('Bruno Rubiczek', 'Anna Bell'), 'heard': ('Bruno Rubecek', 'Anna Bell')}, {'intro': OPEN.replace('Sir Xin Liu', 'Walter Hobbs')},

@@ -213,16 +213,20 @@ def births2447():
     for v in (d.get('hc') or {}).values():
         for a in (v.get('a') or []) if isinstance(v, dict) else ():
             if isinstance(a, dict) and a.get('name'): say(a['name'], born2447(a.get('bio'), a['name']))
-    _BORN2447.update(m=(p, at), d={k: min(v) for k, v in got.items() if max(v) - min(v) <= 2}); return _BORN2447['d']
+    who = {}  # F3388: two people of one name are known to us, whoever they are: nothing is said about either
+    for q, v in (d.get('wdp') or {}).items():
+        for n in (v.get('lab') or []) if isinstance(v, dict) else (): who.setdefault(key(n), set()).add(q)
+    _BORN2447.update(m=(p, at), d={k: min(v) for k, v in got.items() if max(v) - min(v) <= 2 and len(who.get(k) or ()) < 2}); return _BORN2447['d']
 
 
 def too_early2447(year, authors):
-    """F2447 ('Sophie's World' 1905 by Jostein Gaarder, born 1952; Hardcover's 1859 for 'The Year of Magical Thinking'): a book is not older than its author. -> the year of birth of the first author when the year lies before his 15th birthday, else 0"""
-    n = next((str(a) for a in authors or () if a), ''); y = str(year or '')
+    """F2447 ('Sophie's World' 1905 by Jostein Gaarder, born 1952; Hardcover's 1859 for 'The Year of Magical Thinking'): a book is not older than its author. F3388: only when the year of birth of EVERY author is known and the year lies before
+    the 15th birthday of all of them: a translator or editor of our days can stand in front of a classic's author. -> the year of birth of the oldest, else 0"""
+    n = [str(a) for a in authors or () if a]; y = str(year or '')
     if not n or not y.isdigit() or int(y) < 1000: return 0
-    try: b = births2447().get(re.sub(r'[\W_]+', '', n).casefold()) or 0
+    try: d = births2447(); b = [d.get(re.sub(r'[\W_]+', '', a).casefold()) or 0 for a in n]
     except Exception as e: logging.debug(f"Years of birth not read ({type(e).__name__}: {e})"); return 0
-    return b if b and int(y) < b + 15 else 0
+    return min(b) if all(b) and int(y) < min(b) + 15 else 0
 
 
 def portrait_fault(e):

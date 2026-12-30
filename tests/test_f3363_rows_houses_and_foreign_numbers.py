@@ -215,3 +215,9 @@ def test_the_strangers_step_says_what_went_and_the_run_looks_for_the_own_number_
     assert RI.ebook_strangers3366(A, E, [('e', it)], False, {}) == {}
     s = open(os.path.join(ROOT, 'ebook_meta.py'), encoding='utf-8').read(); i = s.index('gone_ = RI.ebook_strangers3366(')  # `items` hands out copies: the run's own list gets the empty field, then the kept answers are asked
     assert i < s.index("update(gone_.get(it_['id']) or {})", i) < s.index('KA.book(sys.modules[__name__], l_, it_, dry, st)', i)
+
+
+def test_a_row_kept_with_the_answers_is_read_anew():
+    """F3363 was right in the replay, which looks at every book anew, and did nothing live: the parsed title is kept with the book for 90 days ('Ghost Volume', 'X Volume' three times)."""
+    e = lambda s, v: {'kind': 'ga', 'vals': v, 'w': {'title': 't', 'series': 's'}, 'hit': {'label': {'series': s, 'no': '1'}, 'pages': [{'series': 'X'}], 'aud': []}}
+    assert all(GA.old_values(e(s, v)) for s in ('X Volume', 'Ghost Volume', 'Hexed, Vol.') for v in (1, 4)) and not GA.old_values(e('X Volume', GA.VALUES2545)) and not GA.old_values(e('X', 4)) and not GA.old_values(e('Volume', 4))

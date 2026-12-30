@@ -1691,16 +1691,17 @@ def raised2326(new, em, eys):
 
 def year_pick766(key, em, path, hc=None):
     """The choice of year_step766 alone -> (year or None, source, why)."""
-    y_, src_, why_ = twin_year766(em, path)
-    if o_ := A.origin_year851(key, em.get('title'), em.get('publishedYear')): y_, src_, why_ = o_, 'year_origin851', "the original's volume"  # F851
-    elif i_ := A.imprint_year1107(key, em.get('title'), em.get('publishedYear')): y_, src_, why_ = i_, 'year_imprint1107', 'the imprint'  # F1107: before F1106 and all sources
+    au_ = [a.get('name') if isinstance(a, dict) else a for a in em.get('authors') or []] or author_list732(em.get('authorName')); ok_ = lambda y: y if y and not __import__('author_sources').too_early2447(y, au_) else None  # F3388: an impossible year is no answer, the next source has its turn
+    y_, src_, why_ = twin_year766(em, path); y_ = ok_(y_)
+    if o_ := ok_(A.origin_year851(key, em.get('title'), em.get('publishedYear'))): y_, src_, why_ = o_, 'year_origin851', "the original's volume"  # F851
+    elif i_ := ok_(A.imprint_year1107(key, em.get('title'), em.get('publishedYear'))): y_, src_, why_ = i_, 'year_imprint1107', 'the imprint'  # F1107: before F1106 and all sources
     em0_ = {**em, 'publishedYear': ''} if A.imprint_open1230(key, em.get('publishedYear')) else em  # F1230
-    if not y_ and (y_ := raised2326(hc_year767(hc, em0_), em0_, (hc or {}).get('edition_years'))): src_, why_ = 'year_hc767', f"Hardcover's first year {y_}, no earlier edition"
-    if not y_ and not hc and not str(em0_.get('publishedYear') or '').strip() and (y_ := hc_year827(key, em0_)): src_, why_ = 'year_hc767', f"Hardcover's first year {y_}, no earlier edition"
-    if not y_ and (not hc or 'wd' in A.YS.cached(key)) and (y_ := raised2326(twin_hc_year833(key, em0_, hc), em0_, (hc or {}).get('edition_years') or A.hc_facts(key).get('ey'))):  # full step: Wikidata is asked first (year690)
+    if not y_ and (y_ := ok_(raised2326(hc_year767(hc, em0_), em0_, (hc or {}).get('edition_years')))): src_, why_ = 'year_hc767', f"Hardcover's first year {y_}, no earlier edition"
+    if not y_ and not hc and not str(em0_.get('publishedYear') or '').strip() and (y_ := ok_(hc_year827(key, em0_))): src_, why_ = 'year_hc767', f"Hardcover's first year {y_}, no earlier edition"
+    if not y_ and (not hc or 'wd' in A.YS.cached(key)) and (y_ := ok_(raised2326(twin_hc_year833(key, em0_, hc), em0_, (hc or {}).get('edition_years') or A.hc_facts(key).get('ey')))):  # full step: Wikidata is asked first (year690)
         src_, why_ = 'year_hc767', f"{y_} = the audiobook's year and most of Hardcover's first editions"
     cur_ = str(em.get('publishedYear') or '').strip()
-    if not y_ and hc and (not cur_ or not re.fullmatch(r'1[4-9]\d\d|20\d\d', cur_)) and (r_ := framed_year1596(em, hc, ((A.YS.cached(key) or {}).get('ol') or {}).get('y'))): y_, src_, why_ = str(r_[0]), 'year_hc767', r_[1]  # F1596
+    if not y_ and hc and (not cur_ or not re.fullmatch(r'1[4-9]\d\d|20\d\d', cur_)) and (r_ := framed_year1596(em, hc, ((A.YS.cached(key) or {}).get('ol') or {}).get('y'))) and ok_(r_[0]): y_, src_, why_ = str(r_[0]), 'year_hc767', r_[1]  # F1596
     return y_, src_, why_
 
 
@@ -9452,6 +9453,15 @@ def label_only2433(title, series, fs, fno, ft):
     return ''
 
 
+def rest_is_subtitle3387(it, title, series, ft):
+    """F3387 ('Bunny Girl Evolution 4' in '04 - Bunny Girl Evolution 4 A Monster Evolution LitRPG'): the first run splits the file's title, the next one wrote the folder's title over it, two more steps moved it again.
+    What the folder has behind this very title is the book's own subtitle, or the one another volume of the series carries: nothing is missing in the title."""
+    t, f = fold(title), fold(ft); rest = f[len(t):].strip() if t and f.startswith(t + ' ') else ''
+    if not rest: return False
+    subs = {str(((it.get('media') or {}).get('metadata') or {}).get('subtitle') or '')} | {s for n, _ in series or [] for i, (_, s) in _SUBS1477.get((it.get('libraryId'), series_key732(n)), {}).items() if i != it.get('id')}
+    return rest in {fold(s) for s in subs if s}
+
+
 def polish736(title, year, series, it, ref):
     """-> ({'title'?, 'publishedYear'?, 'series'?}, [reasons]). series: [(name, seq)]."""
     up, why = {}, []
@@ -9483,12 +9493,13 @@ def polish736(title, year, series, it, ref):
                                                        'six', 'seven', 'eight', 'nine', 'ten', 'epic', 'cultivation', 'series'}
     # F1320 ('Black Summoner: Volume 1' in 'The Bound Demon - Black Summoner, Volume 1' became 'The Bound Demon'): three or more volumes of the series are called '<series>: Volume N' - that is its form
     form_ = any(len(e_[1]) >= 3 for n, _ in series or [] if (e_ := _SIB1320.get((it.get('libraryId'), series_key732(n))))) and re.search(r'(?i)\bvol(?:ume|\.)?\s*\d+$', title or '')
-    if ref and title and 'title' not in up and not form_ and gain_ and surname(ref[0]) not in fold(ref[1]).split() and ', The' not in ref[1] and (
+    subs_ = bool(ref and title) and rest_is_subtitle3387(it, title, series, ref[1])
+    if ref and title and 'title' not in up and not subs_ and not form_ and gain_ and surname(ref[0]) not in fold(ref[1]).split() and ', The' not in ref[1] and (
             (fn_ and sw2_ and not rest_ and tn_ and num(tn_[-1]) == fn_ and '(' not in ref[1]) or __import__('abs_series').umbrella_series692(title)):
         up['title'] = ref[1]; why.append(f"title '{title[:60]}' -> '{ref[1]}' (series / franchise and number only - the folder's title)")
-    if ref and title and 'title' not in up and not any(len(e_[1]) >= 3 for n in {fs_, *(n for n, _ in series or [])} if n and (e_ := _SIB1320.get((it.get('libraryId'), series_key732(n))))) and half2084(title, series, fs_, fn_, ref[1]):
+    if ref and title and 'title' not in up and not subs_ and not any(len(e_[1]) >= 3 for n in {fs_, *(n for n, _ in series or [])} if n and (e_ := _SIB1320.get((it.get('libraryId'), series_key732(n))))) and half2084(title, series, fs_, fn_, ref[1]):
         up['title'] = ref[1]; why.append(f"title '{title[:60]}' -> '{ref[1]}' (series and number only - the folder's title, F2084)")
-    if ref and title and 'title' not in up and not any(len(e_[1]) >= 2 for n in {fs_, *(n for n, _ in series or [])} if n and (e_ := _SIB1320.get((it.get('libraryId'), series_key732(n))))) and (l33_ := label_only2433(title, series, fs_, fn_, ref[1])): up['title'] = l33_; why.append(f"title '{title[:60]}' -> '{l33_}' (the series' name and number only - the folder's title, F2433)")
+    if ref and title and 'title' not in up and not subs_ and not any(len(e_[1]) >= 2 for n in {fs_, *(n for n, _ in series or [])} if n and (e_ := _SIB1320.get((it.get('libraryId'), series_key732(n))))) and (l33_ := label_only2433(title, series, fs_, fn_, ref[1])): up['title'] = l33_; why.append(f"title '{title[:60]}' -> '{l33_}' (the series' name and number only - the folder's title, F2433)")
     t_ = up.get('title', title)
     fits_ = bool(ref and t_ and (core_title(t_) == core_title(ref[1]) or (_words(t_) and (_words(t_) <= _words(ref[1]) or _words(ref[1]) <= _words(t_)))))  # 'Half the World' in '01 - Half a King': no
     if fs_ and fn_ and fn_ != '0' and series and fits_:  # F1414: '00 - ' names no number, it neither takes one away nor brings the 0 back in every run ('Rescue Run' in 'Pern/00 - ...')

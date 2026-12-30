@@ -1961,7 +1961,9 @@ def collect_records(ctx):
                 # code loop 2026-12-01 (F158): a book that did not load was simply missing - the index, review lists, outliers and the
                 # report were rebuilt from a PARTIAL library (like F150 for a whole library): same stop, next run retries
                 logging.warning(f"   Could not load item {it.get('id')}: {err}"); ctx['_load_failed'] = f"{lib} (item {it.get('id')})"; continue
-            if d.get('mediaType', 'book') == 'book': records.append(record_of(lib, d))
+            if d.get('mediaType', 'book') == 'book':
+                records.append(record_of(lib, d))
+                if ctx.get('full3384'): ctx['full3384'](lib, d)  # F3384: the chapters stand in no record
     return records
 
 

@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 import proven_editions as PE
 import spoken_narrators as SN
 
-STATE_FILE, SOURCE, KIND, RULES = 'spoken1280.json', 'spoken_narrator1280', 'narrators', 5  # 2: F1722, 3: F2787, 4: F3340, 5: F3349, every transcript is judged once more
+STATE_FILE, SOURCE, KIND, RULES = 'spoken1280.json', 'spoken_narrator1280', 'narrators', 6  # 2: F1722, 3: F2787, 4: F3340, 5: F3349, 6: F3385, every transcript is judged once more
 SHARE, MIN_STOP, WINDOW, SAME_S = 0.04, 5, 86400, 1.5
 MAX_DAY, MAX_OPEN = 30, 5  # books written in a day; open entries on the review list
 # another length = another recording: 117 of 4,807 books here whose reader is Audible's differ by more than 5 min and 1 %, 69 by more than 2 %, 42 by more than 3 % (other speed, other intros)
@@ -187,13 +187,94 @@ def other_maker3340(A, e, authors, houses):
 def other_reader3340(A, e, x, names, au):
     """F3340 ('King Rat', 961 min, 'This book is read by David Case', produced in 1999 by Books on Tape; Audible's 955 min are Simon Vance's; 'The Terror', 'Staked'): two readers of one book are often equally long, a length that merely fits is no proof against the reader's own words. The other way round one reader
     has two names ('Monster Hunter Guardian': Bailey Carr / Brynne Blake, 'Dungeon World': Don Donaldson / Miles Meili): then it is the same recording, and that is equal to the minute. So: more than SAME_MIN apart, one name against one, the two are nowhere the same person (PSEUDONYMS, or x['alias']: another recording
-    here names the one where Audible, to the minute, has the other), Audible's chapters were not found in the pauses of this file ('Dungeon World': they were, that alone proves the same recording), and one proof more: the recording names a maker who is not the house of Audible's edition, or Audible has an edition of this book by the heard reader whose length is the better one. -> 'keep the ASIN off' = '', 'edition:<ASIN>', None = not proven"""
+    here names the one where Audible, to the minute, has the other), Audible's chapters were not found in the pauses of this file ('Dungeon World': they were, that alone proves the same recording). F3385: no proof more is asked for ('The Three-Body Problem'); only when the house of Audible's edition itself made the recording it stays as it is. -> 'keep the ASIN off' = '', 'edition:<ASIN>', None = not proven"""
     aud, dur = x['aud'], x['dur']; rt = aud.get('runtime_sec')
-    if not rt or len(names) != 1 or len(au) != 1 or x['fixed'] or abs(dur - rt) <= SAME_MIN or x.get('chapters') or frozenset((A.name_key(names[0]), A.name_key(au[0]))) in (x.get('alias') or ()) or one(A, names[0], au[0]): return None
+    if not rt or len(names) != 1 or len(au) != 1 or x['fixed'] or x.get('chapters') or one(A, names[0], au[0]): return None
+    two_ = lambda: x.get('twice') and two_people3389(A, x, names[0], au[0]) and named3389(e, [x['pub'] or 'unknown', *x['houses']]) and (h_ := edition_house3389(x)) and named3389(e, [x['pub'], h_])  # (such a book is the only witness of its own 'alias'); whose edition it is, Audible says
+    if (abs(dur - rt) <= SAME_MIN or frozenset((A.name_key(names[0]), A.name_key(au[0]))) in (x.get('alias') or ())) and not two_(): return None  # F3389 ('The Honourable Schoolboy': 1,232 and 1,230 min): as long to the minute only when he is named at both ends, both are readers of their own, and another house made it
     ed = x['edition'](names[0]) if x.get('edition') else {}
     if ed is None: return 'wait'  # not asked yet, or no answer: 'none' is not known
     if ed and ed.get('w') and ed['w'] != x['asin'] and nearest(A, [ed['n']], names) == 2 and ed.get('m') and abs(ed['m'] * 60 - dur) < abs(rt - dur): return f"edition:{ed['w']}"
-    return '' if other_maker3340(A, e, x['authors'], [x['pub'], *x['houses']]) else None
+    return ''  # F3385: no maker of its own is asked for any more: nothing says that it is the same product (same3385), and the recording names its reader
+
+
+RE_PRODUCTION3389 = re.compile(r"(?i:\bthis\s+has\s+been\s+an?)\s+((?:[A-Z][\w.&'’-]*\s+){1,5})(?i:production|presentation)\b")
+RE_BROUGHT3389 = re.compile(r"(?i:\bbrought\s+to\s+you\s+by)\s+((?:[A-Z][\w.&'’-]*\s*){1,3})")
+RE_DRAMA3389 = re.compile(r"(?i)\s*graphic\s*audio\b[\s.,:;!-]*(?:a\s+movie\s+in\s+your\s+mind|presents?)\b")
+
+
+def named3389(e, houses):
+    """F3389 ('This has been a Penguin Audio production of The Honourable Schoolboy ...', 'Brought to you by Penguin'; the edition is Dreamscape's): the audio publisher the recording closes with, a proven one (MAKERS3340, HOUSES3347), and nothing it calls its maker is a house of Audible's edition or sounds like one ('Hachat Audio'). -> its name or ''"""
+    text = e['intro'] + ' . ' + e['credits']; made = [m[1].strip() for m in RE_PRODUCTION3389.finditer(text)]; good = {n for n in made if proven3340(n)}; low = lambda s: ''.join(_words3340(s)); houses = [h for h in houses if h]
+    names = [*made, *(m[1].strip() for m in RE_BROUGHT3389.finditer(text)), *(m[1].strip() for m in RE_PRESENTS.finditer(text)), *(m[1].strip() for m in RE_MAKER3340.finditer(text))]
+    if not houses or len({low(n) for n in good}) != 1 or any(same_house3340(n, h) or SN.ratio(low(n), low(h)) >= 0.6 for n in names for h in houses): return ''
+    return min(good)
+
+
+def two_people3389(A, x, heard, shown):
+    """Both are readers of their own: each is the narrator of Audible's product of a book here and stands on two books or more. (One person with two names is known by PSEUDONYMS, asked before.)"""
+    return all((r := x['pool'].get(A.name_key(n))) and r['aud'] and sum(r['n'].values()) >= 2 for n in (heard, shown))
+
+
+def house_name3389(v):
+    """The publisher of an Audible answer: abs_ratings.audible_result gives {'name': 'GraphicAudio'}, the catalogue itself a plain text ('publisher_name')."""
+    return str((v.get('name') if isinstance(v, dict) else v) or '').strip()
+
+
+def edition_house3389(x):
+    """Whose is Audible's edition? The stored records of the books never have a publisher (source_state keeps language and series only), so Audible is asked (x['house'], kept). '' = Audible does not say; no answer = '' and x['no_house']: the book is judged again in a later run, nothing is taken off."""
+    if h := next((h for h in x['houses'] if h), ''): return h
+    h = x['house']() if x.get('house') else None; x['no_house'] = h is None; return h or ''
+
+
+def drama3389(A, e, x):
+    """F3389 ('Perfect Shadow', Graphic Audio's drama in the folder of James Langton's reading): the recording opens as Graphic Audio's own and Audible's edition is somebody else's: another product, however long it is. -> (verdict, narrators, reason) or None"""
+    if not RE_DRAMA3389.match(e['intro']) or x['fixed'] in OWNER or x.get('same'): return None
+    aud = x['aud'] or {}
+    if any(same_house3340('Graphic Audio', h) for h in (x['pub'], *x['houses']) if h) or len([n for n in aud.get('narrators_raw') or [] if isinstance(n, str)]) >= CAST: return None
+    if x['asin']:  # the ASIN goes only when Audible says that another house made its edition
+        h = edition_house3389(x)
+        if x.get('no_house'): return 'wait', [], 'Audible is asked in a later run'
+        if not h: return 'review', [n for n in e['heard'] if n][:1], "a drama of Graphic Audio, the house of Audible's edition is not known"
+        if same_house3340('Graphic Audio', h): return None
+    names = [n for n in SN.unmarked(A, [e['intro'][:400]])[:1] if known3385(A, n, x['pool'])]; x['drama'] = True
+    if not names: return 'review', [n for n in e['heard'] if n][:1], 'a drama of Graphic Audio, its narrator is not known'
+    return 'other', names, '' if x['asin'] else 'keep'
+
+
+DRAMAS3389 = 'drama_here3389.json'
+
+
+def dramas3389(A, books, T):
+    """The dramas of Graphic Audio in a library of readings, as review.json tells them to the chain (kind 'drama', fix 'look': a question, no order): it moves them and gets the reading. Anew in every run: a moved or replaced book is off the list by itself."""
+    if A.DRY_RUN: return
+    p = os.path.join(A.SCRIPT_DIR, DRAMAS3389); old = A.rw_json(p, track=False); old = old if isinstance(old, dict) else {}; now = {}
+    for l_, it, m in books:
+        e, k, d = T.get(it['id']), f"{l_}_{it['id']}", (it.get('media') or {}).get('duration')
+        if not e or it.get('path') != e.get('path') or not isinstance(d, (int, float)) or not isinstance(e.get('duration'), (int, float)) or abs(d - e['duration']) > SAME_S or not RE_DRAMA3389.match(str(e.get('intro') or '')): continue
+        now[k] = {'ts': (old.get(k) or {}).get('ts') or int(time.time()), 'title': m.get('title'), 'authors': [a.strip() for a in str(m.get('authorName') or '').split(',') if a.strip()], 'reason': f"a drama of Graphic Audio in a library of readings: the recording opens with '{e['intro'][:60].strip()}'"}
+    if now != old:
+        with A.IO_LOCK: A.rw_json(p, now)
+
+
+def own_maker3385(e, houses):
+    """The recording names the house of Audible's edition as its maker ('Clipper Audio presents', the edition is Clipper's)."""
+    text = e['intro'] + ' . ' + e['credits']; last = lambda s: re.split(r'(?<=[A-Za-z]{3})\.\s+', s.strip())[-1]
+    made = [last(m[1]) for m in [*RE_PRESENTS.finditer(text), *RE_OPENS3340.finditer(e['intro'][:120])]] + [m[1].strip() for m in RE_MAKER3340.finditer(text)]
+    return any(same_house3340(n, h) for n in made for h in houses if h)
+
+
+SAMPLE3385 = 60  # s
+
+
+def same3385(A, e, k, it, aud, asin):
+    """F3385: why the product of the ASIN is proven to be this very recording, whoever is named in it ('' = it is not): the importer's verdict for this file ('edition', by its chapters or Audible's sample), or the recording says it is Audible's and is as long to the minute. A length alone, 'other_version' or a mere 'runtime' prove nothing."""
+    import graphic_audio as GA
+    asin, d = str(asin or '').strip().upper(), float((it.get('media') or {}).get('duration') or 0); v = GA.verdict3374(A, {'id': it['id'], 'min': d / 60}) if asin and d else {}
+    basis = v.get('basis') if isinstance(v.get('basis'), list) else []
+    if v.get('kind') == 'edition' and str(v.get('asin') or '').upper() == asin and {'chapters', 'sample'} & {str(b) for b in basis}: return 'the importer has proved this very product'
+    rt = (aud or {}).get('runtime_sec') if str((aud or {}).get('asin') or '').upper() == asin else None
+    return 'the recording is Audible\'s and as long as this product' if rt and abs(d - rt) <= SAMPLE3385 and re.search(r'(?i)\baudible\b', ends3349(e)) else ''
 
 
 def too_far(rt, dur): return bool(rt) and abs(dur - rt) > max(OTHER_S, OTHER_SHARE * rt)
@@ -248,8 +329,19 @@ def clash(A, e, authors, aud, dur, houses):
 
 
 def judge(A, e, x):
+    """_judge, and in ONE place for every way that takes an ASIN away or puts another one there (F3385): is the product proven to be this recording all the same?"""
+    v, ns, why = _judge(A, e, x)
+    if not x['asin'] or v not in ('other', 'asin') or why == 'keep': return v, ns, why
+    if x.get('same'): return ('same' if v == 'asin' else 'unsure'), ns, x['same']  # Audible's present credit stands
+    if not why.startswith('edition:') and not x.get('better') and own_maker3385(e, [x['pub'], *x['houses']]):  # a reader under another name is as likely as a second recording of this house: nobody but you can say it
+        return 'review', ns or [n for n in e['heard'] if n][:1], f"{x['asin']} is read by {', '.join((x['aud'] or {}).get('narrators_raw') or ['somebody else'])}, but its own house made this recording"
+    return v, ns, why
+
+
+def _judge(A, e, x):
     """x: {'t', 'authors', 'series', 'shown', 'asin', 'aud' (Audible's stored record of this ASIN), 'dur', 'pub', 'book' (keys for pick()), 'pool', 'mates', 'others', 'fixed' (why the values are not ours to change),
     'ask'(heard name, beside) -> asked now}. -> (verdict, narrators to write, reason)"""
+    if d_ := drama3389(A, e, x): return d_
     shown, authors, aud = x['shown'], x['authors'], x['aud']; people = lambda ns: [n for n in ns or [] if isinstance(n, str) and A.narr_keys([n])]
     e = {**e, 'confirmed': None}  # F1720: only for a book without a narrator, a credit without the title refutes nobody
     g = []; lists = SN.credits(A, e, x['t'], authors, x['series'], x['mates'], x['others'], g); heard = list(dict.fromkeys(h for L in lists or [] for h in L if h))
@@ -263,6 +355,8 @@ def judge(A, e, x):
         return 'main', [g[0], *rest], 'keep'
     if any(None in L for L in lists): return ('same' if nearest(A, authors, shown) == 2 else 'unsure'), [], 'read by the author'  # never replaced: of an old edition it may be the foreword only, and a tape read by the author looks like any other length
     au = people(PE.names(A, aud)) if aud else []; troupe = len(au) >= CAST or any(A.name_key(n) in A.NARR_PLACEHOLDERS for n in (aud or {}).get('narrators_raw') or []); right = nearest(A, heard, shown); cast = x['cast'] or len(shown) >= CAST or len(people(shown)) != len(shown)
+    if len(heard) == 1 and not cast and not x['fixed'] and not x.get('same') and namesake3385(A, heard, shown) and frozenset((A.name_key(heard[0]), A.name_key(shown[0]))) not in (x.get('alias') or ()) and not in_text(A, e, shown[0]) and known3385(A, heard[0], x['pool']) and nearest(A, heard, authors) != 2:
+        return 'review', heard, 'the same first name, but another surname that belongs to a known reader'  # the likeness of the whole names is the first name's: nothing is written, but it is said
     if right == 2 and (not au or cast or nearest(A, heard, au)): return 'same', [], ''
     if right == 1: return 'unsure', [], 'a similar name'
     if cast: return 'unsure', [], 'a cast'
@@ -277,20 +371,29 @@ def judge(A, e, x):
     if open_: return 'wait', [], 'Audible is asked in a later run'
     if not names and not right and len(heard) == 1 and (A.name_key(authors[0]), A.name_key(heard[0])) in (x.get('twins') or ()) and not strict and not x['fixed'] and x['asin'] and au and not troupe and not nearest(A, heard, au) and too_far(aud.get('runtime_sec'), x['dur']): return 'other', heard, 'length'  # F3349
     twice = right != 2 and x['fixed'] not in OWNER and SN.twice2788(A, e, x['t'], authors, x['series'], x['others']) == heard  # F2788: opening and closing name the same reader
+    writer = ''  # F3385: Audible's spelling, from other books of this very author
+    if not names and not right and not strict and not x['fixed'] and not x.get('same') and x['asin'] and aud and abs(x['dur'] - (aud.get('runtime_sec') or 0)) > SAME_MIN and all(len(L) == 1 and L[0] for L in lists) and x.get('by_author') \
+            and all(len(SN.parts(A, h)) > 1 for h in heard) and not {SN.parts(A, h)[0] for h in heard} & {p[0] for n in shown if (p := SN.parts(A, n))}:  # one word is no name; 'Sam Chuchavis' beside 'Sam Tsoutsouvas' ('Confessor') is the book's own reader, badly heard
+        if (r_ := x['by_author'](heard, len(said) == 2)) is None: return 'wait', [], 'Audible is asked in a later run'
+        if r_ and not nearest(A, [r_], authors) and not nearest(A, [r_], shown): names, writer = [r_], r_
+        elif len(heard) == 1 and x.get('edition') and len({A.name_key(h) for h in e['heard'] if isinstance(h, str)}) > 1:  # F3389 ('Danse Macabre': 'William Defriese' at the start, 'William Dufres' at the end where the title is misheard): Audible's edition of this very title and author, of the house the recording names, as long as the file, read by whom one of the hearings sounds like
+            if (ed := x['edition'](heard[0])) is None: return 'wait', [], 'Audible is asked in a later run'
+            if ed and ed['w'] != x['asin'] and any(isinstance(h, str) and SN.same_reader(A, h, ed['n']) for h in e['heard']) and not nearest(A, [ed['n']], shown) and nearest(A, [ed['n']], authors) != 2: x['better'] = True; return 'other', [ed['n']], f"edition:{ed['w']}" if ed.get('m') and abs(ed['m'] * 60 - x['dur']) < abs((aud.get('runtime_sec') or 0) - x['dur']) else ''
     if not names and right != 2 and not strict and x['fixed'] not in OWNER and ((i_ := SN.i_am2787(A, e, x['t'], authors, x['series'], x['others'])) and heard == [i_[0]] or twice and (i_ := heard)):  # F2787: he says himself who reads this book, only the spelling is open
         ed = x['edition'](i_[0]) if x.get('edition') else {}
         if ed is None: return 'wait', [], 'Audible is asked in a later run'
-        if ed and not nearest(A, [ed['n']], shown) and nearest(A, [ed['n']], authors) != 2 and ed['w'] != x['asin'] and not x['fixed']: return 'other', [ed['n']], '' if x['asin'] else 'keep'  # Audible's edition of the house the recording names, as long as the file: the shown reader's is another one, whatever its length
+        if ed and not nearest(A, [ed['n']], shown) and nearest(A, [ed['n']], authors) != 2 and ed['w'] != x['asin'] and not x['fixed']: x['better'] = True; return 'other', [ed['n']], '' if x['asin'] else 'keep'  # Audible's edition of the house the recording names, as long as the file: the shown reader's is another one, whatever its length
         return 'review', heard, 'nobody knows this name: its spelling is not proven'
     if not names: return ('same' if right == 2 else 'review' if not strict and not x['fixed'] and aud and all(len(p) > 1 for h in heard for p in SN.parts(A, h)[-1:]) and other_house(A, e, authors, [x['pub'], *x['houses']], released(aud)) else 'unsure'), heard, 'nobody knows this name: its spelling is not proven'
-    if right != 2 and nearest(A, names, shown) or nearest(A, names, authors) == 2: return 'unsure', [], 'a similar name'
     # the name itself: a reader of this series / author, or known to the letter (at Audible or on two books here) and nobody else sounds like that
     def near(n): r = x['pool'].get(A.name_key(n)); return bool(r and (r['s'] & x['book']['s'] or r['a'] & x['book']['a']))
     def letter(n):
         k = A.name_key(n); r = x['pool'].get(k); said_ = [p[0] for p in (SN.ASKED.get(k) or {}).get('p') or ()]
         return k in {A.name_key(h) for h in heard} and (bool(r and (r['aud'] or sum(r['n'].values()) >= 2)) or k in map(A.name_key, said_)) \
             and not any(A.name_key(o) != k and rival(A, n, o) for o in [*said_, *(next(iter(r_['n'])) for r_ in x['pool'].values())])
-    sure = all(near(n) or letter(n) for n in names); wide = all(map(near, names)) or len(said) == 2
+    if right != 2 and nearest(A, names, shown) or nearest(A, names, authors) == 2:
+        return 'unsure', [], 'a similar name'
+    sure = bool(writer) or all(near(n) or letter(n) for n in names); wide = bool(writer) or all(map(near, names)) or len(said) == 2
     if right == 2:  # only the ASIN is in question
         return ('asin' if sure else 'same'), [], ''
     if x['fixed']: return 'unsure', names, x['fixed']  # Audible's sample is in the file: one reader under two names, or Audible's record is wrong - nobody could decide it on the list
@@ -302,12 +405,28 @@ def judge(A, e, x):
             same = aud.get('runtime_sec') and abs(aud['runtime_sec'] - x['dur']) <= 0.02 * aud['runtime_sec']
             return ('other', au if same else names, 'keep') if len(hit) == len(names) else ('unsure', names, 'Audible names another list')
         if troupe or nearest(A, names, au): return 'unsure', names, "Audible's edition names a cast or a similar name"
+        if x.get('same'): return 'unsure', names, x['same']  # judge() would say so, too, but here Audible is not asked for nothing
         if not (why := clash(A, e, authors, aud, x['dur'], [x['pub'], *x['houses']])): return 'other', names, ''
+        x['twice'] = len(said) == 2
         if (o_ := other_reader3340(A, e, x, names, au)) == 'wait': return 'wait', [], 'Audible is asked in a later run'
+        if o_ == '' and len(said) != 2 and not other_maker3340(A, e, authors, [x['pub'], *x['houses']]):  # up to 3 % apart the length says little (371 of 4,951 books with the RIGHT reader are more than two minutes off): one hearing alone is not enough
+            return 'review', names, f"Audible's edition {x['asin']} is read by {', '.join(au)}, and {why}; the name was heard only once"
         if o_ is not None: return 'other', names, o_
         return 'review' if twice else 'unsure', names, f"Audible's edition {x['asin']} is read by {', '.join(au)}, and {why}"
     if all(any(one(A, n, a) for a in authors) for n in shown): return 'other', names, 'keep'  # the author from a file tag
     return ('other', names, 'keep') if wide else ('review', names, f"the book has no ASIN, {', '.join(shown)} is not disproved otherwise")
+
+
+def namesake3385(A, names, shown):
+    """F3385: 'Michael Page' was heard, 'Michael Kramer' is shown: one name against one, the first names to the letter, the surnames neither written nor sounding alike."""
+    if len(names) != 1 or len(shown) != 1: return False
+    a, b = (SN.parts(A, SN.RE_JR.sub('', n)) for n in (names[0], shown[0]))
+    return len(a) > 1 and len(b) > 1 and a[0] == b[0] and min(len(a[0]), len(a[-1]), len(b[-1])) > 1 and SN.ratio(a[-1], b[-1]) < 0.6 and SN.sound(A, a[-1]) != SN.sound(A, b[-1])
+
+
+def known3385(A, name, pool):
+    """This very name is a reader's: the narrator of Audible's product of one book here, or of two books, or Audible has it."""
+    k = A.name_key(name); r = pool.get(k); return bool(r and (r['aud'] or sum(r['n'].values()) >= 2)) or k in {A.name_key(p[0]) for p in (SN.ASKED.get(k) or {}).get('p') or ()}
 
 
 def mark(A, e, m, asin, shown):
@@ -366,9 +485,56 @@ def of_edition3340(A, MF, Q, k, it, m, tags, aud, e=None, other=False):
         v, j = m.get(f), A.journal_last(k, f) or {}
         if not v or MF.held_(A, Q, k, it, f, tags) or yours(A, j) or A.listing_value(f, '') in A._UNDONE_VAL.get((k, f), ()): continue
         if f == 'publisher' and e and low(v) in {low(n) for _, n in closing3349(ends3349(e))}: continue  # the recording's own copyright names this house ('White Wolf': 'Clipper Audio presents', copyrighted by W. F. Howes, its owner)
+        if f == 'isbn' and str(j.get('source') or '') in ('isbn_fill_print', 'isbn_fix') and str(j.get('new') or '') == str(v): continue  # F3389: the number of the printed book, from its own list: it names no recording, the next run would put it back
         if f == 'isbn' or low(v) in houses or str(j.get('source') or '') == 'audible_meta' or e and (other_maker3340(A, e, [a.get('name') if isinstance(a, dict) else a for a in m.get('authors') or []], [v]) or (made := closing3349(ends3349(e))) and low(v) not in {low(n) for _, n in made}): up[f] = ''
-    if up.get('publisher') == '' and e and (v := house3350(e)) and low(v) != low(m['publisher']): up['publisher'] = v  # F3350: the house the recording names itself, in the same step
+    if m.get('description') and not MF.held_(A, Q, k, it, 'description', tags) and not yours(A, A.journal_last(k, 'description')) and (t := without3385(m['description'], names_of(m))) != m['description']: up['description'] = t
+    if 'publisher' not in up and m.get('publisher') and e and (named3389(e, [m['publisher']]) or RE_DRAMA3389.match(str(e.get('intro') or '')) and not same_house3340('GraphicAudio', m['publisher'])) and not MF.held_(A, Q, k, it, 'publisher', tags) and not yours(A, A.journal_last(k, 'publisher')) and A.listing_value('publisher', '') not in A._UNDONE_VAL.get((k, 'publisher'), ()): up['publisher'] = ''  # F3389
+    if up.get('publisher') == '' and e and (v := house3350(e) or named3389(e, [m['publisher']]) or ('GraphicAudio' if RE_DRAMA3389.match(str(e.get('intro') or '')) else '')) and low(v) != low(m['publisher']): up['publisher'] = v  # F3350: the house the recording names itself, in the same step
     return up
+
+
+def length_before3390(A, key, iid, dur):
+    """F3390 ('The Three-Body Problem': Daniel York Loh's 878 minutes replaced in the same folder by Luke Daniels' 806): the length of the file at our last check. Most books have no 'file_min' yet; then the store of the
+    years and the transcript know it: the one that differs from the file there now. -> minutes or None"""
+    if (n := (A.SOURCE_STATE.get(key) or {}).get('file_min')) is not None or not dur: return n
+    import audio_year as AY
+    old = [d / 60 for d in ((AY.store(A.SCRIPT_DIR).get(key) or {}).get('d'), (SN.read(A).get(iid) or {}).get('duration')) if isinstance(d, (int, float)) and d > 0]
+    return next((round(d) for d in old if abs(d - dur / 60) > 2), None)
+
+
+def edition_left3390(A, key, it, m, tags, old, new, dur):
+    """F3390: the file was replaced by another recording and the book has that recording's ASIN now (asin_search): publisher and ISBN of the edition that goes leave with it, in the same step ('The Three-Body Problem' kept
+    9781035909575 of Head of Zeus). Only when it is certain: no shared reader, the old product is more than 10 minutes off this file, the new one within 2. -> updates"""
+    n = lambda a: {q for x in PE.names(A, a or {}) if (q := A.name_key(x)) and q not in A.NARR_PLACEHOLDERS}; o, w = (old or {}).get('runtime_sec'), (new or {}).get('runtime_sec')
+    if not (dur and o and w and n(old) and n(new)) or n(old) & n(new) or abs(dur - o) <= 600 or abs(dur - w) > 120 or not A._related846((old or {}).get('title_raw') or '', (new or {}).get('title_raw') or ''): return {}
+    import main_fields as MF, abs_series as Q
+    up = of_edition3340(A, MF, Q, key, it, m, tags, with_house3385(A, old, old.get('asin'), m)); up.pop('description', None)  # the text is Audible's own in this step
+    shown, ns = {q for x in m.get('narrators') or [] if isinstance(x, str) and (q := A.name_key(x))}, [x for x in PE.names(A, new) if A.name_key(x) not in A.NARR_PLACEHOLDERS]  # without the role ('Robert J. Sawyer - introduction')
+    e = SN.read(A).get(it.get('id')) or {}; heard = {A.name_key(x) for x in e.get('heard') or [] if isinstance(x, str)} if e.get('duration') and abs(e['duration'] - dur) <= SAME_S else set()
+    if shown and shown <= n(old) and all(SN.valid_name(A, x) for x in ns) and not (heard and not heard & n(new)) and not MF.held_(A, Q, key, it, 'narrators', tags) and not yours(A, A.journal_last(key, 'narrators')) \
+            and A.listing_value('narrators', ns) not in A._UNDONE_VAL.get((key, 'narrators'), ()): up['narrators'] = ns  # the folder and the book name the reader of the file that is gone; the transcript of this very file, when there is one, must not name somebody else
+    return up
+
+
+def with_house3385(A, aud, asin, m):
+    """F3385: whose is the edition that goes? The stored Audible answer of an old book often lacks the publisher ('Head of Zeus' would have stayed): Audible is asked once more for this product. No answer changes nothing."""
+    if not aud or not m.get('publisher') or (aud.get('meta_raw') or {}).get('publisher') or aud.get('publisher') or not A.USE_AUDIBLE_API: return aud
+    try: p = A.get_audible_api(asin, aud.get('domain') or 'www.audible.com')
+    except Exception as x_: logging.info(f"   🎙️ {asin}: its publisher is not known ({type(x_).__name__})"); return aud
+    h = isinstance(p, dict) and (p.get('meta_raw') or {}).get('publisher')
+    return {**aud, 'meta_raw': {**(aud.get('meta_raw') or {}), 'publisher': h}} if h else aud
+
+
+def without3385(text, readers):
+    """F3385 ('Bloomsbury presents The Three-Body Problem by Cixin Liu, read by Daniel York Loh.'): a line of its own that names the reader of the edition that goes, and nothing else, leaves the text. A sentence inside the story's text stays, and so does a line with a finished sentence before the credit; a text of which nothing real would be left stays whole."""
+    out = text; more = lambda s: re.search(r'[.!?…]["”»’)]*\s', re.sub(r'\b[A-Z]\.', '', s))
+    for n in readers:
+        out = re.sub(rf"(?i)(^|<p>|(?:<br\s*/?>\s*)+)([^<>\n]{{0,160}})\b(?:read|narrated|performed|gelesen|gesprochen)\s+(?:by|von)\s+{re.escape(n)}\s*[.!]?\s*(?=$|</p>|<br)", lambda m: m[0] if more(m[2]) else m[1], out, count=1)
+    out = re.sub(r'^(?:<p>\s*</p>\s*|<br\s*/?>\s*)+', '', out) if out != text else text
+    return out if len(re.findall(r'\w+', re.sub(r'<[^>]+>|&\w+;', ' ', _story3385(out)))) >= 3 else text
+
+
+def _story3385(t): return re.split(r'─{3,}', t or '')[0]  # without the rating block
 
 
 def drop_override3348(A):
@@ -476,6 +642,46 @@ def drop_orders(A, k, asin):
         if n: A.rw_json(A.REVIEW_FILE, q)
 
 
+TAKEN3385, TAKEN_DAYS3385 = 'asin_taken3385.json', 14
+
+
+def taken3385(A, k, it, asin, names, was, aud):
+    """An ASIN went because another reader was heard: its line in the log says all this, and here comes one in review.json for the chain (fix 'look': a question, never an order), so that a wrong case is seen. Kept for two weeks. Never a download order: it would bring the edition of the reader who is NOT heard over a good file."""
+    import graphic_audio as GA
+    v = GA.verdict3374(A, {'id': it.get('id'), 'min': float((it.get('media') or {}).get('duration') or 0) / 60}); m = (it.get('media') or {}).get('metadata') or {}; mins = lambda s: round(float(s or 0) / 60); f, r = mins((it.get('media') or {}).get('duration')), mins((aud or {}).get('runtime_sec')); now = time.time()
+    why = f"ASIN {asin} taken off: heard {', '.join(names)}, so far {', '.join(was)}, this file {f} min, Audible's edition {r} min" + (f" ({', '.join((aud or {}).get('narrators_raw') or [])})" if (aud or {}).get('narrators_raw') else '')
+    if v.get('kind') == 'edition' and str(v.get('asin') or '').upper() == asin: why += '; the importer had proved this product by its length only'
+    if A.DRY_RUN: return
+    with A.IO_LOCK:
+        p = os.path.join(A.SCRIPT_DIR, TAKEN3385); d = A.rw_json(p, track=False); d = d if isinstance(d, dict) else {}
+        d = {a: b for a, b in d.items() if isinstance(b, dict) and now - (b.get('ts') or 0) < TAKEN_DAYS3385 * 86400}
+        d[k] = {'ts': int(now), 'title': m.get('title'), 'authors': [a.get('name') if isinstance(a, dict) else a for a in m.get('authors') or []], 'narrators': list(names), 'asin': asin, 'reason': why}; A.rw_json(p, d)
+
+
+def back3385(A, books):
+    """The book has that ASIN again (proven_editions, or you): nothing to look at any more."""
+    p = os.path.join(A.SCRIPT_DIR, TAKEN3385); d = A.rw_json(p, track=False)
+    if A.DRY_RUN or not isinstance(d, dict) or not d: return
+    has = {f"{l_}_{it['id']}": str(((it.get('media') or {}).get('metadata') or {}).get('asin') or '').strip().upper() for l_, it, _ in books}
+    left = {k: v for k, v in d.items() if not (isinstance(v, dict) and v.get('asin') and has.get(k) == str(v['asin']).upper())}
+    if len(left) != len(d):
+        with A.IO_LOCK: A.rw_json(p, left)
+
+
+def told3389(A):
+    """The dramas for review.json: {key: entry}"""
+    d = A.rw_json(os.path.join(A.SCRIPT_DIR, DRAMAS3389), track=False); at = lambda t: time.strftime('%Y-%m-%d %H:%M', time.localtime(t))
+    return {k: {'item_id': k.split('_', 1)[-1], 'title': v.get('title'), 'authors': v.get('authors') or [], 'narrators': [], 'asin': None, 'kind': 'drama', 'reason': v.get('reason'), 'fix': 'look', 'since': at(v['ts']), 'updated': at(v['ts']),
+                'review': [{'kind': 'drama', 'reason': v.get('reason'), 'candidate': 'graphic_audio'}]} for k, v in (d if isinstance(d, dict) else {}).items() if isinstance(v, dict) and isinstance(v.get('ts'), (int, float))}
+
+
+def told3385(A, now=None):
+    """What review.json tells the chain about them: {key: entry}"""
+    d = A.rw_json(os.path.join(A.SCRIPT_DIR, TAKEN3385), track=False); now = now or time.time(); at = lambda t: time.strftime('%Y-%m-%d %H:%M', time.localtime(t))
+    return {k: {'item_id': k.split('_', 1)[-1], 'title': v.get('title'), 'authors': v.get('authors') or [], 'narrators': v.get('narrators') or [], 'asin': None, 'kind': 'asin_taken', 'reason': v.get('reason'), 'fix': 'look', 'since': at(v['ts']), 'updated': at(v['ts']),
+                'review': [{'kind': 'asin_taken', 'reason': v.get('reason'), 'candidate': v.get('asin')}]} for k, v in (d if isinstance(d, dict) else {}).items() if isinstance(v, dict) and isinstance(v.get('ts'), (int, float)) and now - v['ts'] < TAKEN_DAYS3385 * 86400}
+
+
 def open_entries(A): q = A.rw_json(A.REVIEW_FILE) or []; return {x.get('key') for x in q if isinstance(x, dict) and x.get('kind') == KIND and x.get('status', 'open') == 'open'} if isinstance(q, list) else set()
 
 
@@ -506,7 +712,7 @@ def run(A, only=()):
         if (seen.get(k) or [''])[0] == mk or not free and any(k in d_ and d_[k][0] == mk and 0 <= start - d_[k][1] < WINDOW for d_ in (stop, later)): continue
         fresh.append((l_, it, m, e, k, shown, asin, mk))
     A.journal_last('', 'title'); drop_override3348(A); MAKERS3340.clear(); MAKERS3340.update(makers3340(A, books)); rest_ = leftover3346(A, MF, Q, E, books, T, ids) + fill3350(A, MF, Q, E, books, T, ids)
-    if not fresh: return rest_
+    if not fresh: dramas3389(A, books, T); return rest_
     fresh.sort(key=lambda x: (seen.get(x[4]) or ['', ''])[1] not in ('unsure', 'review'))  # F3353 ('King Rat': 3 questions a run, asked in the order of the listing): books an older rule could not decide come first, only their verdict can change by a new one
     ser = lambda l_, m: [n for n, _ in A.split_series_name(m.get('seriesName') or '', E.lib_series_names732(l_)) if n]
     pool = SN.known(A, E, [(f"{l_}_{it['id']}", m, ser(l_, m)) for l_, it, m in books]); titles, plan, count, waits, asks = {}, [], {}, 0, False
@@ -534,15 +740,38 @@ def run(A, only=()):
             def edition(h):  # F2787, kept with the other answers
                 nonlocal asks
                 q = f"{A.name_key(h)}@{A.name_key(str(m.get('title')))}@{A.name_key(authors[0])}"
+                if q not in SN.ASKED or not SN.ASKED[q]['p'] and not SN.ASKED[q].get('uk'):  # F3389: a 'no' of the American shop alone is asked once more
+                    if SN.ASKS[0] >= SN.MAX_ASK or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return None
+                    SN.ASKS[0] += 1; r = SN.edition2787(A, h, m.get('title'), authors, series, e['intro'] + ' . ' + e['credits'], float(it['media']['duration']) / 60, [x_ for x_ in e['heard'] if isinstance(x_, str)])
+                    if r is None: SN.ASKS[0] = SN.MAX_ASK; return None
+                    SN.ASKED[q] = {'q': h, 'p': [[r['n'], [r['w']]]] if r else [], 'uk': 1, **({'m': r['m']} if r and r.get('m') else {})}; asks = True
+                p = SN.ASKED[q]['p']; return {'n': p[0][0], 'w': p[0][1][0], 'm': SN.ASKED[q].get('m')} if p else {}
+            def by_author(hs, twice):  # F3385, kept with the other answers
+                nonlocal asks
+                q = f"{'+'.join(sorted(A.name_key(h) for h in hs))}@@{A.name_key(authors[0])}" + ('' if twice else '@once')
                 if q not in SN.ASKED:
                     if SN.ASKS[0] >= SN.MAX_ASK or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return None
-                    SN.ASKS[0] += 1; r = SN.edition2787(A, h, m.get('title'), authors, series, e['intro'] + ' . ' + e['credits'], float(it['media']['duration']) / 60)
+                    SN.ASKS[0] += 1; r = SN.by_author3385(A, hs, authors, twice)
                     if r is None: SN.ASKS[0] = SN.MAX_ASK; return None
-                    SN.ASKED[q] = {'q': h, 'p': [[r['n'], [r['w']]]] if r else [], **({'m': r['m']} if r and r.get('m') else {})}; asks = True
-                p = SN.ASKED[q]['p']; return {'n': p[0][0], 'w': p[0][1][0], 'm': SN.ASKED[q].get('m')} if p else {}
+                    SN.ASKED[q] = r; asks = True
+                p = SN.ASKED[q]['p']; return p[0][0] if p else ''
+            def house():  # F3389, kept with the other answers -> the publisher of the book's own ASIN, '' = none named, None = no answer
+                nonlocal asks
+                q = f"{asin}@house"
+                if q not in SN.ASKED:
+                    if SN.ASKS[0] >= SN.MAX_ASK or not A.USE_AUDIBLE_API or 'audible' in A.SOURCE_DOWN: return None
+                    SN.ASKS[0] += 1; found = ''
+                    for d_ in dict.fromkeys(((aud or {}).get('domain') or 'www.audible.com', 'www.audible.com', 'www.audible.co.uk')):
+                        try: r = A.get_audible_api(asin, d_)
+                        except Exception as x_: logging.info(f"   🎙️ {asin}: its publisher is not known ({type(x_).__name__})"); r = None
+                        if r is None: SN.ASKS[0] = SN.MAX_ASK; return None
+                        if isinstance(r, dict): found = house_name3389((r.get('meta_raw') or {}).get('publisher')); break  # else 'missing' in this shop
+                    SN.ASKED[q] = {'q': asin, 'p': [[found, [asin]]] if found else []}; asks = True
+                p = SN.ASKED[q]['p']; return p[0][0] if p else ''
             lang = [A.map_language(str(v)) for v in (e.get('language'), m.get('language')) if v]
             x = {'t': m.get('title'), 'authors': authors, 'series': series, 'shown': shown, 'asin': asin, 'aud': aud, 'dur': float(it['media']['duration']), 'pub': m.get('publisher'), 'pool': pool, 'mates': {n for n, r in pool.items() if r['s'] & here},
                  'others': titles.get(A.name_key(authors[0])) if authors else (), 'book': {'s': here, 'a': {A.name_key(a) for a in authors}, 'p': {E.fold(m.get('publisher'))} - {''}}, 'cast': any(A.name_key(n) in A.NARR_PLACEHOLDERS for n in shown),
+                 'by_author': by_author, 'house': house, 'same': same3385(A, e, k, it, aud, asin),
                  'houses': [p.get('name') if isinstance(p, dict) else p for p in [((aud or {}).get('meta_raw') or {}).get('publisher')]], 'fixed': fixed(A, MF, Q, k, it, m, asin), 'ask': ask, 'edition': edition, 'alias': alias_, 'twins': twins_, 'chapters': chapters3340(A, k)}
             if not authors or len(set(lang)) > 1 or isinstance(e.get('title'), str) and e['title'] and not A._related846(e['title'], m.get('title')): v, ns, why = 'unsure', [], 'the transcript of another book'
             else: v, ns, why = judge(A, e, x)
@@ -550,6 +779,7 @@ def run(A, only=()):
             if v in ('review', 'unsure') and why.startswith('nobody knows') and (left := [h for h in ns if (a := SN.ASKED.get(A.name_key(h))) and not a['p'] and not a.get('uk')]):
                 if ask(left[0], [h for h in ns if h != left[0]]): v, ns, why = judge(A, e, x)
                 elif not (SN.ASKED[A.name_key(left[0])].get('uk') or A.map_language(str(e.get('language') or m.get('language') or '')) == 'German') and A.USE_AUDIBLE_API: v = 'wait'
+            if x.get('no_house'): v = 'wait'  # F3389: whose edition it is was not answered: judged anew, not kept as decided
             if v == 'other' and {A.name_key(n) for n in ns} == {A.name_key(n) for n in shown}: v = 'same'
             if v in ('other', 'main', 'asin') and (ns and A.listing_value('narrators', ns) in A._UNDONE_VAL.get((k, 'narrators'), ()) or why != 'keep' and A.listing_value('asin', '') in A._UNDONE_VAL.get((k, 'asin'), ())): v = 'unsure'  # you undid it
         except Exception as x_: logging.warning(f"   🎙️ '{m.get('title')}': narrator not compared with the recording ({type(x_).__name__}: {x_})"); continue
@@ -572,6 +802,7 @@ def run(A, only=()):
             stop.update({p[3]: [p[6], start] for p in halt}); gone = {p[3] for p in halt}; plan = [p for p in plan if p[3] not in gone]; bad = [p for p in bad if p[3] not in gone]
         room = max(0, MAX_DAY - wrong(late))
         if len(bad) > room: rest = {p[3]: [p[6], start] for p in bad[room:]}; later.update(rest); plan = [p for p in plan if p[3] not in rest]; full += len(rest)
+    back3385(A, books); dramas3389(A, books, T)
     listed = open_entries(A) if any(p[7] == 'review' for p in plan) else set()
     done, raised = 0, {}
     for it, m, e, k, shown, asin, mk, v, ns, why, aud in plan:
@@ -584,18 +815,18 @@ def run(A, only=()):
             if em.get('title') != t or f_.get('path', it['path']) != e['path'] or abs(now - e['duration']) > SAME_S or {A.name_key(n) for n in em.get('narrators') or []} != {A.name_key(n) for n in ', '.join(shown).split(', ')} \
                     or low(em.get('asin')) != asin or MF.held_(A, Q, k, it, 'narrators', f_['media'].get('tags')) or MF.held_(A, Q, k, it, 'asin', f_['media'].get('tags')): continue
             up = {**({'narrators': ns} if ns else {}), **({'asin': why[8:] if why.startswith('edition:') else ''} if asin and why != 'keep' else {})}; wr = {}; was = SN.SET.get(k)
-            if 'asin' in up: up.update(of_edition3340(A, MF, Q, k, it, em, f_['media'].get('tags'), aud, e, why.startswith('edition:')))
+            if 'asin' in up: up.update(of_edition3340(A, MF, Q, k, it, em, f_['media'].get('tags'), with_house3385(A, aud, asin, em), e, why.startswith('edition:')))
             SN.GONE.discard(k)
             if not A.abs_update(it['id'], k, t, up, em, SOURCE, written=wr) or not wr: continue
             done += 1; seen[k] = [mk, v, start]; stop.pop(k, None); names = wr.get('narrators') or list(em.get('narrators') or [])
             logging.info(f"   🎙️ '{t}': " + (f"narrator {', '.join(shown)} -> {', '.join(names)} (named in the recording)" if 'narrators' in wr else f"narrator {', '.join(shown)} confirmed by the recording")
-                         + (f"; ASIN {asin} removed: its edition is read by {', '.join((aud or {}).get('narrators_raw') or [])}" if 'asin' in wr else '') + (' (DRY_RUN, not saved)' if A.DRY_RUN else ''))
+                         + (f"; ASIN {asin} removed: its edition is read by {', '.join((aud or {}).get('narrators_raw') or [])} and has {round(((aud or {}).get('runtime_sec') or 0) / 60)} min, this file {round(now / 60)}" if 'asin' in wr else '') + (' (DRY_RUN, not saved)' if A.DRY_RUN else ''))
             if A.DRY_RUN: continue
             if v == 'main': SN.SET[k] = {'t': t, 'n': names, 'm': round(now / 60), 'g': ns[0], 'b': shown, 'p': SN.said_print(e)}; SN.save(A); continue  # F1722: Audible's edition stays the book's, its names are no hearsay (no FILLED_NARR), nothing is searched again
             SN.SET[k] = {'t': t, 'n': names, 'm': round(now / 60), 'p': SN.said_print(e), **({'o': shown} if 'narrators' in wr else {'o': was['o']} if was and was.get('o') else {}), **({'x': sorted({asin, *((was or {}).get('x') or ())})} if 'asin' in wr else {})}; A.FILLED_NARR.add(k); SN.save(A)  # at once: a killed run must not leave the new values without their guard
             if 'asin' in wr:
                 with A.IO_LOCK: A.ASIN_OWNERS.get(asin, set()).discard(k)
-                drop_orders(A, k, asin)
+                drop_orders(A, k, asin); up.get('asin') or taken3385(A, k, f_, asin, ns or names, shown, aud)
             r = A.rw_json(A.RECHECK_FILE) or {}; r[k] = datetime.now(timezone.utc).isoformat(timespec='seconds'); A.rw_json(A.RECHECK_FILE, r)  # the next full run looks for this reader's edition and renews the ratings
         except Exception as x_: logging.warning(f"   🎙️ '{t}': narrator from the recording failed ({type(x_).__name__}: {x_})")
     if asks: SN.save(A)

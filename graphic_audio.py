@@ -108,7 +108,7 @@ def label(t):
     """The publisher's title 'Series 3: Title 1 of 2' / 'Vampire Hunter D: Volume 11 - Pale Fallen Angel Parts One and Two' -> {series, no, title, part, of}."""
     t, part, of = bare(t); se = no = None; ed = (RE_EDITION.search(t) or [''])[0]; t = t[:len(t) - len(ed)] or t
     if m := re.fullmatch(r'(.+?):\s*Volume (\d+)(?:\s+-\s+(.+))?', t): se, no, t = m[1], m[2], m[3] or t
-    elif m := re.match(r'(.+?) (\d+(?:\.\d+)?):\s+(.+)$', t): se, no, t = re.sub(r'(?i)(?<=\w)[,:]?\s+(?:volume|vol\.?|issue)$', '', m[1]), m[2], m[3]  # F3363 ('X Volume 1: Big Bad', 'Ghost Volume 1: In the Smoke and Din'): the word in front of the number is not the row's
+    elif m := re.match(r'(.+?) (\d+(?:\.\d+)?):\s+(.+)$', t): se, no, t = RE_VOLUME3363.sub('', m[1]), m[2], m[3]  # F3363 ('X Volume 1: Big Bad', 'Ghost Volume 1: In the Smoke and Din'): the word in front of the number is not the row's
     elif m := re.match(r'([^:]+):\s+(.+)$', t): se, t = m[1], m[2]
     return {'series': se, 'no': no, 'title': t + (ed if ed != t else ''), 'part': part, 'of': of}
 
@@ -896,9 +896,10 @@ def rows_follow(A, E, S, st, libs, idx=(), only=None):
 def row_wins3241(own, others):
     """F3241 ('The Peach Blonde Bomber', Nuclear Bombshell 0: Audible files it under 'Fantasy > Epic', its sisters are all 'Mystery, Science Fiction, Humorous'): three other volumes and more (two parts of one volume count once) have the same genres without exception, this one lacks one of theirs and is of a kind
     (Fantasy, Science Fiction, Horror ...) none of them is: it gets the row's genres. More or fewer sub-genres alone are no contradiction. -> the row's genres or None"""
-    from genre_order import KINDS; from abs_series import genre_key
+    from genre_order import KINDS; from abs_series import genre_key, AUDIENCE_GENRES, KIDS845
+    aud = lambda x: genre_key(x) in AUDIENCE_GENRES | KIDS845; own_, own = [x for x in own if aud(x)], [x for x in own if not aud(x)]; others = [(q, [y for y in x if not aud(y)]) for q, x in others]  # F3383: whom a book is for is no part of the comparison, and each volume keeps its own word on it (behind the row's genres)
     s = {tuple(sorted(map(genre_key, x))) for _, x in others}; mine = {genre_key(x) for x in own}
-    return list(others[0][1]) if len({q for q, _ in others}) >= 3 and len(s) == 1 and (r := set(next(iter(s)))) - mine and (mine - r) & set(KINDS) and r & set(KINDS) else None
+    return [*others[0][1], *own_] if len({q for q, _ in others}) >= 3 and len(s) == 1 and (r := set(next(iter(s)))) - mine and (mine - r) & set(KINDS) and r & set(KINDS) else None
 
 
 def teller3372(g, no):
@@ -1314,14 +1315,14 @@ SHORT3381 = {'stephen': 'steven', 'danny': 'daniel', 'dan': 'daniel', 'dave': 'd
 def reader_forms(st):
     """{spelling: the one to use}, the ONE answer of both rules: F2322 (the ensemble; kept in the state, so it never swings) decides, F2501 only for the forms F2322 does not judge ('Chris Walker', a frequent surname). Whatever F2501 says ends in F2322's form.
     Real state 2026-12-26: 454 names, 65 of them respelled, 3 by F2501 alone, no name that moves again when it is asked twice."""
-    p = persons2322(st); q = {x: y for x, y in near3381(st).items() if p.get(y) != x}; one = {x: y for x, y in one_person(st).items() if p.get(y) != x and q.get(y) != x}  # the stronger rule wins where two say the opposite
+    all_ = persons2322(st); p = {x: y for x, y in all_.items() if x != y}; q = {x: y for x, y in near3381(st).items() if p.get(y) != x}; one = {x: y for x, y in one_person(st).items() if p.get(y) != x and q.get(y) != x}  # F2322 names the winner itself, too: that is no way on; the stronger rule wins where two say the opposite
     def end(x):  # F3381: to the end of the way, so that every book shows the same form
         way = [x]
         while (y := p.get(x) or q.get(x) or one.get(x)):
             if y in way: return max(way[way.index(y):])
             way.append(y); x = y
         return x
-    return {x: end(x) for x in {**one, **q, **p}}
+    return {x: end(x) for x in {**one, **q, **all_}}
 
 
 def spelled(st, ns):
@@ -2000,13 +2001,16 @@ def covers(A):
     return out
 
 
-VALUES2545 = 4  # F2545: raise it when `old_values` finds more
+VALUES2545 = 5  # F2545: raise it when `old_values` finds more, and with every rule that reads a kept answer in another way (F3363 was in 336 without it: four books stayed as they were)
+RE_VOLUME3363 = re.compile(r'(?i)(?<=\w)[,:]?\s+(?:volume|vol\.?|issue)$')
 
 
 def old_values(e):
     """F2545: what F2540, F2541, F2544 decide otherwise than this step wrote it: looked at once, not when the answers are 90 days old."""
     import abs_series as S
     if e.get('kind') != 'ga' or e.get('vals') == VALUES2545 or not e.get('w'): return False
+    if RE_VOLUME3363.search(str(((e.get('hit') or {}).get('label') or {}).get('series') or '')): return True  # version 5: F3363 ('X Volume', 'Ghost Volume' were kept with the answers)
+    if e.get('vals') == 4: return False
     if range3351(e.get('hit') or {}): return True  # version 4: F3351
     if e.get('vals') == 3: return False
     w, l = e['w'], (e.get('hit') or {}).get('label') or {}; g = w.get('genres') or ''; g = g if isinstance(g, str) else ', '.join(map(str, g)); s = str(w.get('series') or '')
@@ -2073,7 +2077,7 @@ def run(A, E, only_new=False, report=None, only=None):
             hit = e['hit']
             if hit['kind'] == 'none' and not (said_ := hit['why'] == NONE2739 and not reading2739(A, b, st) and said2739(b)):
                 n['open'] += 1; said.append(f"{b['title']} ({hit.get('more') or hit['why']})"); FRESH.extend([k] * (k not in st['books'])); st['books'][k] = e
-                if e.get('ch'): chapters(A, i['id'], k, b, it, hit, e, locks, m.get('asin'), now)  # another file came: the times of the old one go
+                if e.get('ch') or __import__('chapter_ends').suspect(it['media'].get('chapters'), it['media'].get('duration')): chapters(A, i['id'], k, b, it, hit, e, locks, m.get('asin'), now)  # another file came: the times of the old one go; F3384
                 v_, done = {}, {}; number2810(st, e, b, hit, v_, {})
                 if (g75_ := no_form3375(b['genres'])) != b['genres']: v_['genres'] = g75_  # F3375: 'Audiobook' is no genre, without a proven production, too (only this word: 'Fiction' stays where nothing is proven)
                 c_ = changes(A, b, m, locks, v_, e['w'], A.MANUAL_FIELDS.get(k) or {})  # F2810: the number needs no source, the title says it
@@ -2234,7 +2238,10 @@ def chapters(A, iid, k, b, it, hit, e, locks, asin, now):
     one = hit['aud'][0] if len(hit.get('aud') or []) == 1 and hit['aud'][0]['asin'] else {}; old = it['media'].get('chapters') or []; dur = float(it['media'].get('duration') or 0); c = e.get('ch') or {}; size = b['size'][:2]
     if not A.MATCH_CHAPTERS or not dur or 'lock_chapters' in locks or 'chapters' in (A.MANUAL_FIELDS.get(k) or {}) or CA.duplicate_audio(it): return ''
     if (asin or one.get('asin')) != one.get('asin'): one = {}
-    j = A.journal_last(k, 'chapters') or {}; ours = A.same_chapters(j.get('new'), old, tol=1.0)
+    if (new_ := A.chapter_ends3384(iid, k, b['title'], it, one.get('asin'), str(one.get('host') or 'api.audible.com').replace('api.', 'www.'))): old = it['media']['chapters'] = new_
+    j = A.journal_last(k, 'chapters') or {}
+    if A.chapter_source1251(k) == 'chapter_ends': j = {}  # F3384: only what lay behind the end went, that is no list of ours
+    ours = A.same_chapters(j.get('new'), old, tol=1.0)
     swapped = c['size'] != size if c.get('size') else abs(float(((j.get('new') or [{}])[-1]).get('end') or dur) - dur) > 2  # (without a state: our list ends where the old file did)
     if j and (j.get('source') != SRC or not swapped and not (ours and c.get('own') == size)): return ''
     stale = bool(j) and ours  # the file was replaced, ABS still has the times of the old one

@@ -41,3 +41,10 @@ def test_the_form_behind_the_kind(g, want):
 def test_literary_fiction_behind_the_form():
     g = ['Classics', 'Literary Fiction', 'Fantasy', 'Epic Fantasy', 'Fairy Tales']; got = GO.tidy(g); assert got == ['Fantasy', 'Classics', 'Epic Fantasy', 'Literary Fiction', 'Fairy Tales'] and GO.tidy(got) == got == S.main_first3174(got)
     v = [['Literary Fiction', 30], ['Fantasy', 3]]; assert GO.tidy(g, (), v)[0] == 'Classics'  # the readers call it literature
+
+
+def test_whom_a_book_is_for_is_no_part_of_the_comparison():
+    """F3383: only 'Young Adult' is missing here - no other kind of book; and a volume's own 'Young Adult' stays behind the row's genres."""
+    Y = 'Young Adult'; f = lambda own, row: G.row_wins3241(own, list(enumerate([row] * 4)))
+    assert f(['Fantasy', 'Horror'], ['Fantasy', Y]) is None and f(['Fantasy', Y], ROW) == [*ROW, Y] and f(['Fantasy'], [*ROW, Y]) == ROW and f([Y], [Y]) is None
+    assert G.level2832(state(['Fantasy', Y]))['L_x'] == [*ROW, Y]

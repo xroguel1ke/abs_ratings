@@ -4341,6 +4341,7 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
             logging.info(f"        ℹ️ Year {updates['publishedYear']} not taken ({source}): {w_}"); updates = {k_: v_ for k_, v_ in updates.items() if k_ != 'publishedYear'}
         if str(updates.get('publishedYear') or '').isdigit() and (b47_ := __import__('author_sources').too_early2447(updates['publishedYear'], [x.get('name') if isinstance(x, dict) else x for x in updates.get('authors') or (old_meta or {}).get('authors') or []])):
             logging.info(f"        ℹ️ Year {updates['publishedYear']} not taken ({source}): the author was born in {b47_}"); updates = {k_: v_ for k_, v_ in updates.items() if k_ != 'publishedYear'}  # F2447
+            if not updates and tags is None and str(source).startswith(('year_', 'book_year')): return False  # F3388: a step that writes only the year: not written, the next source has its turn
         if key and isinstance(updates.get('narrators'), list) and updates['narrators'] and source != SN.SOURCE:  # F2579: who was refused as the reader does not come back from the file's name, the folder or a further step
             old79_ = list((old_meta or {}).get('narrators') or [])
             if (n79_ := __import__('audio_rules').readers2579(sys.modules[__name__], key, iid, updates['narrators'], {**(old_meta or {}), **updates})) != updates['narrators']:
@@ -4707,6 +4708,7 @@ def embed_why_not(key, item, asin=None, again=False):
     except (OSError, ValueError): ov_now_ = OVERRIDES.get(key)
     if (ov_now_ or {}) != (OVERRIDES.get(key) or {}): return ('your book-page change waits for its run', False)
     if EN.past_end(item): return ('the chapters run past the end of the file: chapter check first', False)  # F1140: they would be written into the file
+    if chapter_ends3384(None, key, '', item, asin, ask=False, look=True): return ('chapters at the end of the file or from 0 to 0 are put right first', False)  # F3384
     if fp_old_ and EN.file_print(item) and not EN.same_audio(fp_old_, item): return ('the audio file changed: chapter check first', False)
     return EN.why_not(key, item, EN.load(EN.embedded_file(SCRIPT_DIR)), EN.load(EN.tries_file(SCRIPT_DIR)), queue_, decisions=dec_, journal=CHANGES_FILE,
                      merge_review=mrv_, merge_decisions=mdec_, again=again, waits=EN.load_waits1851(SCRIPT_DIR), data_dir=SCRIPT_DIR)
@@ -5724,6 +5726,34 @@ def abs_set_chapters(iid, key, title, new, old, source):
     CH_WRITTEN1251.add(key)
     return True
 
+def chapter_ends3384(iid, key, title, item, asin=None, domain=None, ask=True, look=False):
+    """F3384: chapters at or behind the end of the file, or from 0 to 0 in front of the first one. -> the new list, or None (nothing to do, or not ours to do).
+    ask: Audible may be asked for its list; look: nothing is written (the embed asks whether something is left to do)."""
+    import chapter_ends as CE, chapter_audio as CA_, embed_new as EN_
+    m = (item or {}).get('media') or {}; chs, dur = m.get('chapters') or [], float(m.get('duration') or 0)
+    if not MATCH_CHAPTERS or not CE.suspect(chs, dur) or key in CH_WRITTEN1251 or EN_.chapters_locked(item) or 'chapters' in (MANUAL_FIELDS.get(key) or {}) or CA_.duplicate_audio(item): return None
+    fp = EN_.file_print(item); old_ = (EN_.load(EN_.chapter_files_path(SCRIPT_DIR)) or {}).get(key)
+    if old_ and fp and not EN_.same_audio(old_, item) and not EN_.embed_only_change(key, old_, fp, EN_.load(EN_.embedded_file(SCRIPT_DIR)) or {}): return None  # another file: the chapter check lays the old list on it first, it needs all of it
+    if EN_.past_end(item) and not any(isinstance(x, dict) and x.get('key') == key and x.get('kind') == 'chapters' and x.get('candidate') == CE.cand1140(fp) and x.get('status', 'open') == 'open'
+                                      for x in rw_json(REVIEW_FILE, track=False) or []): return None  # F1140 first: the file's pauses may prove a better list; its entry says that they did not
+    asin = asin or (m.get('metadata') or {}).get('asin'); aud, wait = None, False
+    if asin and CE.same_second(chs):
+        c_ = (EN_.load(os.path.join(SCRIPT_DIR, 'cache', 'audible_chapters.json')) or {}).get(asin) or {}
+        aud = AUD3384.get(asin) or c_.get('aud')
+        if not aud and ask: aud = AUD3384[asin] = audible_chapters(asin, domain or (RESULTS.get(key) or {}).get('domain') or 'www.audible.com')
+        wait = not aud and not c_
+    new, why = CE.tidy(chs, dur, aud, wait=wait)
+    if not new or undone_chapters1251(key, new): return None
+    if look: return new
+    try: now_ = (__import__('ebook_meta').full(iid).get('media') or {}).get('chapters') or []  # the item may have been loaded long ago (series task): what was changed since is yours
+    except Exception as e: logging.info(f"        ℹ️ '{title}': chapters not looked at again ({type(e).__name__}) - left for the next run"); return None
+    if [(c.get('start'), c.get('end'), c.get('title')) for c in now_] != [(c.get('start'), c.get('end'), c.get('title')) for c in chs]: logging.info(f"        ℹ️ '{title}': the chapters were changed in the meantime - left alone"); return None
+    if not abs_set_chapters(iid, key, title, new, chs, CE.SOURCE): return None
+    logging.info(f"        📑 '{title}': {len(chs)} -> {len(new)} chapters{' (test run)' if DRY_RUN else ''}: {why} (F3384)")
+    return new
+
+AUD3384 = {}  # asin -> Audible's chapter list asked in this run (F3384)
+
 def foreign_recording882(abs_sec, narrators, aud, authors=()):
     """F882: the product is another recording of the book: readers named on both sides, none in common, and another length. The same reader under a small
     respelling, with a degree ('Mark Williams DPhil'), a middle name or in the other name order is in common; a company as narrator names nobody. authors = the
@@ -5886,6 +5916,10 @@ def export_review():
                                   review=[{'kind': v.get('kind'), 'reason': v.get('reason'), 'candidate': 'ebook'}])
             for k, v in (rw_json(os.path.join(SCRIPT_DIR, 'ebook_doubt.json'), track=False) or {}).items():  # F3261: no order, a question to the chain
                 if k not in out and isinstance(v, dict): out[k] = dict(v, fix='look', updated=v.get('since'), narrators=[], asin=None, review=[{'kind': v.get('kind'), 'reason': v.get('reason'), 'candidate': 'ebook'}])
+        SC_ = __import__('spoken_check'); me_ = sys.modules[__name__]
+        for k, v in [*SC_.told3389(me_).items(), *SC_.told3385(me_).items()]:  # F3385, F3389: no order, a line to look at
+            if k in out: out[k]['review'] += v['review']
+            else: out[k] = dict(v, path=rel_path1118(k, ip_))
         rw_json(REVIEW_EXPORT_FILE, out)
 
 def redownload_clear(key, kinds=None):
@@ -9859,7 +9893,7 @@ def review_sweep(key, kinds, chapters_written=False):
             if x.get('key') == key and x.get('kind') in kinds and x.get('status', 'open') == 'open' and RUN_ID not in (x.get('seen'), x.get('run')):
                 # F403 (round 34): 'the audio file was replaced, its chapters shifted' goes only when this run WROTE chapters (or the chapter
                 # check settles it) - the book has its old, shifted chapters, so 'more than one chapter' closed it silently (Dragonflight)
-                if x.get('kind') == 'chapters' and x.get('candidate') == 'replaced_file' and not chapters_written: continue
+                if x.get('kind') == 'chapters' and (x.get('candidate') == 'replaced_file' or str(x.get('candidate') or '').startswith(RL.PAST_END)) and not chapters_written: continue  # F3384: only the chapter check settles it
                 x['status'], x['obsolete_run'] = 'obsolete', RUN_ID; n += 1
         if n:
             rw_json(REVIEW_FILE, q)
@@ -12757,6 +12791,15 @@ def refused_year2682(key, cur, title, subtitle, genres, ol, *known):
     return old_ if old_ in {str(x) for x in known if x} and YS.ol_doubt2681(title, subtitle, genres, ol) else None
 
 
+def possible3388(e, hy, authors, top=None):
+    """F3388: the answers about a book's year without the impossible ones (F2447): refused only when it was to be written, such a year counted as done and the next source was not asked, in every run anew. An entry of Wikidata, Hardcover's year and
+    Open Library's go one by one. -> (entry, Hardcover's year)"""
+    AS_ = __import__('author_sources'); early_ = lambda y: bool(y) and bool(AS_.too_early2447(y, authors))
+    if isinstance(e.get('wd'), list) and (w_ := [c for c in e['wd'] if not (isinstance(c, dict) and early_(YS.wd_year([c], top)[0]))]) != e['wd']: e = {**e, 'wd': w_}
+    if isinstance(e.get('ol'), dict) and early_(e['ol'].get('y')): e = {**e, 'ol': {**e['ol'], 'y': None}}
+    return e, None if early_(hy) else hy
+
+
 def year690(iid, key, title, meta, tags, titles, authors, aud_year, hc_year, write_ok, outside=False, update=None, hc_weak=None, contributions=None, live=True, _ask=None):
     """F690: the first-publication year step. True = decided (written, or already that year, or refused by your undo): the Hardcover year
     steps leave the year alone. False = no answer (or a library book while YEAR_WD_LIBRARY is off): the existing logic decides."""
@@ -12772,14 +12815,16 @@ def year690(iid, key, title, meta, tags, titles, authors, aud_year, hc_year, wri
         with IO_LOCK: (UNCLEAR840.add if unc_ else UNCLEAR840.discard)(key)
         if ans_.get('y') != cur_: return False
         hand_given2243(key, title, cur_, ans_.get('src'), ans_.get('why')); return True
-    if o851_ := origin_year851(key, (meta or {}).get('title') or title, cur_, *([True] if _ask is not None or hand_ else [])):  # F851: before every other source (they know the translation's year)
+    early_ = lambda y: __import__('author_sources').too_early2447(y, authors)  # F3388
+    if (o851_ := origin_year851(key, (meta or {}).get('title') or title, cur_, *([True] if _ask is not None or hand_ else []))) and not early_(o851_):  # F851: before every other source (they know the translation's year)
         if _ask is not None: _ask.update(y=o851_, src='year_origin851', why="the original's volume")
         elif cur_ == o851_: logging.info(f"        ✓ Year {o851_} = the first publication (the original's volume)")
         elif write_ok and (update or abs_update)(iid, key, title, {'publishedYear': o851_}, meta, 'year_origin851'):
             logging.info(f"        📅 Year: '{cur_}' -> '{o851_}' (first publication; the original's volume){' (DRY_RUN, not saved)' if DRY_RUN else ''}"); meta['publishedYear'] = o851_
         return True
     e_, _ = YS.lookup(key, titles, authors, **({} if live else {'live': False}))  # asked all the same: the next decision weighs the answer
-    if i1107_ := imprint_year1107(key, (meta or {}).get('title') or title, cur_, *([True] if _ask is not None or hand_ else [])):
+    e_, hc_year = possible3388(e_, hc_year, authors, aud_year)
+    if (i1107_ := imprint_year1107(key, (meta or {}).get('title') or title, cur_, *([True] if _ask is not None or hand_ else []))) and not early_(i1107_):
         if _ask is not None: _ask.update(y=i1107_, src='year_imprint1107', why='the imprint of the e-book')
         elif cur_ == i1107_: logging.info(f"        ✓ Year {i1107_} = the first publication (the imprint of the e-book)")
         elif write_ok and (update or abs_update)(iid, key, title, {'publishedYear': i1107_}, meta, 'year_imprint1107'):
@@ -12789,7 +12834,7 @@ def year690(iid, key, title, meta, tags, titles, authors, aud_year, hc_year, wri
     if (str(hc_year or '').strip().isdigit() and (not wy_ or int(hc_year) < wy_)) or (hc_weak and not wy_):
         # F698 (rerun47A Path of Destruction: the weak match 'Darth Bane, Path of Destruction: A Novel of the Old Republic', 2 ratings, has
         # no year - Open Library was never asked, F697 had nothing to compare): a weak Hardcover match always gets the Open Library answer
-        e_, _ = YS.lookup(key, titles, authors, want_ol=True, **({} if live else {'live': False}))
+        e_, _ = YS.lookup(key, titles, authors, want_ol=True, **({} if live else {'live': False})); e_, _ = possible3388(e_, None, authors, aud_year)
     dec_ = lambda c_: YS.decide(e_.get('wd'), hc_year, e_.get('ol'), aud_year, hc_weak=hc_weak, eds=eds840(key, title, (meta or {}).get('genres'), (meta or {}).get('language'), contributions), cur=c_)
     y_, src_, why_ = dec_(cur_)  # F697: a weak Hardcover match yields to an earlier Open Library year
     if _ask is not None and y_ and dec_(None)[0] != y_: return False  # F2243: a year that is right only because it stands there (F1211, F2070) proves nothing about itself
@@ -12808,6 +12853,7 @@ def year690(iid, key, title, meta, tags, titles, authors, aud_year, hc_year, wri
             log_(f"        ℹ️ First publication unclear (Hardcover's {hc_year} lies before the volume in front of it, one or two editions are all it has) - the year {cur_} stays"); return False
     if not y_ and src_ != 'unclear840' and key.split('_', 1)[0] not in LIBRARY_IDS and YS.few3014(hc_weak) and (y_ := YS.reprint2854(cur_, hc_year, (HC_CACHE.get(key) or {}).get('ey'), e_)): src_, why_ = 'year_hc_ol', f"Open Library's {y_}, Hardcover has {hc_year}; {cur_} is only the file's"  # F2854
     if not y_ and src_ != 'unclear840' and key.split('_', 1)[0] in EBOOK_LIBRARY_IDS and YS.few3014(hc_weak) and (o3016_ := __import__('ebook_meta').own_first3016(key, meta or {}, cur_, e_)): (y_, why_), src_ = o3016_, 'year_hc_ed840'  # F3016, F3017
+    if y_ and (b88_ := early_(y_)): y_, why_ = None, f"{y_} is impossible, the author was born in {b88_}"  # the year of the editions
     if not y_:
         if 'wd' in e_: log_(f"        ℹ️ First publication: {why_} - Hardcover / Audible decide")
         return False
@@ -12863,25 +12909,25 @@ def year_backfill690(update, only=None):
         n_ += 1
         cmp_ = ((RESULTS.get(k_) or {}).get('compare') or {}).get('Jahr') or []
         ay_ = int(cmp_[1]) if len(cmp_) > 1 and str(cmp_[1] or '').isdigit() else None  # Audible's release of the recording
-        hy_ = (HC_CACHE.get(k_) or {}).get('y')  # F689 data: Hardcover's own year
+        e_, hy_ = possible3388(e_, (HC_CACHE.get(k_) or {}).get('y'), f_['authors'], ay_)  # F689 data: Hardcover's own year
         wy_, _ = YS.wd_year(e_.get('wd'), ay_)
         if hy_ and (not wy_ or int(hy_) < wy_):
-            e_, _ = YS.lookup(k_, [f_['title']], f_['authors'], want_ol=True, live=YS.budget_left() > 0)
+            e_, _ = YS.lookup(k_, [f_['title']], f_['authors'], want_ol=True, live=YS.budget_left() > 0); e_, _ = possible3388(e_, None, f_['authors'], ay_)
         # F1050: an Open Library year this step wrote against an entry with an edition label is judged again by the present rule (any other one stays as it is)
         wk_ = hc_weak697({'title': (HC_CACHE.get(k_) or {}).get('t'), 'count': 9}, f_.get('language')) if hy_ and (j_ := journal_last(k_, 'publishedYear') or {}).get('source') == 'year_ol697' and str(j_.get('new')) == cur_ else ''
         y_, src_, why_ = YS.decide(e_.get('wd'), hy_, e_.get('ol'), ay_, hc_weak=wk_ if 'edition / franchise label' in wk_ else None, eds=eds840(k_, f_['title'], f_.get('genres'), f_.get('language')), cur=cur_)
         if src_ == 'year_ol697' and YS.ol_doubt2681(f_['title'], f_.get('subtitle'), f_.get('genres'), e_.get('ol')): y_ = None  # F2681, here too
         if (not y_ or str(y_) == cur_) and (r82_ := refused_year2682(k_, cur_, f_['title'], f_.get('subtitle'), f_.get('genres'), e_.get('ol'), hy_, ay_, *((HC_CACHE.get(k_) or {}).get('ey') or ()))):  # F2682: also a finished book
-            if update(f_['id'], k_, f_['title'], {'publishedYear': r82_}, {'title': f_['title'], 'publishedYear': f_['year']}, 'year_ol_refused2682'):
+            if update(f_['id'], k_, f_['title'], {'publishedYear': r82_}, {'title': f_['title'], 'publishedYear': f_['year'], 'authors': [{'name': a_} for a_ in f_['authors']]}, 'year_ol_refused2682'):
                 logging.info(f"   📅 {f_['title']}: year '{cur_}' -> '{r82_}' (Open Library's {cur_} belongs to another book, the year before it comes back){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
             continue
-        if not y_ or str(y_) == cur_ or year_later1573(k_, cur_, y_, src_, {'title': f_['title'], 'genres': f_.get('genres'), 'language': f_.get('language')}): continue  # F1573: neither planned nor logged
+        if not y_ or str(y_) == cur_ or year_later1573(k_, cur_, y_, src_, {'title': f_['title'], 'genres': f_.get('genres'), 'language': f_.get('language')}) or __import__('author_sources').too_early2447(y_, f_['authors']): continue  # F1573, F3388: neither planned nor logged
         # F828 review: the book's own step keeps a REAL lone early edition (light novel, a recording of that year) - no moving back and forth
         if src_ == 'year_hc_ol' and cur_ and cur_ == str((HC_CACHE.get(k_) or {}).get('yr') or ''): continue
         plan_.append((f_['title'], f_['authors'][0], cur_, str(y_), src_, why_, k_))
         recent_ = bool(f_['added']) and time.time() - f_['added'] <= NEW_BOOK_DAYS * 86400
         if YS.LIBRARY_WRITES or recent_:
-            meta_ = {'title': f_['title'], 'publishedYear': f_['year']}
+            meta_ = {'title': f_['title'], 'publishedYear': f_['year'], 'authors': [{'name': a_} for a_ in f_['authors']]}  # F3388: abs_update asks for the authors' years of birth
             if update(f_['id'], k_, f_['title'], {'publishedYear': str(y_)}, meta_, src_):
                 logging.info(f"   📅 {f_['title']}: year '{cur_}' -> '{y_}' (first publication; {why_}){' (DRY_RUN, not saved)' if DRY_RUN else ''}")
     YS.save()
@@ -17646,7 +17692,7 @@ def process_queue(work_queue, history, failed, recheck):
                     logging.info(f"      -> ⚠️ ASIN is another recording (narrator {', '.join(aud_data['narrators_raw'][:2])}, runtime {abs(abs_dur - aud_data['runtime_sec']) // 60:.0f} min off): searching this recording...")
                     should_search, strict_search = True, True
                     if fnarr_: narr_override = fnarr_  # the folder names the recording's narrator (ABS narrator may have come with the wrong ASIN)
-                elif (fm_old_ := (SOURCE_STATE.get(key) or {}).get('file_min')) is not None and abs_dur and aud_data.get('runtime_sec') \
+                elif abs_dur and aud_data.get('runtime_sec') and (fm_old_ := __import__('spoken_check').length_before3390(sys.modules[__name__], key, iid, abs_dur)) is not None \
                         and abs(round(abs_dur / 60) - int(fm_old_)) > 2 and abs(abs_dur - aud_data['runtime_sec']) > 600:
                     # F665b (1984: the Simon Prebble file 686 min was replaced in place by another recording, 738 min; folder and ABS still name
                     # Prebble, the ASIN still points to his 686 min listing): the file length changed since the last check and the ASIN is >10 min
@@ -17852,7 +17898,11 @@ def process_queue(work_queue, history, failed, recheck):
                                 if lang_target: lang = lang_target
                                 elif not target_is_german: lang = "English"
                                 elif not lang: lang = slang_  # F390: the German product found by the German search
-                                aud_data = get_audible_data(asin, lang)
+                                old3390_, aud_data = aud_data, get_audible_data(asin, lang)
+                                if left_ := __import__('spoken_check').edition_left3390(sys.modules[__name__], key, item_data, meta, tags, old3390_, aud_data, abs_dur):
+                                    w3390_ = {}; abs_update(iid, key, title, left_, meta, 'replaced_edition3390', written=w3390_)
+                                    if done_ := {f_: v_ for f_, v_ in w3390_.items() if f_ in left_}:  # only what was really written: a refused value stays what the book has
+                                        meta.update(done_); logging.info(f"        🔁 Another recording lies here now: {', '.join(done_)} of the edition that went {'would leave' if DRY_RUN else 'left'} with it (F3390)")
                                 if aud_data and aud_data.get('meta_raw'):
                                     raw_l = aud_data['meta_raw'].get('language')
                                     new_lang_detected = map_language(raw_l) if raw_l else None  # F488 (round 44): never the old edition's language
@@ -20770,6 +20820,7 @@ def process_queue(work_queue, history, failed, recheck):
                             if a_ok_: stats['chapters'] += 1; ch_done_ = True
                             else: logging.info(f"        ℹ️ Own chapters kept ({len(abs_chs)}, Audible {len(aud_ch[0])}): {a_why_}")
 
+                if lib_ok_ and not dup_ and (new3384_ := chapter_ends3384(iid, key, title, item_data, asin, (aud_data or {}).get('domain'))): item_data['media']['chapters'] = new3384_; stats['chapters'] += 1
                 if MATCH_CHAPTERS and lib_ok_ and 'lock_chapters' not in tags and key not in CH_WRITTEN1251 and not dup_:  # F1251: its chapters stay - only their names
                     chapter_book1251(key, item_data, aud_data); clean_chapters1251(iid, key, title, (item_data.get('media') or {}).get('chapters') or [])
 
@@ -22381,6 +22432,7 @@ def main():
             PU.at('Series and authors of the audiobooks')
             wait_for_abs_scan('the series & library task')
             life_marks2319()
+            ends3384_ = []
             series_result = abs_series.run({
                 'session': abs_session, 'abs_url': ABS_URL, 'library_ids': LIBRARY_IDS, 'dry_run': DRY_RUN,
                 'abs_update': lib_update, 'written': True, 'report_dir': REPORT_DIR, 'folder_gone': folder_gone2150, 'merge': SERIES_MERGE, 'report': LIBRARY_REPORT,
@@ -22392,6 +22444,7 @@ def main():
                 'remove_role_credits': REMOVE_ROLE_CREDITS, 'new_rules_library': NEW_RULES_LIBRARY, 'new_book_days': NEW_BOOK_DAYS, 'genre_cleanup': GENRE_CLEANUP, 'audible_genres': AUD_GENRES, 'genre_drops': GENRE_DROPS, 'genre_series_drops': GENRE_SERIES_DROPS, 'user_genre_drops': {k_: v_.get('genres') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('genres')}, 'user_tag_drops': {k_: v_.get('tags') for k_, v_ in USER_DROPS.items() if isinstance(v_, dict) and v_.get('tags')}, 'genre_ladders': GENRE_LADDERS, 'genre_votes984': {k_: v_['gva'] for k_, v_ in HC_CACHE.items() if isinstance(v_, dict) and v_.get('gva')}, 'genre_votes1167': votes1167(), 'genre_heads2647': genre_heads2647, 'genre_de_en': de_genre_en, 'genre_blocked': genre_blocked756, 'author_seed': {a_: n_ / 2 for a_, n_ in author_seed769(EBOOK_LIBRARY_IDS).items()} if EBOOK_LIBRARY_IDS else None, 'load_workers': int(os.getenv('ABS_PARALLEL', '6') or 3),
                 'genres_late': GENRES_LATE,  # F1332
                 'genre_hc': genre_hc2648(), 'classics_years646': classics_years646(), 'genre_max': GENRE_MAX, 'book_languages': list(BOOK_LANGUAGES), 'remove_empty_authors': REMOVE_EMPTY_AUTHORS, 'role_names': sorted(ROLE_NAMES), 'aud_authors': {k_: v_['compare']['Autor'][1] for k_, v_ in list(RESULTS.items()) if isinstance(v_, dict) and isinstance(v_.get('compare'), dict) and isinstance(v_['compare'].get('Autor'), list) and len(v_['compare']['Autor']) > 1 and v_['compare']['Autor'][1]},  # F676: each book's Audible author list (remove_role_credits)
+                'full3384': lambda l_, d_: ends3384_.append((l_, d_)) if __import__('chapter_ends').suspect((d_.get('media') or {}).get('chapters'), (d_.get('media') or {}).get('duration')) else None,  # F3384
                 'products': {k_: (a_.get('asin'), [(x_.get('name'), x_.get('part')) for x_ in (a_.get('meta_raw') or {}).get('series') or [] if isinstance(x_, dict)], a_.get('runtime_sec')) for k_, v_ in SOURCE_STATE.items() if isinstance(v_, dict) and isinstance(a_ := v_.get('aud'), dict)},  # F1117
                 'journal': journal_change,
                 'audible_series_names': set(SERIES_ASINS),
@@ -22405,6 +22458,10 @@ def main():
                 'extra': {'author_notes': AUTHOR_NOTES, 'unmapped_genres': UNMAPPED_GENRES},
             })
             series_done_ = not (series_result or {}).get('skipped')
+            for l_, d_ in ends3384_ if series_done_ else ():  # F3384: every book in every full run, not only the one that is due
+                try: k_ = f"{l_}_{d_['id']}"; new_ = chapter_ends3384(d_['id'], k_, ((d_.get('media') or {}).get('metadata') or {}).get('title') or '?', d_)
+                except Exception as e: logging.warning(f"        ⚠️ Chapters at the end of the file not checked for {d_.get('id')} ({type(e).__name__}: {e})"); continue
+                if new_: stats['chapters'] += 1; lib_written.add(k_)
             stats['series_merged'] = series_result.get('merges', 0)
             if not DRY_RUN and AUD_GENRES: rw_json(AUD_GENRES_FILE, {'genres': sorted(AUD_GENRES)})
             if not DRY_RUN: rw_json(GENRE_DROPS_FILE, GENRE_DROPS); rw_json(GENRE_SERIES_DROPS_FILE, GENRE_SERIES_DROPS); rw_json(GENRE_LADDERS_FILE, GENRE_LADDERS)

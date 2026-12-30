@@ -268,3 +268,14 @@ def test_another_volume_of_the_same_length():
     assert o(K, q(K, '7'), K, q(K, '6')) and not o(K, q(K, '7'), K, q(K, '7')) and not o(K, q(K, '7'), K, []) and o(K, q('AKO', '7'), K, q(K, '6')) and not o('Collapse', q('Civilizations', '2'), 'Collapse', q('Great Books', '5'))
     a = {'runtime_sec': 36000, 'title_raw': 'Mistborn: The Hero of Ages', 'authors_raw': ['Bo Ott'], 'narrators_raw': ['A B', 'C D']}
     assert not F.same_book_1pct(36100, 'Mistborn: The Final Empire', ['Bo Ott'], a, A) and F.same_book_1pct(36100, 'Mistborn', ['Bo Ott'], a, A) and SRC.count('FR.other_volume(') == 1
+
+
+def test_what_the_folder_has_behind_the_title_is_the_subtitle(monkeypatch):
+    """F3387 ('Bunny Girl Evolution 4'): title and subtitle split by the first run, the next one took the folder's whole name for the title, two more steps followed it. A title that is only series and number still gets the folder's."""
+    S_, F = 'Bunny Girl Evolution', 'Bunny Girl Evolution 4 A Monster Evolution LitRPG'; monkeypatch.setattr(E, '_SUBS1477', {}); monkeypatch.setattr(E, '_SIB1320', {})
+    it = lambda sub, f=F, s=S_, n='04': {'id': '4', 'libraryId': 'EB', 'path': f'/data/media/books/ebooks/Bedivere the Mad/{s}/{n} - {f}', 'media': {'metadata': {'subtitle': sub}}}
+    go = lambda i, t, s=S_, n='4': E.polish736(t, '2025', [(s, n)], i, E.folder_ref733(i))[0].get('title')
+    assert go(it('A Monster Evolution LitRPG'), f'{S_} 4') is None
+    assert go(it(''), f'{S_} 4') == F  # nobody knows this rest as a subtitle
+    E._SUBS1477[('EB', E.series_key732(S_))] = {'3': (f'{S_} 3', 'A Monster Evolution LitRPG'), '4': (f'{S_} 4', '')}; assert go(it(''), f'{S_} 4') is None  # another volume carries it as its subtitle
+    o = it('Oathbringer', 'Oathbringer, Part 2', 'The Stormlight Archive', '03.2'); assert go(o, 'The Stormlight Archive Vol. 3.2', 'The Stormlight Archive', '3.2') == 'Oathbringer, Part 2'  # the folder does not begin with this title: it is the real one

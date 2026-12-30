@@ -163,9 +163,22 @@ def test_the_edge_of_two_minutes(lab, monkeypatch, d, other):
 def test_what_else_is_needed(lab, monkeypatch):
     import spoken_check as SC, spoken_narrators as SN
     ed = [{}]; monkeypatch.setattr(SN, 'edition2787', lambda *a: ed[0]); plain = ('King Rat by James Clavell, read by David Case. There was a war.', RAT[1])
-    rat(lab, intro=plain); assert lab.run() == {} and lab.verdict('kr') in ('unsure', 'review')                    # no maker, no better edition
-    monkeypatch.setattr(SC, 'chapters3340', lambda A_, k: True); rat(lab); assert lab.run() == {}                   # Audible's chapters stand in the pauses of the file
-    monkeypatch.setattr(SC, 'chapters3340', lambda A_, k: False); monkeypatch.setattr(SC, 'aliases3340', lambda *a: {frozenset((A.name_key('David Case'), A.name_key('Simon Vance')))}); assert lab.run() == {}
+    rat(lab, intro=plain); assert lab.run()[('kr', 'narrators')] == ['David Case'] and lab.md('kr')['asin'] == ''  # F3385: no maker, no better edition: his own words are enough
+
+
+@pytest.mark.parametrize('chapters, alias, stays', [(True, False, True), (False, True, True), (False, False, False)])  # each a fresh book: one that is judged already is skipped
+def test_what_holds_the_asin(lab, monkeypatch, chapters, alias, stays):
+    import spoken_check as SC, spoken_narrators as SN
+    monkeypatch.setattr(SN, 'edition2787', lambda *a: {}); monkeypatch.setattr(SC, 'chapters3340', lambda A_, k: chapters)  # Audible's chapters stand in the pauses of the file
+    monkeypatch.setattr(SC, 'aliases3340', lambda *a: {frozenset((A.name_key('David Case'), A.name_key('Simon Vance')))} if alias else set())
+    rat(lab); assert (lab.run() == {}) is stays and lab.verdict('kr') is not None and lab.md('kr')['asin'] == ('B011SVAZ5Y' if stays else '')
+
+
+@pytest.mark.parametrize('maker, wrote', [(False, False), (True, True)])
+def test_one_hearing_beside_a_similar_length(lab, monkeypatch, maker, wrote):  # F3385: up to 3 % apart the length says little
+    import spoken_narrators as SN
+    monkeypatch.setattr(SN, 'edition2787', lambda *a: {}); one_ = (RAT[0] if maker else 'King Rat by James Clavell, read by David Case. There was a war.', 'And that was all.')
+    rat(lab, intro=one_); assert bool(lab.run()) is wrote and (len(lab.reviews()) == 1) is not wrote
 
 
 def test_the_better_edition_of_the_heard_reader(lab, monkeypatch):
@@ -174,9 +187,9 @@ def test_the_better_edition_of_the_heard_reader(lab, monkeypatch):
     k = rat(lab, intro=plain); got = lab.run(); assert got[('kr', 'asin')] == 'B0BETTER01' and got[('kr', 'narrators')] == ['David Case'] and SN.SET[k]['x'] == ['B011SVAZ5Y']
 
 
-def test_a_worse_edition_of_the_heard_reader(lab, monkeypatch):
+def test_a_worse_edition_of_the_heard_reader(lab, monkeypatch):  # F3385: it is not taken, but the ASIN of another reader goes
     import spoken_narrators as SN
-    monkeypatch.setattr(SN, 'edition2787', lambda *a: {'n': 'David Case', 'w': 'B0WORSE001', 'm': 975}); rat(lab, intro=('King Rat by James Clavell, read by David Case. There was a war.', RAT[1])); assert lab.run() == {}
+    monkeypatch.setattr(SN, 'edition2787', lambda *a: {'n': 'David Case', 'w': 'B0WORSE001', 'm': 975}); rat(lab, intro=('King Rat by James Clavell, read by David Case. There was a war.', RAT[1])); got = lab.run(); assert got[('kr', 'narrators')] == ['David Case'] and got[('kr', 'asin')] == '' and 'B0WORSE001' not in str(got) and [v['x'] for v in SN.SET.values() if v.get('x')] == [['B011SVAZ5Y']]
 
 
 def test_two_names_of_one_reader_are_learned_from_an_equal_recording(lab, monkeypatch):
