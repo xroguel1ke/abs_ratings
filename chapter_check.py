@@ -277,7 +277,7 @@ def loose(d, chs0, dur, aud, sil, key):
 
 
 def main():
-    A.setup_logging()
+    A.setup_logging(); A.bind3386()  # F3386
     A.LAST_WRITTEN.update(A.rw_json(A.LAST_WRITTEN_FILE) or {})
     t0 = time.time()
     logging.info('=' * 60)

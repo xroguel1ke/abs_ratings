@@ -915,26 +915,34 @@ def level2832(st):
     """F2832 ('The Boys: Volume 2' only 'Literary Fiction', five of the others 'Fantasy' first): the volumes of one row by one author have the same first genre, as in the book libraries: of those that stand first anywhere the one most volumes have at all (more than half, three at least).
     A volume that has it moves it to the front, one that shares nothing with any other volume takes the genres most of them have; the rest gets it in front of its own. Only GraphicAudio's productions with genres of their own (F3373: 'Dark War', whose ordinary edition says something else, too), not those that have the ordinary edition's; judged from every book's own genres, so the result does not depend on the order. -> {key: genres}
     F3171 ('Impact Winter' #1, #2 'Fantasy' first, #3 only 'Science Fiction'; 'Hitchhiker's Guide (radio plays)' #3 'Classics', #4 'Fantasy'): the dramas of other houses, too, but only a genre EVERY volume has moves to the front; nobody gets one Audible does not give him."""
-    from collections import Counter; from abs_series import umbrella_series692 as umbrella, main_first3174 as main_first
+    from collections import Counter; from abs_series import umbrella_series692 as umbrella, main_first3174 as main_first, AUDIENCE_GENRES, KIDS845, genre_key
+    for_ = lambda y: genre_key(y) in AUDIENCE_GENRES | KIDS845
     rows, out, no = {}, {}, {}
     for k, e in st['books'].items():
         if e.get('kind') not in ('ga', 'other') or e.get('work') and not e.get('own73') or not e.get('own_g'): continue
         r = ([x for x in numbered(e['hit']) if not umbrella(x[0])] or [('', '')])[0] if e['kind'] == 'other' else ('', ''); no[k] = r[1] or e['hit'].get('key'); s = key(r[0] if e['kind'] == 'other' else e.get('row') or series_kept(e)[0])  # F3171: another house has neither row nor key
         for a in makers(e['hit']) if s else (): rows.setdefault((s, a, e['kind']), []).append(k)
     for r_, ks in sorted(rows.items()):
-        if r_[2] == 'ga': out.update(teller3372({k: st['books'][k]['own_g'] for k in ks}, no))
-        g = {k: st['books'][k]['own_g'] for k in ks}; n = Counter(x[0] for x in g.values()); all_ = Counter(y for x in g.values() for y in set(x)); top = max(n, key=lambda y: (all_[y], n[y], y)); c = all_[top]
+        g = {k: st['books'][k]['own_g'] for k in ks}
+        own_ = g  # F3382 ('Archie' 5, 6: Audible names only 'Contemporary Fiction', four sisters 'Young Adult'): whom a book is for stands only where its own sources say it (owner, F626): no row hands that on, and it leads none
+        if r_[2] == 'ga' and (told_ := teller3372(g, no)): out.update(told_); g = {k: told_.get(k, x) for k, x in g.items()}
+        n = Counter(y for x in g.values() if (y := next((z for z in x if not for_(z)), None)))
+        if not n: continue
+        all_ = Counter(y for x in g.values() for y in set(x)); top = max(n, key=lambda y: (all_[y], n[y], y)); c = all_[top]
         if len({no[k] for k in ks}) < 3 or c < 3 or 2 * c <= len(ks) or r_[2] == 'other' and c < len(ks): continue
         most = [y for y in dict.fromkeys(y for k in sorted(ks) for y in g[k]) if 2 * all_[y] > len(ks) and y != top]
         for k in ks if r_[2] == 'ga' else ():
             if (x := row_wins3241(g[k], [(no[q], g[q]) for q in sorted(ks) if no[q] != no[k]])) and k not in out: out[k] = main_first([top, *(y for y in x if y != top)]) if top in x else x
         for k, x in g.items():
-            if x[0] == top or k in out: continue
+            if next((y for y in x if not for_(y)), None) == top or k in out: continue
             alone = not any(set(x) & set(o) for q, o in g.items() if q != k)
             out[k] = main_first([top, *(most if alone else [y for y in x if y != top])][:max(len(x), len(most) + 1 if alone else len(x) + 1)])  # F3174: 'Epic Fantasy' on all, 'Fantasy' on two of three
             if len(out[k]) > 6 and st['books'][k].get('own73'):  # F3373: no more than usual; first what no other volume has, from the end ('Private Investigators')
                 for y in [y for y in reversed(out[k]) if y != top and all_[y] == 1][:len(out[k]) - 6]: out[k].remove(y)
             if out[k] == x: del out[k]
+        for k in [k for k in ks if k in out]:
+            out[k] = [y for y in out[k] if y in own_[k] or not for_(y)]
+            if out[k] == own_[k] or not out[k]: del out[k]
     return out
 
 
@@ -1257,10 +1265,63 @@ def persons2322(st):
 _PERSONS2322 = {}
 
 
+def near3381(st):
+    """F3381 ('Blood and Honor', four times to and fro in four days: 'Kate Foster' 19 times on the publisher's pages and at Audible, 'Katie Foster' 7, just at the border of `spelled`'s three to one): spellings `alike2322` does not judge (short first names, a slip in a short surname: 'Sura Sui' / 'Siu',
+    'Yazmin' / 'Yasmin Tuazon', 'Stephen' / 'Steven Carpenter', 'Daniel' / 'Danny Gavigan', 'Kaylee' / 'Kay Eluvian'). One word differs, by a slip or as a longer form of the other. Proof that it is one person: the two NEVER stand in one cast, although at least 25 people have played with the rarer one and nine of ten of them with the other, too.
+    ('Katie' / 'Katy Carkuff' has one fellow reader: no proof, both stay.) The form used twice as often wins; the choice is kept (`near3381`) until the other one is twice as frequent. -> {spelling: the one to use}"""
+    size = (id(st), len(st['pages']), sum(len(e['p']) for e in st['audible'].values()))
+    if _NEAR3381.get('size') == size: return _NEAR3381['map']
+    rows, seen = [p.get('cast') or [] for p in st['pages'].values()], set()
+    for e in st['audible'].values():
+        for p in e['p']:
+            if RE_GA.search(str(p.get('publisher_name'))) and p.get('asin') not in seen: seen.add(p.get('asin')); rows.append([a['name'] for a in p['narrators']])
+    on, mates, by, kept, pairs = collections.defaultdict(set), collections.defaultdict(set), collections.defaultdict(list), st.get('near3381') or {}, {}
+    for i, c in enumerate(rows):
+        for x in c: on[x].add(i); mates[x] |= {name(y) for y in c if y != x}
+    w = lambda n: tuple(re.sub(r'[^a-z]', '', unicodedata.normalize('NFKD', t).lower()) for t in n.split())
+    # 'Daniel' / 'Daniela', 'Christian' / 'Christina', 'Mark' / 'Mary' are two people whatever house they play in
+    # ('Daniel' / 'Danielle', 'Sam' / 'Samantha', 'Bernard' / 'Bernadette'), so a longer form with a woman's ending proves nothing
+    she = lambda p, q: q.startswith(p[:3]) and len(q) > len(p) and bool(re.search(r'(?:a|le|ette|ine|ina)$', q)) and SHORT3381.get(p, p) != SHORT3381.get(q, q) and not p.endswith(('a', 'le', 'ette', 'ine'))
+    slip = lambda p, q: p[:1] == q[:1] and min(len(p), len(q)) >= 3 and not {p, q} & {'iii', 'cast'} and p[-1:] + q[-1:] not in ('na', 'an') and p.endswith('ine') == q.endswith('ine') and frozenset((p, q)) not in TWO3381 and not she(p, q) and not she(q, p) \
+        and (p.startswith(q) or q.startswith(p) or SHORT3381.get(p, p) == SHORT3381.get(q, q) or sorted(p) == sorted(q) or difflib.SequenceMatcher(None, p, q).ratio() >= 0.8)
+    for x in on:
+        t = w(x)
+        for i in range(len(t) if len(t) > 1 and all(t) else 0): by[(len(t), i, t[:i] + t[i + 1:])].append((x, t[i]))
+    for l in by.values():
+        for i, (x, p) in enumerate(l):
+            for y, q in l[i + 1:]:
+                a, b = sorted((x, y), key=lambda z: (len(on[z]), z)); m = len(mates[a]); had = kept.get(a) == b or kept.get(b) == a  # a is the rarer one; a pair once proven ends only with a common cast: which one is the rarer may turn over
+                if p != q and slip(p, q) and not on[x] & on[y] and (had or m >= 25 and 10 * len(mates[x] & mates[y]) >= 9 * m):
+                    if kept.get(b) == a and len(on[b]) < 2 * len(on[a]): a, b = b, a
+                    elif kept.get(a) != b and len(on[b]) < 2 * len(on[a]): continue
+                    if a not in pairs or len(on[b]) > len(on[pairs[a]]): pairs[a] = b
+    out = {}
+    for a, b in pairs.items():
+        seen = {a}
+        while b in pairs and pairs[b] not in seen: seen.add(b); b = pairs[b]
+        out[a] = b
+    for a, b in sorted(pairs.items()):
+        if kept.get(a) != b: logging.info(f"   🎙️ One reader in two spellings: '{a}' ({len(on[a])} times) is '{b}' ({len(on[b])}): never in one cast, {len(mates[a] & mates[b])} of its {len(mates[a])} fellow readers are the same (F3381)")
+    if pairs or kept: st['near3381'] = pairs  # the pairs themselves, not where a chain of them ends
+    _NEAR3381.update(size=size, map=out); return out
+
+
+_NEAR3381 = {}
+TWO3381 = {frozenset(x.split()) for x in ('simon simone', 'louis louise', 'denis denise', 'dennis denise', 'yvon yvonne', 'francis frances', 'rene renee', 'andre andree', 'jean jeanne', 'jean jeannie', 'claude claudette', 'marc marcy', 'noel noelle', 'joel joelle')}  # a woman's name one or two letters away from a man's; 'Stephon' / 'Stephone' is one reader
+SHORT3381 = {'stephen': 'steven', 'danny': 'daniel', 'dan': 'daniel', 'dave': 'david', 'mike': 'michael', 'nick': 'nicholas', 'joe': 'joseph', 'tony': 'anthony', 'steve': 'steven', 'andy': 'andrew', 'jenny': 'jennifer', 'katy': 'katherine', 'kate': 'katherine', 'katie': 'katherine'}
+
+
 def reader_forms(st):
     """{spelling: the one to use}, the ONE answer of both rules: F2322 (the ensemble; kept in the state, so it never swings) decides, F2501 only for the forms F2322 does not judge ('Chris Walker', a frequent surname). Whatever F2501 says ends in F2322's form.
     Real state 2026-12-26: 454 names, 65 of them respelled, 3 by F2501 alone, no name that moves again when it is asked twice."""
-    p = persons2322(st); return {**{x: p.get(y, y) for x, y in one_person(st).items()}, **p}
+    p = persons2322(st); q = {x: y for x, y in near3381(st).items() if p.get(y) != x}; one = {x: y for x, y in one_person(st).items() if p.get(y) != x and q.get(y) != x}  # the stronger rule wins where two say the opposite
+    def end(x):  # F3381: to the end of the way, so that every book shows the same form
+        way = [x]
+        while (y := p.get(x) or q.get(x) or one.get(x)):
+            if y in way: return max(way[way.index(y):])
+            way.append(y); x = y
+        return x
+    return {x: end(x) for x in {**one, **q, **p}}
 
 
 def spelled(st, ns):
@@ -1270,7 +1331,15 @@ def spelled(st, ns):
     aud = collections.Counter(a['name'] for e in st['audible'].values() for p in e['p'] for a in p['narrators'] if RE_GA.search(str(p.get('publisher_name')))); n = collections.Counter(x for p in st['pages'].values() for x in p.get('cast') or []) + aud
     turn = lambda x: ' '.join(x.split()[1:] + x.split()[:1])  # 'Gabriel Rayner' once, 'Rayner Gabriel' 33 times
     ns = [t if len(x.split()) == 2 and n[t := turn(x)] >= 10 * max(n[x], 1) else x for x in ns]; one = reader_forms(st)
-    out = [max([y for y in n if y[:1] == x[:1] and (n[y] >= 3 * max(n[x], 1) or aud[y] and not aud[x] and name(x) != name(y)) and difflib.SequenceMatcher(None, name(x), name(y)).ratio() >= 0.92] or [x], key=n.get) for x in ns]
+    kept, out = st.setdefault('loose3381', {}), []
+    both = lambda x, y: any(x in c and y in c for p in st['pages'].values() if (c := p.get('cast'))) or any({x, y} <= {a['name'] for a in p['narrators']} for e in st['audible'].values() for p in e['p'])
+    for x in ns:
+        y = max([y for y in n if y[:1] == x[:1] and (n[y] >= 3 * max(n[x], 1) or aud[y] and not aud[x] and name(x) != name(y)) and difflib.SequenceMatcher(None, name(x), name(y)).ratio() >= 0.92] or [x], key=n.get)
+        if y == x and (was := kept.get(x)) and n[was] and n[x] < 2 * n[was]: y = was  # F3381: once chosen it stays until this form is twice as frequent as the other; the border of three to one is no reason to go back
+        if y != x and x.split()[-1] == y.split()[-1] and name(x) != name(y) and both(x, y): y = x  # F3381: 'Jon' and 'John Lister' in ONE cast are two people, however rare the one is; 'Karen Novak' beside 'Karen Novack' (15 : 262) is one page's slip
+        if y != x: kept[x] = y
+        else: kept.pop(x, None)
+        out.append(y)
     out = [one.get(y) or one.get(x) or y for x, y in zip(ns, out)]
     return [__import__('abs_series').accents2134(y, n, 10) for y in out]  # F2134: a tenth of the publisher's pages, two at least, have the accent (one cast, one company); a single page may be a slip
 
@@ -1476,7 +1545,7 @@ def want2739(A, E, S, st, b, w, idx=()):
     return v, src, {**b, 'title': v.get('title') or b['title']}
 
 
-def genres2710(A, S, own, lads):
+def genres2710(A, S, own, lads, form=False):
     """F2710 ('Zero G', 'Locke & Key': 'Audiobook'; 'My Heart Is Full of Blood': 'Literature & Fiction, Horror'; 'The Downloaded': 'Post-Apocalyptic'): the genres of a drama of another house: its own, each by the library's name, several in one string taken
     apart, without the words that name the form - and Audible's categories of this very product. What the book had stays (that is no other order in a second run)."""
     out = []
@@ -1485,7 +1554,8 @@ def genres2710(A, S, own, lads):
         for x in parts:
             c = S.canonical_genre(x) if x else None
             if c and name(c) not in FORM2710 and c not in out: out.append(c)
-    return [g for g in S.rebuild_genres(out, lads, A.GENRE_MAX or 6) or [] if isinstance(g, str) and name(g) not in FORM2710] or out
+    most = A.GENRE_MAX or 6; got = [g for g in S.rebuild_genres(out, lads, most + form) or [] if isinstance(g, str) and name(g) not in FORM2710] or out
+    return [g for g in got if g != 'Drama' or len(got) == 1][:most] if form else got  # form, F3376: 'Drama' is only the shop's shelf for another version's form; it goes before the list is cut, no real genre makes room for it
 
 
 def book_votes3154(A, w):
@@ -1518,10 +1588,11 @@ def parts3371(st, hit):
     return [got[n] for n in sorted(got)], [pages[n] for n in sorted(pages)]
 
 
-def shelves3371(A, S, au, ga, main=''):
-    """The genres of Audible's shelves of these products together. Of Fantasy and Science Fiction the one that only some of the parts name goes when all of them (or the book itself, main) name the other: one part of 'The Starter', a football story in space, stands under Fantasy."""
+def shelves3371(A, S, au, ga, main='', form=False):
+    """The genres of Audible's shelves of these products together (form: the shelf 'Drama' only tells the form here; it goes before the list is cut, F3376). Of Fantasy and Science Fiction the one that only some of the parts name goes when all of them (or the book itself, main) name the other: one part of 'The Starter', a football story in space, stands under Fantasy."""
     each = [{S.genre_key(g) for g in S.rebuild_genres([], ladders(A, p, ga), A.GENRE_MAX or 6) or [] if isinstance(g, str)} for p in au]; each = [x for x in each if x]
-    out = [g for g in S.rebuild_genres([], [x for p in au for x in ladders(A, p, ga)], A.GENRE_MAX or 6) or [] if isinstance(g, str)]
+    most = A.GENRE_MAX or 6; out = [g for g in S.rebuild_genres([], [x for p in au for x in ladders(A, p, ga)], most + form) or [] if isinstance(g, str)]
+    if form: out = [g for g in out if g != 'Drama' or len(out) == 1][:most]
     if len(each) > 1:
         for no, yes, sub in (('fantasy', 'sciencefiction', S.FANTASY_SUBGENRES), ('sciencefiction', 'fantasy', S.SF_SUBGENRES)):
             if (main == yes or all(yes in x for x in each)) and not all(no in x for x in each) and main != no: out = [g for g in out if S.genre_key(g) != no and S.genre_key(g) not in sub]
@@ -1813,11 +1884,11 @@ def want(A, S, b, hit, w, ys, st, row=''):
     own_ = [] if ga else genres2710(A, S, b.get('genres'), [])  # a drama of another house keeps its genres, and Audible's come to them (F2710)
     if own_ and w and poorer3051(S, own_, w['genres']): own_ = []
     if own_ and w and not any(S.genre_key(g) == 'sciencefiction' for g in w['genres']) and (g_ := next((g_ for v_ in book_votes3154(A, w) if (g_ := S.fantasy3101(own_, v_))), None)): own_ = g_  # F3154: F3101 for a drama of another house, not before its ordinary edition is rid of Science Fiction (F3101 has its guards there)
-    if own_ or not ga and one and not w: put('genres', genres2710(A, S, own_, ladders(A, one)) if one and not w else own_, 'kept + Audible')  # with the ordinary edition here nothing comes to them (F1986)
+    if own_ or not ga and one and not w: put('genres', genres2710(A, S, own_, ladders(A, one), bool(hit.get('version'))) if one and not w else own_, 'kept + Audible')  # with the ordinary edition here nothing comes to them (F1986)
     au_, ps_ = parts3371(st, hit) if ga else (au, ps)  # F3371: every part of one book from the same sources
     if w and not (ga and other_kind3373(A, S, w['genres'], au_, ps_)): put('genres', own_audience3352(A, S, thin3173(A, S, w['genres'], au_), w, au_) if ga else w['genres'], lib)
     if au_ and 'genres' not in v:
-        g_ = shelves3371(A, S, au_, ga); gk = {S.genre_key(g) for g in g_}
+        g_ = shelves3371(A, S, au_, ga, form=bool(hit.get('version') and not w)); gk = {S.genre_key(g) for g in g_}
         put('genres', g_ + [g for q in ps_[:1] for x in re.split(r'\s*,\s*', q['genre']) if (g := S.canonical_genre(x)) and g != 'Graphic Novel' and not any(S.genre_key(g).rstrip('s') == y.rstrip('s') for y in gk)], 'Audible + publisher')
     if hit.get('version') and not w and len(v.get('genres') or []) > 1: v['genres'] = [g for g in v['genres'] if g != 'Drama']  # F3374: the shop's shelf for the form, no other volume of the row is on it; alone it stays
     if ps and 'genres' not in v: put('genres', [g for x in re.split(r'\s*,\s*', ps[0]['genre']) if (g := S.canonical_genre(x)) and g != 'Graphic Novel'], 'publisher')

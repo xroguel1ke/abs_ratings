@@ -1129,12 +1129,18 @@ def own_press3175(p, authors):
     return r[0] if len(r) == 1 and str(p).strip() not in map(str, authors or ()) else ''
 
 
+def own_series3379(p, authors, series):
+    """F3379 ('Heart of Flesh': Audible's publisher is 'Matthew Wolf, The Ronin Saga'): the author publishes himself and wrote his own row behind his name -> his name, else ''. Only when both parts are this very book's: 'Little, Brown' and 'Riyria Enterprises, LLC' are houses."""
+    f = lambda x: re.sub(r'^(?:the|a|an) ', '', ' '.join(re.findall(r'\w+', str(x or '').lower())))
+    a, _, s = str(p or '').partition(','); return next((str(x) for x in authors or () if f(x) and f(x) == f(a)), '') if f(s) and f(s) in {f(x) for x in series or ()} else ''
+
+
 def own_presses3175(A, E, books, dry, st, only=None):
-    """F3175 over the listing."""
+    """F3175, F3379 over the listing."""
     Q = __import__('abs_series')
     for l_, it in books:
         m = (it.get('media') or {}).get('metadata') or {}; was = str(m.get('publisher') or '').strip(); k = f"{l_}_{it['id']}"
-        if not was or only is not None and it['id'] not in only or not (p := own_press3175(was, E.author_list732(m.get('authorName')))) or A.yours981(k, 'publisher', was) or held_(A, Q, k, it, 'publisher'): continue
+        if not was or only is not None and it['id'] not in only or not (p := own_press3175(was, au_ := E.author_list732(m.get('authorName'))) or ',' in was and own_series3379(was, au_, [n for n, _ in A.split_series_name(m.get('seriesName') or '', E.lib_series_names732(l_))])) or A.yours981(k, 'publisher', was) or held_(A, Q, k, it, 'publisher'): continue
         f_ = E.full(it['id']); em = f_['media']['metadata']
         if str(em.get('publisher') or '').strip() != was or held_(A, Q, k, it, 'publisher', f_['media'].get('tags')) or A.undone_before(k, 'publisher', p): continue
         if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), {'publisher': p}, em, 'own_press3175'): m['publisher'] = p; st['own_press3175'] = st.get('own_press3175', 0) + 1; logging.info(f"   📚 '{em.get('title')}': publisher '{was}' -> '{p}' (the author himself)")

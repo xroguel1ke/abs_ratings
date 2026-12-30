@@ -53,7 +53,7 @@ def main():
     ap.add_argument('--apply', action='store_true', help='really write (default: report only)')
     a = ap.parse_args()
     A.DRY_RUN = not a.apply
-    A.setup_logging()
+    A.setup_logging(); A.bind3386()  # F3386: abs_update asks the series rules
     # change monitoring: what WE wrote last per field (abs_update keeps it up to date; without loading + saving it, the next scan took a
     # value written here for 'changed outside' and re-applied the older journal entry - Malice 2026-11-09)
     A.LAST_WRITTEN.update(A.rw_json(A.LAST_WRITTEN_FILE) or {})

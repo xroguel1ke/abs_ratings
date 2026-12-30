@@ -416,6 +416,7 @@ def ebook_strangers3366(A, E, ebooks, dry, st, only=None):
     """F3366, F3367, the e-books: the ISBN step looks at a number once; this looks at every one in every run, from the kept answers. A publisher taken from that very number goes with it ('Boxtree Ltd' of Gail Herman's 'The Lost World')."""
     import logging
     import abs_series as Q, main_fields as MF
+    gone = {}
     for l, it in ebooks:
         k, m = f"{l}_{it['id']}", (it.get('media') or {}).get('metadata') or {}; i13 = E.isbn13_755(m.get('isbn'))
         if not i13 or only is not None and it['id'] not in only: continue
@@ -425,7 +426,8 @@ def ebook_strangers3366(A, E, ebooks, dry, st, only=None):
         if E.isbn13_755(em.get('isbn')) != i13 or em.get('title') != m.get('title') or MF.held_(A, Q, k, it, 'isbn', f_['media'].get('tags')) or A.undone_before(k, 'isbn', ''): continue
         if d_ and len(v) > 3 and em.get('publisher') and own_house3366(A, E, i13, em, v[3]) and not MF.held_(A, Q, k, it, 'publisher', f_['media'].get('tags')): up['publisher'] = ''
         if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), up, em, 'isbn_owner2634'):
-            m.update(up); st['isbn_owner'] = st.get('isbn_owner', 0) + 1; logging.info(f"   📚 '{em.get('title')}': ISBN {i13} taken off - it is the number of {why_}" + (f", and so the publisher '{em.get('publisher')}'" if 'publisher' in up else ''))
+            m.update(up); gone[it['id']] = up; st['isbn_owner'] = st.get('isbn_owner', 0) + 1; logging.info(f"   📚 '{em.get('title')}': ISBN {i13} taken off - it is the number of {why_}" + (f", and so the publisher '{em.get('publisher')}'" if 'publisher' in up else ''))
+    return gone  # F3376: {book: what it lost}, its own number may be among the kept answers
 
 
 WAIT3368 = 'isbn_waiting3368.json'  # book -> [number, source, when]: Open Library did not answer
@@ -447,7 +449,10 @@ def guard3368(A, key, title, updates, old, source):
     if new and new == E.isbn13_755(old.get('isbn')) or A.RE_YOURS981.match(str(source)) or re.search('undo|restore', str(source)) or str(source) in ('graphic_audio1970', 'manga1950') or lib in [*A.GRAPHIC_AUDIO_LIBRARY_IDS, *A.MANGA_LIBRARY_IDS]: return updates
     off = lambda: {k: v for k, v in updates.items() if k != 'isbn'}
     if not str(updates.get("isbn") or "").strip(): return updates
-    if not new: logging.info(f"        ⛔ ISBN '{str(updates.get('isbn'))[:20]}' not taken ({source}): it is no valid number"); return off()
+    if not new:
+        logging.info(f"        ⛔ ISBN '{str(updates.get('isbn'))[:20]}' not taken ({source}): it is no valid number")
+        if key: REFUSED3368.setdefault(key, set()).add(updates['isbn'])  # F3376: the next source is asked in this run
+        return off()
     if not key: return updates
     rank_ = RANK3368.get(str(source), 0)
     if rank_ and (w_ := waits3368(A, key)) and RANK3368.get(w_[1], 0) < rank_ and new != w_[0]:  # the audio edition's number would stay for good
@@ -463,8 +468,14 @@ def guard3368(A, key, title, updates, old, source):
     had = BOOKS3366.get(key) or ('', '', []); m = {**old, **{f: v for f, v in updates.items() if f in ('title', 'authors', 'narrators', 'publisher', 'subtitle', 'genres')}}; m['title'] = m.get('title') or title or had[1]
     if not _names3366(m): m['authors'] = had[2]
     d_ = 'publisher' in updates and str(source) in SRC_HOUSE3366 or derived3366(A, key)
-    if w := other_writer3366(A, E, new, m, d_) or comic3367(A, E, new, m, d_): logging.info(f"        ⛔ ISBN {new} not taken ({source}): it is the number of {w}"); REFUSED3368.setdefault(key, set()).add(new); return off()
+    if w := other_writer3366(A, E, new, m, d_) or comic3367(A, E, new, m, d_): logging.info(f"        ⛔ ISBN {new} not taken ({source}): it is the number of {w}"); REFUSED3368.setdefault(key, set()).add(new); forget3376(A, key, new); return off()
     return updates
+
+
+def forget3376(A, key, number):
+    """F3376: a number that is refused no longer waits for an answer, and holds back no weaker one."""
+    if A.DRY_RUN or (waits3368(A, key) or [''])[0] != number: return
+    with _LOCK3368: d = A.rw_json(p := os.path.join(A.SCRIPT_DIR, WAIT3368)) or {}; (d.get(key) or [''])[0] == number and d.pop(key) and A.rw_json(p, d)
 
 
 def waiting3368(A, E, rows, dry, st):

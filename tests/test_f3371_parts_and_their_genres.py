@@ -58,3 +58,21 @@ def test_a_drama_with_an_edition_but_genres_of_its_own_follows_the_row():
     assert G.level2832(st) == {'d': ['Thriller', 'Horror', 'Mystery', 'Occult', 'Supernatural', 'Fantasy']}
     st['books']['d'].update(work=None); st['books']['d'].pop('own73'); assert len(G.level2832(st)['d']) == 7  # the others keep what they have
     st['books']['d']['work'] = {'series': [['Matt Richter', '3']]}; assert G.level2832(st) == {}  # an edition whose genres count: no list of its own
+
+
+def test_no_row_hands_on_whom_a_book_is_for():
+    """F3382 'Archie': Audible names 'Young Adult' for 1 - 4 and only 'Contemporary Fiction' for 5 and 6 (owner: an audience only where Audible names it for that product). What a volume tells is handed on as before."""
+    C, Y = 'Contemporary Fiction', 'Young Adult'; e = lambda i, g, kind='ga': {'kind': kind, 'own_g': g, 'row': 'Archie', 'work': None, 'hit': {'key': f't{i}', 'pages': [{'authors': ['Mark Waid']}]}}; row = lambda *g: {'books': {f'k{i}': e(i, x) for i, x in enumerate(g, 1)}}; f = lambda *g: G.level2832(row(*g))
+    assert f([Y], [Y], [Y], [Y], [C], [C]) == {f'k{i}': [C, Y] for i in range(1, 5)} and f([Y], [Y], [Y], [Y]) == {}
+    K = "Children's Audiobooks"; T = ['Fantasy', 'Epic Fantasy']
+    assert f([*T, Y], [*T, Y], [*T, Y], ['Humorous']) == {'k4': G.level2832(row(T, T, T, ['Humorous']))['k4']}  # the row's genres, not its audience
+    assert f([Y, *T], [Y, *T], [Y, *T], T) == {} and f([K, 'Fantasy'], [K, 'Fantasy'], [K, 'Fantasy'], ['Humorous', 'Fantasy'])['k4'][0] == 'Fantasy'  # it leads no row
+    assert f(['Fantasy', 'Horror', Y], ['Fantasy', 'Horror', Y], ['Fantasy', 'Horror', Y], ['Science Fiction', 'Horror'])['k4'] == ['Fantasy', 'Horror']  # F3241: the row wins, without its audience
+
+
+def test_the_shelf_of_the_form_makes_room(monkeypatch):
+    """F3376: seven shelves, one of them 'Drama': the list has six places, and all six are real genres."""
+    monkeypatch.setattr(A, 'GENRE_MAX', 6); l = [['Literature & Fiction', 'Drama & Plays'], ['Science Fiction & Fantasy', 'Science Fiction', 'Space Opera'], ['Comedy & Humor', 'Satire'], ['Science Fiction & Fantasy', 'Science Fiction', 'Time Travel'], ['Mystery, Thriller & Suspense', 'Thriller & Suspense'], ['Literature & Fiction', 'Horror'], ['Literature & Fiction', 'Classics'], ['Romance']]
+    plain, form = G.genres2710(A, S, [], l), G.genres2710(A, S, [], l, True); assert len(plain) == 6 and 'Drama' not in form and len(form) == 6 and [g for g in plain if g != 'Drama'] == [g for g in form if g in plain]
+    assert G.genres2710(A, S, [], [l[0]], True) == ['Drama'] == G.genres2710(A, S, ['Drama'], [], True)
+    p = [prod('X', None, None, l)]; assert 'Drama' not in G.shelves3371(A, S, p, False, form=True) and len(G.shelves3371(A, S, p, False, form=True)) == 6

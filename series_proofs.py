@@ -329,7 +329,9 @@ def current(e, names):
 
 def guard(A, key, up, old, source=''):
     """What run() settled is not written back by a source; your own values (OWN) always count. -> updates"""
-    if not str(source).startswith((*OWN, SOURCE)): up = __import__('series_places').guard2862(A, __import__('ebook_meta'), key, up, old)
+    E = __import__('ebook_meta')
+    if E.A is None: E.A = A  # F3386: same_series859 / num below as well
+    if not str(source).startswith((*OWN, SOURCE)): up = __import__('series_places').guard2862(A, E, key, up, old)
     e = STATE.get(key)
     if not e or str(source).startswith((*OWN, SOURCE)): return up
     from ebook_meta import fold, num, same_series859

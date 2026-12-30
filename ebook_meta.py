@@ -3561,14 +3561,20 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
     except Exception as e: logging.warning(f"   📕 Hardcover's edition lists for missing publishers: failed ({type(e).__name__}: {e})")
     try: RI.own_numbers(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], dry, st, {i_['id'] for _, i_ in all_} if new_only else None)  # F2646
     except Exception as e: logging.warning(f"   📚 The file's own ISBN: failed ({type(e).__name__}: {e})")
+    gone_ = {}
     try:
-        RI.ebook_strangers3366(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], dry, st, {i_['id'] for _, i_ in all_} if new_only else None)  # F3366
+        gone_ = RI.ebook_strangers3366(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], dry, st, {i_['id'] for _, i_ in all_} if new_only else None) or {}  # F3366
+        for _, it_ in all_: (it_.get('media') or {}).get('metadata', {}).update(gone_.get(it_['id']) or {})  # F3376: `items` gives every caller a copy of its own; the steps below judge this one
         RI.waiting3368(A, sys.modules[__name__], [*((l_, i_) for l_ in lib_ids for i_ in items(l_)), *audio.values()], dry, st)  # F3368
     except Exception as e: logging.warning(f"   📚 Numbers of other editions: failed ({type(e).__name__}: {e})")
     for l_, it_ in all_:
         k9_ = f"{l_}_{it_['id']}"; m9_ = (it_.get('media') or {}).get('metadata') or {}; _EB_INFO792[k9_] = m9_.get('title') or ''
         if t9_ := text_key792(m9_.get('description')): _EB_TEXT792.setdefault((l_, t9_), set()).add(k9_); _EB_FULL1115[k9_] = m9_.get('description') or ''
         if i_ := isbn13_755(((it_.get('media') or {}).get('metadata') or {}).get('isbn')): _EB_ISBN755.setdefault(i_, set()).add(f"{l_}_{it_['id']}")
+    for l_, it_ in all_ if gone_ else ():  # F3376: a foreign number went, the kept answers may have the book's own one; a due book asks Hardcover below
+        if it_['id'] not in gone_ or any(it_['id'] == x[1]['id'] for x in due): continue
+        try: KA.book(sys.modules[__name__], l_, it_, dry, st)
+        except Exception as e: logging.warning(f"   📕 '{((it_.get('media') or {}).get('metadata') or {}).get('title')}': its own number not looked up ({type(e).__name__}: {e})")
     try:
         if not new_only: text_audible829(all_, state, faulty_, dry, st)  # F829: after the index of all texts
     except Exception as e: logging.warning(f"   📕 Texts from Audible: failed ({type(e).__name__}: {e})")
@@ -4736,6 +4742,7 @@ if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO, stream=sys.stdout, format='%(asctime)s %(message)s')
     if a_.dry: os.environ['DRY_RUN'] = 'true'
     import abs_ratings as _A
+    _A.bind3386()  # F3386: the other modules import this file a second time as ebook_meta
     _A.RESULTS.update(_A.rw_json(_A.RESULTS_FILE)); _A.LAST_WRITTEN.update(_A.rw_json(_A.LAST_WRITTEN_FILE) or {}); _A.MANUAL_FIELDS.update(_A.rw_json(_A.MANUAL_FIELDS_FILE) or {})
     _A.HC_CACHE.update(_A.rw_json(_A.HC_CACHE_FILE) or {}); _A.HC_USAGE.update(_A.rw_json(_A.HC_USAGE_FILE) or {}); _A.YS.load(_A.SCRIPT_DIR)
     ids_ = _A.EBOOK_LIBRARY_IDS
@@ -8158,6 +8165,17 @@ def loud_words3301(t, lang):
     return A.caps_title654(t.upper(), lang)
 
 
+def colon3378(title, subtitle, named=(), audible=(), rows=()):
+    """F3378 ('Ai! Pedrito!: When Intelligence Goes Wrong'): a shop joined title and subtitle behind the title's own '!' or '?'. Title 'Ai! Pedrito!', the rest is the subtitle: only when none stands there and another source proves it: Hardcover or the file has the very words without this colon
+    (named), or Audible has this very title and no subtitle beside it (audible: (title, subtitle)). A row 'X!' keeps 'X!: The Second Tale' (rows): its name alone is no volume's title. Without the colon nothing is cut ('Guards! Guards!', 'Oh, Great! I Was Reincarnated as a Farmer'). -> (title, subtitle) or None"""
+    t = re.sub(r'\s+', ' ', str(title or '')).strip(); m = re.fullmatch(r'(\S.*?[!?])\s*:\s+(\S.*)', t); w = lambda x: re.findall(r'\w+', fold(str(x or '')))
+    if not m or str(subtitle or '').strip() or len(re.findall(r'[^\W\d_]', m[1])) < 3 or len(w(m[2])) < 2 or RE_SUB_LABEL830.fullmatch(m[2]) or re.match(r'(?i)(?:book|vol(?:ume)?\.?|part|band|teil)\s*\d', m[2]): return None
+    if series_key732(m[1]) in {series_key732(r) for r in rows if r}: return None
+    joined = lambda x: bool(re.search(r'[!?]\s*:', str(x or '')))
+    if not (any(w(x) == w(t) and not joined(x) for x in named if x) or audible and w(audible[0]) == w(t) and joined(audible[0]) and not str(audible[1] or '').strip()): return None
+    return m[1], m[2]
+
+
 def clean_titles_pass879(books, dry, st, raw=()):
     # raw (F1382): the e-books whose first run this is
     A.journal_last('', 'title'); Q = __import__('abs_series'); path = os.path.join(A.SCRIPT_DIR, 'clean_title879.json'); kept = A.rw_json(path, track=False) or {}; rows, by, oth, own_ = [], {}, {}, {}
@@ -8184,6 +8202,11 @@ def clean_titles_pass879(books, dry, st, raw=()):
                 t_ = r_['title']
                 if r_.get('subtitle'): tail_[k] = r_['subtitle']
         except Exception as e: logging.debug(f"F1320 {k}: {e}")
+        try:  # F3378
+            if re.search(r'[!?]\s*:\s', str(m.get('title') or '')) and not t_:
+                a_ = ((A.SOURCE_STATE.get(k) or {}).get('aud') or {}) if (A.RESULTS.get(k) or {}).get('status') == 'ok' else {}
+                if c_ := colon3378(m['title'], m.get('subtitle'), [hc.get('t'), '' if l_ in A.LIBRARY_IDS else (file_opf871(by[k]) or {}).get('t')], (a_.get('title_raw'), a_.get('subtitle_raw')) if a_.get('title_raw') else (), [n for n, _ in ser]): t_, tail_[k] = c_
+        except Exception as e: logging.debug(f"F3378 {k}: {e}")
         if t_ and A.FINAL.others_cut(m.get('title'), t_): t_ = None; tail_.pop(k, None)  # F2730
         if t_ and t_ != m.get('title') and not ((e_ := A.SAME_TITLE867.get(k) or {}).get('s') and fold(t_) in (fold(e_.get('b')), fold(e_['s']))): plan[k] = t_  # F867 built this title: several volumes had the short one
     ids_ = {k: int(h_) for k, l_, _, ser in rows if ser and l_ not in A.LIBRARY_IDS and str(h_ := (A.HC_CACHE.get(k) or {}).get('id') or '').isdigit()}
@@ -8892,12 +8915,17 @@ def co_pass889(ebooks, audio, hc, put, dry):
                 n2_ = n + '|3277'  # F3277 ('Jackknife'): beside ours on the title page; new e-books only, a file read before F3277 is opened once more
                 if n2_ not in e['tp'] and len(now) < 4 and fresh1190(by[k]) and (p := text(k, e, 1820)) is not None:
                     p = no_end3252(p); e['tp'][n2_] = [x for x in FC.beside3277(t, now, p, same_person889) if title_page889(p, now, x) and not FC.deed1640(p, x) and series_key732(x) not in s_ and FC.witness3277(x, now, p, [*(a for t_, a in wrote_.get(P(x), ()) if t_ != core_title(t)), *(e.get('a') or []), *theirs, *aud_], same_person889)]; _OPF871['changed'] = True
+                n3_ = n + '|3380'  # F3380: 'story by X / novelized by Y', the book calls both its authors
+                if n3_ not in e['tp'] and len(now) < 4 and (by[k]['id'] in texts or fresh1190(by[k])) and (p := text(k, e, 1820)) is not None: e['tp'][n3_] = [s_x] if (s_x := FC.story3380(t, now, no_end3252(p), same_person889)) else []; _OPF871['changed'] = True
                 both = [b for b in (k, tw.get(k)) if b]
                 off_ = set().union(*(side.get(s, ()) for s in s_), A.SIDE_CREDIT868.get(k) or ())  # F1918: 'no' also holds everybody with a role elsewhere; refused783 looks at this book
                 add = [x for x in [*(e['tp'][n] or []), *(x for x in e['tp'].get(n2_) or [] if not any(same_person889(x, y) for y in e['tp'][n] or [])), *(c for c in e['tp'].get(n + '|c') or [] if any(same_person889(c, y) for y in aud_))] if P(x) not in {P(a) for a in now} and A.name_key(x) not in off_ and not barred(k, x, both, au, True)]
-                if not add or wrong_text(k): continue
+                story_ = [x for x in e['tp'].get(n3_) or [] if P(x) not in {P(a) for a in [*now, *add]} and not barred(k, x, both, au, True)]  # not asked of Hardcover: its 'screenplay' is the very story the title page names
+                if not add and not story_ or wrong_text(k): continue
                 ans_ = {x: refused783(k, e, n + '|' + x, now, x, aud_) for x in add}
-                if None not in ans_.values() and (add := [x for x in add if not ans_[x]]): out[k] = [*now, *add][:4]
+                if None not in ans_.values(): add = [x for x in add if not ans_[x]]
+                else: add = []
+                if add := [*add, *story_]: out[k] = [*now, *add][:4]
             except Exception as x: odd1901(k, x)
         return out
     if _OPF871['d'] is None: load_opf871()
@@ -14332,7 +14360,8 @@ def texts_pass940(all_, state, dry=False, st=None, only=None, limit=400, memo=No
                 finally: _NARR755['rx'] = None
                 if glue_[0] is None: glue_[0] = A.glue_words3360((md_[q_].get('title'), md_[q_].get('language'), t) for q_, t in body.items())
                 t_ = lost_chars943(A.desc_tidy940(cur), src_, vocab)
-                return (new, w_) if new else (A.glued3360(t_, src_, glue_[0], f"{m.get('title')} {m.get('seriesName') or ''}") if A.map_language(m.get('language')) in (None, 'English') else t_, '')  # F3360
+                kin_ = [t for q_, t in body.items() if q_ != key and author_list732(md_[q_].get('authorName'))[:1] == author_list732(m.get('authorName'))[:1] and other(title, md_[q_].get('title'))] if re.search(r'\b[A-Z][a-z]{2,}[A-Z][a-z]{2,}\b', A._plain_text(t_)) else ()
+                return (new, w_) if new else (A.glued3360(t_, src_, glue_[0], f"{m.get('title')} {m.get('seriesName') or ''}", kin_) if A.map_language(m.get('language')) in (None, 'English') else t_, '')  # F3360
             def full_(t, d):  # the rating block stays letter for letter where it stands
                 t = A.build_description(t, {}, {}); b_ = A.RB.cut(d)
                 return A.RB.join(t, b_[1], A.RB.side(d) or A.RATING_POSITION) if b_ else t

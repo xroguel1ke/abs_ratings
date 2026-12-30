@@ -292,6 +292,7 @@ def verify(req):
 def main():
     req = json.load(sys.stdin)
     try:
+        A.bind3386()  # F3386
         res = verify(req)
     except Exception as exc:  # never crash the caller: uncertain = manual
         res = {"verdict": "unsure", "reasons": [f"verifier error: {type(exc).__name__}: {exc}"]}

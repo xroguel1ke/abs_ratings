@@ -14088,6 +14088,30 @@ def lead1210(d):
     return t if len(_plain_text(t)) >= DESC_MIN_LEN else d
 
 
+_SHOP3377 = r'(?:audible|amazon|kindle|goodreads|kobo|apple books|barnes (?:&|and) noble|google play)(?:\.\w{2,3}(?:\.\w{2})?)?'
+_SHOPS3377 = rf'{_SHOP3377}(?:(?: ?[,/&] ?| and ){_SHOP3377})*'
+_MANY3377 = r'(?:(?:over|more than|nearly|almost) )?\d[\d.,]*(?: ?k| thousand| million)? ?\+?'
+RE_SHOP_LINE3377 = re.compile(rf'(?i)(?:{_MANY3377} (?:(?:global |worldwide )?(?:five|5|4(?:\.\d)?)[- ]stars? (?:ratings?|reviews?)(?: (?:and|&) (?:ratings?|reviews?))?(?: (?:on|at|across) {_SHOPS3377})?|(?:ratings?|reviews?) (?:on|at|across) {_SHOPS3377})'
+                              rf'|\d(?:\.\d+)? (?:out of 5 )?stars? (?:average )?(?:on|at) {_SHOPS3377}|(?:top|no\.?|number|#) ?\d+(?: best ?seller)?(?: in [\w&\' -]{{3,40}}?)? (?:on|at) {_SHOPS3377})')
+RE_SOLD_LINE3377 = re.compile(rf'(?i){_MANY3377} (?:copies|books|audiobooks) sold(?: worldwide)?')
+
+
+def shop_lead3377(d):
+    """F3377 ('Heart of Flesh': '5000+ 5 star ratings on Audible / 200,000+ copies sold / Top 5 on Audible' above the text): whole lines at the very beginning that are nothing but a shop's ratings or a place in its charts go, and a line of sales that stands directly among them.
+    A line of sales without such a neighbour stays ('Over Fifteen Million Copies Sold Worldwide' in sixteen texts of the stock), so does every sentence and everything that speaks of the book, its author or a film."""
+    rows, p, shop = [], 0, False
+    while m := re.compile(r'(?i)((?:\s|</?(?:p|b|strong|i|em|span|br)\b[^>]*>)*)([^<\n]{3,120})(?=<(?:br|/p|/i|/em|/b|/strong|/span)\b|\n)').match(d or '', p):
+        x = re.sub(r'\s+', ' ', html_lib.unescape(m[2])).strip(' *•★⭐|–—-.!'); s = bool(RE_SHOP_LINE3377.fullmatch(x)); e = re.compile(r'(?i)(?:\s|</(?:b|strong|i|em|span)>)*(?:<br\b|</p>|\n|$)')
+        if not s and not RE_SOLD_LINE3377.fullmatch(x) or not e.match(d, m.end()): break
+        rows.append((m.start(2), m.end(2))); shop = shop or s; p = m.end()
+    if not shop: return d
+    t = d
+    for a, b in reversed(rows): t = t[:a] + t[b:]
+    while (n_ := re.sub(r'(?i)^((?:\s|<(?:p|b|strong|i|em)\b[^>]*>)*)(?:<(p|b|strong|i|em|span)\b[^>]*>(?:\s|<br\s*/?>)*</\2>|<br\s*/?>)\s*', r'\1', t)) != t: t = n_
+    t = re.sub(r'(?i)^((?:<(?:p|b|strong|i|em)\b[^>]*>)*)\s+', r'\1', t)
+    return t if len(_plain_text(t)) >= DESC_MIN_LEN else d
+
+
 # F1232 ('A Sorceress Comes to Call': '*The hardcover edition features a foil stamp on the casing and custom endpapers illustrated by the author.*'): how the printed book is made, or an order for its deluxe
 # edition, as a whole sentence at the beginning or the end. First the edition, then a word of advertising ('features', 'comes with' - not 'has': 'The first edition has a stained dust jacket'), then its make; a sentence that also speaks of the text ('This clothbound volume features ... and the story that ...') stays.
 _MADE1232 = (r"(?:(?:sprayed|stained|painted|gilded|gilt|deckled?|stencill?ed|printed|colou?red|patterned)(?:[- ]\w+)?[- ]edges?|foil(?:ed)?[- ](?:stamp\w*|accents?|cover\w*|cas(?:e|ing)\w*|jackets?|details?|edges?|lettering|title|press\w*|finish\w*|emboss\w*|effects?|on the (?:cover|cas(?:e|ing)|jacket|spine))|end ?papers?|ribbon (?:book)?mark(?:er|s)?|(?:de|em)boss(?:ed|ing)|slip-?case|dust ?jacket"
@@ -14121,7 +14145,7 @@ def tidy940(d):
     for _ in range(3):  # what one step takes off can show the next ('... From the Hardcover edition. Review ...')
         if (n_ := shop_text942(marks940(t))) == t: break
         t = n_
-    t = strip_promo_tail(film_lead2453(strip_promo_lead(make1232(lead1210(t)))))  # F2050: every text of both kinds, not only Audible's
+    t = strip_promo_tail(film_lead2453(strip_promo_lead(make1232(lead1210(shop_lead3377(t))))))  # F2050: every text of both kinds, not only Audible's
     for _ in range(4):  # F2450: '© ... (P) ...', credits, the author's addresses and other books; an announcement can stand in front of them
         if (n_ := film_lead2453(strip_promo_tail(TE.tail(t, DESC_MIN_LEN)[0]))) == t: break
         t = n_
@@ -14168,14 +14192,26 @@ def glue_words3360(texts):
     return {w: len(k) for w, k in seen.items()}
 
 
-def glued3360(html, others, count, own=''):
+RE_COMMA3376 = re.compile(r"(?<![\w'’.@/,-])([A-Za-z][A-Za-z'’]*[A-Za-z]),(?=([A-Za-z][A-Za-z'’]*[A-Za-z])(?![\w'’@/]|[.-][A-Za-z]))")
+
+
+def glued3360(html, others, count, own='', kin=()):
     """F3360 ('Spice and Wolf, Vol. 3': 'turns hisattention to', 'how longcan a', 'The Dolphins of Pern': 'spores calledThread', 'The Andromeda Evolution': 'the worldfrom an'): a line break got lost and two words stand as one. An English text only,
     and only a word no other work's description has (count = glue_words3360). Another text of this book (others) that has the two words apart, with the same neighbour, decides at once when a capital stands at the seam or one half is such a small word: 'hand prints' there and 'handprints' here are two spellings. Else both halves are common words (40 works) and one is a word like
     'the', 'of', 'from' in a place where no real word has it, or a capital stands in the middle ('haveThe', 'HISThe', 'HomeNot'; not 'TheForce', 'LitRPG'). Compounds ('upland', 'topmost', 'beforehand', 'walkabout') stay. A text with three such words lost
     its breaks all along ('they did not comealone', 'settled the vastcontinents'): there two words of four letters or more are enough, 20 works each, and never a word in quotation marks ('shipfish'), one of the title or the series (own) or one that stands there twice ('spellblades').
     DO NOT part every capital inside a word of such a text ('The Bone ShipsCall'): 'RainWing', 'DeepMind', 'RoyalRoad', 'AllMother' and a dozen more names of the stock are two ordinary words, too."""
     if not html or not count: return html
-    n = lambda w: count.get(w, 0); plain = [' ' + ' '.join(re.findall(r'\w+(?:-\w+)*', _plain_text(o or '').lower())) + ' ' for o in others if o]; hits = set(); here = re.findall(r'[a-z]+', _plain_text(html).lower()); known = set(re.findall(r'[a-z]+', str(own or '').lower())); mine = ' ' + ' '.join(re.findall(r'\w+', _plain_text(html).lower())) + ' '
+    n = lambda w: count.get(w, 0); text_ = _plain_text(html)
+    # F3376 ('survival,the dolphins', "forever,T'lion"): a comma with no blank behind it, both sides an ordinary word (5 works) or a name this very text has a second time
+    plain_ = lambda w: len(re.findall(rf"(?<![\w'’]){re.escape(w)}(?![\w'’])", text_)) >= 2 or n(re.split("['’]", w.lower())[0]) >= 5 and len(re.split("['’]", w)[0]) > 1
+    seams = [0]
+    def comma(m):
+        if not (plain_(m[1]) and plain_(m[2])): return m[0]
+        seams[0] += 1; return m[0] + ' '
+    html = re.sub(r'(?<![^>])[^<>]+(?![^<])', lambda t: RE_COMMA3376.sub(comma, t[0]), html)
+    kin_ = [' ' + ' '.join(re.findall(r'\w+', _plain_text(k or ''))) for k in kin if k]
+    plain = [' ' + ' '.join(re.findall(r'\w+(?:-\w+)*', _plain_text(o or '').lower())) + ' ' for o in others if o]; hits = set(); here = re.findall(r'[a-z]+', _plain_text(html).lower()); known = set(re.findall(r'[a-z]+', str(own or '').lower())); mine = ' ' + ' '.join(re.findall(r'\w+', _plain_text(html).lower())) + ' '
     def seam(w, i):  # 'calledThread', 'HISThe', 'HomeNot'; of two halves like the ones of a name ('RainWing', 'DeepMind') this very text has to write them apart, too ('MistVillage', 'SirHereward')
         return bool(re.fullmatch(r'[a-z]+|[A-Z]{2,}|[A-Z][a-z]+', w[:i]) and re.fullmatch(r'[A-Z][a-z]+', w[i:])) and (not re.fullmatch(r'[A-Z][a-z]+', w[:i]) or w[i:].lower() in _GLUE_C | {'so', 'these', 'those', 'there', 'their', 'your', 'our', 'my'} or f' {w[:i].lower()} {w[i:].lower()} ' in mine)
     def split(w, before, after, loose, quoted):
@@ -14184,12 +14220,15 @@ def glued3360(html, others, count, own=''):
         small = _GLUE_C if w[0].islower() or w.isupper() else frozenset()  # 'Allfather' beside 'the All Father' is a name
         for i in range(2, len(w) - 1):
             if before and after and (seam(w, i) if w[i].isupper() and not w.isupper() else l not in known and here.count(l) < 2 and (l[:i] in small | _GLUE_A or l[i:] in small | _GLUE_E)) and any(f' {before} {l[:i]} {l[i:]} ' in p or f' {l[:i]} {l[i:]} {after} ' in p for p in plain): return i  # not 'wetsuit' / 'wet suit', 'Outislands' / 'Out Islands', 'handprints' / 'hand prints', 'heartbreakers': two spellings
+        if (m := re.fullmatch(r'([A-Z][a-z]{2,})([A-Z][a-z]{2,})', w)) and l not in known and any(f' {m[1]} {m[2]}' in k for k in kin_) and not any(f' {w}' in k for k in kin_): return len(m[1])  # F3376 'LordHolder': the author's other books here write 'Lord Holder', never the one word
         if m := re.fullmatch(r'([a-z]{3,}|[A-Z]{3,}|[A-Z][a-z]{2,})([A-Z][a-z]+)', w):
             return len(m[1]) if n(m[1].lower()) >= 40 and n(m[2].lower()) >= 5 and (m[1][0].islower() or m[2].lower() in _GLUE_C - {'in', 'on', 'one', 'at', 'by', 'all'}) else None  # not 'CapitalOne'
         if not w.islower(): return None
         for i in range(2, len(w) - 1):
             a, c = w[:i], w[i:]; k = min(n(a), n(c)); end = c in _GLUE_E and not (c in ('to', 'an', 'can', 'or') and len(a) < 4 or c == 'in' and (len(a) < 6 or not hits) or c == 'or' and not re.search(r'[^s]s$', a))
             if (a in _GLUE_A or end) and k >= (5 if loose else 40) or loose and not quoted and l not in known and here.count(l) < 2 and min(len(a), len(c)) >= 4 and k >= 20: return i
+            # F3376, only in a text that lost its breaks: 'revivingthe', 'believablesociety': the rarer half is a long word that others have, too
+            if loose and not quoted and n(l) < 2 and l not in known and here.count(l) < 2 and (c == 'the' and len(a) >= 7 and n(a) >= 2 or min(len(a), len(c)) >= 7 and k >= 8 and max(n(a), n(c)) >= 100): return i
         return None
     def run(s, loose):
         def f(m):
@@ -14203,7 +14242,7 @@ def glued3360(html, others, count, own=''):
         return re.sub(r'(?<![^>])[^<>]+(?![^<])', f, s)
     out = run(html, False)
     if hits: out = run(out, False)  # 'nothingin' beside a proven place; 'wonderin', 'followin' alone are dialect
-    if len(hits) >= 3: out = re.sub(r'(?<=[a-z]{3})"(?=[a-z]{3,}[.,]")', ' "', run(out, True))
+    if len(hits) + seams[0] >= 3: out = re.sub(r'(?<=[a-z]{3})"(?=[a-z]{3,}[.,]")', ' "', run(out, True))
     return out
 
 
@@ -21488,6 +21527,9 @@ def process_queue(work_queue, history, failed, recheck):
                     if hc_desc and ebook_text1574(key, own_, b_lang):
                         # F1574 ('London', 'Hornblower and the Hotspur': no ASIN, so Hardcover's text - three quoted reviews, '- Back cover.' - came over the e-book's own at every turn, and the e-book task's back over it)
                         logging.info("        ℹ️ Description kept: it is the text of its e-book"); hc_desc, kept_f89_ = '', True
+                    if hc_desc and respaced3360(own_, hc_desc):
+                        # F3376 ('The Dolphins of Pern', no ASIN: F3360 parted 'comealone', the next turn would have brought Hardcover's text with the words run together back)
+                        logging.info("        ℹ️ Description kept: Hardcover's text is the same with words run together"); hc_desc, kept_f89_ = '', True
                     if hc_desc and _sum_norm(own_) != _sum_norm(hc_desc):
                         # user 2026-11-16: Hardcover's text as fallback when Audible has nothing usable (no product, < 200 characters)
                         base_desc = hc_desc
@@ -22096,8 +22138,21 @@ def graphic_step1970(only_new=False, only=None):
     except Exception as e: logging.exception(f"Graphic Audio failed: {e}"); TASK_FAILED.add('Graphic Audio failed')
 
 
+def bind3386():
+    """F3386 ('The Great Cleric' #5, run 20261230-052341): the modules beside this one keep it as `A`, some also ebook_meta as `E`, and each was given them by its own step. A run for one new
+    audiobook has none of these steps before it: its first write with a series ended in "'NoneType' object has no attribute 'map_language'", then the series task. Once at the start of every program
+    that uses this module, under its own name as well: started as a program it is `__main__`, and who asked for `abs_ratings` got nobody (author_sources.births2447: no author's year of
+    birth, until something else had loaded a copy) or a second, empty copy (graphic_audio.tags3281, ebook_content.brand2870). It says nothing about what a step loads for itself (first_run.start: which books were finished before)."""
+    me = sys.modules[__name__]; E = __import__('ebook_meta'); sys.modules.setdefault('abs_ratings', me)
+    for n in BOUND3386: m = __import__(n); m.A = me; (hasattr(m, 'E') and setattr(m, 'E', E))
+    return me
+
+
+BOUND3386 = ('ebook_meta', 'first_run', 'cover_text', 'ebook_match', 'authors_meta')  # every module with an 'A = None' of its own (test_f3386 looks for new ones)
+
+
 def main():
-    start_time = datetime.now(); tune_process1042()
+    start_time = datetime.now(); tune_process1042(); bind3386()
     log_file = setup_logging()
     log_run_header()
     if _TOKEN_REMOVED or _URL_REMOVED:

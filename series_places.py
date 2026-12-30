@@ -287,6 +287,7 @@ def whole2862(r, ser):
 def guard2862(A, E, k, up, old):
     """The same for what any other step writes: a new volume stands right with its first write, the folder's number ('01 - The Splintered Sun', '02.5 - Brothers of the Wind') does not come back."""
     s = up.get('series')
+    if E.A is None: E.A = A  # F3386
     if not k or not isinstance(s, list) or not s or not all(isinstance(x, dict) for x in s) or str(k).split('_', 1)[0] not in (*A.LIBRARY_IDS, *A.EBOOK_LIBRARY_IDS): return up
     au = up.get('authors') or old.get('authors') or E.author_list732(old.get('authorName')) or []; ser, was = ([(str(x.get('name') or ''), E.num(x.get('sequence')) or '') for x in L or () if isinstance(x, dict)] for L in (s, old.get('series')))
     f = lambda n: ' '.join(w for w in core(n).split() if w != 'and'); parts = {f(p) for w in WHOLE2862 for p in w[2]}; r = {'au': [str((a.get('name') if isinstance(a, dict) else a) or '') for a in au], 'w': ('', '', E.lang_of(up.get('language') or old.get('language'))), 'hc': ()}

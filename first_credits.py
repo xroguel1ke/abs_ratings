@@ -225,6 +225,25 @@ def beside3277(title, ours, text, same):
     return []
 
 
+def story3380(title, ours, text, same):
+    """F3380 ('Ai! Pedrito!': 'An original story by / L. Ron Hubbard / Novelized by / Kevin J. Anderson' on the title page; the file's record and Hardcover's authors name the second alone): who thought the story out, when the book itself calls BOTH its authors. Three conditions together:
+    the title page says 'story by X' and close by 'novelized by Y'; Y is one of ours; the first pages have the two in one list of 'the authors' ('Other Selected Works by the Authors' with both names behind it) or the file's own document record names both.
+    'Story by' alone is no author (the film's writer in a novel after a film). same(a, b): one person. -> the name or ''"""
+    b = _pages1820(text)[:400]; F = lambda x: ' '.join(re.findall(r'\w+', _flat(re.sub(r"['’‘`]", '', x)))); T = F(str(title or '').split(':')[0])
+    good = lambda n: 1 < len(n.split()) <= 4 and not _HOUSE1820.search(n) and re.fullmatch(_NAME1820, cased3277(n)); neat = lambda n: re.sub(r'(?<=[^\W\d_])\.(?=[^\W\d_]{2})', '. ', n).strip(' ,*•')
+    def said(i, deed):  # 'deed by X' on one line, or X alone on the next one
+        m = re.fullmatch(rf'(?i)(?:{deed}) by:?\s*(.*)', b[i].strip(' .')) if i < len(b) else None
+        n = neat((m[1] or (b + [''])[i + 1])) if m else ''; return n if n and good(n) else ''
+    for i in range(min(len(b), 150)):
+        x = said(i, r'(?:an? |the |based on an? )?(?:original )?story'); y = next((n for j in range(max(0, i - 3), i + 5) if j != i and (n := said(j, r'(?:a )?(?:novel|noveli[sz]ed|noveli[sz]ation|written)'))), '') if x else ''
+        if not y or not any(same(y, o) for o in ours) or any(same(x, o) for o in ours) or not T or not any(F(l) == T or F(l).startswith(T + ' ') for l in b[max(0, i - 6):i + 10]): continue
+        at = lambda n, L: any(same(neat(l), n) for l in L if good(neat(l)))
+        both = any(re.search(r'(?i)\bthe authors\b', l) and len(l) < 60 and at(x, b[j + 1:j + 120]) and at(y, b[j + 1:j + 120]) for j, l in enumerate(b))
+        rec = html.unescape(' & '.join(re.findall(r'(?is)<o:author>\s*(.*?)\s*</o:author>', str(text or '')))); rec = [re.sub(r'\s*\([^)]*\)|,\s*\d{4}-?(?:\d{4})?', '', p).strip(' ,.') for p in re.split(r'\s*[&;]\s*', rec)]
+        if both or any(same(x, p) for p in rec if ' ' in p) and any(same(y, p) for p in rec if ' ' in p): return cased3277(re.sub(r'\s+', ' ', x))
+    return ''
+
+
 def witness3277(n, ours, text, named, same):
     """Review of F3277 ('Ada Quill / WITH COLOR PLATES' is no person): something besides the title page knows him as one who writes: a surname of ours ('Jackknife': the family of William W. Johnstone), the copyright line, 'About the authors' with his name behind it,
     or named: the authors of other books here, of the file's own record, of Hardcover's and Audible's records of this book."""

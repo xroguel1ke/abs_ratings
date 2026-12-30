@@ -194,3 +194,24 @@ def test_after_a_refusal_the_next_source_is_asked():
     n = '9780061020711'; RI._OWN['d'][n] = ['', [], int(time.time()), '']; assert 'isbn' not in g(W) and RI.REFUSED3368 == {KEY: {W}} and g(n, 'goodreads_isbn')['isbn'] == n and g(n, 'isbn_fill_audible')['isbn'] == n
     s = open(os.path.join(ROOT, 'abs_ratings.py'), encoding='utf-8').read(); i = s.index("elif fix and fix[0] in __import__('recording_isbns').REFUSED3368.get(key, ()): fix = None")
     assert s.rindex("'isbn_fix' if bad_isbn else 'isbn_fill_print'", 0, i) < i < s.index("'isbn_fix_audible'", i) < s.index('isbn_written = bool(fix)', i) < s.index("'goodreads_isbn'", i) < s.index("'isbn_fill_audible'", i)
+
+
+# ---- F3376
+def test_a_refused_number_no_longer_waits_and_an_invalid_one_is_refused(monkeypatch):
+    P_, A_ = '9780061020711', '9780061020735'; monkeypatch.setattr(A, 'DRY_RUN', False); w = lambda: A.rw_json(os.path.join(A.SCRIPT_DIR, RI.WAIT3368)) or {}
+    monkeypatch.setattr(RI, 'ask_owners', lambda *a, **k: False)
+    A.rw_json(os.path.join(A.SCRIPT_DIR, RI.WAIT3368), {KEY: [W, 'isbn_fill_print', int(time.time())], 'other': [P_, 'x', int(time.time())]})
+    assert 'isbn' not in g(W) and set(w()) == {'other'}                                                      # the print number is a foreign one: nothing waits for it
+    RI._OWN['d'][A_] = ['', [], int(time.time()), '']; assert g(A_, 'isbn_fill_audible')['isbn'] == A_       # and the audio edition's number is free to come
+    assert 'isbn' not in g('9780061020712') and '9780061020712' in RI.REFUSED3368[KEY]
+
+
+def test_the_strangers_step_says_what_went_and_the_run_looks_for_the_own_number_at_once(monkeypatch):
+    import main_fields as MF
+    m = {**B('The Lost World', ['Michael Crichton']), 'authorName': 'Michael Crichton', 'isbn': L}; it = {'id': 'i1', 'media': {'metadata': dict(m)}}; wrote = []
+    monkeypatch.setattr(E, 'full', lambda i: {'media': {'metadata': dict(m), 'tags': []}}); monkeypatch.setattr(MF, 'held_', lambda *a, **k: False); monkeypatch.setattr(A, 'yours981', lambda *a, **k: False)
+    monkeypatch.setattr(A, 'abs_update', lambda i, k, t, up, em, src, **kw: wrote.append(up) or True); monkeypatch.setattr(A, 'undone_before', lambda *a: False)
+    got = RI.ebook_strangers3366(A, E, [('e', it)], False, {}); assert set(got) == {'i1'} and got['i1']['isbn'] == '' and wrote == [got['i1']] and it['media']['metadata']['isbn'] == ''
+    assert RI.ebook_strangers3366(A, E, [('e', it)], False, {}) == {}
+    s = open(os.path.join(ROOT, 'ebook_meta.py'), encoding='utf-8').read(); i = s.index('gone_ = RI.ebook_strangers3366(')  # `items` hands out copies: the run's own list gets the empty field, then the kept answers are asked
+    assert i < s.index("update(gone_.get(it_['id']) or {})", i) < s.index('KA.book(sys.modules[__name__], l_, it_, dry, st)', i)
