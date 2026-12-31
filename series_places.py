@@ -128,6 +128,12 @@ RE_SET3521 = re.compile(r"(?i)\b(?:omnibus|sammelband|sammelbände|gesamtausgabe
                         r"(?:books?|volumes?|vols?\.?|parts?|bände|band|bücher|teile?)\s+(?:\d+|one|i|eins)\s*(?:[-–—&+]|to|and|bis|und|through)\s*(?:\d+|[ivx]+|two|three|four|five|six|zwei|drei|vier)|\d+\s*[- ]books?)\b|\b(?:the|die)\s+(?:trilogy|duology|quartet|trilogie|saga|collection)\s*(?:$|[/:()])")
 
 
+RE_SET3543 = re.compile(r"(?i)\b(?:trilog(?:y|ie)|duolog(?:y|ie)|quartet|collection|collected|sammlung|box\s*set|bundle|komplett|alle\s+(?:zwei|drei|vier|fünf|sechs|sieben|\d+)|(?:volumes?|vols?\.?|books?|parts?|bände|teile)\s+[ivx]+\s*(?:[-–—&+]|to|and|bis|und)\s*[ivx]+|\d+\s*[-–]?\s*in\s*[-–]?\s*(?:1|one|einem)|(?:novels|books|volumes|romane|bücher|bände)\s+in\s+(?:one|1|einem)|(?:two|three|four|five|six|zwei|drei|vier|fünf|sechs)\s+(?:novels|books|romane|bücher)|die\s+romane)\b|\b\w*box(?:ed)?[\s-]?set\b")  # F3543: words that may also stand in a single volume's title
+
+
+def maybe_set3543(v): return any(RE_SET3543.search(str(t or '')) for r in v for t in (r['t'], r['sub'], (r['a'] or {}).get('said'), r.get('ht')))
+
+
 def set3521(v):
     """Several volumes in one, by any text of the sources or a range as its number ('Shadow of Terra: The Complete Trilogy'): it has no place of its own among them."""
     return any(RE_SET3521.search(str(t or '')) for r in v for t in (r['t'], r['sub'], (r['a'] or {}).get('said'), r.get('ht'))) or any(_OMNI.search(re.sub(r'<[^>]+>', ' ', str(r.get('d') or ''))) for r in v) or any(span(q) for r in v for _, q in [*(r['a'] or {}).get('ser', ()), *r['hc'], *(r.get('l') or ()), *r['ser']])
@@ -174,7 +180,7 @@ def shelf3500(works, both, who, key, fixed, doubt):
             pairs = {(int(b), int(d)) for x in v for a, b in ser[x] if key(a) == key(n) and RE_INT.fullmatch(b) for d in v[x] if RE_INT.fullmatch(d)}; far = {b - d for b, d in pairs}; nums = told - {''}
             p = str(int(q) - next(iter(far))) if len(pairs) > 1 and len(far) == 1 else next(iter(nums)) if len(nums) == 1 else ''
             here = [int(b) for x in v.values() for b in x if RE_INT.fullmatch(b)]
-            if not nums and p and not (here and min(here) < int(p) < max(here)): continue  # F3521: no source counts it - only a real gap between two volumes that stand here, never the next place (it may be a set, a novella or another row's book)
+            if not nums and p and (maybe_set3543(works[w]) or not (here and min(here) < int(p) < max(here))): continue  # F3543: nor does a set fill a real gap. F3521: no source counts it - only a real gap between two volumes that stand here, never the next place (it may be a set, a novella or another row's book)
             if p in nums and p != q and int(p) < int(q) and (z := sorted(x for x, b in v.items() if p in b)): doubt.append(f"'{works[w][0]['t']}' and '{works[z[0]][0]['t']}' both want or have '{name}' #{p}: '{works[w][0]['t']}' does not get it")  # F3522: only one source says so
             if not RE_INT.fullmatch(p) or int(p) > int(q) or nums and p not in nums or any(p in b for b in v.values()) or p == q and (len(pairs) < 2 or set(_W(core(n))) <= set(_W(name))): continue  # the same number is mostly another name of the same row: only when volumes stand in both ('The Dark Elf Trilogy' 1 - 3), and 'Harry Potter - Gesprochen von Rufus Beck' #4 is 'Harry Potter' #4
             hit.append((n, q, name, p))

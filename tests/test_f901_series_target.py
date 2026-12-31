@@ -69,6 +69,7 @@ def test_write_uses_the_held_name(monkeypatch, tmp_path):
 
 
 def _moved(monkeypatch, tmp_path, kept, now, held, aliases):
+    monkeypatch.setattr(E, 'folder_record3546', lambda it, f_: [it['media']['metadata']])
     got = []; E.A = A
     monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'CHANGES_FILE', str(tmp_path / 'c.jsonl')); monkeypatch.setattr(A, 'DRY_RUN', False)
     monkeypatch.setattr(A, 'SERIES_ALIASES', {'l': aliases}); monkeypatch.setattr(A, 'LIB_SERIES_NAMES', {'l': {h.lower() for h in held}})

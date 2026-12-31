@@ -11,7 +11,7 @@ def _it(m, c, s=100, p='/b/Small Gods'): return {'id': 'i1', 'path': p, 'size': 
 
 def _setup(monkeypatch, tmp_path):
     got = []; monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'DRY_RUN', False); monkeypatch.setattr(E, 'lib_series_names732', lambda l: None)
-    monkeypatch.setattr(E, 'full', lambda i: {'media': {'metadata': {}}}); monkeypatch.setattr(A, 'abs_update', lambda i, k, t, up, old, src: got.append((up, src)) or True); return got
+    monkeypatch.setattr(E, 'full', lambda i: {'media': {'metadata': {}}}); monkeypatch.setattr(E, 'folder_record3546', lambda it, f_: [it['media']['metadata']]); monkeypatch.setattr(A, 'abs_update', lambda i, k, t, up, old, src: got.append((up, src)) or True); return got
 
 
 def test_moved_file_gets_its_values_back(monkeypatch, tmp_path):

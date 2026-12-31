@@ -718,10 +718,11 @@ def stock1082(A, E, books, aud):
     rows2552 = {k: (it, m) for k, _, it, m, _ in books}; opf2552 = []
     def by_sources2552(k, t, hct, same):
         CT = __import__('cover_text')
-        if not opf2552: opf2552.extend([A.rw_json(os.path.join(A.SCRIPT_DIR, E.OPF_FILE871), track=False) or {}, CT._S['d'] or A.rw_json(os.path.join(A.SCRIPT_DIR, CT.STORE), track=False) or {}])  # never CT.store(): before its begin() it would keep an empty one
+        if not opf2552: opf2552.extend([A.rw_json(os.path.join(A.SCRIPT_DIR, E.OPF_FILE871), track=False) or {}, CT._S['d'] or A.rw_json(os.path.join(A.SCRIPT_DIR, CT.STORE), track=False) or {}, (A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_content.json'), track=False) or {}).get('books') or {}])  # never CT.store(): before its begin() it would keep an empty one
         x, at = (opf2552[1].get(f) or {} for f in ('x', 'i'))
         if any((A.HC_CACHE.get(y) or {}).get('id') and info[y]['hct'] and bool(RE_ART1083.match(info[y]['hct'])) != bool(RE_ART1083.match(hct)) for y in same): return None  # Hardcover has the two editions as two books, in two forms
         c = [CT.article2552((x.get((at.get(rows2552[y][0]['id']) or ['', ''])[1]) or {}).get('x'), RE_ART1083.sub('', t)) for y in same]
+        c += [z for y in same if y not in aud if (z := (opf2552[2].get(y) or {}).get('ta')) is not None]  # F3544: the file's own title page counts like a cover
         return article2552(t, hct, [info[y]['a'].get('title_raw') for y in same if y in aud], [x_ for y in same if y not in aud for o_ in [opf2552[0].get(rows2552[y][0]['id']) or {}] for x_ in (o_.get('t'), *(z_.strip() for a_ in o_.get('a') or () for z_ in str(a_).split('#')))], c, A.strip_rating_block(m_.get('description')) if (m_ := rows2552[k][1]) else '', E.lang_of((m_ or {}).get('language')) == 'german')
     for k, l_, it, m, ser in sorted(books, key=lambda x: x[0] not in aud):  # the audiobooks first
         try:
@@ -1026,7 +1027,7 @@ def new_audio(A, keys):
     if A.recorder.RECORD_DIR or A.recorder.REPLAY_DIR: return {}  # recordings know nothing of these listings
     import ebook_meta as E
     E.A = A; st = {}; ls = lambda libs: [(l_, i_) for l_ in libs for i_ in E.items(l_)]
-    ids = {k.partition('_')[2] for k in keys if k.partition('_')[0] in A.LIBRARY_IDS}; run(A, E, ls(A.EBOOK_LIBRARY_IDS), ls(A.LIBRARY_IDS), A.DRY_RUN, st, only=ids)
+    ids = {k.partition('_')[2] for k in keys if k.partition('_')[0] in A.LIBRARY_IDS}; __import__('cover_text').letters3545(A, E, [x for x in ls(A.LIBRARY_IDS) if x[1]['id'] in ids]); run(A, E, ls(A.EBOOK_LIBRARY_IDS), ls(A.LIBRARY_IDS), A.DRY_RUN, st, only=ids)
     if ids: A.SP.run(A, E, ls(A.EBOOK_LIBRARY_IDS), ls(A.LIBRARY_IDS), A.DRY_RUN, st, only=ids)  # F1610
     if ids: now = ls(A.LIBRARY_IDS); isbn_volumes1311(A, E, ls(A.EBOOK_LIBRARY_IDS), now, A.DRY_RUN, st, ids); nobody1017(A, E, now, A.DRY_RUN, st, ids); publishers(A, E, [], now, A.DRY_RUN, st, ids)  # F1010 / F1012 / F1017: the first result, before the embed
     if ids: E.number_pass880(ls([*A.LIBRARY_IDS, *A.EBOOK_LIBRARY_IDS]), A.DRY_RUN, st, ids)  # F1500: the number of another book

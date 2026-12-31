@@ -63,9 +63,10 @@ def stop():
 STARTS, PAUSE = 3, 300  # F2364
 
 
-def able():
+def able(once=False):
     """Can covers be read here? Starts the reader when it is not there. Without the packages nothing is started. F2364 (the gate of 2026-12-26: under high load one start failed, and no cover was read in the whole run): a failed start is tried
-    once more at once, then again after PAUSE seconds; after STARTS failures in a row this process stops asking."""
+    once more at once, then again after PAUSE seconds; after STARTS failures in a row this process stops asking.
+    once (F3545): one try that does not count: what comes later in the run still has all of its own."""
     if _READER['inside']: return engine()
     with _ASK:
         if _READER['off']: return False
@@ -74,6 +75,9 @@ def able():
         if time.monotonic() < _READER.get('next', 0): return False
         import importlib.util
         if gone := [m for m in ('numpy', 'onnxruntime', 'rapidocr_onnxruntime') if importlib.util.find_spec(m) is None]: _READER['off'] = f"not installed: {', '.join(gone)}"; return False
+        if once:
+            if why := _start(): stop(); logging.info(f"   🖼️ The reader of the covers did not start ({why}): the titles are judged without it")
+            return not why
         for again in (True, False):
             if not (why := _start()): _READER.update(fails=0, next=0, why=None); return True
             stop(); n = _READER['fails'] = _READER.get('fails', 0) + 1; _READER['why'] = why; logging.info(f"   🖼️ The reader of the covers did not start ({why}), time no. {n}")
@@ -1316,6 +1320,24 @@ def look(rows, listed, state=None, audio=False, dry=False, only=(), skip=lambda 
     if n: logging.info(f"   🖼️ Lettering on the covers: {n} looked at, {_S['read']} of them read for the first time, {len(out)} bad, {len(todo) - n} more wait ({time.monotonic() - t0:.0f} s)")
     _S['read'] = 0; save(dry)
     return out
+
+
+def letters3545(mod, em, rows, seconds=60):
+    """F3545: only READS the lettering of the new books' covers, before the rules for the titles ask what the cover says; judged later, with the final title (look: the first field of 'i' is empty = not judged). Each picture once. -> how many"""
+    global A, E
+    if not rows or mod.DRY_RUN or mod.recorder.RECORD_DIR or mod.recorder.REPLAY_DIR: return 0
+    A, E = mod, em; t0, n = time.monotonic(), 0
+    try:
+        for _, it in rows:
+            if time.monotonic() - t0 > seconds: break
+            if it['id'] in store()['i'] or it.get('isMissing') or not E.shown_cover857(it.get('media')): continue
+            if n == 0 and not able(True): break
+            try: data = E._abs_cover763(it['id'])
+            except Exception: continue
+            if data and lettering(data) is not None: store()['i'][it['id']] = ['', md5(data)]; _S['new'] += 1; _S['seen'].add(it['id']); n += 1
+        save()
+    except Exception as e: logging.warning(f"   🖼️ Lettering of the new covers not read ({type(e).__name__}: {e})")
+    return n
 
 
 def _list_sig(): return hashlib.md5(json.dumps([[e.get('f'), e.get('c'), e.get('b')] for e in refused_list()]).encode()).hexdigest()[:6]

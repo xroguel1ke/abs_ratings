@@ -306,6 +306,7 @@ def title_extra(b):
     """F2671 ('Keeper of the Lost Cities | Book 8 | Legacy', 'House of Robots - Book 1', 'Im Bann der Hexe - Darkest Reign, Band 1', 'The Spy Camp'): beside the title that a source and the folder (or two sources) share
     there are only words of the series, a number, a kind of book or an article."""
     if sister_label2917(b, b.t): return None  # F2917
+    if b.pair and words(b.pair) == words(b.t): return None  # F3541 ('Mountain Man: Epilogue'): the audiobook of this very book is called so here and at Audible; F3343 brought the title back in every run
     got = [g for g in map(_short, b.out) if words(g)]; own = {y for n in b.names() for y in words(n)}
     if (m := RE_CODE.search(b.t)) and any(same(b.t[:m.start()], x) for x in [*got, *(y['t'] for y in b.out), b.folder.get('t')]): return 'title', b.t[:m.start()], "a release's own mark stood behind the title"
     if (m := re.search(r',\s+(?:book|band|teil|folge)\s+(\d+(?:\.\d+)?)$', b.t, re.I)) and b.says(b.t[:m.start()]) and not re.search(r':|\s[-–—|]\s', b.t) and any(number(q) == number(m[1]) for _, q in b.ser):
@@ -737,17 +738,29 @@ def title_others(b):
     s = b.sub.strip(); return 'title+subtitle', (f'{b.t.rstrip(" ,:")} {s[0].lower()}{s[1:]}', ''), 'the end of the title stood in the subtitle'
 
 
+def own_front3557(h, names):
+    """F3557 ('The Royal Ranger: The Red Fox Clan' in "Ranger's Apprentice: The Royal Ranger", owner's run of 2026-12-31): are the words in front of the title a part of the name of the book's own row? The audiobook step takes exactly those away (F582: a part of two words or more);
+    the long title of the other edition or of Audible is no witness against it."""
+    return bool(bare(h)) and any(bare(h) == bare(p) for n in names if len(ps := re.split(r'\s*:\s+|\s+[-–—]\s+', str(n or ''))) > 1 for p in ps if len(p.split()) >= 2)
+
+
 def front_cut(b):
     """F3536 ('Secret History: Mistborn' of the import became 'Secret History'; it is 'Mistborn: Secret History', and its row 'The Mistborn Saga'): two witnesses - Audible, Hardcover, the other edition here - have the title with the same words in front. Those are part of it when they are
     neither the name of a row of the book nor a known franchise and no other book here is called so by both ('Life Reset: Salvation', 'Life Reset: Conquest': a label)."""
     has = [(x['by'], str(x['t']).strip()) for x in b.out if ': ' in str(x['t'] or '')] + [('here', t) for t in b.fuller()]
     for t in dict.fromkeys(t for _, t in has):
         h, _, r = t.partition(': ')
-        if words(r) != words(b.t) or len({y for y, u in has if words(u) == words(t)}) < 2 or RE_VOL.search(h) or b.fronts(h) or b.brand(h): continue
-        rows = [bare(n) for n, _ in [*b.ser, *(y for x in b.out for y in x["ser"])]]  # not the folder: it is called 'Mistborn'
+        if words(r) != words(b.t) or len({y for y, u in has if words(u) == words(t)}) < 2 or RE_VOL.search(h) or b.fronts(h) or b.brand(h) or RE_SHOP3542.fullmatch(h.strip()): continue  # F3542 ('AmazonClassics: Dracula'): a publisher or a shop
+        if own_front3557(h, [n for n, _ in [*b.ser, *(y for x in b.out for y in x['ser'])]]): continue
+        if any(same(x["t"], b.t) for x in b.out) and any(bare(h) == tuple(y for y in bare(n) if y not in KIND) for n, _ in [*b.ser, *(y for x in b.out for y in x["ser"])]): continue  # F3557 ("The Farseer: Assassin's Apprentice" in "The Farseer Trilogy"; Hardcover has the title alone). "Mistborn: Secret History" has nobody alone
+        rows = [bare(z) for n, _ in [*b.ser, *(y for x in b.out for y in x["ser"])] for z in (n, (RE_NOVEL3542.match(str(n)) or ['', ''])[1])]  # F3542: 'A Cormoran Strike Novel' is the row 'Cormoran Strike'  # not the folder: it is called 'Mistborn'
         if any(n and bare(h)[:len(n)] == n for n in rows) or re.search(r'\d|\b[IVX]+$', h): continue
         return 'title', t, 'two sources have these words in front, no label'
     return None
+
+
+RE_SHOP3542 = re.compile(r"(?i)(?:audible|amazon|kindle)(?:\s*(?:originals?|classics|exclusive|studios|singles?|original\s+stories|edition))?|(?:e-?book|audio\s*book|hörbuch|hörspiel)|(?:\S+\s+){0,2}(?:\S*classics|press|publishing|publications|publishers?|verlag|library|bibliothek|originals?)")
+RE_NOVEL3542 = re.compile(r"(?i)^(?:an?\s+)?(\S.*?)\s+(?:novels?|thrillers?|myster(?:y|ies)|romane?|krimis?)$")
 
 
 RE_ED3537 = re.compile(r'(?i)[\s,:(\[–-]+(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|revised|expanded|special|deluxe|new|\d{1,2}\.|zweite|dritte|vierte|neue|erweiterte|überarbeitete)\s+(?:edition|ausgabe|auflage)[)\]]?')
@@ -1150,9 +1163,12 @@ def plain2802(t):
     return (' '.join(words(m[1])), str(n)) if n else None
 
 
-def refused2660(A, k, updates, source):
-    """The fields of a write that would bring back what this check took away."""
+def refused2660(A, k, updates, source, meta=None):
+    """The fields of a write that would bring back what this check took away. meta: the book's present fields."""
     if str(source).startswith(OWN) or source == SOURCE: return []
+    if 'title' in updates and (k, 'title') in NO:  # F3557: this check had put the name of the own row in front (F3536) - taking that off again is right
+        m = meta or {}; h, _, r = str(m.get('title') or '').partition(': '); rows = [x for x in updates.get('series') or m.get('series') or [] if isinstance(x, dict)]
+        if r and words(r) == words(updates['title']) and own_front3557(h, [x.get('name') for x in rows] or re.split(r'\s+#[\d.–-]+(?:,\s+|$)', str(m.get('seriesName') or ''))): updates = {f: v for f, v in updates.items() if f != 'title'}
     return [f for f, v in updates.items() if f in FIELDS and (A.listing_value(f, v) in (no := NO.get((k, f), ())) or f == 'title' and (p := plain2802(v)) and p in map(plain2802, no))]  # F2802: the number written in another way is the same title
 
 
@@ -1292,6 +1308,9 @@ def run(A, E, books, dry, st, only=None, faulty=()):
             cur = {'title': em.get('title') or '', 'subtitle': em.get('subtitle') or '', 'authors': names_(em.get('authors')), 'series': [(x['name'], str(x.get('sequence') or '')) for x in em.get('series') or [] if x.get('name')]}
             first, last = {}, {}
             for _, f, o, v, _ in done: first.setdefault(f, o); last[f] = v
+            norm_ = lambda f, v: [tuple(x) for x in v] if f == 'series' else v
+            if all(norm_(f, last[f]) == norm_(f, first[f]) for f in last): continue  # F3541: two questions took each other's answer back
+            last = {f: v for f, v in last.items() if norm_(f, v) != norm_(f, first[f])}; done = [x for x in done if x[1] in last]
             if any(cur[f] != (o if f != 'series' else [tuple(x) for x in o]) for f, o in first.items()) or any(MF.held_(A, Q, k, it, f, tags) for f in last): continue  # the listing is older than the book
             up = {f: [{'name': n, 'sequence': q or None} for n, q in v] if f == 'series' else [{'name': n} for n in v] if f == 'authors' else v for f, v in last.items()}
             up = {f: v for f, v in up.items() if A.listing_value(f, v) not in A._UNDONE_VAL.get((k, f), ())}

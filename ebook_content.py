@@ -428,6 +428,25 @@ def file_title2890(d, b, lib=None):
     return '' if any(key(b['t']) in key(str(y)) for y in [*d['titles'], *(d.get('heads') or []), *(y for pg in d['start'][:12] for y in pg)]) else p
 
 
+def article3544(d, b):
+    """F3544: the article the file prints in front of our title on a line of its own in its first short pages -> 'the' / 'a' / 'an', '' = printed without one, None = not there, or both ways. A witness of its own: the publisher set that page, the record of the file comes from the shops
+    ('Seventh Realm Part 1' in the record, 'The Seventh Realm' on the title page)."""
+    W = lambda t: re.findall(r"[^\W_]+", __import__('abs_series').fold_accents(str(t or '')).lower().replace('&', ' and ').replace("\u2019", "'").replace("'", '')); ART = ('the', 'a', 'an')
+    t = W(re.split(r':\s|\s[(\[]', str(b.get('t') or ''))[0]); t = t[1:] if t[:1] and t[0] in ART else t; w = t[:-2] if len(t) > 3 and t[-2] in ('part', 'book', 'volume', 'vol') else t
+    if len(''.join(w)) < 5: return None
+    got = set()
+    for pg in (d.get('start') or ())[:9]:
+        L = [y for x in pg if (y := W(x))]
+        if sum(len(''.join(y)) for y in L) > 2500: continue
+        for i in range(len(L)):
+            v = []
+            for y in L[i:i + 6]:  # 'THE' / 'DANGEROUS' / 'GIFT'
+                v = v + y; a = v[0] if v[0] in ART else ''; r = v[1:] if a else v
+                if r in (t, w): got.add(a or (L[i - 1][0] if i and len(L[i - 1]) == 1 and L[i - 1][0] in ART else ''))
+                if len(v) > len(t) + 1: break
+    return got.pop() if len(got) == 1 else None
+
+
 def brand2870(x):
     """F2870 ('Batman: Inferno', the file is 'Batman: Arkham Knight - The Riddler's Gambit'): the name of a franchise or its hero in front of a colon is no title: hundreds of books begin so."""
     try: return bool(x) and (__import__('final_check').brand2850(x) or __import__('abs_ratings').franchise_head677(x))
@@ -1520,7 +1539,8 @@ class Check:
             elif not j_: r = {**r, 'v': 'wrong', 'why': f"another book of this name: its title page and its copyright line name {x} alone; our author is nowhere in it"}
         for x in ('why', 'miss', 'dg', 'bad', 'f', 'many', 'mf', 'mw', 'kind', 'size', 'df'): e.pop(x, None)
         h_, n_ = map(int, str(r['ev'].get('names') or '0/0').split('/')); self.found[k] = {'isbn': bool(r['ev'].get('isbn')), 'names': h_ >= 3 and h_ >= 0.2 * n_ or h_ >= 2 and h_ >= 0.34 * n_} if not r['ev'].get('several') else {'isbn': False, 'names': False}   # F1290: a collection proves neither
-        e.update(v=r['v'], m=meta_sig(b), tv=1, bj=BRANDS2973, rv=RECORD3210); e.pop('o', None); e.pop('tt', None)
+        e.update(v=r['v'], m=meta_sig(b), tv=1, bj=BRANDS2973, rv=RECORD3210); e.pop('o', None); e.pop('tt', None); e.pop('ta', None)
+        if r['v'] != 'wrong' and not r.get('many') and (x := article3544(d, b)) is not None: e['ta'] = x   # F3544
         if r['v'] != 'wrong' and not r.get('many') and (x := file_title2890(d, b, self.library())): e['tt'] = x   # F2890: final_check writes it
         if d.get('opf') is not None: e['o'] = 1   # its record is known
         self.fan(e, d)

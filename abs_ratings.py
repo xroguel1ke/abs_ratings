@@ -1129,7 +1129,7 @@ def whole3523(cut):
 
 def keep_whole3523(key, title, updates, old_meta, source=''):
     """F3523: updates without a title that is only a piece of the one that stands there (abs_series.bad_cut3523), and without a subtitle that says the same as its end ('Stories From Night Shift, Unabridged' below '... and Other Stories from Night Shift'). Nothing to object: updates itself."""
-    if not updates.get('title') or str(source).startswith(('applied:', 'manual', 'review', 'book_page', 'undo')): return updates
+    if not updates.get('title') or str(source).removeprefix('reapply:').startswith(('applied:', 'manual', 'review', 'book_page', 'undo', 'ebook_moved803')): return updates  # F3540: a remembered title comes back as it was, however short
     om = old_meta or {}; old = om.get('title') or title; a = (SOURCE_STATE.get(key) or {}).get('aud') or {}
     if not __import__('abs_series').bad_cut3523(updates['title'], old, not old_meta or updates.get('series') or om.get('series') or om.get('seriesName'), (a.get('title_raw') if not om.get('asin') or a.get('asin') in (None, om['asin']) else None, (hc_facts(key) or {}).get('t')) if key else (), lang_label3523(om.get('language'))): return updates
     w = lambda t: [x for x in re.findall(r'[^\W_]+', fold_accents(str(t or '')).lower()) if x not in ('unabridged', 'abridged', 'ungekurzt', 'ungekuerzt', 'gekurzt', 'gekuerzt')]
@@ -4411,7 +4411,7 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
             if isinstance(updates.get(f_), str) and updates[f_] and (s50_ := __import__('franchise_place').seps2650(updates[f_])) != re.sub(r'\s+', ' ', updates[f_]).strip(): updates = {**updates, f_: s50_} if s50_ != str((old_meta or {}).get(f_) or '') else {k_: v_ for k_, v_ in updates.items() if k_ != f_}
         if not updates and tags is None: return True
     if key and 'title' in updates and ': ' in str((old_meta or {}).get('title') or title or '') and library_nonfiction1103(str(key).split('_', 1)[0]) \
-            and not str(source).startswith(('applied:', 'manual', 'review', 'book_page', 'same_title867', 'title_spelling875')):  # F1398: one place for every step
+            and not str(source).removeprefix('reapply:').startswith(('applied:', 'manual', 'review', 'book_page', 'same_title867', 'title_spelling875', 'ebook_moved803')):  # F1398: one place for every step
         t_, h_ = (old_meta or {}).get('title') or title, hc_facts(key); n_ = {str(s_.get('name') or '') for s_ in [*((old_meta or {}).get('series') or []), *(updates.get('series') or [])] if isinstance(s_, dict)} - {''}
         vol_ = [str(b_.get('title') or '') for s_ in n_ for b_ in SERIES_BOOKS.get((str(key).split('_', 1)[0], s_.lower())) or [] if b_.get('key') != key]
         car_ = {normalize_title_text(v_) for v_ in vol_ if v_.lower().startswith(t_.partition(': ')[0].lower() + ': ') and v_ != t_}
@@ -4584,7 +4584,7 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
         if not updates and tags is None:
             if written is not None: written['_undone'] = True  # F258: refused by the undo rule (not an ABS error)
             return False
-        if no60_ := FINAL.refused2660(sys.modules[__name__], key, updates, source):  # F2660: what the final check took away does not come back
+        if no60_ := FINAL.refused2660(sys.modules[__name__], key, updates, source, old_meta):  # F2660: what the final check took away does not come back
             logging.info(f"        ℹ️ {', '.join(no60_)} not taken ({source}): the final check took this value away"); updates = {k_: v_ for k_, v_ in updates.items() if k_ not in no60_}
             if not updates and tags is None:
                 if written is not None: written['_undone'] = True
@@ -4684,6 +4684,7 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     for field, new in (updates or {}).items():
         journal_change(iid, key, title, field, (old_meta or {}).get(field), new, source, extra)
         if key and not DRY_RUN and _JOURNAL_LAST: SW.note(sys.modules[__name__], key, field, source, (old_meta or {}).get(field), new)  # F2283
+        if key and not DRY_RUN and _JOURNAL_LAST: _JOURNAL_LAST[(key, 'wrote3540')] = {'ts': datetime.now(timezone.utc).isoformat(timespec='seconds')}  # F3540: a write of this run, too
         if key and field == 'publisher' and not DRY_RUN and _JOURNAL_LAST:  # F3304: journal_last knows the journal as it was when the run first asked; a later step of the same run has to know the page wrote this
             with IO_LOCK: pub_note3304({'key': key, 'source': source, 'old': (old_meta or {}).get(field), 'new': new})
         if field in WATCH_FIELDS and not DRY_RUN:
@@ -4702,7 +4703,8 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
 def wait_for_abs_scan(where, max_wait=900):
     """Check of the run 2026-11-15: the ABS library scan (cron every 30 min) ran WHILE the script wrote - it had read a book's files
     before our write and saved its own result after it, so cleared subtitles came back from the audio tags (41 books, every run).
-    Before writing, the script waits until no ABS scan task is running (at most max_wait seconds)."""
+    Before writing, the script waits until no ABS scan task is running (at most max_wait seconds).
+    F3548: a scan that has cost this run its 900 seconds is waited for no second time; a new one is. -> True: it still runs"""
     if DRY_RUN: return
     t0 = time.monotonic(); said = False
     while time.monotonic() - t0 < max_wait:
@@ -4710,8 +4712,12 @@ def wait_for_abs_scan(where, max_wait=900):
         except Exception: return
         busy = [t for t in tasks if 'scan' in str(t.get('action') or '').lower() and not t.get('isFinished')]
         if not busy: break
+        if all((RUN_ID, t.get("id")) in _SCAN_GATE.get("lost", ()) for t in busy): return True
         if not said: logging.info(f"   ⏳ ABS is scanning a library - waiting before {where} (writes during a scan can be overwritten)"); said = True
         time.sleep(2 if time.monotonic() - t0 < 60 else 10)  # F956: a scan after an import takes 5 - 20 s
+    else:
+        if max_wait >= 900: _SCAN_GATE["lost"] = {*_SCAN_GATE.get("lost", ()), *((RUN_ID, t.get("id")) for t in busy)}
+        lists_forget951(); logging.warning(f"   ⏳ ABS is still scanning after {time.monotonic() - t0:.0f}s - this run does not wait for that scan again"); return True
     if said: lists_forget951(); logging.info(f"   ABS scan finished after {time.monotonic() - t0:.0f}s")
 
 _SCAN_GATE = {'t': 0.0}
@@ -22515,6 +22521,9 @@ def main():
     if not (REWRITE_RATING_SYMBOLS or MOVE_RATINGS or YEARS_NOW or AUTHORS_NOW or REMOVE_RATINGS or ONLY_ITEMS):
         try: HC2620.look(sys_.modules[__name__], [*LIBRARY_IDS, *EBOOK_LIBRARY_IDS, *GRAPHIC_AUDIO_LIBRARY_IDS, *MANGA_LIBRARY_IDS])  # F2620: before the first step that may replace a cover
         except Exception as e: logging.warning(f"Covers set by hand: not looked at ({type(e).__name__}: {e}) - each one is asked for before it is replaced")
+    if EBOOK_LIBRARY_IDS and not (REWRITE_RATING_SYMBOLS or MOVE_RATINGS or YEARS_NOW or AUTHORS_NOW or REMOVE_RATINGS or DRY_RUN):  # F3540: before anything reads an e-book as a twin
+        try: __import__('ebook_meta').moved_now3540(sys_.modules[__name__], EBOOK_LIBRARY_IDS, os.path.join(SCRIPT_DIR, 'ebook_state.json'))
+        except Exception as e: logging.warning(f"Moved e-books not looked at ({type(e).__name__}: {e}) - the e-book task does it")
     if EBOOK_ONLY:  # F744: quick mode, new e-books (the chain wrote their metadata.json from the audiobook): the e-book task, with the closing steps for these books (F1105)
         second_look1360()
         eb_st_ = {}

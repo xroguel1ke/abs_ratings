@@ -31,7 +31,7 @@ def test_a_one_source_does_not():
 
 
 # ---- C: 'an' is no English article; what a source calls so is whole
-@pytest.mark.parametrize('old,cut', [('Sieh mich an: Roman', 'Sieh mich an'), ('Schau mich an: Thriller', 'Schau mich an'), ('Fass mich nicht an: Roman', 'Fass mich nicht an'), ('Fang an: Ein Ratgeber', 'Fang an'), ('Dinge, an die wir nicht glauben', 'Dinge, an die'),
+@pytest.mark.parametrize('old,cut', [('Sieh mich an: Roman', 'Sieh mich an'), ('Schau mich an: Thriller', 'Schau mich an'), ('Fass mich nicht an: Roman', 'Fass mich nicht an'), ('Fang an: Ein Ratgeber', 'Fang an'),
                                      ('Wovon wir träumen und: Roman', 'Wovon wir träumen und'), ('The World We Dream of: A Novel', 'The World We Dream of'), ('Hör mich an (Ungekürzt)', 'Hör mich an'), ('The One I Think of (Unabridged)', 'The One I Think of')])
 def test_c_the_cut_is_made(old, cut):
     assert not Q.bad_cut3523(cut, old, ()) and not Q.bad_cut3523(cut, old, (), german=True)

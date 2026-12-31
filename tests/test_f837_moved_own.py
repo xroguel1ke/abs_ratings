@@ -11,7 +11,7 @@ def _it(m, c): return {'id': 'i1', 'path': '/b/x', 'size': 9, 'ctimeMs': c, 'upd
 
 def _setup(mp, tmp_path, rows=()):
     got = []; mp.setattr(A, 'SCRIPT_DIR', str(tmp_path)); mp.setattr(A, 'CHANGES_FILE', str(tmp_path / 'changes.jsonl')); mp.setattr(A, 'DRY_RUN', False)
-    mp.setattr(A, '_undone_ids', lambda: set()); mp.setattr(E, 'lib_series_names732', lambda l: None); mp.setattr(E, 'full', lambda i: {'media': {'metadata': copy.deepcopy(M), 'tags': []}})
+    mp.setattr(A, '_undone_ids', lambda: set()); mp.setattr(E, 'lib_series_names732', lambda l: None); mp.setattr(E, 'full', lambda i: {'media': {'metadata': copy.deepcopy(M), 'tags': []}}); mp.setattr(E, 'folder_record3546', lambda it, f_: [it['media']['metadata']])
     mp.setattr(A, 'abs_update', lambda i, k, t, up, old, src, **kw: got.append((up, src)) or True)
     with open(tmp_path / 'changes.jsonl', 'w') as f:
         for r in rows: f.write(json.dumps({'run': 'r', 'item': 'i1', 'key': 'L_i1', 'dry_run': False, **r}) + '\n')

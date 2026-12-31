@@ -2606,22 +2606,140 @@ def file_read2320(lid, its, snap, seen):
     return n
 
 
-def snapshot803(lid, its, state, dry, st, restore=True):
+def moved803(it, o):
+    """The kept state o is the same file as the listing's item: same size, another ctime. F3540: also in a renamed folder ('R. A. Salvatore' -> 'R.A. Salvatore', 2026-12-31: Audiobookshelf read the old metadata.json of 14 books again)."""
+    return bool(o and o.get('s') and o.get('s') == it.get('size') and o.get('c') != it.get('ctimeMs') and o.get('p'))
+
+
+def touched3540(key, f_):
+    """F3540: somebody else wrote this book after Audiobookshelf had read the file again - perhaps you. A scan sets updatedAt and lastScan in one go (20 - 40 ms apart, 2026-12-31); a later updatedAt without a line of ours in the journal is not our doing."""
+    up, scan = float(f_.get('updatedAt') or 0), float(f_.get('lastScan') or 0)
+    if not scan or up - scan <= 2000: return False
+    at = max((str((A.journal_last(key, f) or {}).get('ts') or '') for f in (*(_API837.get(x, x) for x in _F803), 'cover', 'tags', 'narrators', 'wrote3540')), default='')
+    try: at = __import__('datetime').datetime.fromisoformat(at).timestamp() * 1000
+    except ValueError: at = 0
+    return up > at + 5000  # F3547: later than our LAST line (it is noted after the write): somebody wrote after us, too
+
+
+ROOTS3546 = ('/data/media/books', '/cache_books')  # the library as the container sees it (read only): the disks, the same folder on the cache
+OPEN3546 = 120  # seconds for looking into folders per call (Audiobookshelf has just read the same files)
+
+
+def folder_record3546(it, f_):
+    """F3546: what the book's folder says of the book, as Audiobookshelf reads it: its metadata.json, its .opf, the record in the EPUB -> [{listing field: value}]. Nothing is written there."""
+    import zipfile
+    out, p = [], str(it.get('path') or '')
+    if not p.startswith(ROOTS3546[0] + '/'): return out
+    for d in (ROOTS3546[1] + p[len(ROOTS3546[0]):], p):
+        if not os.path.isdir(d): continue
+        names = sorted(os.listdir(d)) if d == p or os.path.exists(os.path.join(d, 'metadata.json')) else []
+        try:
+            if 'metadata.json' in names and os.path.getsize(os.path.join(d, 'metadata.json')) < 5e6:
+                with open(os.path.join(d, 'metadata.json'), encoding='utf-8') as h: j = json.load(h)
+                j = j.get('metadata') if isinstance(j.get('metadata'), dict) else j; na = lambda v: ', '.join(str(x.get('name') if isinstance(x, dict) else x) for x in v or []) if isinstance(v, list) else str(v or '')
+                out.append({**{f: j.get(f) for f in _F803 if f not in _API837}, 'authorName': na(j.get('authors')), 'seriesName': _list837('series', j.get('series')) if any(isinstance(x, dict) for x in j.get('series') or []) else na(j.get('series'))})
+        except (OSError, ValueError, AttributeError): pass
+        ebook = os.path.basename(str((((f_.get('media') or {}).get('ebookFile') or {}).get('metadata') or {}).get('path') or ''))
+        for n in names:
+            try:
+                if n.lower().endswith('.opf'):
+                    with open(os.path.join(d, n), encoding='utf-8', errors='replace') as h: x = h.read(5 << 20)
+                elif n.lower().endswith('.epub') and n == (ebook or n):
+                    with zipfile.ZipFile(os.path.join(d, n)) as z: x = z.read(next(y for y in z.namelist() if y.lower().endswith('.opf'))).decode('utf-8', 'replace')
+                else: continue
+            except (OSError, StopIteration, zipfile.BadZipFile, RuntimeError, KeyError): continue
+            o = parse_opf731(x); t = lambda k: [__import__('html').unescape(re.sub(r'<[^>]+>', '', v)).strip() for v in re.findall(rf'<dc:{k}[^>]*>(.*?)</dc:{k}>', x, re.S | re.I)]
+            y = re.search(r'\d{4}', ' '.join(t('date'))); g = t('subject')
+            out += [{**{f: o.get(f) for f in ('title', 'language', 'isbn', 'publisher', 'description')}, 'authorName': ', '.join(o['authors']), 'seriesName': _list837('series', o['series']), 'publishedYear': y and y.group(0), 'genres': q_} for q_ in (g, [w.strip() for w in re.split(r'[/,;]', ' / '.join(g)) if w.strip()])]
+        if out: break
+    return out
+
+
+def first_values3546(keys):
+    """F3546: the value a field had when this program (or the web page) wrote it for the first time: what the file or its metadata.json had brought. -> {(key, listing field): plain value}. Read only when a book has moved.
+    (key, listing field, 'undone') -> the values of writes you took back (F3556)."""
+    out, want, undone = {}, {k.encode() for k in keys}, A._undone_ids()
+    if not want: return out
+    try: f = open(A.CHANGES_FILE, 'rb')
+    except OSError: return out
+    with f:
+        for line in f:
+            k_ = re.search(rb'"key": "([^"]+)"', line)
+            if not k_ or k_.group(1) not in want: continue
+            try: e = json.loads(line.decode('utf-8', 'replace'))
+            except ValueError: continue
+            if not isinstance(e, dict) or e.get('dry_run'): continue
+            f_ = _BACK837.get(e.get('field'), e.get('field'))
+            if f_ not in _F803: continue
+            old, new = (_file_plain3546(f_, _list837(e['field'], e.get(x)) if f_ in _API837 else e.get(x)) for x in ('old', 'new')); out.setdefault((e['key'], f_), old)
+            if f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" in undone:  # F3556
+                out.setdefault((e['key'], f_, 'undone'), []).append(new)
+            elif 'undo' not in str(e.get('source') or '') and new in out.get((e['key'], f_, 'undone'), ()): out[e['key'], f_, 'undone'] = [x for x in out[e['key'], f_, 'undone'] if x != new]  # written again later: valid
+    return out
+
+
+def _file_plain3546(f, v):
+    """The value for the comparison with the file: '978-0-552-15297-6' = '9780552152976', '2001-03-01' = '2001' (F3555)."""
+    if f == 'description': v = A.RE_RATING_BLOCK.sub('', str(v or ''))
+    elif f == 'isbn': n_ = re.sub(r'[^0-9X]', '', str(v or '').upper()); v = n_ if len(n_) in (10, 13) else v
+    elif f == 'publishedYear': y_ = re.match(r'\s*(\d{4})(?!\d)', str(v or '')); v = y_.group(1) if y_ else v
+    return _plain803(f, v)
+
+
+def folder_titles3555(name):
+    """The titles Audiobookshelf can read from a folder's name when the file has none: '02 - Safari {Reader}' -> the whole, without the braces, without the number."""
+    a = re.sub(r'\s+', ' ', re.sub(r'\{[^}]*\}|\[[^\]]*\]', ' ', name)).strip(); b = re.sub(r'^\(?(?:19|20)\d\d\)?\s*-\s*', '', a)
+    return {x.strip() for x in (name, a, b, re.sub(r'^(?:(?:vol(?:ume)?|book)\.?\s*)?\d{1,3}(?:\.\d+)?\s*(?:-|\.)\s+', '', b, flags=re.I)) if x.strip()}
+
+
+def from_file3546(it, f_, cur, fields, first, record, keep=None):
+    """F3546 (review: a value you had changed BEFORE the folder moved went back to ours): the fields whose present value is proven to come from the file or its metadata.json, or that are empty. Everything else stays as it is.
+    first: first_values3546; record: {} = nothing looked up yet, the folder is opened only when the notes do not settle it."""
+    key = f"{it.get('libraryId') or ''}_{it['id']}" if it.get('libraryId') else it['id']; opf = (A.rw_json(os.path.join(A.SCRIPT_DIR, OPF_FILE871), track=False) or {}).get(it['id']) if record.get('opf') is None else record['opf'].get(it['id'])
+    now = {f: _file_plain3546(f, cur.get(f)) for f in fields}; opf = opf if isinstance(opf, dict) else {}; kept = {'title': opf.get('t'), 'authorName': ', '.join(opf.get('a') or [])}
+    ok = {f for f in fields if now[f] in ('', []) or first.get((key, f)) == now[f] or kept.get(f) and _file_plain3546(f, kept[f]) == now[f]}
+    if len(ok) < len(fields):
+        t0 = time.monotonic(); rs = folder_record3546(it, f_); whole = {_file_plain3546('title', x) for x in [kept['title'], first.get((key, 'title')), *(r.get('title') for r in rs)] if x}; title = _file_plain3546('title', cur.get('title')); p = str(it.get('path') or '')
+        for r in rs: ok |= {f for f in set(fields) - ok if f in r and _file_plain3546(f, r[f]) == now[f]}
+        if 'title' in fields and not whole and p.startswith(ROOTS3546[0] + '/') and any(os.path.isdir(d) for d in (p, ROOTS3546[1] + p[len(ROOTS3546[0]):])) and title in {_plain803('title', x) for x in folder_titles3555(os.path.basename(p))}: ok.add('title')  # F3555: no title in the file: read from the folder's name
+        # F3555: 'Title: Subtitle' of the file, split in two. Both halves must stand there, and the kept title is not the file's whole one (else the split is yours)
+        if (sub := _file_plain3546('subtitle', cur.get('subtitle'))) and _file_plain3546('title', (keep or {}).get('title')) not in whole and any(re.fullmatch(re.escape(title) + r'\s*(?::|\s-)\s*' + re.escape(sub), w, re.I) for w in whole): ok |= {'title', 'subtitle'} & set(fields)
+        record["t"] = record.get("t", 0) + time.monotonic() - t0
+    return ok
+
+
+def moved_now3540(mod, lib_ids, state_file):
+    """F3540: at the start of EVERY run (also one with new audiobooks or dramas only, 37 of 421 cases waited up to 35 minutes for the next e-book task): the listing against the kept state; only moved books are looked at. -> books written back"""
+    global A
+    A = mod; snap = A.rw_json(os.path.join(A.SCRIPT_DIR, SNAP803), track=False) or {}; st = {}
+    if A.DRY_RUN or not isinstance(snap, dict) or not snap: return 0
+    if A.wait_for_abs_scan('the look at moved e-books'): return 0  # F3548: the scan still runs - the next run looks
+    for lid in lib_ids:
+        r = A.abs_session.get(f"{A.ABS_URL}/api/libraries/{lid}/items", params={'limit': 0}, timeout=600)  # not items(): that one notes the new books of a listing
+        if r.status_code != 200: continue
+        its = [i for i in r.json().get('results') or [] if moved803(i, snap.get(f"{lid}_{i['id']}"))]
+        if not its: continue
+        state = A.rw_json(state_file) or {}; snapshot803(lid, its, state, False, st, part=True); A.rw_json(state_file, state)
+    return st.get('moved_restored', 0)
+
+
+def snapshot803(lid, its, state, dry, st, restore=True, part=False):
     """F803 (night to 2026-12-22): the Unraid mover moved 681 e-books from the cache to the array; ABS took the moved files for changed ones and
     read their metadata again - language 'eng', the file's genres / year / title over the cleaned values, 471 books at once. The state of every
     e-book is kept after each run; same path and same size but another ctime = the same file, only moved: the kept values are written back and
     the book is not due again (no Hardcover request). A file of another size is a new file: nothing is restored.
     F837 (2026-12-22: 802 files moved WHILE a run worked; the next run wrote the state from before that run over its results - 131 good values of
-    genres, authors, series, years lost): what the tool itself wrote after the kept state always counts more than the kept state."""
+    genres, authors, series, years lost): what the tool itself wrote after the kept state always counts more than the kept state.
+    part (F3540): its is only a piece of the library."""
     f_ = os.path.join(A.SCRIPT_DIR, SNAP803); snap = A.rw_json(f_, track=False) or {}; n = 0
     if not isinstance(snap, dict): snap = {}
     now_ = time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime(time.time() - 60))  # the listing was read a little earlier
-    gone_ = lambda it, o: o and o.get('p') == it.get('path') and o.get('s') == it.get('size') and o.get('c') != it.get('ctimeMs')
+    gone_ = moved803
     moved_ = {k: o for it in its for k in [f"{lid}_{it['id']}"] for o in [snap.get(k)] if gone_(it, o)} if restore else {}
-    if not dry and not A.DRY_RUN:
+    if not dry and not A.DRY_RUN and not part:
         r_ = os.path.join(A.SCRIPT_DIR, READS2320); seen_ = A.rw_json(r_, track=False) or {}
         if isinstance(seen_, dict) and file_read2320(lid, its, snap, seen_): A.rw_json(r_, seen_)
-    own = tool_values837({k: o.get('t') or '' for k, o in moved_.items()}, {k: o.get('m') or {} for k, o in moved_.items()})
+    own = tool_values837({k: o.get('t') or '' for k, o in moved_.items()}, {k: o.get('m') or {} for k, o in moved_.items()}); first_ = None; rec_ = {}
     for it in its:
         key = f"{lid}_{it['id']}"; m = (it.get('media') or {}).get('metadata') or {}; old = snap.get(key)
         cur = {f: m.get(f) for f in _F803}
@@ -2631,7 +2749,7 @@ def snapshot803(lid, its, state, dry, st, restore=True):
             tags_ = __import__('abs_series').expand_locks({t.strip() for t in (it.get('media') or {}).get('tags') or [] if isinstance(t, str)})
             for f in _F803:
                 if (key, f) not in own: continue
-                if _locked837(f, tags_): keep.pop(f, None); continue  # locked after the tool's write: what stands there is your value
+                if _locked837(f, tags_): keep.pop(f, None); continue  # locked after our write: what stands there is your value. Without a write of ours the kept value is yours and comes back (F3554)
                 lv, av = own[(key, f)]
                 if old.get('t'): keep[f] = lv; api[f] = av
                 elif _plain803(f, lv) == _plain803(f, cur.get(f)): keep.pop(f, None)  # a state without its time (before F837): only never over the tool's value
@@ -2639,21 +2757,39 @@ def snapshot803(lid, its, state, dry, st, restore=True):
                 now_s = own_names869(lid, A.split_series_name(keep['seriesName'], (lib_series_names732(lid) or set()) | {n.lower() for n in A.SERIES_ALIASES.get(lid) or {}}))
                 keep['seriesName'] = _list837('series', [{'name': n_, 'sequence': q_} for n_, q_ in now_s])
                 if 'seriesName' in api: api['seriesName'] = [{'name': n_, 'sequence': q_ or None} for n_, q_ in now_s]
-            want = {f: v for f, v in keep.items() if _plain803(f, v) != _plain803(f, cur.get(f))}
+            want = {f: v for f, v in keep.items() if _plain803(f, v) != _plain803(f, cur.get(f))}; open_ = False
             if want:
                 up = {f: v if v is not None else ([] if f == 'genres' else '') for f, v in want.items() if f not in ('authorName', 'seriesName')}
                 if want.get('authorName'): up['authors'] = api.get('authorName') or [{'name': a} for a in str(want['authorName']).split(', ') if a]
                 if 'seriesName' in want and 'seriesName' in api: up['series'] = api['seriesName'] or []
                 elif 'seriesName' in want: up['series'] = [{'name': n_, 'sequence': q_ or None} for n_, q_ in A.split_series_name(want['seriesName'] or '', lib_series_names732(lid))]
                 if dry or not up: n += bool(up); continue
-                try: ok_ = A.abs_update(it['id'], key, m.get('title'), up, full(it['id'])['media']['metadata'], 'ebook_moved803')
+                try:
+                    f3_ = full(it['id'])
+                    if touched3540(key, f3_):
+                        logging.info(f"   📕 '{m.get('title')}': moved, but changed after Audiobookshelf had read it again - not written back ({', '.join(sorted(up))})"); st['moved_yours'] = st.get('moved_yours', 0) + 1; snap[key] = {'c': it.get('ctimeMs'), 's': it.get('size'), 'p': it.get('path'), 'm': cur, 't': now_}; continue
+                    if first_ is None:
+                        first_ = first_values3546(set(moved_)); o_ = A.rw_json(os.path.join(A.SCRIPT_DIR, OPF_FILE871), track=False); rec_['opf'] = o_ if isinstance(o_, dict) else {}
+                    if rec_.get("t", 0) >= OPEN3546: st['moved_later'] = st.get('moved_later', 0) + 1; continue  # the next run goes on
+                    off_ = {f for f, v in want.items() if _file_plain3546(f, v) in first_.get((key, f, 'undone'), ())}  # F3556: you took this value back after it was kept
+                    no_ = set(want) - off_; no_ -= from_file3546({**it, 'libraryId': lid}, f3_, cur, no_, first_, rec_, keep) if no_ else set()
+                    if off_:
+                        logging.info(f"   📕 '{m.get('title')}': moved; undone by you, so not written back: {', '.join(sorted(off_))}"); want = {f: v for f, v in want.items() if f not in off_}; up = {f: v for f, v in up.items() if _BACK837.get(f, f) not in off_}
+                    if no_:  # F3546: perhaps yours
+                        open_ = True  # F3555: the book stays due, the run looks at it once
+                        logging.info(f"   📕 '{m.get('title')}': moved; not from the file, so not written back: " + ', '.join(f"{f} '{str(cur.get(f) or '')[:40]}'" for f in sorted(no_))); st['moved_open'] = st.get('moved_open', 0) + 1
+                        want = {f: v for f, v in want.items() if f not in no_}; up = {f: v for f, v in up.items() if _BACK837.get(f, f) not in no_}
+                    ok_ = not up or A.abs_update(it['id'], key, m.get('title'), up, f3_['media']['metadata'], 'ebook_moved803')
                 except Exception as e: logging.warning(f"   📕 '{m.get('title')}': values not written back after the move ({type(e).__name__}: {e}) - again next run"); continue
-                if not ok_: continue
-                n += 1; m.update(want); cur.update(want)
-            if (state.get(it['id']) or {}).get('t'): state[it['id']]['t'] = int(time.time() * 1000) + 5000; st['moved'] = st.get('moved', 0) + 1
+                if not ok_:  # F3548: after three runs it is given up and named, not tried for ever
+                    c_ = old.setdefault('no', []); c_ += [A.RUN_ID] if A.RUN_ID not in c_ else []
+                    if len(c_) < 3: continue
+                    logging.warning(f"   📕 '{m.get('title')}' ({key[37:45]}): Audiobookshelf did not take the values back in three runs - given up: {', '.join(f'{f} {str(v)[:60]!r}' for f, v in up.items())}"); st['moved_refused'] = st.get('moved_refused', 0) + 1; open_ = True
+                elif up: n += 1; m.update(want); cur.update(want)
+            if not open_ and old.get('p') == it.get('path') and (state.get(it['id']) or {}).get('t'): state[it['id']]['t'] = int(time.time() * 1000) + 5000; st['moved'] = st.get('moved', 0) + 1
         snap[key] = {'c': it.get('ctimeMs'), 's': it.get('size'), 'p': it.get('path'), 'm': cur, 't': now_}
     ids = {f"{lid}_{i['id']}" for i in its}
-    if its: snap = {k: v for k, v in snap.items() if not k.startswith(lid + '_') or k in ids}
+    if its and not part: snap = {k: v for k, v in snap.items() if not k.startswith(lid + '_') or k in ids}
     if n: st['moved_restored'] = st.get('moved_restored', 0) + n; logging.info(f"   📕 {n} e-books were only moved on the disk (ABS had read their files again): values written back")
     if not dry and not A.DRY_RUN: A.rw_json(f_, snap)
 
@@ -3754,6 +3890,7 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
         if new_only: ids1105_ = {k_.split('_', 1)[1] for k_ in keys_}
         else: A.ONLY1105 = None  # the passes of a full run are for every book
     bad1291_ = 0
+    if fresh_ and not dry: CT.letters3545(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_) if i_['id'] in freshid_ and f"{l_}_{i_['id']}" not in faulty_])  # F3545
     if not new_only or fresh_:
         try: series_spelling788([(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)], st, dry)
         except Exception as e: bad1291_ += 1; logging.warning(f"   📚 Series spelling failed ({type(e).__name__}: {e})")
