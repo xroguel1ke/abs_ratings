@@ -11,7 +11,7 @@ recorder.install()  # record / replay of outside HTTP traffic (tests); a no-op w
 import net_guard
 net_guard.install(os.getenv('ABS_URL', ''))  # network outages: wait for the host instead of 'not found' + strike (user 2026-11-24)
 import source_health as SH
-from abs_series import _text_cache950, _desc_cache1041, journal_lines, name_key, plain_key, append_jsonl  # F97 / F99: one person key for every name comparison (abs_series imports nothing from here)
+from abs_series import _text_cache950, _desc_cache1041, journal_lines, steps357, name_key, plain_key, append_jsonl  # F97 / F99: one person key for every name comparison (abs_series imports nothing from here)
 from abs_series import GENERIC574, GENERIC_REST663  # what is no title of its own; asked by the final check, too (F3559)
 from abs_series import AUTHOR_NO_NAME as AUTHOR_NO_NAME645  # F645: placeholder author keys (N.N., Unknown)
 import missing_series as MS
@@ -285,14 +285,40 @@ class ManualFields(dict):
             if isinstance(f_, dict) and len(ok_) < len(f_): self.dropped = {**getattr(self, 'dropped', {}), k_: {n_: e_ for n_, e_ in f_.items() if n_ not in ok_}}
             if ok_ or not f_: self[k_] = ok_
 
+    def load(self):
+        """F3595: the file as it is now, and what it held: save() can tell our changes from those of others."""
+        d = rw_json(MANUAL_FIELDS_FILE) or {}; self.base = json.loads(json.dumps(d)); self.update(d)
+
+    def merged(self, disk):
+        """F3595: field by field: what this run has changed itself is taken, everything else is as the file says now - what somebody set there since we read it stays, what was removed there does not come back. Both changed the same field: the file's."""
+        gone, base, out = object(), getattr(self, 'base', {}), {}
+        def pick(b, m, d): return m if m != b and d == b else d
+        for k in dict.fromkeys([*disk, *self]):
+            b, m, d = (x.get(k, gone) for x in (base, self, disk))
+            if all(x is gone or isinstance(x, dict) for x in (b, m, d)):
+                fs = {f: v for f in dict.fromkeys([*({} if d is gone else d), *({} if m is gone else m)]) if (v := pick(*(({} if x is gone else x).get(f, gone) for x in (b, m, d)))) is not gone}
+                if fs or d == {}: out[k] = fs
+            elif (v := pick(b, m, d)) is not gone: out[k] = v
+        return out
+
     def save(self):
-        """Writes the file; what was left out goes to manual_fields_dropped2074.json first, for good. That copy fails: the file stays as it is."""
+        """Writes the file; what was left out goes to manual_fields_dropped2074.json first, for good. That copy fails: the file stays as it is.
+        F3595 (2026-12-31: 53 entries set by hand at 20:07 were gone at 20:09, a run had written its copy of the start over them): the file is read once more and only our own changes go into it; nothing changed = not written; not readable = left alone."""
         if d_ := getattr(self, 'dropped', None):
             p_ = os.path.join(SCRIPT_DIR, 'manual_fields_dropped2074.json'); old_ = rw_json(p_, track=False) or {}; new_ = {**old_, **{k_: {**(old_.get(k_) or {}), **v_} for k_, v_ in d_.items()}}
             if new_ != old_: rw_json(p_, new_)
             if (rw_json(p_, track=False) or {}) != new_: return
             self.dropped = {}
-        rw_json(MANUAL_FIELDS_FILE, self)
+        with IO_LOCK:
+            disk, there = getattr(self, 'base', {}), os.path.exists(MANUAL_FIELDS_FILE)  # no file any more: what we know is written
+            if there:
+                try:
+                    with open(MANUAL_FIELDS_FILE, encoding='utf-8') as f_: disk = json.load(f_)
+                    if not isinstance(disk, dict): raise ValueError('no table')
+                except (OSError, ValueError) as e: logging.warning(f"⚠️ manual_fields.json cannot be read ({type(e).__name__}) - left as it is, nothing written"); return
+            new = self.merged(disk)
+            if new != disk or new and not there: rw_json(MANUAL_FIELDS_FILE, new)
+            self.clear(); super().update(new); self.base = json.loads(json.dumps(new))
 
 
 LAST_WRITTEN, MANUAL_FIELDS = {}, ManualFields()
@@ -687,12 +713,12 @@ def list_written1045(url):
 RESTART_WAIT1049 = (3, 7, 15, 30)  # seconds between the tries of a library listing: about a minute
 _DOWN1049 = {'until': 0.0}  # waited in vain: the next listings are asked once only, for ten minutes or until one answers (a run has 30 passes x 4 libraries: half an hour of waiting)
 
-def _book_years1990(r, url):
+def _book_years1990(r, url, asked=None):
     """F1990: books and listings are read with the first publication as their year, also where ABS shows the release of the recording (audio_year.inward)."""
-    if RE_LIST951.search(str(url)) or RE_ITEM951.search(str(url)) or str(url).endswith('/api/items/batch/get'):
+    if RE_LIST951.search(str(url)) or RE_ITEM951.search(str(url)) or str(url).endswith('/api/items/batch/get') or OW.RE_LIB.search(str(url)):
         read = getattr(r, 'json', None)
         if read is not None and not hasattr(read, '_plain1990'):
-            f = lambda **k: AY.inward(SCRIPT_DIR, read(**k)); f._plain1990 = read
+            f = lambda **k: OW.seen(sys.modules[__name__], url, asked, AY.inward(SCRIPT_DIR, read(**k))); f._plain1990 = read  # F3593
             try: r.json = f
             except AttributeError: pass
     return r
@@ -702,7 +728,7 @@ class TimeoutSession(requests.Session):
     """requests.Session that applies a default timeout to every request. F951: a whole library listing is answered from memory while this process wrote nothing to
     ABS since it was loaded and it is at most LIST_KEEP951 seconds old - the e-book passes loaded all four libraries 25 times a run (2 - 3 s each time). Every
     caller still parses its own copy; every write reads the book itself first."""
-    def request(self, method, url, *args, **kwargs): return _book_years1990(self._request1990(method, url, *args, **kwargs), url)
+    def request(self, method, url, *args, **kwargs): t = time.monotonic(); OW.sending(method, url, kwargs.get('json')); return _book_years1990(self._request1990(method, url, *args, **kwargs), url, t)
 
     def _request1990(self, method, url, *args, **kwargs):
         kwargs.setdefault('timeout', ABS_TIMEOUT)
@@ -754,6 +780,7 @@ RE_BLOCK_HEAD = re.compile(r'^(Audible|Goodreads|Hardcover|GraphicAudio) \(')  #
 # The old frame is still recognised; its end is a LINE of its own ('<br>⭐'), so a yellow-star rating line never ends the block early.
 import rating_block as RB  # F1620: where the block stands
 import audio_year as AY  # F1990: first publication and release of the recording
+import one_write as OW  # F3593: one place writes title, subtitle, authors and series
 import text_ends as TE  # F2450 - F2452: rights, credits and lists behind the text of a description
 BLOCK_RULE = RB.RULE
 BLOCK_END = RB.END
@@ -3427,7 +3454,7 @@ def exclude_temp_tracks(iid, key, title, item_data):
         try:
             r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/tracks", json={'orderedFileData': [{'ino': a['ino'], 'exclude': bool(a in tmp or a.get('exclude'))} for a in order]}, timeout=30)
             if r.status_code != 200: logging.warning(f"        Track list not updated (HTTP {r.status_code})")
-            else: abs_session.post(f"{ABS_URL}/api/items/{iid}/scan", timeout=60)  # ABS recomputes the duration on a rescan
+            else: OW.flush(sys.modules[__name__], 'before a scan', only={iid}); abs_session.post(f"{ABS_URL}/api/items/{iid}/scan", timeout=60)  # ABS recomputes the duration on a rescan
         except requests.RequestException as e: logging.warning(f"        Track list not updated: {e}")
     return dur
 
@@ -4127,7 +4154,7 @@ def litrpg_known846(key, *texts):
             if '_' not in _LITRPG846:  # filled as a whole: the other book threads wait here instead of reading a half list
                 got_, other_ = {'_': True}, {}
                 try:
-                    for line in open(CHANGES_FILE, 'rb'):  # F1040: only the lines that count are decoded
+                    for line in steps357(open(CHANGES_FILE, 'rb')):  # F1040: only the lines that count are decoded
                         if b'litrpg' not in (l_ := line.lower()) and b'lit-rpg' not in l_ and b'gamelit' not in l_ and b'"ebook_opf731"' not in line: continue
                         try: e = json.loads(line.decode('utf-8', 'replace'))
                         except ValueError: continue
@@ -4137,11 +4164,11 @@ def litrpg_known846(key, *texts):
                             if src_ == 'litrpg846': got_[k_] = False  # you took the genre off again: never added again
                             continue
                         if src_ == 'ebook_opf731' and e.get('field') == 'title' and e.get('old') and not _related846(e.get('old'), e.get('new')):
-                            got_.pop(k_, None); other_[k_] = e.get('ts'); continue  # ABS had shown another book's metadata: what was said before is not about this one
+                            got_.pop(k_, None); other_[k_] = e.get('at') or e.get('ts'); continue  # ABS had shown another book's metadata: what was said before is not about this one
                         if got_.get(k_) is False: continue
                         if src_ == 'litrpg846' or e.get('field') in ('title', 'subtitle') and RE_LITRPG846.search(str(e.get('old') or '')) \
                                 and src_.startswith(('ebook_fields733', 'ebook_opf731', 'ebook_twin725', 'audible_meta')) \
-                                and (e['field'] == 'subtitle' and other_.get(k_, 0) != e.get('ts') or e['field'] == 'title' and _related846(e.get('old'), e.get('new'))): got_[k_] = True
+                                and (e['field'] == 'subtitle' and other_.get(k_, 0) != (e.get('at') or e.get('ts')) or e['field'] == 'title' and _related846(e.get('old'), e.get('new'))): got_[k_] = True
                 except OSError: pass
                 _LITRPG846.update(got_)
     return bool(_LITRPG846.get(str(key)))
@@ -4345,6 +4372,80 @@ def left_out3018(key, source='', title=''):
     k = str(key or '')
     if '_' not in k or k.split('_', 1)[0] in LIBRARY_IDS or not (OVERRIDES.get(k) or {}).get('ignore') or str(source).startswith(('applied:', 'manual', 'review', 'book_page')): return False
     if title and k not in _SAID3018: _SAID3018.add(k); logging.info(f"        ℹ️ '{title}' is on 'Ignore': nothing is written")
+    return True
+
+
+def send357(iid, key, title, updates, old_meta, source, tags=None):
+    """F3591: the second half of abs_update: what its rules have let through goes to Audiobookshelf. The one place that sends title, subtitle, authors and series.
+    -> True: Audiobookshelf has it; False: refused; an exception: no answer and not taken (the old authors / series are linked again)."""
+    payload = {}
+    if updates: payload['metadata'] = updates
+    if tags is not None: payload['tags'] = tags
+    y1990_ = None
+    if 'publishedYear' in (updates or {}) and key and str(key).split('_', 1)[0] in LIBRARY_IDS:  # F1990: kept as the book year; ABS gets the year it is to show
+        y1990_ = AY.before(SCRIPT_DIR, key); shown_ = AY.outward(SCRIPT_DIR, key, updates['publishedYear'], source, AUDIOBOOK_YEAR == 'audio')
+        if shown_ != str(updates['publishedYear'] or '').strip(): payload['metadata'] = {**updates, 'publishedYear': shown_ or None}
+    relinked_ = None  # F402: the old author list, when the first author was linked alone before the write
+    if isinstance((updates or {}).get('authors'), list) and updates['authors']:
+        # F402 (round 33 review): ABS keeps surviving author links in their order and appends added names - a new / renamed FIRST
+        # author ended behind the old co-author ('Plum Parrot' stayed before 'MC Gallup'), journaled in the wanted order. First
+        # author alone first, then the whole list (abs_author_order's two steps)
+        _nm = lambda v: [str((x.get('name') if isinstance(x, dict) else x) or '') for x in (v or [])]
+        on_, nn_ = _nm((old_meta or {}).get('authors')), _nm(updates['authors'])
+        if on_ and on_ != nn_ and abs_link_order(on_, nn_) != nn_:
+            f0_ = updates['authors'][0] if isinstance(updates['authors'][0], dict) else {'name': updates['authors'][0]}
+            try:
+                if abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [f0_]}}, timeout=30).status_code == 200:
+                    relinked_ = [{'name': n} for n in on_]
+            except requests.exceptions.RequestException: relinked_ = [{'name': n} for n in on_]  # may have been taken: restore on failure
+    reser694_ = None  # F694: the old series list, when the umbrella was unlinked before the write
+    if isinstance((updates or {}).get('series'), list) and updates['series']:
+        # F694 (live rerun 2026-12-15, Light of the Jedi ['Star Wars', '... Phase I' #1]): ABS lists a book's series in link order
+        # (like the authors, F402) - a sub-series added to a book that has the umbrella already lands behind it. The umbrella is
+        # unlinked first, then the whole list links it again LAST (the umbrella has many books: ABS keeps the series itself)
+        from abs_series import umbrella_series692 as _us694
+        os_ = [str(x.get('name') or '') for x in (old_meta or {}).get('series') or [] if isinstance(x, dict)]
+        ns_ = [str(x.get('name') or '') for x in updates['series'] if isinstance(x, dict)]
+        first_ = [x for x in updates['series'] if isinstance(x, dict) and not _us694(x.get('name'))]
+        if ns_ and _us694(ns_[-1]) and any(_us694(n_) for n_ in os_) and abs_link_order(os_, ns_) != ns_ and first_ \
+                and abs_link_order(os_, [str(x.get('name') or '') for x in first_]) == [str(x.get('name') or '') for x in first_]:
+            try:
+                if abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'series': first_}}, timeout=30).status_code == 200:
+                    reser694_ = list((old_meta or {}).get('series') or [])
+            except requests.exceptions.RequestException: reser694_ = list((old_meta or {}).get('series') or [])
+
+    def _restore_authors():  # F402: never leave the book with only the first author
+        if reser694_ is not None:  # F694: the old series list back (never a book without its umbrella)
+            try: abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'series': reser694_}}, timeout=30)
+            except requests.exceptions.RequestException: logging.error(f"        ❌ '{title}': the old series could not be linked again - check the book in ABS")
+        if relinked_ is None: return
+        for i_ in range(3):
+            try:
+                if abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': relinked_}}, timeout=30).status_code == 200: return
+            except requests.exceptions.RequestException: pass
+            time.sleep(2 * (i_ + 1))
+        logging.error(f"        ❌ '{title}': the old authors could not be linked again - check the book in ABS")
+    try: r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json=payload)
+    except requests.exceptions.RequestException:
+        # F246 (parallel review round 3): a timeout AFTER ABS took the write left a change without journal (no undo). Read back once
+        try:
+            med_ = (abs_session.get(f"{ABS_URL}/api/items/{iid}", timeout=30).json().get('media') or {})
+            md_ = med_.get('metadata') or {}
+            took_ = all((normalize_desc(md_.get(f_)) == normalize_desc(v_)) if f_ == 'description' else (listing_value(f_, md_.get(f_)) == listing_value(f_, v_))  # F482: ABS stores '&amp;' / '<br />'
+                        for f_, v_ in (updates or {}).items() if f_ in md_)
+            if tags is not None:  # F524 (round 63): a tags write that ABS took is journaled too
+                took_ = took_ and sorted(str(t).lower() for t in (med_.get('tags') or [])) == sorted(str(t).lower() for t in tags)
+        except Exception: took_ = False
+        if not took_:
+            if not took_: _restore_authors()
+            AY.back(SCRIPT_DIR, key, y1990_)
+            raise
+        logging.info("        ℹ️ ABS answered late but has the new values: journaled")
+        r = type('R', (), {'status_code': 200, 'text': ''})()
+    if r.status_code != 200:
+        logging.error(f"        ❌ ABS update failed for '{title}' (HTTP {r.status_code}): {r.text[:200]}")
+        _restore_authors(); AY.back(SCRIPT_DIR, key, y1990_)
+        return False
     return True
 
 
@@ -4612,78 +4713,17 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     # F922: held back = nothing of it is written (never half: a title without its subtitle); brake.reopen brings the book back
     if brake922(key, title, {**{f_: ((old_meta or {}).get(f_), v_) for f_, v_ in (updates or {}).items()}, **({'tags': (old_tags, tags)} if tags is not None else {})}, source): return False
     if not DRY_RUN:
-        payload = {}
-        if updates: payload['metadata'] = updates
-        if tags is not None: payload['tags'] = tags
-        y1990_ = None
-        if 'publishedYear' in (updates or {}) and key and str(key).split('_', 1)[0] in LIBRARY_IDS:  # F1990: kept as the book year; ABS gets the year it is to show
-            y1990_ = AY.before(SCRIPT_DIR, key); shown_ = AY.outward(SCRIPT_DIR, key, updates['publishedYear'], source, AUDIOBOOK_YEAR == 'audio')
-            if shown_ != str(updates['publishedYear'] or '').strip(): payload['metadata'] = {**updates, 'publishedYear': shown_ or None}
-        relinked_ = None  # F402: the old author list, when the first author was linked alone before the write
-        if isinstance((updates or {}).get('authors'), list) and updates['authors']:
-            # F402 (round 33 review): ABS keeps surviving author links in their order and appends added names - a new / renamed FIRST
-            # author ended behind the old co-author ('Plum Parrot' stayed before 'MC Gallup'), journaled in the wanted order. First
-            # author alone first, then the whole list (abs_author_order's two steps)
-            _nm = lambda v: [str((x.get('name') if isinstance(x, dict) else x) or '') for x in (v or [])]
-            on_, nn_ = _nm((old_meta or {}).get('authors')), _nm(updates['authors'])
-            if on_ and on_ != nn_ and abs_link_order(on_, nn_) != nn_:
-                f0_ = updates['authors'][0] if isinstance(updates['authors'][0], dict) else {'name': updates['authors'][0]}
-                try:
-                    if abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [f0_]}}, timeout=30).status_code == 200:
-                        relinked_ = [{'name': n} for n in on_]
-                except requests.exceptions.RequestException: relinked_ = [{'name': n} for n in on_]  # may have been taken: restore on failure
-        reser694_ = None  # F694: the old series list, when the umbrella was unlinked before the write
-        if isinstance((updates or {}).get('series'), list) and updates['series']:
-            # F694 (live rerun 2026-12-15, Light of the Jedi ['Star Wars', '... Phase I' #1]): ABS lists a book's series in link order
-            # (like the authors, F402) - a sub-series added to a book that has the umbrella already lands behind it. The umbrella is
-            # unlinked first, then the whole list links it again LAST (the umbrella has many books: ABS keeps the series itself)
-            from abs_series import umbrella_series692 as _us694
-            os_ = [str(x.get('name') or '') for x in (old_meta or {}).get('series') or [] if isinstance(x, dict)]
-            ns_ = [str(x.get('name') or '') for x in updates['series'] if isinstance(x, dict)]
-            first_ = [x for x in updates['series'] if isinstance(x, dict) and not _us694(x.get('name'))]
-            if ns_ and _us694(ns_[-1]) and any(_us694(n_) for n_ in os_) and abs_link_order(os_, ns_) != ns_ and first_ \
-                    and abs_link_order(os_, [str(x.get('name') or '') for x in first_]) == [str(x.get('name') or '') for x in first_]:
-                try:
-                    if abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'series': first_}}, timeout=30).status_code == 200:
-                        reser694_ = list((old_meta or {}).get('series') or [])
-                except requests.exceptions.RequestException: reser694_ = list((old_meta or {}).get('series') or [])
-
-        def _restore_authors():  # F402: never leave the book with only the first author
-            if reser694_ is not None:  # F694: the old series list back (never a book without its umbrella)
-                try: abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'series': reser694_}}, timeout=30)
-                except requests.exceptions.RequestException: logging.error(f"        ❌ '{title}': the old series could not be linked again - check the book in ABS")
-            if relinked_ is None: return
-            for i_ in range(3):
-                try:
-                    if abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': relinked_}}, timeout=30).status_code == 200: return
-                except requests.exceptions.RequestException: pass
-                time.sleep(2 * (i_ + 1))
-            logging.error(f"        ❌ '{title}': the old authors could not be linked again - check the book in ABS")
-        try: r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json=payload)
-        except requests.exceptions.RequestException:
-            # F246 (parallel review round 3): a timeout AFTER ABS took the write left a change without journal (no undo). Read back once
-            try:
-                med_ = (abs_session.get(f"{ABS_URL}/api/items/{iid}", timeout=30).json().get('media') or {})
-                md_ = med_.get('metadata') or {}
-                took_ = all((normalize_desc(md_.get(f_)) == normalize_desc(v_)) if f_ == 'description' else (listing_value(f_, md_.get(f_)) == listing_value(f_, v_))  # F482: ABS stores '&amp;' / '<br />'
-                            for f_, v_ in (updates or {}).items() if f_ in md_)
-                if tags is not None:  # F524 (round 63): a tags write that ABS took is journaled too
-                    took_ = took_ and sorted(str(t).lower() for t in (med_.get('tags') or [])) == sorted(str(t).lower() for t in tags)
-            except Exception: took_ = False
-            if not took_:
-                if not took_: _restore_authors()
-                AY.back(SCRIPT_DIR, key, y1990_)
-                raise
-            logging.info("        ℹ️ ABS answered late but has the new values: journaled")
-            r = type('R', (), {'status_code': 200, 'text': ''})()
-        if r.status_code != 200:
-            logging.error(f"        ❌ ABS update failed for '{title}' (HTTP {r.status_code}): {r.text[:200]}")
-            _restore_authors(); AY.back(SCRIPT_DIR, key, y1990_)
-            return False
+        OW.begin(iid)
+        try: sent_ = send357(iid, key, title, updates, old_meta, source, tags)
+        except BaseException: OW.failed(iid); raise
+        if not sent_: OW.failed(iid); return False
+        OW.note(sys.modules[__name__], iid, key, title, updates, old_meta, source)  # F3593
     if 'description' in (updates or {}) and key and str(key).split('_', 1)[0] in LIBRARY_IDS: AY.keep_p2450(SCRIPT_DIR, key, (old_meta or {}).get('description') or '', updates['description'] or '', (updates or {}).get('asin') or (old_meta or {}).get('asin'))  # F2450
     if DRY_RUN and 'publishedYear' in (updates or {}): AY.PLANNED.add((key, str(updates['publishedYear'])))
     for field, new in (updates or {}).items():
         journal_change(iid, key, title, field, (old_meta or {}).get(field), new, source, extra)
+        if key and field == 'title' and ('star wars' in str((old_meta or {}).get(field) or '').lower() or key in __import__('ebook_meta').LABEL3587):  # F3587: what the file called it, for the umbrella step of this very run
+            l_ = __import__('ebook_meta').LABEL3587; l_[key] = ((l_.get(key) or (str((old_meta or {}).get(field) or ''),))[0], new)
         if key and not DRY_RUN and _JOURNAL_LAST: SW.note(sys.modules[__name__], key, field, source, (old_meta or {}).get(field), new)  # F2283
         if key and not DRY_RUN and _JOURNAL_LAST: _JOURNAL_LAST[(key, 'wrote3540')] = {'ts': datetime.now(timezone.utc).isoformat(timespec='seconds')}  # F3540: a write of this run, too
         if key and field == 'publisher' and not DRY_RUN and _JOURNAL_LAST:  # F3304: journal_last knows the journal as it was when the run first asked; a later step of the same run has to know the page wrote this
@@ -4811,6 +4851,7 @@ def embed_new_books():
     if not embed_on(): return
     keys = [k for k in ONLY_ITEMS if (RESULTS.get(k) or {}).get('run') == RUN_ID and (RESULTS.get(k) or {}).get('status') != 'error']
     if not keys: return
+    OW.flush(sys.modules[__name__], 'before the embed')  # F3593: the file gets what Audiobookshelf holds
     lk_ = EN.lock_state()
     if lk_ == 'present': logging.info("   🏷️ Metadata not embedded: the m4b catch-up is running (lock file) - tried again at the next quick-mode poll"); return
     if lk_ == 'invisible': logging.info(f"   ℹ️ m4b catch-up lock not visible here ({EN.LOCK_FILE}) - that check is skipped")
@@ -5582,6 +5623,7 @@ def abs_author_order(iid, key, title, cur, new, source, firm=False):
     if str(source).startswith('author_order') and MF.order_kept1101(sys.modules[__name__], key, title, cur): return False  # F1101: Audible's first name would come back in the next run
     if listing_value('authors', new) in _UNDONE_VAL.get((key, 'authors'), ()) or brake922(key, title, {'authors': (cur, new)}, source): return False
     if not DRY_RUN:
+        OW.begin(iid)  # F3593: the co-authors are off the book for a moment
         relink_note1375(key or iid, iid, title, cur, new)
         try: r = abs_session.patch(f"{ABS_URL}/api/items/{iid}/media", json={'metadata': {'authors': [{'name': new[0]}]}}, timeout=30)
         except requests.exceptions.RequestException as e_: r = e_
@@ -5604,6 +5646,7 @@ def abs_author_order(iid, key, title, cur, new, source, firm=False):
             LAST_WRITTEN.setdefault(key, {})['authors'] = {'ours': listing_value('authors', new), 'old': listing_value('authors', cur)}
             OUR_WRITTEN.add(key)
         relink_note1375(key or iid)
+        OW.note(sys.modules[__name__], iid, key, title, {'authors': [{'name': n} for n in new]}, {'authors': [{'name': n} for n in cur]}, source)
     return True
 
 def same_chapters(a, b, tol=0.5):
@@ -15027,7 +15070,7 @@ def guard_moved_items(lib_id, items):
                    f"folder gets a new entry from the library scan.", evidence=[was, now])
     if suspects and not DRY_RUN:
         try:
-            abs_session.post(f"{ABS_URL}/api/libraries/{lib_id}/scan", timeout=30)
+            OW.flush(sys.modules[__name__], 'before a scan', lib=lib_id); abs_session.post(f"{ABS_URL}/api/libraries/{lib_id}/scan", timeout=30)
             logging.info("   🔄 Library scan started: the other book's folder gets its entry back")
         except Exception as e: logging.warning(f"   Library scan not started: {e}")
     if not DRY_RUN:
@@ -16642,7 +16685,7 @@ def journal_last(key, field):
             _JOURNAL_LAST['_'] = True
             und1044_ = _undone_ids()
             try:
-                for line in open(CHANGES_FILE, encoding='utf-8', errors='replace'):  # F543 (round 78): a torn multi-byte char skips one line only
+                for line in steps357(open(CHANGES_FILE, encoding='utf-8', errors='replace')):  # F543 (round 78): a torn multi-byte char skips one line only
                     try: e = json.loads(line)
                     except ValueError: continue
                     if not isinstance(e, dict) or e.get('dry_run'): continue  # F543
@@ -22066,6 +22109,7 @@ def process_queue(work_queue, history, failed, recheck):
 
         if not rl_abort_ and not net_guard.book_failed():  # F519: processed in this run - its manual update is done
             with IO_LOCK: BOOK_DONE.add(f"{lib_id}_{item['id']}")
+        if time.time() - float(item.get('addedAt') or 0) / 1000 < 2 * 86400: OW.flush(sys.modules[__name__], 'a new book', only={item['id']})  # F3593: you see it right after its import
         if cover_job and COVERS_TO_METADATA:  # no cover from Audible set in this run and ABS still reads the book folder's image: copy it to /metadata
             try: cover_to_metadata(*cover_job)
             except Exception as e: logging.warning(f"        ⚠️ Cover copy to ABS metadata failed: {e}")
@@ -22277,7 +22321,7 @@ def write_debug_bundle(log_file):
         tag_ = f'"run": "{RUN_ID}"'
         with open(jf, encoding='utf-8', errors='replace') if os.path.exists(jf) else open(os.devnull, encoding='utf-8') as f_:
             entries = []
-            for l in f_:  # F543 (round 78): one torn line emptied the whole summary list - skipped alone
+            for l in steps357(f_):  # F543 (round 78): one torn line emptied the whole summary list - skipped alone
                 if tag_ not in l: continue
                 try: e = json.loads(l)
                 except ValueError: continue
@@ -22330,6 +22374,8 @@ def ebook_series_task754(update, kinds):
     """F754: the series & author library task on the e-book libraries (update: the write function; kinds: F1081, None = the audiobooks could not be read)."""
     import abs_series
     wait_for_abs_scan('the e-book series & author task')
+    try: __import__('ebook_meta').audio_known3590(sys.modules[__name__])
+    except Exception as e: logging.warning(f"   📕 Audiobooks of the e-books not read ({type(e).__name__}) - the folders decide alone")
     eb_res_ = abs_series.run({
         'session': abs_session, 'abs_url': ABS_URL, 'library_ids': EBOOK_LIBRARY_IDS, 'ebooks': True, 'dry_run': DRY_RUN,
         'abs_update': update, 'written': True, 'report_dir': REPORT_DIR, 'folder_gone': folder_gone2150, 'merge': SERIES_MERGE, 'report': False,
@@ -22395,7 +22441,7 @@ def new_authors2124(keys):
     if not AUTHOR_META or not keys: return
     try:
         import authors_meta
-        authors_meta.run_task(sys.modules[__name__], author_libs2120(), DRY_RUN, only=list(dict.fromkeys(keys)))
+        OW.flush(sys.modules[__name__], 'before the author task'); authors_meta.run_task(sys.modules[__name__], author_libs2120(), DRY_RUN, only=list(dict.fromkeys(keys)))
     except Exception as e: logging.exception(f"Author task failed: {e}"); TASK_FAILED.add('author task failed')
 
 
@@ -22510,7 +22556,7 @@ def main():
     HC_USAGE.update(rw_json(HC_USAGE_FILE) or {})
     SOURCE_STATE.update(rw_json(SOURCE_STATE_FILE) or {})
     if gone_ := __import__('comic_records').vague_only(sys.modules[__name__]): ROLE_NAMES.difference_update(gone_); logging.info(f"Role names: {', '.join(sorted(gone_))} left out (Audible only says 'Other', F3328)")
-    LAST_WRITTEN.update(rw_json(LAST_WRITTEN_FILE) or {}); MANUAL_FIELDS.update(rw_json(MANUAL_FIELDS_FILE) or {})
+    LAST_WRITTEN.update(rw_json(LAST_WRITTEN_FILE) or {}); MANUAL_FIELDS.load()
     __import__('abs_series').set_typos909(spell_map790())  # F909
     FILLED_NARR.update(rw_json(FILLED_NARR_FILE) or [])
     SN.load(sys.modules[__name__]); PE.load(sys.modules[__name__])  # F957 / F1250
@@ -22607,7 +22653,7 @@ def main():
             try:
                 import authors_meta, sys as sys_
                 wait_for_abs_scan('the author task')
-                authors_meta.run_task(sys_.modules[__name__], author_libs2120(), DRY_RUN, max_seconds=3 * 3600, now_all=True)
+                OW.flush(sys_.modules[__name__], 'before the author task'); authors_meta.run_task(sys_.modules[__name__], author_libs2120(), DRY_RUN, max_seconds=3 * 3600, now_all=True)
             except Exception as e: logging.exception(f"Author task failed: {e}"); TASK_FAILED.add('author task failed')
         log_run_summary(start_time, {}); write_env_file(log_file, start_time); write_debug_bundle(log_file)
         return
@@ -22821,7 +22867,7 @@ def main():
         try:
             import authors_meta, sys as sys_
             wait_for_abs_scan('the author task'); PU.at('Authors')
-            authors_meta.run_task(sys_.modules[__name__], author_libs2120(), DRY_RUN)  # F2120
+            OW.flush(sys_.modules[__name__], 'before the author task'); authors_meta.run_task(sys_.modules[__name__], author_libs2120(), DRY_RUN)  # F2120
         except Exception as e: logging.exception(f"Author task failed: {e}"); TASK_FAILED.add('author task failed')
     if not ONLY_ITEMS:  # source traffic light for the web UI overview (user 2026-11-09)
         st_ = lambda s_, on: ({'status': 'off', 'why': SOURCE_DOWN[s_]} if s_ in SOURCE_DOWN else {'status': 'ok' if on else 'disabled'})
@@ -22831,6 +22877,7 @@ def main():
                'goodreads': {'status': 'blocked' if GR_STATE['blocked'] else ('ok' if GOODREADS_ENABLED else 'disabled')}}
         rw_json(os.path.join(SCRIPT_DIR, 'source_health.json'), sh_)
     PU.at('Closing')
+    OW.close(sys.modules[__name__])  # F3593: the last writes of the run, before it is judged and its log is closed
     NB.finish(sys_.modules[__name__], NB.processed(sys_.modules[__name__], history, failed), not series_due_ or series_done_)  # F900: after the last step that writes metadata
     write_env_file(log_file, start_time)
     log_run_summary(start_time, series_result)
@@ -22838,4 +22885,6 @@ def main():
     if SUMMARY_INDEX: rw_json(SUMMARY_INDEX_FILE, SUMMARY_INDEX)  # Audible summaries seen (description of another book)
     write_debug_bundle(log_file)
 
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    try: main()
+    finally: OW.close(sys.modules[__name__])  # F3593: whatever way the run ends

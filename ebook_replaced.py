@@ -43,7 +43,7 @@ class Replaced:
         if not changed():
             c = self.st['scans'].get(k) or [ts, 0]; c = c if c[0] == ts else [ts, 0]
             if c[1] < SCANS:
-                r = A.abs_session.post(f"{A.ABS_URL}/api/items/{it['id']}/scan", timeout=300); self.st['scans'][k] = [ts, c[1] + 1]
+                __import__('one_write').flush(A, 'before a scan', only={it['id']}); r = A.abs_session.post(f"{A.ABS_URL}/api/items/{it['id']}/scan", timeout=300); self.st['scans'][k] = [ts, c[1] + 1]
                 if r.status_code == 200: it.clear(); it.update(next(i for i in E.items(l) if i['id'] == k2.split('_', 1)[1]))   # all_ holds the same object
             if not changed(): return None
         check = self.mode() and k2 in T.items   # an EPUB

@@ -365,6 +365,17 @@ def bare2161(n):
     return re.sub(r'[\W_]+', '', y).casefold()
 
 
+RE_OWNER3588 = re.compile(r"(?i)^(.{2,40}?['’]s?)\s+(\S.*)$")
+
+
+def same_row3588(y, n):
+    """F3588: is y only the row n under a longer name? 'recording': an audiobook row that names its reader ('Harry Potter - Gesprochen von Rufus Beck', 'Harry Potter (Narrated by Stephen Fry)'); 'owner': somebody's name in front ("R.A. Salvatore's War of the Spider Queen"). '' = no"""
+    b = bare2161(n); y = str(y or '')
+    if not b or bare2161(y) == b: return ''
+    if (z := __import__('ebook_meta').ebook_series_name748(y)) != y and bare2161(z) == b: return 'recording'
+    return 'owner' if (m := RE_OWNER3588.match(y)) and bare2161(m[2]) == b else ''
+
+
 def folder_named1860(r, ser, carry, key, umbrella, held, counted, book=lambda: None):
     """F1860 (set frisch9, 3 of 175 new e-books: 'Dragonheart' with the file's 'Pern Pass 3' #4 in 'Pern/20 - ...', 'Sailing to Sarantium' with 'Kay Historical' #4 in 'Sarantine Mosaic/01 - ...', 'The Measure of the Magic' with
     'Shannara' #10 in 'Legends of Shannara/02 - ...'): the file has the numbering of the person who made it. The folder of the import chain and Hardcover's series of this very book name the same
@@ -404,8 +415,12 @@ def folder_named1860(r, ser, carry, key, umbrella, held, counted, book=lambda: N
         y = fs.replace(' - ', ': ') if ': ' in str(sp[0]) else fs  # review: a folder cannot have the colon ('Star Wars - Thrawn Ascendancy')
         if y.lower() != str(sp[0]).lower() and re.search(r'[:?*"<>|/\\]| - |\.$', f'{sp[0]} {y}'): return None  # other signs it had to leave out: the name is not known
     if not names and re.fullmatch(r'(?i)' + re.escape(str(sp[0])) + r'\s+(?:book )?series', y): y = y[:len(str(sp[0]))]  # F2031 ('Nightlord Series' of the folder, Hardcover 'Nightlord')
+    # F3588 ('Harry Potter und der Feuerkelch', 'Resurrection'): the folder has the audiobook's row, which names its reader or its owner. An e-book never gets the reader's beside its own; the owner's is the library's name of the very row the file has, not a second one
+    twice = [(n, q, w) for n, q in ser if (w := same_row3588(y, n))]
+    if any(w == 'recording' for *_, w in twice): return None
     if umbrella(y) or held(y, no, r): return None
     if nos.get(y) == {''}: no = ''  # review: a series that stands without numbers here ('The Cosmere') gets none
+    if own := [n for n, q, w in twice if w == 'owner' and _q(q) in ('', no)]: return [(y, no) if n == own[0] else (n, q) for n, q in ser if n not in own[1:]], f"'{own[0]}' -> '{y}' (the library's name of the row: the folder and Hardcover)"
     off = [(n, _q(q)) for n, q in ser if not any(w != r['w'] for w in carry.get(n.lower()) or ())]; l = book() if off else None
     off = [n for n, q in off if l and l[1] and not any(set(key(n)) <= set(key(m)) or key(m) and set(key(m)) <= set(key(n)) and key(m) not in (key(fs), key(sp[0])) or q and _q(p) == q and q != no for m, p in l[1])]
     return [(n, q) for n, q in ser if n not in off] + [(y, no)], f"+ '{y}'{no and ' #' + no} (the folder and Hardcover{f', the file' + chr(39) + 's ' + ', '.join(off) + ' goes' if off else ''})"

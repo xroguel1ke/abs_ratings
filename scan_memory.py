@@ -102,7 +102,7 @@ def journal3564(A, keys):
     try: h = open(A.CHANGES_FILE, 'rb')
     except OSError: return rows, back, names
     with h:
-        for l in h:
+        for l in __import__('abs_series').steps357(h):
             k = re.search(rb'"key": "([^"]*)"', l); ser = b'"series_name"' in l
             if not ser and (not k or k.group(1) not in want): continue
             try: e = json.loads(l.decode('utf-8', 'replace'))

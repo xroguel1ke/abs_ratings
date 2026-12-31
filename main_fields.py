@@ -533,13 +533,13 @@ def partners972(A, E, books, aud):
         h = A.hc_facts(k).get('id')
         return [x for x in (E.folder_key739(it.get('path')), (E.core_title(m.get('title')), E.person_key871((E.author_list732(m.get('authorName')) or [''])[0])), h and ('hc', str(h))) if x]
     texts, lost = {}, {}
-    # F3583 ('Fuzzy Nation': the chain brought the e-book an hour after Hardcover's 'Classic Rock' was written to the audiobook, with a copy of its data): a subtitle that came after ours and is the same is no second witness; nor is it the book's own once ours was taken off again
+    # F3583 ('Fuzzy Nation': the chain brought the e-book an hour after Hardcover's 'Classic Rock' was written to the audiobook, with a copy of its data): a subtitle that came after ours and is the same is no second witness. Review: an e-book that was here BEFORE has its own, also when ours has been taken off since
     ms = lambda j: __import__('datetime').datetime.fromisoformat(str(j.get('ts')).replace('Z', '+00:00')).timestamp() * 1000 if j.get('ts') else 0; ours = {}
     for k, _, it, m, _ in books:
-        if k in aud and (j := A.journal_last(k, 'subtitle') or {}).get('source') in ('hardcover_subtitle', 'main_fields924') and ms(j):
-            for q in keys(k, it, m): ours[q] = (E.fold(j.get('new') or j.get('old')), ms(j), not j.get('new'))
+        if k in aud and (j := A.journal_last(k, 'subtitle') or {}).get('source') == 'hardcover_subtitle' and ms(j):
+            for q in keys(k, it, m): ours[q] = (E.fold(j.get('new')), ms(j))
     def copied(k, it, m):
-        s = E.fold(m.get('subtitle')); return bool(s and it.get('addedAt')) and any((o := ours.get(q)) and o[0] == s and (float(it['addedAt']) < o[1] if o[2] else float(it['addedAt']) > o[1]) for q in keys(k, it, m))
+        s = E.fold(m.get('subtitle')); return bool(s and it.get('addedAt')) and any((o := ours.get(q)) and o[0] == s and float(it['addedAt']) > o[1] for q in keys(k, it, m))
     for k, _, it, m, _ in books:
         if k in aud:
             j = A.journal_last(k, 'subtitle') or {}

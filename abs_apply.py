@@ -222,4 +222,6 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    try: rc = main()
+    finally: A.OW.close(A)  # F3593: the summary of the shadow, as at the end of a run
+    sys.exit(rc)

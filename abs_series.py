@@ -50,7 +50,30 @@ def append_jsonl(path, obj, lock=None):
         with open(path, 'a', encoding='utf-8') as f: f.write(lead_ + json.dumps(obj, ensure_ascii=False) + "\n")
 
 
+def steps357(lines):
+    """F3592: the one reader of the journal for every step of this tool. A line that holds the whole way of a value within one run ('chain': [{'source', 'old', 'new', 'at'}, ...], F3593)
+    is given out as one line per step, as if each step had written by itself; every other line passes unchanged (text or bytes, as it came). Every step keeps the time, the run and the
+    book of the entry: an undone entry takes all its steps with it. Your side (abs_undo, history of the web page) reads the entry itself: from the first value to the last."""
+    for l in lines:
+        raw = isinstance(l, bytes)
+        if (b'"chain": [' if raw else '"chain": [') not in l: yield l; continue
+        try: e = json.loads(l.decode('utf-8', 'replace') if raw else l)
+        except ValueError: yield l; continue
+        c = e.get('chain') if isinstance(e, dict) else None
+        if not c or not isinstance(c, list) or not all(isinstance(x, dict) for x in c): yield l; continue
+        del e['chain']
+        for x in c:
+            s = json.dumps({**e, **x}, ensure_ascii=False) + '\n'; yield s.encode('utf-8') if raw else s
+
+
 def journal_lines(path, *words):
+    """The lines of a journal that hold one of the words, step by step (steps357: of a chain only the steps that hold one)."""
+    for l in _lines1040(path, *words):
+        if '"chain": [' in l: yield from (s for s in steps357((l,)) if any(w in s for w in words))
+        else: yield l
+
+
+def _lines1040(path, *words):
     """F1040: the lines of a journal that hold one of the words (plain ASCII text) - the same as reading all of it line by line, but only these lines are decoded:
     a run reads the 250 MB ten times (0.4 s -> 0.1 s each). Read in blocks, not mapped: a file cut short meanwhile would end the process, /mnt/user may refuse it.
     OSError as from open()."""
@@ -2442,6 +2465,7 @@ def merge_case_variant_authors(ctx, fixes, records=None):
     if not case_only or ctx['dry_run'] or not ctx.get('session'): return set()  # test run: the per-book plan shows it as before
     done = set()
     for lib in ctx.get('library_ids') or []:
+        __import__('one_write').flush(None, 'before an author is renamed', lib=lib)  # F3593
         try: lst = ctx['session'].get(f"{ctx['abs_url']}/api/libraries/{lib}/authors", timeout=60).json().get('authors') or []
         except Exception as e:
             logging.warning(f"   Author list of {lib} not loaded: {e}"); continue
@@ -2449,7 +2473,7 @@ def merge_case_variant_authors(ctx, fixes, records=None):
             if a.get('name') in case_only:
                 try:
                     r = ctx['session'].patch(f"{ctx['abs_url']}/api/authors/{a['id']}", json={'name': case_only[a['name']]}, timeout=60)
-                    if r.ok: done.add(a['name']); logging.info(f"   ✍️ AUTHOR entry '{a['name']}' renamed to '{case_only[a['name']]}' (only the case differed: ABS merges both)")
+                    if r.ok: __import__('one_write').renamed('authors', a['name'], case_only[a['name']], lib); done.add(a['name']); logging.info(f"   ✍️ AUTHOR entry '{a['name']}' renamed to '{case_only[a['name']]}' (only the case differed: ABS merges both)")
                     else: logging.warning(f"   Author entry '{a['name']}' not renamed (HTTP {r.status_code})")
                 except Exception as e: logging.warning(f"   Author entry '{a['name']}' not renamed: {e}")
     return done
@@ -7145,6 +7169,7 @@ def remove_empty_authors(ctx):
     removed = 0
     ids = ctx['library_ids'] if isinstance(ctx['library_ids'], (list, tuple, set)) else str(ctx['library_ids']).replace(';', ',').split(',')
     for lib in [str(l).strip() for l in ids if str(l).strip()]:
+        __import__('one_write').flush(None, 'before empty authors are deleted', lib=lib)  # F3593
         try: authors = s.get(f"{url}/api/libraries/{lib}/authors", timeout=60).json().get('authors') or []
         except Exception as e: logging.warning(f"   Could not load authors of {lib}: {e}"); continue
         for a in authors:

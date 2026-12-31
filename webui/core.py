@@ -1832,7 +1832,7 @@ def reopen_failed_review(args):
                     try: e = json.loads(l)
                     except ValueError: continue
                     if not isinstance(e, dict): continue  # F540 (round 76): a torn line ('5', 'null') gave HTTP 500
-                    if e.get('source') == 'applied:' + rid: done.add((e.get('key'), e.get('field')))
+                    if 'applied:' + rid in sources357(e): done.add((e.get('key'), e.get('field')))
     except OSError: return 0
     # F337: only books whose write FAILED (rc 1 also comes with conflicts - an entry you changed by hand meanwhile must not come back);
     # no file (rc 3: the listing failed, nothing was applied) = every unjournaled entry
@@ -1985,6 +1985,11 @@ def history_entries(run_id, q='', field=''):
     return out
 
 
+def sources357(e):
+    """F3592: every source of a journal entry: one that holds the whole way of a value names all its steps."""
+    return [str(x.get('source') or '') for x in [e, *(e.get('chain') if isinstance(e.get('chain'), list) else ())] if isinstance(x, dict)]
+
+
 def history_search(q='', field='', source='', since='', until='', limit=500):
     """Applied changes across all scans (newest first): filter by book title, field, source (script, review list, manual ...) and date."""
     undone, out = _undone_ids(), []
@@ -1999,9 +2004,9 @@ def history_search(q='', field='', source='', since='', until='', limit=500):
         if e.get('dry_run'): continue
         if q and q.lower() not in (e.get('title') or '').lower(): continue
         if field and e.get('field') != field: continue
-        src = str(e.get('source') or '')
-        if source == 'script' and (src.startswith(('applied:', 'review', 'manual', 'series_page')) or src == 'review_list'): continue
-        if source == 'you' and not (src.startswith(('applied:', 'manual', 'series_page')) or src == 'review_list'): continue
+        srcs = sources357(e)
+        if source == 'script' and any(s_.startswith(('applied:', 'review', 'manual', 'series_page')) for s_ in srcs): continue
+        if source == 'you' and not any(s_.startswith(('applied:', 'manual', 'series_page')) or s_ == 'review_list' for s_ in srcs): continue
         d = str(e.get('ts') or '')[:10]
         if since and d < since: continue
         if until and d > until: continue

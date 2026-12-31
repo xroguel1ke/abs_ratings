@@ -24,4 +24,4 @@ def test_chapters_late_answer_journaled(monkeypatch):
 
 def test_tags_source():
     s = open(A.__file__, encoding='utf-8').read()
-    assert "F524 (round 63)" in s and "            if not took_:\n" in s
+    assert "F524 (round 63)" in s and "        if not took_:\n" in s

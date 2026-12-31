@@ -35,7 +35,7 @@ def writes(A, since):
     for p in [A.CHANGES_FILE] + extra:
         try:
             with open(p, 'rb') as fh:
-                for line in fh:
+                for line in __import__('abs_series').steps357(fh):
                     m = day.search(line)
                     if not m or m[1].decode('ascii', 'replace') < since: continue
                     try: e = json.loads(line)

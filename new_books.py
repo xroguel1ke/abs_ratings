@@ -249,9 +249,10 @@ def _lines(A, start, ids):
         for raw in f:
             at, pos = pos, pos + len(raw)
             if b'"series_name"' not in raw and not ((m := RE_ITEM.search(raw)) and m.group(1) in ids): continue
-            try: e = json.loads(raw.decode('utf-8', 'replace'))
-            except ValueError: continue
-            if isinstance(e, dict) and not e.get('dry_run') and f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" not in und: out.append((at, e))
+            for s in __import__('abs_series').steps357((raw,)):
+                try: e = json.loads(s.decode('utf-8', 'replace'))
+                except ValueError: continue
+                if isinstance(e, dict) and not e.get('dry_run') and f"{e.get('run')}|{e.get('item')}|{e.get('field')}|{e.get('ts')}" not in und: out.append((at, e))
     return out
 
 

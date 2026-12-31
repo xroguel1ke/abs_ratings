@@ -135,7 +135,7 @@ def journal_values1795(journal, keys):
     if not keys: return out
     try:
         with open(journal, encoding='utf-8', errors='replace') as f:
-            for l in f:
+            for l in __import__('abs_series').steps357(f):
                 i = l.find('"key": "')
                 if i < 0 or l[i + 8:l.find('"', i + 8)] not in keys: continue
                 try: e = json.loads(l)
@@ -227,7 +227,7 @@ def swings1795(journal, key, item, fields):
     now, n, on = item_values1795(item), {}, False
     try:
         with open(journal, encoding='utf-8', errors='replace') as f:
-            for l in f:
+            for l in __import__('abs_series').steps357(f):
                 if key not in l: continue
                 try: e = json.loads(l)
                 except ValueError: continue
@@ -327,7 +327,7 @@ def written_after(journal, key, field, since):
     if since is None or not journal: return False
     try:
         with open(journal, encoding='utf-8', errors='replace') as f:
-            for l in f:
+            for l in __import__('abs_series').steps357(f):
                 if key not in l: continue
                 try: e = json.loads(l)
                 except ValueError: continue
