@@ -1699,6 +1699,7 @@ def small_of2876(S, t, *others):
 
 
 RE_LABEL2892 = re.compile(r'(?i)(?:act|part|season|series|volume|vol\.?|book|episode|phase|year)\s+(?:\d+|[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten)')  # 'Act II' alone is no title
+def place_only(t): return bool(RE_LABEL2892.fullmatch(t) or __import__('abs_series').only_place3510(t))  # F3510: the one question before a cut, 'Year One' and 'Phase 2' are Graphic Audio's own
 RE_INITIALS2893 = re.compile(r'(?:\s+[-\u2013]\s+|\s*[(\[])GA[)\]]?$')  # 'Mistborn - GA', 'Mistborn (GA)': GraphicAudio's initials behind a row
 RE_ALONE2876 = re.compile(r'(?i)(?:graphic\s*audio\W*\s*)?stand[\s-]?alone(?:\s+(?:titles?|audiobooks?|books?|novels?|stor(?:y|ies)|dramati[sz]ed|dramati[sz]ations?|adaptations?|productions?|series))*')  # F2876 ('GraphicAudio Stand-Alone Title'): the publisher's word for 'no series'
 
@@ -1746,7 +1747,7 @@ def own_title3151(t, rows, authors, sub=''):
     for a in authors or ():
         if x.lower().startswith(str(a).lower() + ' - '): x = x[len(a) + 3:]
     m = re.match(r'(?i)(.{2,80}?)[ ,]+(?:book |vol\.? |volume |#)?0*(\d{1,3}(?:\.\d+)?)\s*(?::|\s[-–])\s+(\S.*)$', x)
-    return m[3] if m and any(key(n) == key(m[1]) and str(q) == m[2] for n, q in rows) and not RE_LABEL2892.fullmatch(m[3]) and not re.fullmatch(r'[\W\d]*', m[3]) and not (sub and key(m[3]) == key(sub) and RE_SUB3357.fullmatch(sub)) else t
+    return m[3] if m and any(key(n) == key(m[1]) and str(q) == m[2] for n, q in rows) and not place_only(m[3]) and not re.fullmatch(r'[\W\d]*', m[3]) and not (sub and key(m[3]) == key(sub) and RE_SUB3357.fullmatch(sub)) else t
 
 
 def drama_of(A, S, b, one):
@@ -1758,13 +1759,13 @@ def drama_of(A, S, b, one):
     sub = str(one.get('subtitle') or '').strip(); ours, theirs = (own_title3151(no_call3154(cut(t_)), [*rows, *b['series']], b.get('authors') or [], sub) for t_ in (b['title'], one.get('title')))
     if sub and theirs and key(ours) == key(f'{theirs}: {sub}') and ours.lower().endswith(sub.lower()) and re.search(r'[\s:–-]$', ours[:-len(sub)]): ours = ours[:-len(sub)].strip(' :–-,')  # F2711 ('Arkham County: An Audible Original Drama', 'A Crazy Inheritance: Ghostsitter 1'): the file has title and subtitle in one
     if sub and theirs and key(ours) == key(sub) != key(theirs) and RE_SUB3357.fullmatch(ours): ours = theirs  # F3365 ('Arabian Nights: Volume 1', cut to 'An Audible Original Drama' before F3357): only the form is left, which is the product's subtitle: its title is the title
-    if RE_LABEL2892.fullmatch(ours) and key(theirs).endswith(' ' + key(ours)): ours = theirs  # F2892 ('Act II' -> 'The Sandman: Act II')
+    if place_only(ours) and key(theirs).endswith(' ' + key(ours)): ours = theirs  # F2892 ('Act II' -> 'The Sandman: Act II')
     if name(ours) != name(theirs) and name(ours) == name(re.sub(r'(?i)full[- ]cast', '', theirs)): ours = theirs  # F2716: heals what was written without the words
     if ': ' in theirs and name(theirs.rsplit(': ', 1)[1]) == name(ours) and not any(key(n) and key(n) in key(theirs.rsplit(': ', 1)[0]) for n, _ in [*rows, *b['series']]) \
             and key(theirs) in {key(cut(re.sub(r'^\s*\d+(?:\.\d+)?\s*-\s*', '', re.sub(r'\s*\{[^{}]*\}', '', str(x or ''))))) for x in (b.get('folder'), b.get('album'))}: ours = theirs  # F2721 ('The Primary Phase'): the words in front go only when they are the written series; the file or its folder has the whole title, too
     t = (ours if ours.lower() == theirs.lower() and not ours.isupper() and not ours.islower() else theirs) if theirs and (not ours or key(ours) == key(theirs)) else ours
     if A.RE_GENERIC_SUBTITLE.fullmatch(sub) or RE_FORM.fullmatch(sub) or key(sub) in {key(x) for n, q in [*rows, *b['series']] for x in (n, f'{n} {q}', f'{n} book {q}')} | {key(t)}: sub = ''  # F2711: 'Ghostsitter 1' is the series field; F3151: 'The Downloaded, Book 2'
-    if ': ' in t and not RE_LABEL2892.fullmatch(t.split(': ', 1)[1].strip()) and any(key(n) == key(t.split(': ', 1)[0]) and re.fullmatch(r'\d+(?:\.\d+)?', str(q)) for n, q in [*rows, *b['series']]) and key(t.split(': ', 1)[1]) == key(re.sub(r'^\s*\d+(?:\.\d+)?\s*-\s*', '', bare(b.get('folder'))[0])): t = t.split(': ', 1)[1]  # F2721 ('Halo: The Fall of Reach', Halo #1, folder '01 - The Fall of Reach')
+    if ': ' in t and not place_only(t.split(': ', 1)[1].strip()) and any(key(n) == key(t.split(': ', 1)[0]) and re.fullmatch(r'\d+(?:\.\d+)?', str(q)) for n, q in [*rows, *b['series']]) and key(t.split(': ', 1)[1]) == key(re.sub(r'^\s*\d+(?:\.\d+)?\s*-\s*', '', bare(b.get('folder'))[0])): t = t.split(': ', 1)[1]  # F2721 ('Halo: The Fall of Reach', Halo #1, folder '01 - The Fall of Reach')
     if RE_LABEL2892.fullmatch(t) and (n := next((n for n, q in [*rows, *b['series']] if q and not S.umbrella_series692(n)), '')): t = f'{n}: {t}'  # F2892: the product has no more either
     t = small_of2876(S, t)  # F2894
     p = place(b); rows.sort(key=lambda r: not (p and key(p[0]) == key(r[0]) and p[1] == r[1]))  # F2716: of two rows of Audible ('The Enderverse' #6, 'The Ender Saga' #1) the one the importer's folder has, name and number

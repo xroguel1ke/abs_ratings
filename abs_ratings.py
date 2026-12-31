@@ -1117,6 +1117,29 @@ def memoir_hash662(sub, ladders):
     return bool(lads) and not any(_fl(l_) for l_ in lads)
 
 
+def whole3523(cut):
+    """F3523: a step that cuts the row off the FRONT of a title gives no answer when only a place in the row is left ('Mountain Man #2: Epilogue', 'Mountain Man: 2nd Prequel'). What stands in front itself ('Interlude (Whitewater #2)') may be the title: `abs_update` asks the sources."""
+    @functools.wraps(cut)
+    def f(title, *a, **k):
+        from abs_series import only_place3510
+        r = cut(title, *a, **k); t = r[0] if isinstance(r, tuple) and r else r
+        return None if isinstance(t, str) and only_place3510(t) and not only_place3510(title) and not str(title).strip().lower().startswith(t.strip().lower()) else r
+    return f
+
+
+def keep_whole3523(key, title, updates, old_meta, source=''):
+    """F3523: updates without a title that is only a piece of the one that stands there (abs_series.bad_cut3523), and without a subtitle that says the same as its end ('Stories From Night Shift, Unabridged' below '... and Other Stories from Night Shift'). Nothing to object: updates itself."""
+    if not updates.get('title') or str(source).startswith(('applied:', 'manual', 'review', 'book_page', 'undo')): return updates
+    om = old_meta or {}; old = om.get('title') or title; a = (SOURCE_STATE.get(key) or {}).get('aud') or {}
+    if not __import__('abs_series').bad_cut3523(updates['title'], old, not old_meta or updates.get('series') or om.get('series') or om.get('seriesName'), (a.get('title_raw') if not om.get('asin') or a.get('asin') in (None, om['asin']) else None, (hc_facts(key) or {}).get('t')) if key else (), lang_label3523(om.get('language'))): return updates
+    w = lambda t: [x for x in re.findall(r'[^\W_]+', fold_accents(str(t or '')).lower()) if x not in ('unabridged', 'abridged', 'ungekurzt', 'ungekuerzt', 'gekurzt', 'gekuerzt')]
+    s, o = w(updates.get('subtitle')), w(old); twice = not s if updates.get('subtitle') else False; twice = twice or bool(s) and sum(x in o for x in s) >= 0.8 * len(s)
+    return {k_: v_ for k_, v_ in updates.items() if k_ != 'title' and not (k_ == 'subtitle' and twice)}
+
+
+def lang_label3523(v): return str(v or '').strip().lower() in ('de', 'deu', 'ger', 'german', 'deutsch') or str(v or '').lower().startswith('de-')
+
+
 def hash_title651(t):
     """F651: (name, number) of a whole title '<Name> #N' (abs_series.RE_NOSER_HASH650: 2+ words, no 'Bestseller' / 'Top' / 'No.'), else None."""
     from abs_series import RE_NOSER_HASH650 as _rh, desc_series650 as _ds
@@ -1132,6 +1155,7 @@ def hash_room677(h651, summary):
     return bool(h651) and int(h651[1]) >= 10 and not _sc.search(re.sub(r'<[^>]+>', ' ', str(summary or '')))
 
 
+@whole3523
 def title_series_bracket649(t):
     """F649 (corpus batch 4, review300_f1 #99 'Hypnosis 8 Hour Sleep Cycle ... Booster (The Sleep Learning System)', #254 'Full of Grace and
     Truth: The Biblical Roots of Christmas (The Biblical Roots Library)'): a series label in brackets at the END of the title of a NEW book
@@ -4330,6 +4354,10 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     # User decision 2026-11-08: only lock_<field> tags protect a field. A value changed in ABS (by you or by an ABS rescan -
     # ABS cannot tell them apart) is checked again and corrected like any other value.
     if not updates and tags is None: return True
+    if (left3523_ := keep_whole3523(key, title, updates, old_meta, source)) is not updates:  # F3523: one place for every step that cuts. A step that writes only title and subtitle has written nothing: False, nobody notes the title
+        if tags is None and set(updates) <= {'title', 'subtitle'}: return False
+        updates = left3523_
+        if not updates and tags is None: return False
     if left_out3018(key, source, title): return False  # F3018: as a write the brake holds back: nobody notes it as written, and it is asked for again
     if isinstance(updates.get('narrators'), list) and updates['narrators'] and not str(source).startswith(('applied:', 'review', 'manual', 'book_page')):  # F372: your own values stay
         # F370 (parallel review round 21): placeholders are 'Full Cast' (library convention) - and no placeholder next to real names
@@ -6596,6 +6624,7 @@ def volume_name_series563(lib_id, key, series):
             if n(b.get('title')) == n(m.group(2)) and n(label_title_volume(m.group(1), [{'name': nm, 'sequence': b.get('num')}], at)) == n(b.get('title')): return True
     return False
 
+@whole3523
 def label_prefix_volume563(title, subtitle, series, aud_title, aud_sub):
     """F563: the title of a volume of such a series without the label -> (title, subtitle) or None. 'Mark of the Crijik 4: The Burning
     Lake' -> 'The Burning Lake'; the bare label + the name in the subtitle, as Audible has it ('Chrysalis 4' + 'Between a Rock and a
@@ -6666,7 +6695,7 @@ def own_prefix_title574(title, series):
     Wars - The Thrawn Trilogy - Legends'), volumes without an own name ('Black Summoner: Volume 1', 'Azarinth Healer: Book One', ', Vol.
     N'), packs / collections ("Publisher's Pack", 'The Complete Series'), a tagline, a digit, or an empty / one-word generic rest
     ('Mission' of 'Mission: Apollo 13', 'Dragon Heart: Final')."""
-    from abs_series import series_key as _sk, _subtitle_label as _sbl, series_tagline558 as _st558, marketing_subtitle as _mks, _GENRE567, _KIND642
+    from abs_series import series_key as _sk, _subtitle_label as _sbl, series_tagline558 as _st558, marketing_subtitle as _mks, only_place3510, _GENRE567, _KIND642
     k = lambda x: re.sub(r's\b', '', _sk(fold_accents(x or '').replace('’', "'").replace("'", '')))
     names = {k(re.sub(r'(?i)\s*[(\[][^()\[\]]*\border\b[^()\[\]]*[)\]]\s*$', '', str(x.get('name') or ''))) for x in series or [] if isinstance(x, dict) and x.get('name')}
     names.discard('')
@@ -6685,7 +6714,7 @@ def own_prefix_title574(title, series):
         # F676 (review300_g49 B072F79NSX 'Vanished: Chilling True Stories of Missing Persons'): a '<adjective(s)> (True) Stories / Tales /
         # Accounts / Cases of …' line describes the book - no volume name
         if re.match(r"(?i)(?:[\w'’-]+\s+){0,3}(?:true\s+)?(?:stories|tales|accounts|cases|encounters)\s+(?:of|from|about)\b", rest.strip()): continue
-        if len(normalize_title_text(rest)) < 3 or re.search(r'\d|:|\s[-–]\s', rest_) or _GENERIC574.fullmatch(rest.strip(' .!?')) \
+        if len(normalize_title_text(rest)) < 3 or re.search(r'\d|:|\s[-–]\s', rest_) or _GENERIC574.fullmatch(rest.strip(' .!?')) or only_place3510(rest) \
                 or re.search(r"(?i)\b(?:seasons?|episodes?|arcs?)\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|[IVX]+)\b", rest) \
                 or re.search(r"(?i)\b(?:vol\.?|volumes?|books?|parts?|band|teil|publisher'?s pack|pack|bundle|box(?:ed)?\s*set|omnibus|collection|"
                              r"complete|anthology|series|edition|light novel|sammelband|gesamtausgabe|sammlung)\b", rest) \
@@ -7884,6 +7913,7 @@ def bad_range678(name, sub):
 RE_KEEPSUB678 = re.compile(r"(?i)(?:vol\.?|volume)\s*\d{1,3}|(?!.*\beditions?\b)(?:the\s+)?(?:[\w'’&-]+\s+){1,5}series")
 
 
+@whole3523
 def title_junk667(t, authors=None, series=None, lang=None):
     """F667 (2): a NEW book's title without
     - a credited author at the end: ' By <author>', ' - <author>', ' (<author>)' (case-insensitive, 'Sir' / dots / spaces ignored:
@@ -8228,6 +8258,7 @@ def own_vol_bracket653(title, series):
     return None
 
 
+@whole3523
 def own_num_prefix649(title, series):
     """F649 (corpus batch 4, review300_f1 #227 'The Agency 2: The Body at the Tower' on The Agency #2, #147 'Star Wars: Jedi Quest #1: The Way of
     the Apprentice' on 'Jedi Quest (abridged)' #1): '<own series> <own number>: <name>' - also with '#' / a volume word and after a franchise
@@ -8276,6 +8307,7 @@ def _toks660a(x):
     return [y[:-1] if len(y) > 4 and y.endswith('s') else y for y in w if y not in _NOISE660A]
 
 
+@whole3523
 def own_bracket660a(title, series):
     """F660A (corpus batch 15 part A, review300_g13 #41 / g14 #261 + 9 outside): NEW books. A trailing '(<X> N)' / '(<X> #N)' / '(<X>, Bd. N)'
     naming the book's series in a looser form than F651 / F654 know -> the title without it, else None: X has the same words as a series
@@ -8549,6 +8581,7 @@ def whole_label2329(title, series, cut):
     return cut
 
 
+@whole3523
 def title_series_tail(title, series, aud_title=None, new650=False):
     """'Shaman's Crossing, Book One of the Soldier Son Trilogy' / 'X: Soldier Son Trilogy, Book 1' / 'X (Soldier Son Trilogy #1)' / 'X - Book 1 of the
     Soldier Son Trilogy': the title ends with one of the book's OWN series names + its own number -> the title without it, else None.
@@ -20769,6 +20802,7 @@ def process_queue(work_queue, history, failed, recheck):
                         else: abs_updates['title'] = t2551_; log_updates.append(f"Title: '{title}' -> '{t2551_}' (the article stays as the book has it)")
                     if 'title' in abs_updates and umbrella_title2388(key, title, abs_updates['title'], abs_updates.get('subtitle', meta.get('subtitle')), aud_title, (authors or [''])[0], [*(meta.get('series') or []), *(abs_updates.get('series') or [])]):
                         abs_updates.pop('title'); log_updates[:] = [x for x in log_updates if not x.startswith('Title:')]  # F2388
+                    if (left3523_ := keep_whole3523(key, title, abs_updates, meta)) is not abs_updates: abs_updates = left3523_; log_updates[:] = [x for x in log_updates if not x.startswith('Title:') and ('subtitle' in left3523_ or not x.startswith('Subtitle:'))]  # F3523: here, a refused title is no failed check
                     if abs_updates:
                         logging.info(f"        🛠️ Meta Updates{' (DRY_RUN, not saved)' if DRY_RUN else ''}:")
                         for upd in log_updates: logging.info(f"          -> {upd}")

@@ -221,3 +221,64 @@ def test_the_image_has_the_module():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for f in ('Dockerfile', '.github/workflows/docker.yml'):
         if os.path.exists(p := os.path.join(root, f)): assert ' series_places.py' in open(p).read()
+
+
+# F3500: one source and the shelf
+T = 'The Duchy of Terra'
+def terra(t, q, p=None, **x): return row(t, [(T, q)], au='Glynn Stewart', now=[(T, q), *([('Shadow of Terra', p)] if p else [])], **x)
+
+
+SHELF = [terra('Shield of Terra', '5'), terra('Relics of Eternity', '7', '1'), terra('Eyes of Tomorrow', '9', '3')]
+NEW = lambda q='8', sub='Shadow of Terra, Book 2 (The Duchy of Terra, Book 8)', **x: terra('Shadows of the Fall', q, aud=[(T, '8')], raw='Shadows of the Fall', **{'sub': sub, **x})
+def terra_added(*rows): return plan([*SHELF, *rows])[0].get('a_Shadows of the Fall', {}).get('ser')
+
+
+def test_3500_one_source_and_the_other_volumes():
+    r = NEW(); assert r['a']['said'].startswith('Shadows of the Fall / Shadow of Terra')
+    assert terra_added(r) == [(T, '8'), ('Shadow of Terra', '2')]
+    assert terra_added({**r, 'now': [(T, '8'), ('Shadow of Terra', '2')]}) == [(T, '8'), ('Shadow of Terra', '2')]  # the next run says the same
+
+
+def test_3500_both_editions_get_it():
+    out = plan([*SHELF, NEW(), terra('Shadows of the Fall', '8', ed='e')])[0]
+    assert out['a_Shadows of the Fall']['ser'] == out['e_Shadows of the Fall']['ser'] == [(T, '8'), ('Shadow of Terra', '2')]
+
+
+def test_3500_no_proof():
+    assert terra_added(NEW(sub='A Novel')) is None  # the distance alone, no source
+    assert terra_added(NEW(q='4')) is None  # the main number is another one: the source's 2 is not 4 - 6
+    assert terra_added(NEW(sub='Shadow of Terra, Book 3')) is None  # taken, and not the distance
+    assert plan([NEW()])[0] == {}  # nobody else stands in it
+    assert terra_added(NEW(), terra('Another Shadow', '10', '2')) is None  # two volumes tell two distances and the number is taken
+    assert terra_added({**NEW(), 'lock': True}) is None
+
+
+def test_3500_another_author_or_language_is_no_shelf():
+    far = [{**r, 'au': ['someone else'], 'w': (r['w'][0], 'someone else', 'english')} for r in SHELF]; assert plan([*far, NEW()])[0] == {}
+    de = [{**r, 'w': (*r['w'][:2], 'german')} for r in SHELF]; assert plan([*de, NEW()])[0] == {}
+
+
+def test_3500_the_same_number_is_mostly_another_name():
+    r = lambda t, q, *now, **x: row(t, [(D, q)], now=[(D, q), *now], **x); E3 = 'The Dark Elf Trilogy'
+    new = r('Sojourn', '3', hc=[('The ' + D, '3'), (E3, '3')]); one = [r('Homeland', '1', (E3, '1')), r('Exile', '2', (E3, '2')), r('The Crystal Shard', '4')]
+    assert plan([*one, new])[0]['a_Sojourn']['ser'] == [(D, '3'), (E3, '3')]
+    alone = [row('Homeland', [(E3, '1')], now=[(E3, '1')]), r('The Crystal Shard', '4')]; assert plan([*alone, new])[0] == {}  # no volume stands in both
+
+
+def test_3500_a_renamed_row_is_no_second_one():
+    a = row('Fireblood', [('Muirwood and Mirrowen', '1')], hc=[('Whispers from Mirrowen', '1')], au='Jeff Wheeler', now=[('Whispers from Mirrowen', '1')])
+    b = [row(t, [('Muirwood and Mirrowen', q)], au='Jeff Wheeler', now=[('Whispers from Mirrowen', q)]) for t, q in (('Dryad-Born', '2'), ('Poisonwell', '3'))]
+    assert plan([a, *b])[0] == {}
+
+
+def test_3500_two_rows_at_once_prove_nothing():
+    n = lambda t, q, *now, **x: row(t, [('Osten Ard', q)], now=[('Osten Ard', q), *now], au='Tad Williams', **x); M, L = 'Memory, Sorrow & Thorn', 'The Last King of Osten Ard'
+    here = [n('The Dragonbone Chair', '1', (M, '1')), n('Stone of Farewell', '2', (M, '2')), n('To Green Angel Tower', '3', (M, '3')), n('Empire of Grass', '5', (L, '2')), n('Into the Narrowdark', '6', (L, '3'))]
+    assert plan([*here, n('The Witchwood Crown', '4', aud=[(M, '4')], hc=[(L, '1')])])[0] == {}
+    assert plan([*here, n('The Witchwood Crown', '4', hc=[(L, '1')])])[0]['a_The Witchwood Crown']['ser'] == [('Osten Ard', '4'), (L, '1')]
+
+
+def test_3500_never_the_wider_row():
+    n = lambda t, *now, **x: row(t, [now[0]], now=list(now), au='James Dashner', **x); C, M = 'The Maze Cutter', 'The Maze Runner'
+    here = [n('The Maze Cutter', (C, '1'), (M, '6')), n('The Godhead Complex', (C, '2'), (M, '7')), n('The Death Cure', (M, '3'))]
+    assert plan([*here, n('The Infinite Glade', (C, '3'), aud=[(C, '3'), (M, '8')])])[0] == {}

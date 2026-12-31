@@ -1,4 +1,4 @@
-"""F2410 - F2414 (user 2026-12-26, after reading all 9,390 series entries): the place of a book in its series. Pure functions over the rows of series_proofs.rows_of(); series_proofs.run() writes, keeps ('was' -> 'now') and guards what they say, for the
+"""F2410 - F2414, F3500 (user 2026-12-26, after reading all 9,390 series entries): the place of a book in its series. Pure functions over the rows of series_proofs.rows_of(); series_proofs.run() writes, keeps ('was' -> 'now') and guards what they say, for the
 audiobook and the e-book of a work alike, in a full run and in the first run of a new book.
 F2410 a sub-series beside its main series ('Legend of Drizzt' #17 + "Hunter's Blades" #1, as Discworld has it): both sources name it. F2411 the publisher counts on, the number here is an old one ('Bookshops & Bonedust' #0 is Book 2). F2412 'X, Volume 2' in the
 title and a source that knows the series X. F2413 the volume number of an omnibus is no place of a novel: it proves nothing against it and blocks nothing. F2414 a wider series that only some volumes of a series carry: a line in the log, nothing is written."""
@@ -124,6 +124,64 @@ def labelled2643(works, both, got, who, same, key, fixed):
     return out
 
 
+RE_SET3521 = re.compile(r"(?i)\b(?:omnibus|sammelband|sammelbände|gesamtausgabe|box(?:ed)?[\s-]?set|komplettausgabe|all\s+(?:the\s+)?(?:two|three|four|five|six|seven|\d+)\s+(?:\w+\s+)?(?:novels|books|volumes|parts|stories)|(?:complete|entire|full|whole|komplette|gesamte|ganze)[nrs]?\s+(?:[\w'’]+\s+){0,4}(?:series|saga|trilogy|duology|quartet|cycle|collection|novels|books|reihe|serie|trilogie)|"
+                        r"(?:books?|volumes?|vols?\.?|parts?|bände|band|bücher|teile?)\s+(?:\d+|one|i|eins)\s*(?:[-–—&+]|to|and|bis|und|through)\s*(?:\d+|[ivx]+|two|three|four|five|six|zwei|drei|vier)|\d+\s*[- ]books?)\b|\b(?:the|die)\s+(?:trilogy|duology|quartet|trilogie|saga|collection)\s*(?:$|[/:()])")
+
+
+def set3521(v):
+    """Several volumes in one, by any text of the sources or a range as its number ('Shadow of Terra: The Complete Trilogy'): it has no place of its own among them."""
+    return any(RE_SET3521.search(str(t or '')) for r in v for t in (r['t'], r['sub'], (r['a'] or {}).get('said'), r.get('ht'))) or any(_OMNI.search(re.sub(r'<[^>]+>', ' ', str(r.get('d') or ''))) for r in v) or any(span(q) for r in v for _, q in [*(r['a'] or {}).get('ser', ()), *r['hc'], *(r.get('l') or ()), *r['ser']])
+
+
+_PIECE3500 = re.compile(r'\s*:\s+|[()\[\]]|\s+[-–—]\s+|\s/\s')
+
+
+def said3500(r):
+    """What the sources say about the rows of this product -> {(name, number or '')}: Audible's series and texts, Hardcover's series, list and title. Never the folder or the file's own series field."""
+    out = [(n, number(q)) for n, q in [*(r['a'] or {}).get('ser', ()), *r['hc'], *(r.get('l') or ()), *labels(r)]]
+    for t in ((r['a'] or {}).get('said'), r.get('ht')):
+        for p in _PIECE3500.split(str(t or '')):
+            l = part2643(re.sub(r'\bBook (I{1,3})$', lambda m: f'Book {len(m[1])}', p.strip())); out.append((l[0], number(l[1])) if l else (p.strip(), ''))
+    own = {tuple(_W(x)) for x in (r['t'], _PIECE3500.split(str(r['t'] or ''))[0])}; out = [(n, q) for n, q in out if q or tuple(_W(n)) not in own]  # F3521: a book called like a row says nothing about its place in it
+    return {(x, q) for n, q in out if n for x in (n, last(n)[1])}
+
+
+def shelf3500(works, both, who, key, fixed, doubt):
+    """F3500 ('Shadows of the Fall', The Duchy of Terra #8 = 'Shadow of Terra' #2; 'Timeless' = 'Generations' #1): F2410 wants Audible AND Hardcover, and Hardcover's number of the main series; a volume that has the sub-series already was no witness for the next one.
+    One source is enough when the shelf says the same: other volumes of this author in this language stand in that very row, and its number is whole and free there. The number: the volumes that stand in both rows (2+) keep one distance, or the source's own number. A source that contradicts
+    the distance, or two such rows at once, prove nothing. The distance without a source is no proof either: a wrong main number would be carried over ('The Skaar Invasion' #28 for #31). 'now' of a row: its series as listed, with what was added before.
+    Only an inner row: its number is never above the main one ('The Maze Cutter' #3 is not made #8 of 'The Maze Runner' by one source, F1610).
+    -> {work: (main, its number, sub-series, number)}"""
+    ser = {w: {(n, number(q)) for r in v for n, q in (r.get('now') or r['ser'])} for w, v in works.items()}; out = {}; of = collections.defaultdict(set)
+    for w in works:
+        for a in who(w): of[a].add(w)
+    for w, s in both.items():
+        if len(s) != 1 or not RE_INT.fullmatch(s[0][1]) or fixed(s[0][0]): continue
+        n, q = s[0]
+        if set3521(works[w]): continue
+        if not any(key(a) == key(n) for a, _ in ser[w]): continue  # the row goes by another name now ('Muirwood and Mirrowen' = 'Whispers from Mirrowen'): that is no second one
+        rows_ = collections.defaultdict(dict); names = collections.defaultdict(collections.Counter)
+        near = [x for x in {x for a in who(w) for x in of[a]} if x[-1] == w[-1] and x[0] != w[0] and not any(key(a) == key(n) and b == q for a, b in ser[x])]
+        for x in near:
+            for a, b in ser[x]: rows_[key(a)].setdefault(x, set()).add(b); names[key(a)][a] += 1
+        if len(rows_) < 2: continue
+        says = set().union(*(said3500(r) for r in works[w])); hit = []
+        for k, v in rows_.items():
+            name = min(names[k], key=lambda z: (-names[k][z], caps(z), z))
+            if not k or k == key(n) or alike(name, n) or fixed(name) or sum(1 for b in v.values() if any(b)) * 2 <= len(v): continue
+            told = {b for a, b in says if key(a) == k or alike(a, name)}
+            if not told: continue
+            pairs = {(int(b), int(d)) for x in v for a, b in ser[x] if key(a) == key(n) and RE_INT.fullmatch(b) for d in v[x] if RE_INT.fullmatch(d)}; far = {b - d for b, d in pairs}; nums = told - {''}
+            p = str(int(q) - next(iter(far))) if len(pairs) > 1 and len(far) == 1 else next(iter(nums)) if len(nums) == 1 else ''
+            here = [int(b) for x in v.values() for b in x if RE_INT.fullmatch(b)]
+            if not nums and p and not (here and min(here) < int(p) < max(here)): continue  # F3521: no source counts it - only a real gap between two volumes that stand here, never the next place (it may be a set, a novella or another row's book)
+            if p in nums and p != q and int(p) < int(q) and (z := sorted(x for x, b in v.items() if p in b)): doubt.append(f"'{works[w][0]['t']}' and '{works[z[0]][0]['t']}' both want or have '{name}' #{p}: '{works[w][0]['t']}' does not get it")  # F3522: only one source says so
+            if not RE_INT.fullmatch(p) or int(p) > int(q) or nums and p not in nums or any(p in b for b in v.values()) or p == q and (len(pairs) < 2 or set(_W(core(n))) <= set(_W(name))): continue  # the same number is mostly another name of the same row: only when volumes stand in both ('The Dark Elf Trilogy' 1 - 3), and 'Harry Potter - Gesprochen von Rufus Beck' #4 is 'Harry Potter' #4
+            hit.append((n, q, name, p))
+        if len(hit) == 1: out[w] = hit[0]
+    return out
+
+
 def plan2410(rows, same, key, fixed, dropped=lambda k, n: False):
     """rows: series_proofs.rows_of() with 'l': Hardcover's whole list of the book's series [(name, number)] and 'mem': {title key: number} of Audible's kept list of its series. fixed(name): a franchise with a list of its own. dropped(k, name): you took this series off the book. 'lock' the series is locked or edited by you, 'own' you decided it last by hand, 'named' the sub-series given before: a name once given stays.
     -> {k: {'ser', 'why', 'by', 'sub': [added names]}}, [lines of F2414]"""
@@ -155,6 +213,7 @@ def plan2410(rows, same, key, fixed, dropped=lambda k, n: False):
                 h = [(a, b) for a, b in hc[w] if alike(a, x) or headed and alike(last(a)[1], x)]
                 if any(b == p for _, b in h) and any(b == q and same(a, n) for a, b in hc[w]): got.setdefault(w, []).append((n, q, best(a for a, b in h if b == p), p))
                 elif headed: open_.setdefault(w, []).append((n, q, x, p))
+    doubt = []  # F3522: two books for one number, for the log
     lines = collections.defaultdict(set)  # (main, sub) -> {(number there, number here)}
     for w, v in got.items():
         for n, q, x, p in v: lines[(key(n), core(x).rstrip('s'))].add((int(q), int(p)))
@@ -177,12 +236,36 @@ def plan2410(rows, same, key, fixed, dropped=lambda k, n: False):
     for v in got.values():
         for n, _, x, _ in v: names[core(x).rstrip('s')][x] += 1
     mine = set() if OWN_SERIES2410 else {w for w, v in works.items() if any(r.get('own') for r in v)}; shut = {(key(n), core(x).rstrip('s')) for w in mine for n, _, x, _ in got.get(w, ())}  # half a sub-series would look like missing volumes
+    def clash(asked):  # F3522 ('A New One' #8 and 'B New One' #9, both 'Shadow of Terra, Book 2'): a number that two different books want in one run, or that another book has, goes to nobody. The same main number: parts or two titles of one book.
+        # Audible AND Hardcover agree on the number of one of them, and not on the other's: that one gets it, also beside an entry nobody proves
+        no = set(); is_ = lambda a, name: key(a) == key(name) or alike(a, name) or alike(last(a)[1], name)
+        sure = lambda x, name, p: any(is_(a, name) and number(b) == p for r in works[x] if r['a'] for a, b in [*r['a']['ser'], *labels(r)]) and any(is_(a, name) and b == p for a, b in hc[x])
+        for w, (n, q, name, p) in asked.items():
+            if any(number(b) == p and (key(a) == key(name) or alike(a, name)) for r in works[w] for a, b in r.get('now') or ()): continue  # it stands there already: the newcomer gets nothing
+            other = [(x, z[1]) for x, z in asked.items() if x != w and z[3] == p and key(z[0]) == key(n) and (key(z[2]) == key(name) or alike(z[2], name)) and z[1] != q]
+            other += [(x, '') for x in works if x != w and x not in asked and any(b == p and (key(a) == key(name) or alike(a, name)) for a, b in {(a, number(b)) for r in works[x] for a, b in [*r['ser'], *(r.get('now') or ()), *out.get(r['k'], r)['ser']]}) and not any(key(a) == key(n) and b == q for a, b in ours[x])]
+            if not (other := sorted({x for x, _ in other if x[-1] == w[-1] and who(x) & who(w)})): continue
+            won = sure(w, name, p) and not any(sure(x, name, p) for x in other); doubt.append(f"'{works[w][0]['t']}' and '{works[other[0]][0]['t']}' both want or have '{name}' #{p}: " + (f"'{works[w][0]['t']}' gets it, Audible and Hardcover agree" if won else f"'{works[w][0]['t']}' does not get it"))
+            if not won: no.add(w)
+        return no
+
+    pick = {}
     for w, v in got.items():
         n, q, x, p = min(v, key=lambda y: (-len(names[core(y[2]).rstrip('s')]), y)); c = core(x).rstrip('s'); name = kept.get(c) or have(c, w, True) or min(names[c], key=lambda z: (caps(z), -names[c][z], z))
         if w in mine or (key(n), c) in shut and c not in kept: continue
         if len({y for y, u in got.items() for a, _, z_, _ in u if core(z_).rstrip('s') == c and key(a) == key(n)}) < 2 and not have(c, w, True) and c not in kept or len(ours[w]) > 2: continue  # a sub-series of one book is none
         if key(name) == key(have(c, w, False) or ''): name = f'{n}: {last(name)[1]}'  # another author's series has this very name ('Homecoming'): Audiobookshelf would make one of them
+        pick[w] = (n, q, name, p)
+    no_ = clash(pick)
+    for w, (n, q, name, p) in pick.items():
+        if w in no_: continue
         put(w, lambda s, n=n, name=name, p=p: [*[y for y in s if same(y[0], n) or key(y[0]) == key(n)], (name, p), *[y for y in s if not (same(y[0], n) or key(y[0]) == key(n))]] if any(key(y[0]) == key(n) for y in s) and not any(alike(y[0], name) for y in s) else s, f"'{name}' #{p} beside '{n}' #{q}: {'the subtitle names it' if w in said_ else 'Audible and Hardcover have both'}", [name])
+
+    # F3500
+    pick = shelf3500(works, {w: s for w, s in both.items() if w not in got and len(ours[w]) == 1}, who, key, fixed, doubt); no_ = clash(pick)
+    for w, (n, q, name, p) in pick.items():
+        if w in no_: continue
+        put(w, lambda s, name=name, p=p: s if any(alike(y[0], name) for y in s) else [*s, (name, p)], f"'{name}' #{p} beside '{n}' #{q}: a source names it, other volumes of it stand here", [name])
 
     # F2411
     want = {}
@@ -249,7 +332,7 @@ def plan2410(rows, same, key, fixed, dropped=lambda k, n: False):
         common = words(name) | {x for w in beside for a, _ in ours[w] if key(a) != k for x in words(a)}  # 'Book of the Short Sun', 'Book of the New Sun'
         miss = sorted({works[w][0]['t'] for w in works if w not in g and ours[w] and who(w) & kin and named(w)})
         if miss and len(miss) <= 2 * len(beside): lines_.append(f"'{name}' stands beside another series on {len(beside)} books, not on {len(miss)} that seem to belong to it: {', '.join(miss[:6])}{' ...' if len(miss) > 6 else ''}")
-    return out, sorted(lines_)
+    return out, sorted({*lines_, *doubt})
 
 
 # F2862 (owner's decision 2026-12-27): one main row over all works of a world whose sources only count its parts. name, author, {part: (what is added to its number, its last volume or None)}: 'Memory, Sorrow & Thorn' #4 is a half of the third book in another edition, not the fourth place. The e-book files of 'The Witchwood Crown' and 'Empire of Grass' said 'Osten Ard Saga' #4 and #5 and

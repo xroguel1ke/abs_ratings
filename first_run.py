@@ -173,9 +173,12 @@ def _left(tail, ser):
     return best
 
 
-def _real(x):
+def _real(x, sub=False):
     import abs_series as Q
-    x = str(x or '').strip(); return len(x) > 2 and Q._real_title810(x) and not re.search(r'(?i)(?:^|\s)(?:of|the|a|an|and|und|der|die|das|des|&|to|from|in|zu|von)$', x) and x.count('(') == x.count(')')
+    x = str(x or '').strip(); return len(x) > 2 and Q._real_title810(x, sub) and not re.search(r'(?i)(?:^|\s)(?:of|the|a|an|and|und|der|die|das|des|&|to|from|in|zu|von)$', x) and x.count('(') == x.count(')')
+
+
+def _name(x): return _real(x, sub=True)  # F3510: the subtitle behind '<series>, Vol. N' ('Spice and Wolf, Vol. 17: Epilogue', ': Side Story')
 
 
 def _same(a, b): return _w(a) == _w(b)
@@ -474,7 +477,7 @@ def forms1418(rows, want):
                 num_ = lambda ws: [x for x in ws if x not in base]
                 own = len(set(_k(f.replace('\0', ' '))) - _VOL1418 - set(_k(head))) == 0 and [_num(x) or x for x in num_(_k(re.sub(r'(?i)\s*\(premium\)$', '', head)))] == [q]
                 h = _k(fold_(r[5])); said = len(w) >= 2 and h and q in h and set(_k(f.replace('\0', ' '))) - _VOL1418 <= set(h) and f' {" ".join(x for x in w if x != "the")} ' in f' {" ".join(x for x in h if x != "the")} ' and _k(t) != h
-                if own: tail = rest if rest and _real(rest) and (not _numbered(rest) or len(_k(RE_VOL1380.sub('', rest))) > 2) else ''
+                if own: tail = rest if rest and _name(rest) and (not _numbered(rest) or len(_k(RE_VOL1380.sub('', rest))) > 2) else ''
                 elif said and not set(_k(f.replace('\0', ' '))) - _VOL1418 <= set(w): tail = t
                 else: new = ''
             elif len(two := {re.sub(r'\d+', '\0', o) for o, _ in oth}) == 1 and (f := next(iter(two))).count('\0') == 2 and f.endswith('\0'):
@@ -512,9 +515,9 @@ def major1520(r, n, q, oth):
     no = lambda ws: [_num(w) or w for w in ws]; w = _k(t); name = None; vol = r'(?:vol(?:ume|\.)?|book|band|part)\s*#?0*'
     left = list(w); [left.remove(b) for b in _k(f) if b in left]; left = [x for x in left if x not in base]
     if no(left) == [q] and set(w) & (core | set(_k(n)) - _ART - lab): name = ''  # (a)
-    elif (m := re.match(rf'(?i)^(.+?)\s*(?::|\s[-–—])\s+(.+?),?\s+{vol}(\w+)$', t)) and _num(m[3].lower()) == q and set(_k(m[1])) <= base and core & set(_k(m[1])) and _real(m[2]) and not _numbered(m[2]): name = m[2]  # (b)
-    elif (m := re.match(r'^(.+?)(?::|\s[-–—])\s+(\S.*)$', t)) and no([x for x in _k(m[1]) if x not in base]) == [q] and core & set(_k(m[1])) and _real(m[2]) and (not _numbered(m[2]) or len(_k(RE_VOL1380.sub('', m[2]))) > 2): name = m[2]  # (d)
-    elif (h := fold_(r[5])) and (m := re.match(rf'^(.+?\D)0*{re.escape(q)}\s*:\s+(.+)$', h)) and core <= set(_k(m[1])) <= base and [x for x in _k(m[2]) if x != 'the'] == [x for x in w if x != 'the'] and _real(t): name = t  # (c)
+    elif (m := re.match(rf'(?i)^(.+?)\s*(?::|\s[-–—])\s+(.+?),?\s+{vol}(\w+)$', t)) and _num(m[3].lower()) == q and set(_k(m[1])) <= base and core & set(_k(m[1])) and _name(m[2]) and not _numbered(m[2]): name = m[2]  # (b)
+    elif (m := re.match(r'^(.+?)(?::|\s[-–—])\s+(\S.*)$', t)) and no([x for x in _k(m[1]) if x not in base]) == [q] and core & set(_k(m[1])) and _name(m[2]) and (not _numbered(m[2]) or len(_k(RE_VOL1380.sub('', m[2]))) > 2): name = m[2]  # (d)
+    elif (h := fold_(r[5])) and (m := re.match(rf'^(.+?\D)0*{re.escape(q)}\s*:\s+(.+)$', h)) and core <= set(_k(m[1])) <= base and [x for x in _k(m[2]) if x != 'the'] == [x for x in w if x != 'the'] and _name(t): name = t  # (c)
     if name is None: return None
     name = behind1520(name, [(x[1], z, x[5]) for x, _, z in oth]); return None if name is None else (new, name)
 

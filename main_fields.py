@@ -101,7 +101,7 @@ def numbers991(rows, doubt=None, left=None, box=None):
                 if len(there[c]) != 1 or same != len(both) or any(p in v for y, v in no.items() if y != c) or any(p in v for y, v in there.items() if y != c): continue
                 if no.get(c, {p}) != {p} or len(rest) >= 2 and 2 * len(rest & no.keys()) < len(rest) and no: continue
                 if same >= 2 and '.' not in p and float(p) + 1 in at and (p == '1' or float(p) - 1 in at) or same and any((s, c, a, p) in ed for a in au): hit.add(p)
-                elif not no and there.get(fold(n)) == {'1'}:
+                elif (not no or all(no.get(y) == there.get(y) for y in rest)) and there.get(fold(n)) == {'1'}:  # F3516 ('Homo Deus' beside 'Sapiens' #1): also when the others have their numbers already, the same ones
                     v = [there.get(y) or set() for y in T[s]]
                     if len(v) >= 2 and all(len(y) == 1 for y in v) and sorted(next(iter(y)) for y in v) == sorted(str(i + 1) for i in range(len(v))): hit.add(p)
             if len(hit) != 1: continue
@@ -590,10 +590,12 @@ def plain1083(title, hc, text):
     return f'{a} {title}' if n and n == len(re.findall(rf"(?<!\w){a} {w}(?!\w)", t)) else None
 
 
-def article2552(title, hc, aud=(), files=(), covers=(), text=''):
+def article2552(title, hc, aud=(), files=(), covers=(), text='', german=False):
     """F2552 (the whole stock, both editions together: 63 books whose sources write the article differently, judged one by one): the title has an article Hardcover does not have, or the other way round. Hardcover alone errs ('The Ashes of Prospero', 'Adventures of Tom Bombadil'),
     so the sources are counted: Hardcover, the e-book's own file, the cover of each edition, the text, Audible. Three or more against the present title;
      - an article comes in when a cover shows it and more sources have it than not ('The Dangerous Gift', 'The Path to Peace');
+       F3520: for "The" Hardcover and one more witness (cover, text, Audible; not the file) are enough, when they are more than those against it.
+         The text ('... into the Dark Forest') counts only when Audible does not write the title without 'The'; not for German books ('Shining').
      - an article goes out when at least two more are without it ('Iron Dragoons', 'Duchess of Terra'): both forms can be in print ('The Taggerung' in Britain, 'Taggerung' in America) - then the title stays.
     covers: `cover_text.article2552`. -> title or None"""
     from ebook_meta import fold
@@ -605,6 +607,7 @@ def article2552(title, hc, aud=(), files=(), covers=(), text=''):
     w = re.escape(RE_ART1083.sub('', cut(title))); t = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>|https?://\S+', ' ', html.unescape(str(text or '')))); n, m = len(re.findall(rf"(?<!\w){w}(?!\w)", t)), len(re.findall(rf"(?i:(?<!\w){p or h}) {w}(?!\w)", t))
     if n: said.append((p or h) if (m if p else 2 * m >= n) else '')  # one 'the Taggerung' in the text speaks for the article that is there
     yes, no = said.count(h), said.count(p)
+    if h == 'the' and not german and yes >= 2 and yes > no and ('the' in covers or any(core(x) == c and art(x) == 'the' for x in aud) or n and said[-1] == 'the' and not any(core(x) == c and art(x) != 'the' for x in aud)): return f'The {title}'  # F3520 ('The Dangerous Gift', 'The Seventh Realm'): right after the import Hardcover and ONE more witness have to do - the cover, the text or Audible -, more than are against it. The file alone is none: it comes from the same shops as Hardcover's entry ('The First King of Shannara', both wrong)
     if yes < 3 or yes <= no or (h and h not in covers) or (p and (yes < no + 2 or p in covers or any(core(x) == c and art(x) == p for x in files))): return None  # review: an article the e-book's own file or a cover shows is never taken off
     return f'{h.capitalize()} {title}' if h else (x := RE_ART1083.sub('', title))[:1].upper() + x[1:]
 
@@ -719,7 +722,7 @@ def stock1082(A, E, books, aud):
         x, at = (opf2552[1].get(f) or {} for f in ('x', 'i'))
         if any((A.HC_CACHE.get(y) or {}).get('id') and info[y]['hct'] and bool(RE_ART1083.match(info[y]['hct'])) != bool(RE_ART1083.match(hct)) for y in same): return None  # Hardcover has the two editions as two books, in two forms
         c = [CT.article2552((x.get((at.get(rows2552[y][0]['id']) or ['', ''])[1]) or {}).get('x'), RE_ART1083.sub('', t)) for y in same]
-        return article2552(t, hct, [info[y]['a'].get('title_raw') for y in same if y in aud], [x_ for y in same if y not in aud for o_ in [opf2552[0].get(rows2552[y][0]['id']) or {}] for x_ in (o_.get('t'), *(z_.strip() for a_ in o_.get('a') or () for z_ in str(a_).split('#')))], c, A.strip_rating_block(m_.get('description')) if (m_ := rows2552[k][1]) else '')
+        return article2552(t, hct, [info[y]['a'].get('title_raw') for y in same if y in aud], [x_ for y in same if y not in aud for o_ in [opf2552[0].get(rows2552[y][0]['id']) or {}] for x_ in (o_.get('t'), *(z_.strip() for a_ in o_.get('a') or () for z_ in str(a_).split('#')))], c, A.strip_rating_block(m_.get('description')) if (m_ := rows2552[k][1]) else '', E.lang_of((m_ or {}).get('language')) == 'german')
     for k, l_, it, m, ser in sorted(books, key=lambda x: x[0] not in aud):  # the audiobooks first
         try:
             i, t, sub = info[k], info[k]['t'], str(m.get('subtitle') or ''); a = i['a']; same = by[i['w']]; s = None
@@ -740,7 +743,7 @@ def stock1082(A, E, books, aud):
                 if s: give(k, title=s[0], subtitle=s[1])
             if x := plain1083(t, i['hct'], A.strip_rating_block(m.get('description'))):
                 for y in same: give(y, title=x)
-            elif not s and i['hct'] and RE_ART1083.sub('', t).strip().lower() == RE_ART1083.sub('', i['hct'].split(': ')[0]).strip().lower() and not (RE_ART1083.match(t) and RE_ART1083.match(i['hct'])) and (x := by_sources2552(k, t, i['hct'], same)):  # F2552; F3324: also when neither has one
+            elif not s and i['hct'] and (E.fold(RE_ART1083.sub('', t)) or 0) == E.fold(RE_ART1083.sub('', i['hct'].split(': ')[0])) and not (RE_ART1083.match(t) and RE_ART1083.match(i['hct'])) and (x := by_sources2552(k, t, i['hct'], same)):  # F2552; F3324: also when neither has one
                 for y in same: give(y, title=x)
             # F1100 (import 2026-12-23: 'CATCH-22', 'Infernal Battalion' - the e-book task put them right only later, the file kept them): Hardcover's spelling of the same title, an article only when the other edition has it
             elif not s and (x := E.better_title875(t, i['hct'], lambda: next((info[y]['t'] for y in same if (y in aud) != (k in aud) and len(info[y]['t']) > len(t)), ''))):
@@ -1055,10 +1058,11 @@ def put(A, E, Q, k, it, m, up, why, new, nar, so, dry, st, num=None, more=None):
         j = A.journal_last(k, 'subtitle') or {}  # F1089: a credit is never right and goes every time
         if no_credit1089(tag) and j.get('source') == 'main_fields924' and not j.get('new') and E.fold(j.get('old')) == E.fold(tag): up.pop('subtitle')
     if not up or em.get('title') != m.get('title'): return
-    if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), up, em, 'main_fields924'):
+    w_ = {}
+    if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), up, em, 'main_fields924', written=w_):
         st['main_fields'] = st.get('main_fields', 0) + 1; logging.info(f"   📚 '{em.get('title')}': {', '.join(sorted(up))} corrected ({why})")
         if up.get('subtitle'): A.embed_sub973(k)
-        e = {**new.get(k, {}), 't': up.get('title', em.get('title'))}
+        e = {**new.get(k, {}), 't': up['title'] if 'title' in up and (not w_ or 'title' in w_) else em.get('title')}  # F3523: a title abs_update left out is not noted
         if 'series' in up and so: e['so'] = sorted({*e.get('so', []), so.lower()})
         if 'narrators' in up and nar: e['nar'] = {**e.get('nar', {}), **nar}
         if 'series' in up and num: e['num'] = {**e.get('num', {}), **num}

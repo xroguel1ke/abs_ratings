@@ -509,7 +509,8 @@ def run(A, E, ebooks, audio, dry, st, only=None):
         p[k] = x
     P24 = __import__('series_places'); ask2410(A, E, rows, only, dry)
     item = {k: it for k, _, it, _, _ in books}
-    more, lines = P24.plan2410([{**r_, 'ser': p.get(k, r_)['ser'], 'lock': MF.held_(A, Q, k, item[k], 'series') or bool((A.OVERRIDES.get(k) or {}).get('ignore')), 'own': E.left_alone915(k), 'named': (STATE.get(k) or {}).get('sub')} for k, r_ in rows.items()], E.same_series859, E.fold, lambda n: bool(Q.franchise_series692(n)), lambda k, n: A.without_user_dropped_series(k, [{'name': n, 'sequence': None}], []) == [])  # F2410-F2414 see what the rules above have made
+    cur24 = {b[0]: b[4] for b in books}  # F3500: as listed, with the sub-series given before
+    more, lines = P24.plan2410([{**r_, 'ser': p.get(k, r_)['ser'], 'lock': MF.held_(A, Q, k, item[k], 'series') or bool((A.OVERRIDES.get(k) or {}).get('ignore')), 'own': E.left_alone915(k), 'named': (STATE.get(k) or {}).get('sub'), 'now': cur24[k]} for k, r_ in rows.items()], E.same_series859, E.fold, lambda n: bool(Q.franchise_series692(n)), lambda k, n: A.without_user_dropped_series(k, [{'name': n, 'sequence': None}], []) == [])  # F2410-F2414 see what the rules above have made
     alone = {k: p.get(k) for k in more}  # what the other rules say, when the place has to wait
     for k, x in more.items(): o = p.get(k) or {}; p[k] = {**o, **x, 'by': sorted({*o.get('by', ()), *x['by']}), 'why': [*o.get('why', ()), *x['why']]}
     for t in lines if only is None else (): logging.info(f"   📚 {t}")  # F2414: for you to decide, nothing is written

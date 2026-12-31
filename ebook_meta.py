@@ -6204,6 +6204,7 @@ def give_series883(k, it, ser, source, dry, st, why, glued=''):
     """Writes ser [(name, number or None)] to a book WITHOUT any series; not over a lock, a value you set, a series you removed or an ignored book. -> True when written."""
     Q = __import__('abs_series'); m = it['media']['metadata']
     locked_ = lambda tags: {'lock_all', 'lock_series', 'lock_metadata'} & Q.expand_locks({x.strip() for x in tags or [] if isinstance(x, str)})
+    ser = __import__('series_watch').fill2475({'t': m.get('title'), 'au': [A.name_key(a) for a in author_list732(m.get('authorName'))]}, ser, fold) or ser  # F3519: the row of the Very Short Introductions comes with its number, not a run later
     new = [{'name': n, 'sequence': q or None} for n, q in ser]
     if 'series' in (A.MANUAL_FIELDS.get(k) or {}) or (A.OVERRIDES.get(k) or {}).get('ignore') or A.without_user_dropped_series(k, new, []) != new or locked_(it['media'].get('tags')): return False
     f_ = full(it['id']); em = f_['media']['metadata']

@@ -86,6 +86,7 @@ class Book:
         self.held, self.people, self.line, self.shelf, self.counted, self.begins, self.alike = lambda n, q: [], lambda n: 0, lambda n: False, lambda n: 0, lambda n: True, lambda t: False, lambda: False
         self.genres, self.nf, self.ebook, self.known, self.refused = [], False, False, lambda n: '', lambda line: False
         self.brand, self.writers, self.writes, self.places = lambda n: False, lambda n: 0, lambda n, a: False, lambda n, t: set()
+        self.fuller, self.fronts = lambda: [], lambda h: 0  # F3536: fuller() -> titles 'Front: <our title>' of its other edition here; fronts(front) -> other titles here that Audible and Hardcover both write with this front
         self.cast, self.draws, self.writer = lambda n: [], lambda n: None, lambda n: None
         self.__dict__.update(kw)
 
@@ -159,9 +160,11 @@ def misprinted(b):
 
 def label_only(b):
     """F2892 ('Act II' for 'The Sandman: Act II'): 'Part 2', 'Season 3' alone is never a title. A source's title that ends so, else the row in front."""
-    if not RE_LABEL2892.fullmatch(b.t.strip()): return None
+    part = RE_LABEL2892.fullmatch(b.t.strip())
+    if not part and not __import__('abs_series').only_place3510(b.t): return None
+    if not part and __import__('abs_series').said3523(b.t, '', [x['t'] for x in b.out]): return None  # F3523: a source calls the book exactly so
     if x := next((x['t'] for x in [*b.out, {'t': str(b.raw.get('title') or '')}] if ' '.join(words(x['t'])).endswith(' ' + ' '.join(words(b.t)))), ''): return 'title', x, 'only the label of a part stood there'
-    n = next((n for n, q in b.ser if q and not b.line(n) and not b.brand(n) and not b.world(n)), ''); return ('title', f'{n}: {b.t}', 'only the label of a part stood there') if n else None
+    n = part and next((n for n, q in b.ser if q and not b.line(n) and not b.brand(n) and not b.world(n)), ''); return ('title', f'{n}: {b.t}', 'only the label of a part stood there') if n else None
 
 
 def style2872(t):
@@ -447,7 +450,7 @@ def series_in_title(b):
         for n, q in x['ser']:
             q = number(q)
             if key(n) not in named or any(key(m) == key(n) for m, _ in b.ser) or not re.fullmatch(r'\d+(?:\.\d+)?', q) or b.line(n): continue
-            rest = [y for i, y in enumerate(parts) if i != named[key(n)] and b.says(y)]
+            rest = [y for i, y in enumerate(parts) if i != named[key(n)] and b.says(y) and not __import__('abs_series').only_place3510(y)]
             if not rest or not (same(x['t'], b.t) or any(same(_short(x), y) for y in rest)): continue
             if b.folder.get('no') and number(b.folder['no']) != q or any(number(z) not in ('', q) for y in b.out for o, z in y['ser'] if key(o) == key(n)): return 'series', None, f'{n} #{q} stands in its title, others give another number'
             if _taken(b, n, q): return 'series', None, f'{n} #{q} stands in its title, but another book has that place'
@@ -732,6 +735,31 @@ def title_others(b):
     """F2730 (owner, 'The Foundling' - 'And Other Tales of Prydain'): '... and Other Tales / Stories' is the end of the book's title, not its subtitle. 'And Other Cosmic Quandaries', 'And Other True Tales of Madness, Love ...' are subtitles."""
     if not RE_OTHERS.fullmatch(b.sub.strip()) or RE_VOL.search(b.t) or RE_OTHERS.search(b.t): return None
     s = b.sub.strip(); return 'title+subtitle', (f'{b.t.rstrip(" ,:")} {s[0].lower()}{s[1:]}', ''), 'the end of the title stood in the subtitle'
+
+
+def front_cut(b):
+    """F3536 ('Secret History: Mistborn' of the import became 'Secret History'; it is 'Mistborn: Secret History', and its row 'The Mistborn Saga'): two witnesses - Audible, Hardcover, the other edition here - have the title with the same words in front. Those are part of it when they are
+    neither the name of a row of the book nor a known franchise and no other book here is called so by both ('Life Reset: Salvation', 'Life Reset: Conquest': a label)."""
+    has = [(x['by'], str(x['t']).strip()) for x in b.out if ': ' in str(x['t'] or '')] + [('here', t) for t in b.fuller()]
+    for t in dict.fromkeys(t for _, t in has):
+        h, _, r = t.partition(': ')
+        if words(r) != words(b.t) or len({y for y, u in has if words(u) == words(t)}) < 2 or RE_VOL.search(h) or b.fronts(h) or b.brand(h): continue
+        rows = [bare(n) for n, _ in [*b.ser, *(y for x in b.out for y in x["ser"])]]  # not the folder: it is called 'Mistborn'
+        if any(n and bare(h)[:len(n)] == n for n in rows) or re.search(r'\d|\b[IVX]+$', h): continue
+        return 'title', t, 'two sources have these words in front, no label'
+    return None
+
+
+RE_ED3537 = re.compile(r'(?i)[\s,:(\[–-]+(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|revised|expanded|special|deluxe|new|\d{1,2}\.|zweite|dritte|vierte|neue|erweiterte|überarbeitete)\s+(?:edition|ausgabe|auflage)[)\]]?')
+
+
+def edition_cut(b):
+    """F3537 ('Heroes of Last Resort: 3rd Edition', volume 3 of 'The Other Guys', became 'Heroes of Last Resort' - the title of volume 1): the edition is no ornament when another number of the same row has the title without it."""
+    if not any(number(q) and b.places(n, b.t) - {'', number(q)} for n, q in b.ser): return None
+    for x in b.out:
+        t = str(x['t'] or '').strip()
+        if words(t)[:len(words(b.t))] == words(b.t) != words(t) and (m := RE_ED3537.search(t)) and m.end() == len(t) and words(t[:m.start()]) == words(b.t): return 'title', t, 'another volume of the row is called so without the edition'
+    return None
 
 
 def subtitle_cut(b):
@@ -1078,17 +1106,20 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2748', 'subtitle', 'are the small words of an English line large?', subtitle_small),
     ('F2839', 'subtitle', "is it only the name of a publisher's row of editions?", subtitle_editions),
     ('F2838', 'subtitle', 'does the line begin small?', subtitle_start),
+    ('F3536', 'title', 'have two sources more words in front, which are no label?', front_cut),
+    ('F3537', 'title', 'is another volume called so, because the edition was cut off?', edition_cut),
 )
 
 
 def look(b, closed=()):
     """-> ([(rule, field, old, new, why)], [(rule, field, why)]): the repairs, the doubts. closed: fields that are not ours to write. b is changed on the way."""
-    done, doubt = [], []; at = {'title': 't', 'subtitle': 'sub', 'authors': 'au', 'series': 'ser'}
+    done, doubt = [], []; Q_ = __import__('abs_series'); at = {'title': 't', 'subtitle': 'sub', 'authors': 'au', 'series': 'ser'}
     for rule, field, _, ask in QUESTIONS:
         r = ask(b)
         if not r: continue
         if rule == 'F2660' and b.pair and same(b.pair, b.t) and 'title' in r[0]: continue  # F3343: the audiobook of this very book is called so at Audible and here: one title in both
         new = {r[0]: r[1]} if '+' not in r[0] else dict(zip(r[0].split('+'), r[1])); new = {f: v for f, v in new.items() if v != getattr(b, at[f])}
+        if new.get('title') and Q_.bad_cut3523(new['title'], b.t, b.ser, [x['t'] for x in b.out], b.lang == 'german'): continue  # F3523: also for title_extra and title_label, which label_only undid in every run ('Mountain Man: Epilogue')
         if any(v is None for v in new.values()) or set(new) & set(closed): doubt.append((rule, field, r[2])); continue
         for f, v in new.items(): done.append((rule, f, getattr(b, at[f]), v, r[2])); setattr(b, at[f], v)
     return done, doubt
@@ -1166,7 +1197,10 @@ def shelf(A, E, books):
             if number(q): at.setdefault(('at', key(n), bare(m.get('title'))), []).append((k, number(q))); at.setdefault((key(n), number(q)), []).append((k, str(m.get('title') or ''), E.lang_of(m.get('language'))))
         if l_ in A.LIBRARY_IDS and (a_ := (A.SOURCE_STATE.get(k) or {}).get('aud') or {}).get('title_raw') and a_.get('asin') == m.get('asin') and (A.RESULTS.get(k) or {}).get('status') == 'ok' and words(a_['title_raw']) == words(m.get('title')) and (f_ := E.folder_key739(it.get('path'))):  # F3343
             at.setdefault(('pair', f_, E.lang_of(m.get('language'))), []).append((str(m['title']), frozenset(words(a) for a in E.author_list732(m.get('authorName')))))
-        if ': ' in str(m.get('title') or ''): at.setdefault(('begins', words(m['title'].split(': ', 1)[0])), []).append(k)
+        if ': ' in str(m.get('title') or ''):
+            at.setdefault(('begins', words(m['title'].split(': ', 1)[0])), []).append(k)
+            for a in E.author_list732(m.get('authorName')): at.setdefault(('fuller', words(m['title'].split(': ', 1)[1]), words(a)), []).append((k, str(m['title'])))
+        if (a_ := (A.SOURCE_STATE.get(k) or {}).get('aud') or {}).get('title_raw') and ': ' in str(a_['title_raw']) and words(a_['title_raw']) == words((A.hc_facts(k) or {}).get('t')): at.setdefault(('front', words(str(a_['title_raw']).split(': ', 1)[0])), set()).add(words(str(a_['title_raw']).split(': ', 1)[1]))
         if m.get('subtitle'): at.setdefault(('alike', words(m.get('title')), words(m['subtitle'])), []).append(k)
         for a in E.author_list732(m.get('authorName')): who.setdefault(words(a), set()).add((k, words(m.get('title'))))
     return at, who
@@ -1236,6 +1270,7 @@ def book(A, E, Q, k, it, at, who):
                 cast=lambda n: list({z: {a for y, a in at.get(('by', key(n)), ()) if y == z} for z, _ in at.get(('by', key(n)), ()) if z != k}.values()), draws=lambda n: drawer(A, E, k, n, at), writer=lambda n: writer_known(A, n),
                 pair=p_.pop() if len(p_) == 1 else '', taken_off=lambda t: A.listing_value('title', t) in NO.get((k, 'title'), ()),
                 voice=lambda n: v.pop() if len(v := {t for t, l, a in at.get(('voice', key(n)), ()) if l == lang and a & {words(x) for x in now['authors']}}) == 1 else '',
+                fuller=lambda: list(dict.fromkeys(t for a in now['authors'] for z, t in at.get(('fuller', me, words(a)), ()) if z != k and z.split('_', 1)[0] != l_)), fronts=lambda h: len(at.get(('front', words(h)), set()) - {me, words(m.get('title'))}),
                 begins=lambda t: any(z != k for z in at.get(('begins', words(t)), ())),
                 labelled=lambda n: len(at.get(('label', key(n)), ())), labels=lambda n: at.get(('labels', key(n)), []), world=lambda n: bool(Q.franchise_series692(n) or Q.umbrella_series692(n)) or len(at.get(('lead', key(n)), ())) >= 3,
                 line=lambda n: bool(Q.franchise_series692(n) or Q.umbrella_series692(n) or Q.genre_row2323(n) or E.house_row2213(n, None) or A.foreign_series2445(k, [{'name': n}], m.get('language'))))

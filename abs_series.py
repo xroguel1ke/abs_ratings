@@ -8486,13 +8486,53 @@ _FRANCH810 = {'star wars', 'star trek', 'doctor who', 'warhammer', 'warhammer 40
               'battletech', 'shadowrun', 'pathfinder', 'stargate', 'sherlock holmes', 'discworld', 'scheibenwelt', 'cosmere', 'perry rhodan', 'mechwarrior', 'resident evil', 'battlestar galactica'}
 
 
-# F3424 (owner 2026-12-30, 'The Best Horror of the Year: Volume Eleven' became 'Volume Eleven'): the written numbers ended at ten
+# F3510 (owner 2026-12-31: 'Mountain Man: 2nd Prequel' became '2nd Prequel'; F3424, 2026-12-30: 'The Best Horror of the Year: Volume Eleven' became 'Volume Eleven'): what is left behind the series' name is only a place in the row or a kind of book.
+# The ONE question every rule asks before it cuts (own_title810 and all behind it, F574, the final check, Graphic Audio): add a word here, never in a rule
+_COUNT3510 = (r'(?:#?\d{1,4}(?:\.\d+)?|[ivxl]+|(?:twenty|thirty|forty|fifty)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|'
+              r'eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig)')
+_ORDER3510 = (r'(?:\d{1,3}(?:st|nd|rd|th|\.)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth|(?:twenty|thirty|forty|fifty)[- ](?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)|last|final|next|'
+              r'(?:erste|zweite|dritte|vierte|fünfte|sechste|siebte|siebente|achte|neunte|zehnte|elfte|zwölfte|letzte|nächste)[rsn]?)')
+_PLACE3510, _TOLD3510 = r'volume|vol\.?|part|band|teil|folge', r'chapter|kapitel|books?|story|stories|novel|collection|buch|geschichte|roman|sammlung'  # a label only with a number; with 'the' in front the second ones may be a title ('The Last Story', 'The First Book', 'The Final Chapter')
+_KIND3510 = r'prequel|sequel|novella|novelette|(?:short|bonus|side|prequel)\s+stor(?:y|ies)|bonus\s+chapters?|prequel\s+novella|epilogue|prologue|interlude|omnibus|vorgeschichte|fortsetzung|novelle|kurzgeschichte|kurzroman|epilog|prolog|zwischenspiel|sammelband|gesamtausgabe'  # says it alone
+RE_PLACE3510 = re.compile(rf"(?ix) (?:(?:an?|eine?)\s+)? (?:{_KIND3510})  |  (?:the|der|die)\s+(?:epilog(?:ue)?|prolog(?:ue)?|vorgeschichte|fortsetzung)  |  (?:(?:the|an?|der|die|das|eine?)\s+)? (?: {_ORDER3510}\s+(?:{_KIND3510}|{_PLACE3510}) | (?:{_KIND3510}|{_PLACE3510})\s+{_COUNT3510} )  |  (?:{_ORDER3510}\s+(?:{_TOLD3510}) | (?:{_TOLD3510})\s+{_COUNT3510})".replace('#?', r'\#?'))
+
+
+def only_place3510(x):
+    """'2nd Prequel', 'Volume Eleven', 'Novella', 'Zweiter Band' -> True. Titles: 'The Fifth Season', 'The First Set', 'The Book of Three', '1984', '14', 'The Five', 'The Sequel', 'Mountain Man Prequel'."""
+    return bool(RE_PLACE3510.fullmatch(re.sub(r'\s+', ' ', unicodedata.normalize('NFC', str(x or ''))).strip(' ()[],;:!?–—-')))
+
+
+RE_OPEN3515 = re.compile(r"(?:^|\s)(?:and|or|of|the|a|an|&|(?:[Aa]nd|&)\s+[Oo]ther)[\s,:;–-]*$")  # small letters only: 'Never Say Die', 'Vitamin A'
+
+
+def open_end3515(new, old='', german=False):
+    """F3515 ('Graveyard Shift and Other Stories from Night Shift' became 'Graveyard Shift and Other', its end the subtitle): a title that was cut in the middle of a phrase. old: the title before; only a piece of its front is a cut, and only where the next word follows at once
+    ('The World We Dream of: A Novel' ends there). English words only: 'Sieh mich an' is a whole title."""
+    n, o = (re.sub(r'\s+', ' ', str(x or '')).strip() for x in (new, old))
+    if german or not RE_OPEN3515.search(n): return False
+    return not o or n.lower() != o.lower() and o.lower().startswith(n.lower()) and bool(re.match(r'\s*[^\W_]', o[len(n):]))
+
+
+def said3523(new, old, said):
+    """Audible or Hardcover call the book exactly so (a note on the recording does not count), and neither has the longer title with something in front of it ('Mountain Man: 2nd Prequel')."""
+    f = lambda t: re.sub(r'\W+', ' ', re.sub(r'(?i)\s*[(\[](?:un)?(?:abridged|gekürzt)[)\]]\s*$', '', str(t or ''))).strip().lower(); s = [f(x) for x in said if x]
+    return f(new) in s and not any(x != f(new) and x.endswith(' ' + f(new)) for x in s)
+
+
+def bad_cut3523(new, old, row=True, said=(), german=False):
+    """F3523: what every step that cuts a title is asked at the ONE place where titles are written (`abs_update`) and in the final check: the rest is only a place in the row (F3510) or ends in the middle of a phrase (F3515) -> True, the title stays as it was. row: the book stands in a series; a single novel may be called 'Interlude'.
+    said: the titles Audible and Hardcover have for this book - what one of them calls exactly so is no cut (said3523)."""
+    f = lambda t: ' ' + re.sub(r'\W+', ' ', str(t or '')).strip().lower() + ' '
+    return not said3523(new, old, said) and (open_end3515(new, old, german) or bool(old and row) and f(new) != f(old) and f(new) in f(old) and only_place3510(new) and not only_place3510(old))
+
+
+# 'Volume Eleven': no subtitle behind '<series>, Vol. N' either; 'Epilogue', 'Side Story', 'Final Volume' are ('Spice and Wolf, Vol. 17: Epilogue')
 RE_LABEL3424 = re.compile(r'(?i)(?:book|volume|vol|part|band|buch|teil|folge)\.?\s+(?:eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|(?:twenty|thirty|forty|fifty)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig)')
 
 
-def _real_title810(x):
-    """The rest of a cut title is a title of its own."""
-    return not RE_LABEL3424.fullmatch(x.strip()) and len(re.findall(r'[^\W\d_]', x)) >= 3 and not RE_TAG810.match(x) and not marketing_subtitle(x) \
+def _real_title810(x, sub=False):
+    """The rest of a cut title is a title of its own. sub: it becomes the subtitle behind the row and its number."""
+    return not (RE_LABEL3424.fullmatch(x.strip()) if sub else only_place3510(x)) and len(re.findall(r'[^\W\d_]', x)) >= 3 and not RE_TAG810.match(x) and not marketing_subtitle(x) \
         and any(not w.isdigit() and w not in _BARE810 for w in re.findall(r"[^\W_]+", x.lower()))
 
 

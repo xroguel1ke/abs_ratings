@@ -76,7 +76,7 @@ def tail2651(title, series, publisher='', known=lambda n: False):
         u = re.match(r'^([^:]{3,40}?)\s*:\s+(\S[^:]{2,60})$', l[0]); own = [_W(n) for n in names]; w = _W(l[0])
         if not (w in own or known(l[0]) or u and (_W(u[1]) in own or _W(u[2]) in own and (known(u[1]) or brand2651(u[1])))): continue  # 'Rexus: Side Quest: The Completionist Chronicles, Book 3': 'Side Quest' belongs to the title, the next colon is the one
         a = _W(h)
-        if not a or a in own or a == w or u and a in (_W(u[1]), _W(u[2])) or known(h) or brand2651(h) or label2381(h, publisher, names) or _NOTITLE.search(h) or set(a) <= _KIND | _FILL: return None
+        if not a or a in own or a == w or u and a in (_W(u[1]), _W(u[2])) or known(h) or brand2651(h) or label2381(h, publisher, names) or _NOTITLE.search(h) or set(a) <= _KIND | _FILL or __import__('abs_series').only_place3510(h): return None  # F3523
         return h, l[0], l[1], u[1] if u else ''
     return None
 
