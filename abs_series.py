@@ -6765,6 +6765,7 @@ def fill_folder_series(ctx, records):
             if not mine or not all(mine & {author_key(a) for a in o['authors']} for o in others): continue
             name = max(set(names), key=names.count)
             if (c692_ := franchise_series692(name)) and c692_[0] == 'umbrella': continue  # F692: a franchise catch-all never comes back from the folder
+            if __import__('ebook_meta').audio_without3582(r, name): continue
             # F309 (parallel review round 6): the book holds a longer spelling of the folder series ('Unwind Dystology' #3 in folder 'Unwind')
             # and no other book of the folder holds both = the same series, not umbrella + sub-series ('Unwind' #5 was computed from it)
             w_ = lambda n_: ' '.join(re.sub(r"[^a-z0-9\s]", ' ', fold_accents((n_ or '').lower()).replace("'", '')).split())

@@ -1424,14 +1424,18 @@ _EBROWS2858 = {}  # series key -> {number: {item id: (library_item, title core, 
 
 def other_count2858(key, em, am):
     """F2858 ('Stormbringer': the audiobook is the collected edition, volume 2 of three; the e-book is the single novel and stood as a second #2 beside 'The Sailor on the Seas of Fate'): the twin's number belongs to another counting when a different e-book of this
-    language holds that place in the row by a proof of its own (Hardcover's record of it, or series_proofs), and Hardcover gives our book another number. The row stays, the number does not. -> the series list without it, or None"""
+    language holds that place in the row by a proof of its own (Hardcover's record of it, or series_proofs), and Hardcover gives our book another number. The row stays, the number does not. -> the series list without it, or None
+    F3581 (the same book had its proven #6 by then): the audiobook has nothing to say about this number, so a number of the book's own stays - unless it is the disputed one or a different e-book of the row has it."""
+    mine_ = {series_key732(s.get('name')): num(s.get('sequence')) for s in em.get('series') or [] if isinstance(s, dict)}
     out, hit = [], False; la = lang_of(em.get('language')); sp = A.hc_facts(key).get('sp') or (); own = num(sp[1]) if len(sp) > 1 and sp[1] is not None else ''
     for s in am.get('series') or []:
         q = num(s.get('sequence')); k = series_key732(s.get('name'))
         def proven(o):
             p = A.hc_facts(o).get('sp') or (); return len(p) > 1 and p[0] and p[1] is not None and num(p[1]) == q and series_key732(p[0]) == k or (A.journal_last(o, 'series') or {}).get('source') == 'series_proofs1610'
         off = bool(q and own and own != q and same_series859(str(sp[0]), str(s.get('name'))) and any(o != key and t != core_title(em.get('title')) and l == la and proven(o) for o, t, l in (_EBROWS2858.get(k) or {}).get(q, {}).values()))
-        hit = hit or off; out.append({'name': s.get('name'), 'sequence': None if off else s.get('sequence')})
+        hit = hit or off; m_ = mine_.get(k) or ''
+        if off and (m_ == q or any(o != key and t != core_title(em.get('title')) and l == la for o, t, l in (_EBROWS2858.get(k) or {}).get(m_, {}).values())): m_ = ''
+        out.append({'name': s.get('name'), 'sequence': (m_ or None) if off else s.get('sequence')})
     return out if hit else None
 
 
@@ -1510,6 +1514,16 @@ def twin_step(lid, it, audio, by_title, links, journal, dry, st, out=None):
 
 
 _PATH766 = {}  # item id -> folder of the listed e-books (run_task)
+
+
+def audio_without3582(r, name):
+    """F3582 ('Amplitude': the folder's 'Multiverse Space' was added to the e-book, and the twin step took it off again minutes later, because its audiobook has only 'Dimension Space'): the audiobook decides the series of its e-book. Before a rule adds one to an
+    e-book because its neighbours have it, it asks here. r: a record of the library task. -> True: the audiobook twin_step would follow (same title and language, its data proven) does not have the series"""
+    if A is None or r['lib'] in A.LIBRARY_IDS or not (p_ := _PATH766.get(r['id'])): return False
+    m = {'title': r['title'], 'authorName': ', '.join(r['authors']), 'language': r.get('language'), 'seriesName': ', '.join(s['name'] + (f" #{s['sequence']}" if s.get('sequence') else '') for s in r['series'])}
+    tw = twin_of1092(r['lib'], {'id': r['id'], 'path': p_, 'media': {'metadata': m}}, {}, _AUDIO_BY750, {})[0]; am = ((tw or (0, {}))[1].get('media') or {}).get('metadata') or {}
+    if not tw or core_title(am.get('title')) != core_title(r['title']) or lang_of(am.get('language')) != lang_of(r.get('language')): return False
+    return not any(same_series859(name, n) for n, _ in A.split_series_name(am.get('seriesName') or '', lib_series_names732(tw[0])))
 
 
 def recorded1404(key, path=None):
@@ -1739,6 +1753,11 @@ def year_pick766(key, em, path, hc=None):
     cur_ = str(em.get('publishedYear') or '').strip()
     if not y_ and hc and (not cur_ or not re.fullmatch(r'1[4-9]\d\d|20\d\d', cur_)) and (r_ := framed_year1596(em, hc, ((A.YS.cached(key) or {}).get('ol') or {}).get('y'))) and ok_(r_[0]): y_, src_, why_ = str(r_[0]), 'year_hc767', r_[1]  # F1596
     return y_, src_, why_
+
+
+def year_refused3585(iid):
+    """F3585 ('Horizon's Edge', 'Beckoning Fates': the proven year of the recording forbids Hardcover's 2024, abs_update refuses it): the year step had its answer and nothing was written, so the book without a year was asked again in every run - for a month it is not."""
+    return not str(((full(iid).get('media') or {}).get('metadata') or {}).get('publishedYear') or '').strip()
 
 
 def year_step766(iid, key, em, tags, path, hc=None):
@@ -3884,7 +3903,7 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
                     st['year_twin'] = st.get('year_twin', 0) + 1
                     if not dry:
                         state[it['id']].pop('yp', None)
-                        if 'lock_all' in t7_ or it['id'] in y833_ or open_: state[it['id']]['ya'] = now
+                        if 'lock_all' in t7_ or it['id'] in y833_ or open_ or year_refused3585(it['id']): state[it['id']]['ya'] = now
                 elif not dry and not A.HC_STATE.get('disabled'): state[it['id']]['ya'] = now - (29 * 86400000 if A.HC_STATE.get('no_answer828', 0) > na_ else 0)  # F827: refused - not in every run; no answer: tomorrow
             except Exception as e: logging.warning(f"   📕 '{it['media']['metadata'].get('title')}': year step failed ({type(e).__name__}: {e})")
         if not dry: state.setdefault(it['id'], {}).update(sv=SERIES_VERSION732, rv=program1291())
@@ -4029,6 +4048,8 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
         try: last_look2280(fresh_, lib_ids, state, faulty_, dry, st)  # F2280
         except Exception as e: logging.warning(f"   📕 Last look at the new e-books failed ({type(e).__name__}: {e})")
     if fresh_ or not new_only:
+        try: __import__('cover_proofs').run(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], twins3567([(l_, i_) for l_ in A.LIBRARY_IDS for i_ in items(l_)], links), dry, st, {i_['id'] for _, i_ in fresh_} if new_only else None, faulty_)  # F3567, F3569, F3570
+        except Exception as e: bad1291_ += 1; logging.warning(f"   🖼️ Covers as witnesses failed ({type(e).__name__}: {e})")
         try:  # F2470: the new books, once every rule has had its say; a full run also has the audiobooks of the last days
             all2470_ = [(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)]; new2470_ = {i_['id'] for _, i_ in fresh_} | ({i_['id'] for _, i_ in all2470_ if time.time() - float(i_.get('addedAt') or 0) / 1000 < 3 * 86400} if not new_only else set())
             try: A.FINAL.run(A, sys.modules[__name__], all2470_, dry, st, new2470_ if new_only else None, faulty_)  # F2660: the last word on title, subtitle, authors and series
@@ -7083,6 +7104,12 @@ def hc_books871(ids):
     return out, all_
 
 
+def twins3567(audio, links):
+    """-> twin(library, item): is there an audiobook of this e-book? Its folder, or the plan of the chain."""
+    f_ = {folder_key739(i_.get('path')) for _, i_ in audio if not i_.get('isMissing')} - {None, ''}; p_ = {i_.get('path') for _, i_ in audio}
+    return lambda l_, it: folder_key739(it.get('path')) in f_ or links.get(it.get('path'), '') in p_
+
+
 def kept_roles1351(i):
     """The kept answer of hc_books871 for one book -> (authors, [[name, role]] or None = not noted yet), or None. No request."""
     d_ = answer_get855('aut871:' + hashlib.sha1(HC_BOOK871.encode()).hexdigest()[:8] + f':{i}')
@@ -9141,6 +9168,7 @@ def co_pass889(ebooks, audio, hc, put, dry):
     desc_ = {}
     def proof1480(k, x, n):
         if n: return FP.co_proof1480(x, n, '', ())
+        if lib(k) not in A.LIBRARY_IDS and __import__('cover_proofs').second(__import__('cover_proofs').kept(A, sys.modules[__name__], by[k]['id']), au_(k), x, sys.modules[__name__]): return True  # F3569: both names on the book's own cover
         o_ = {t for t, a in wrote_.get(P(x), ()) if same_person889(a, x)} - {core_title(md(k).get('title'))}; new_ = FR.fresh1382(by[k].get('addedAt'))  # F2131: of the stock no text is read for it (none missing there)
         if not o_ and not new_ or out1105(k): return False
         if k not in desc_:

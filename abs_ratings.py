@@ -22145,6 +22145,7 @@ def looked3031(s):
 
 def log_run_summary(start_time, series_result):
     PU.stop()  # F2621: nothing after the end
+    if PU.slow(): logging.info(f"⏱️ Steps of {PU.LEAST:.0f} s or more: {PU.slow()}")  # F3586
     BR.finish(sys.modules[__name__]); SW.summary(sys.modules[__name__])  # F922 / F2283
     dur = format_time((datetime.now() - start_time).total_seconds())
     s = stats
@@ -22549,6 +22550,7 @@ def main():
         logging.info(f"Errors: 0 | Duration: {format_time((datetime.now() - start_time).total_seconds())}")
         return
     import sys as sys_
+    if __name__ == '__main__': PU.timed(sys.modules[__name__])  # F3586
     if __name__ == '__main__' and not (ONLY_ITEMS or EBOOK_ONLY): PU.start()  # F2621: ends with the summary or the process; the import runs stay quiet
     NB.begin(sys_.modules[__name__])  # F900
     BR.begin(sys_.modules[__name__])  # F922

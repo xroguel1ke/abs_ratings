@@ -181,7 +181,7 @@ def shelf3500(works, both, who, key, fixed, doubt):
             p = str(int(q) - next(iter(far))) if len(pairs) > 1 and len(far) == 1 else next(iter(nums)) if len(nums) == 1 else ''
             here = [int(b) for x in v.values() for b in x if RE_INT.fullmatch(b)]
             if not nums and p and (maybe_set3543(works[w]) or not (here and min(here) < int(p) < max(here))): continue  # F3543: nor does a set fill a real gap. F3521: no source counts it - only a real gap between two volumes that stand here, never the next place (it may be a set, a novella or another row's book)
-            if p in nums and p != q and int(p) < int(q) and (z := sorted(x for x, b in v.items() if p in b)): doubt.append(f"'{works[w][0]['t']}' and '{works[z[0]][0]['t']}' both want or have '{name}' #{p}: '{works[w][0]['t']}' does not get it")  # F3522: only one source says so
+            if p in nums and p != q and RE_INT.fullmatch(p) and int(p) < int(q) and (z := sorted(x for x, b in v.items() if p in b)): doubt.append(f"'{works[w][0]['t']}' and '{works[z[0]][0]['t']}' both want or have '{name}' #{p}: '{works[w][0]['t']}' does not get it")  # F3522: only one source says so
             if not RE_INT.fullmatch(p) or int(p) > int(q) or nums and p not in nums or any(p in b for b in v.values()) or p == q and (len(pairs) < 2 or set(_W(core(n))) <= set(_W(name))): continue  # the same number is mostly another name of the same row: only when volumes stand in both ('The Dark Elf Trilogy' 1 - 3), and 'Harry Potter - Gesprochen von Rufus Beck' #4 is 'Harry Potter' #4
             hit.append((n, q, name, p))
         if len(hit) == 1: out[w] = hit[0]

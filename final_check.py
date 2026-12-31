@@ -79,6 +79,7 @@ class Book:
         self.labels = lambda n: []  # labels(series) -> the titles of those volumes
         self.filed = ''  # the title inside the e-book's file: its own, or the one of the e-book in the same folder and language (F3019)
         self.own_edition = False  # the e-book's copyright page has a year, but no publishing house and no ISBN: the author published it himself (F3258)
+        self.lone = lambda: None  # F3568: lone() -> why it is the one story and not the collection
         self.printed = ''  # the title in the file's record and on its pages, when ours is a misprint of it (F2890)
         self.voice = lambda n: ''  # voice(series) -> how Audible writes the title of the audiobook here that is this very volume 1, when it is only the row's name with or without its number (F3338)
         self.pair, self.taken_off = '', lambda t: False  # F3343: the title of this e-book's audiobook (same folder, author, language) when Audible writes it so, too; taken_off(title) -> this check itself took that title off this book
@@ -732,9 +733,33 @@ def others_cut(t, new):
     t, new = words(t), words(new); return bool(new) and len(t) > len(new) and t[:len(new)] == new and bool(RE_OTHERS.fullmatch(' '.join(t[len(new):])))
 
 
+def lone_title(b):
+    """F3568 ('I Am Legend and Other Stories', 'Graveyard Shift and Other Stories from Night Shift'): the one story carries the collection's title, that came from a subtitle at Hardcover: the end goes."""
+    m = re.fullmatch(rf'(\S.*?)[\s,:]+(?:{RE_OTHERS.pattern[4:]})', b.t, re.I)
+    if not m or not (why := b.lone()) or not (same(b.raw.get('title'), m[1]) or same(b.folder.get('t'), m[1])): return None
+    return 'title', m[1].strip(), why
+
+
+def lone3568(A, E, k, it, at):
+    """F3568: why this book is the one story and not the collection of its name, or None. An e-book by its words (kept from the look into the file): fewer than 15,000, or no more than its audiobook in the same folder has, that is the story alone;
+    an audiobook when Audible writes this very product without the end and its cover does not name other stories, either. The folder with the collection's name speaks against both. Nothing is asked."""
+    m = (it.get('media') or {}).get('metadata') or {}; l_ = k.split('_', 1)[0]; f = (E.folder_key739(it.get('path')), E.lang_of(m.get('language')) or language(m.get('title')))
+    if RE_OTHERS.search(str(E.folder_title854(it) or '')): return None
+    if l_ in A.LIBRARY_IDS:
+        a = (A.SOURCE_STATE.get(k) or {}).get('aud') or {}
+        if not a.get('title_raw') or not a.get('asin') or a['asin'] != m.get('asin') or (A.RESULTS.get(k) or {}).get('status') != 'ok' or RE_OTHERS.search(f"{a['title_raw']} {a.get('subtitle_raw') or ''}"): return None
+        rows = __import__('cover_proofs').kept(A, E, it['id'])
+        return 'Audible and the cover name no other stories' if rows and not re.search(r'(?i)\b(?:stories|tales|erz.hlungen|geschichten|other)\b', ' '.join(r[0] for r in rows)) else None
+    n = (TEXTS2890.get(k) or {}).get('nw')
+    if not isinstance(n, int) or n < 500 or (TEXTS2890.get(k) or {}).get('v') != 'right': return None
+    if n < 15000: return f'{n} words are no collection'
+    s = at.get(('lone', *f)); return f'{n} words, as many as its audiobook with this one story' if s and n <= s / 3600 * 9300 * 1.25 else None
+
+
 def title_others(b):
     """F2730 (owner, 'The Foundling' - 'And Other Tales of Prydain'): '... and Other Tales / Stories' is the end of the book's title, not its subtitle. 'And Other Cosmic Quandaries', 'And Other True Tales of Madness, Love ...' are subtitles."""
     if not RE_OTHERS.fullmatch(b.sub.strip()) or RE_VOL.search(b.t) or RE_OTHERS.search(b.t): return None
+    if why := b.lone(): return 'subtitle', '', why  # F3568
     s = b.sub.strip(); return 'title+subtitle', (f'{b.t.rstrip(" ,:")} {s[0].lower()}{s[1:]}', ''), 'the end of the title stood in the subtitle'
 
 
@@ -1093,6 +1118,7 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2662', 'title', 'does a subtitle or a list of contents hang on it?', title_tail),
     ('F2667', 'title', "does the title name a series the book's row lacks?", series_in_title),
     ('F2671', 'title', 'does anything of the series hang on it?', title_extra),
+    ('F3568', 'title', 'is it the one story and not the collection of its name?', lone_title),
     ('F2730', 'title', "does the end of the title ('and Other Tales') stand in the subtitle?", title_others),
     ('F2708', 'subtitle', 'was a list cut off in the middle?', subtitle_cut),
     ('F2702', 'subtitle', 'does the series stand in brackets behind it?', subtitle_series),
@@ -1228,6 +1254,7 @@ def shelf(A, E, books):
             if number(q): at.setdefault(('at', key(n), bare(m.get('title'))), []).append((k, number(q))); at.setdefault((key(n), number(q)), []).append((k, str(m.get('title') or ''), E.lang_of(m.get('language'))))
         if l_ in A.LIBRARY_IDS and (a_ := (A.SOURCE_STATE.get(k) or {}).get('aud') or {}).get('title_raw') and a_.get('asin') == m.get('asin') and (A.RESULTS.get(k) or {}).get('status') == 'ok' and words(a_['title_raw']) == words(m.get('title')) and (f_ := E.folder_key739(it.get('path'))):  # F3343
             at.setdefault(('pair', f_, E.lang_of(m.get('language'))), []).append((str(m['title']), frozenset(words(a) for a in E.author_list732(m.get('authorName')))))
+        if l_ in A.LIBRARY_IDS and (RE_OTHERS.search(f"{m.get('title') or ''} {m.get('subtitle') or ''}") or RE_OTHERS.search(str((A.hc_facts(k) or {}).get('su') or ''))) and lone3568(A, E, k, it, at): at[('lone', E.folder_key739(it.get('path')), E.lang_of(m.get('language')) or language(m.get('title')))] = float((it.get('media') or {}).get('duration') or 0)  # F3568
         if ': ' in str(m.get('title') or ''):
             at.setdefault(('begins', words(m['title'].split(': ', 1)[0])), []).append(k)
             for a in E.author_list732(m.get('authorName')): at.setdefault(('fuller', words(m['title'].split(': ', 1)[1]), words(a)), []).append((k, str(m['title'])))
@@ -1290,7 +1317,7 @@ def book(A, E, Q, k, it, at, who):
     now = {'title': str(m.get('title') or ''), 'subtitle': str(m.get('subtitle') or ''), 'authors': E.author_list732(m.get('authorName')), 'series': [(n, str(q or '')) for n, q in (A.split_series_name(m['seriesName'], E.lib_series_names732(l_)) if m.get('seriesName') else ())]}
     raw = {'title': r['title'] or now['title'], 'subtitle': r['subtitle'] or '', 'authors': names_(r['authors']) or now['authors'], 'series': rows_(r['series']) or ([] if (k, 'series') in FIRST else now['series'])}
     p_ = {t for t, a in at.get(('pair', E.folder_key739(it.get('path')), lang), ()) if a & {words(x) for x in now['authors']}} if l_ not in A.LIBRARY_IDS else ()
-    return Book(key=k, filed=(at.get(('files',)) or {}).get(k) or (at.get(('files',)) or {}).get((E.folder_key739(it.get('path')), lang)) or '', printed=str((TEXTS2890.get(k) or {}).get('tt') or ''), own_edition=own_edition3258(TEXTS2890.get(k)), lang=lang, t=now['title'], sub=now['subtitle'], au=now['authors'], ser=now['series'], raw=raw, out=facts(A, E, k, it),
+    return Book(key=k, filed=(at.get(('files',)) or {}).get(k) or (at.get(('files',)) or {}).get((E.folder_key739(it.get('path')), lang)) or '', printed=str((TEXTS2890.get(k) or {}).get('tt') or ''), own_edition=own_edition3258(TEXTS2890.get(k)), lone=lambda: lone3568(A, E, k, it, at), lang=lang, t=now['title'], sub=now['subtitle'], au=now['authors'], ser=now['series'], raw=raw, out=facts(A, E, k, it),
                 folder={'au': p[-3] if len(p) > 3 and (f[0] or no) else p[-2] if len(p) > 2 else '', 't': E.folder_title854(it), 'no': no[1] if no else '', 'ser': f[0] or (p[-2] if no and len(p) > 2 else '')},
                 held=lambda n, q: [(t, x) for z, t, x in at.get((key(n), number(q)), ()) if z != k], people=lambda n: len({t for z, t in who.get(words(n), ()) if z != k and t != me}),
                 shelf=lambda n: sum(z != k for z, _ in at.get(key(n), ())), counted=lambda n: 2 * sum(bool(q) for z, q in at.get(key(n), ()) if z != k) >= sum(z != k for z, _ in at.get(key(n), ())),

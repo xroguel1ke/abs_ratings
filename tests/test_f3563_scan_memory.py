@@ -121,6 +121,7 @@ def test_a_lock_after_a_write_of_ours(shelf):
 
 def test_f3571_our_own_writing_after_the_scan_is_no_change_of_yours(shelf, monkeypatch, tmp_path):
     """The scan at +60 s, the same run writes the metadata.json again at +600 s: no line in the journal, the next run is another process."""
+    monkeypatch.setattr(A, 'OUR_WRITTEN', set())
     ms = lambda s: (T + s) * 1000; shelf['journal'].append(line('subtitle', 'A Novel', '')); shelf['up'] = 600; assert shelf['run'](subtitle='A Novel') == []  # nothing noted: somebody wrote
     monkeypatch.setattr(S, 'write_anew3563', lambda s, u, i: (ms(60), ms(601))); monkeypatch.setattr(A, '_stamps1626', lambda d: None); monkeypatch.setattr(S.time, 'time', lambda: T + 700); assert S.anew3563(A, [('L', 'i')]) == 1
     assert shelf['run'](subtitle='A Novel') == [{'subtitle': ''}]

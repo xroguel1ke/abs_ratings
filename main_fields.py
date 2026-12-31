@@ -508,7 +508,8 @@ part roman some story stories such than that their them then there these they th
 uber vom und unter wenn wird
 also been does each even here know made make must none onto some upon were well very both come goes take want ever story tale tales history novella thing things
 aber alle allem allen aller alles auch beim beide dann dass dein deine denen denn dich diese diesem diesen dieser dieses doch durch euch ganz gegen geschichte geschichten hatte haben ihre ihren ihrem ihrer immer jede jeder jedes
-kein keine leben mehr mein meine mich nicht noch nichts nur schon sein seine seinem seinen seiner sich sind uber viel viele waren warum welt werden wieder wird wurde zwei zwischen""".split())
+kein keine leben mehr mein meine mich nicht noch nichts nur schon sein seine seinem seinen seiner sich sind uber viel viele waren warum welt werden wieder wird wurde zwei zwischen
+classic classics classical klassiker klassische klassischer klassischen""".split())  # F3583: praise ('1962 sci-fi classic') is no witness for 'Classic Rock'
 
 
 def sub_backed(sub, *texts):
@@ -532,6 +533,13 @@ def partners972(A, E, books, aud):
         h = A.hc_facts(k).get('id')
         return [x for x in (E.folder_key739(it.get('path')), (E.core_title(m.get('title')), E.person_key871((E.author_list732(m.get('authorName')) or [''])[0])), h and ('hc', str(h))) if x]
     texts, lost = {}, {}
+    # F3583 ('Fuzzy Nation': the chain brought the e-book an hour after Hardcover's 'Classic Rock' was written to the audiobook, with a copy of its data): a subtitle that came after ours and is the same is no second witness; nor is it the book's own once ours was taken off again
+    ms = lambda j: __import__('datetime').datetime.fromisoformat(str(j.get('ts')).replace('Z', '+00:00')).timestamp() * 1000 if j.get('ts') else 0; ours = {}
+    for k, _, it, m, _ in books:
+        if k in aud and (j := A.journal_last(k, 'subtitle') or {}).get('source') in ('hardcover_subtitle', 'main_fields924') and ms(j):
+            for q in keys(k, it, m): ours[q] = (E.fold(j.get('new') or j.get('old')), ms(j), not j.get('new'))
+    def copied(k, it, m):
+        s = E.fold(m.get('subtitle')); return bool(s and it.get('addedAt')) and any((o := ours.get(q)) and o[0] == s and (float(it['addedAt']) < o[1] if o[2] else float(it['addedAt']) > o[1]) for q in keys(k, it, m))
     for k, _, it, m, _ in books:
         if k in aud:
             j = A.journal_last(k, 'subtitle') or {}
@@ -540,7 +548,8 @@ def partners972(A, E, books, aud):
                 for q in keys(k, it, m): lost.setdefault(q, set()).add(E.fold(x))
             continue
         # its subtitle speaks only when it was not written by us (a copy of the audiobook's proves nothing); the title it had before ours, too
-        t = [m.get('title'), (A.journal_last(k, 'title') or {}).get('old'), folder_tail(E, it.get('path')), A.strip_rating_block(m.get('description')), *(m.get('genres') or []), '' if A.journal_last(k, 'subtitle') else m.get('subtitle')]
+        t = [m.get('title'), (A.journal_last(k, 'title') or {}).get('old'), folder_tail(E, it.get('path')), A.strip_rating_block(m.get('description')), *(m.get('genres') or []), '' if A.journal_last(k, 'subtitle') or copied(k, it, m) else m.get('subtitle')]
+        if copied(k, it, m) and not A.journal_last(k, 'subtitle'): lost.setdefault(('copy', k), set())
         for q in keys(k, it, m): texts.setdefault(q, []).extend(t)
     return keys, texts, lost
 
@@ -549,7 +558,7 @@ def wrong_sub972(A, E, k, it, m, aud, keys, texts, lost):
     """Hardcover's subtitle of another book: in the audiobook when nothing speaks for it (also when a scan has put the one we cleared back), in the e-book when it is the copy of one its
     audiobook has lost. No description = nothing to judge by."""
     sub = str(m.get('subtitle') or ''); j = A.journal_last(k, 'subtitle') or {}
-    if k not in aud: return j.get('source') in ('ebook_twin725', 'ebook_hc725', 'ebook_moved803') and j.get('new') == sub and any(E.fold(sub) in lost.get(q, ()) for q in keys(k, it, m))
+    if k not in aud: return (j.get('source') in ('ebook_twin725', 'ebook_hc725', 'ebook_moved803') and j.get('new') == sub or ('copy', k) in lost) and any(E.fold(sub) in lost.get(q, ()) for q in keys(k, it, m))
     if not (j.get('source') == 'hardcover_subtitle' and j.get('new') == sub or j.get('source') == 'main_fields924' and j.get('old') == sub and not j.get('new')): return False
     d = A.strip_rating_block(m.get('description'))
     return bool(d) and not sub_backed(sub, d, *(m.get('genres') or []), m.get('seriesName'), folder_tail(E, it.get('path')), *(t for q in keys(k, it, m) for t in texts.get(q, ())))
