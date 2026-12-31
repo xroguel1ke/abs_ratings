@@ -12,8 +12,8 @@ SOURCE = 'final_check2660'
 FIELDS = ('title', 'subtitle', 'authors', 'series')
 OWN = ('applied:', 'manual', 'review', 'book_page', 'series_page', 'undo')
 
-RE_VOL = re.compile(r'(?i)\b(?:book|volume|vol|part|band|buch|teil|folge|bd|nr|no)\b[\s.#]*(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|[ivx]+)\b')
-NUMS = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten')
+RE_VOL = re.compile(r'(?i)\b(?:book|volume|vol|part|band|buch|teil|folge|bd|nr|no)\b[\s.#]*(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|[ivx]+)\b')
+NUMS = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty')  # F3424: up to twenty
 ROMAN = {'i': 1, 'ii': 2, 'iii': 3, 'iv': 4, 'v': 5, 'vi': 6, 'vii': 7, 'viii': 8, 'ix': 9, 'x': 10}
 SMALL = frozenset('the a an der die das ein eine of and'.split())
 KIND = frozenset('book books volume volumes vol part parts band buch buecher teil folge bd nr no number series serie reihe saga cycle zyklus trilogy trilogie chronicles novel novels novella roman romane story stories complete collection omnibus box boxed set '
@@ -96,7 +96,7 @@ class Book:
     def says(self, t):
         """The words of a title that are not its own series, a number or a kind of book."""
         own = {y for n in self.names() for y in words(n)}
-        return [y for y in words(t) if y not in own and y not in SMALL and y not in KIND and y not in NUMS and not re.fullmatch(r'\d+|[ivx]+', y)]
+        return [y for y in words(t) if y not in own and y not in SMALL and y not in KIND and y not in (NUMS if RE_VOL.search(str(t or '')) else NUMS[:11]) and not re.fullmatch(r'\d+|[ivx]+', y)]
 
 
 def _short(x):

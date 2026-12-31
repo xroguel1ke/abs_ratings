@@ -423,6 +423,8 @@ def library_series(force=False):
     # hidden volumes / series stay in the data (flag 'hidden'): the series page can show them again; counts leave them out
     miss = {(m.get('lib'), m.get('series')): dict(m, missing=[dict(x, hidden=x.get('asin') in hid_v) for x in m.get('missing') or []])
             for m in rep.get('series') or []}
+    for g in rep.get('own_gaps') or []:  # F3415: gaps in the library's own numbers; without an ASIN the row and number name the volume
+        e = miss.setdefault((g.get('lib'), g.get('series')), {k: v for k, v in g.items() if k != 'missing'}); e['missing'] = [*(e.get('missing') or []), *(dict(x, title=(f"{x['title']} ({x['author']})" if x.get('author') else x.get('title')) or f"{g.get('series')} #{x.get('num')}", vid=(v_ := x.get('asin') or f"{g.get('lib')}|{g.get('series')}|{x.get('num')}"), hidden=v_ in hid_v) for x in g.get('missing') or [])]
     known = set(rep.get('checked') or []); other = {(x.get('lib'), x.get('series')): x for x in rep.get('unchecked') or [] if isinstance(x, dict)}  # F2770
     out = []
     for lib in [x.strip() for x in str(s.get('LIBRARY_IDS') or '').replace(';', ',').split(',') if x.strip()]:  # F347
@@ -451,7 +453,7 @@ def library_series(force=False):
                         'missing_hidden': sum(1 for x in mm.get('missing') or [] if x['hidden']) + (len(mm.get('missing') or []) if s_hidden else 0),'name': name, 'lib': lib, 'author': books[0]['author'] if books else '', 'books': books,
                         'langs': sorted({b['lang'] for b in books if b['lang']}), 'mixed': len({b['lang'] for b in books if b['lang']}) > 1, 'dups': sorted(n for (n, _l), t in nums.items() if len(t) > 1),
                         'missing_rel': sum(1 for x in vis if not x.get('upcoming')),
-                        'missing_up': sum(1 for x in vis if x.get('upcoming')), 'known': (name in known and (lib, name) not in other) or bool(mm), 'other_list': (other.get((lib, name)) or {}).get('list_author') if (lib, name) in other else None,
+                        'missing_up': sum(1 for x in vis if x.get('upcoming')), 'known': (name in known and (lib, name) not in other) or bool(mm), 'why': (other.get((lib, name)) or {}).get('why'), 'other_list': (o_.get('list_author') or '') if (o_ := other.get((lib, name))) and o_.get('why', 'other_author') == 'other_author' else None,
                         'store': mm.get('store') or 'www.audible.com',
                         # books and missing volumes in one list, in number order: the series page shows the gaps where they are
                         'entries': sorted([dict(b, kind='book') for b in books] + [dict(x, kind='missing') for x in mm.get('missing') or [] if x.get('asin') or x.get('title')],

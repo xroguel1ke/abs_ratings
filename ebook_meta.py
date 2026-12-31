@@ -1325,7 +1325,7 @@ def twin_of1092(lid, it, audio, by_title, links):
     m = it['media']['metadata']
     tw, how = _same_twin(m, audio, by_title, links, it.get('path'))
     if (not tw or how == 'title') and (tw_ := hc_twin834(f"{lid}_{it['id']}", m)) and (not tw or tw_[1]['id'] == tw[1]['id']): tw, how = tw_, 'hardcover'  # F834
-    if not tw: return None, '', ''
+    if not tw or __import__('volume_parts').not_the_twin(m.get('title'), ((tw[1].get('media') or {}).get('metadata') or {}).get('title')): return None, '', ''  # F3432: 'Shōgun' is not 'Shōgun, Part One'
     akey = f"{tw[0]}_{tw[1]['id']}"
     # F761: the audiobook in the SAME folder counts whatever its rating state ('no_ratings_yet', 'not_found' say nothing about its metadata)
     if (A.RESULTS.get(akey) or {}).get('status') not in ('ok', 'other_edition') and not (how == 'folder' and (A.RESULTS.get(akey) or {}).get('status') in ('not_found', 'no_ratings_yet')): return None, '', ''
@@ -2185,7 +2185,7 @@ def author_ok762(authors, hc, title):
     return False, ha
 
 
-RE_VOLTAIL762 = re.compile(r'(?i)^\s*(?:volume|vol\.?|book|part|band|teil|buch|no\.?|#)\s*(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eins|zwei|drei|vier|fünf|[ivx]{1,4})\b')
+RE_VOLTAIL762 = re.compile(r'(?i)^\s*(?:volume|vol\.?|book|part|band|teil|buch|no\.?|#)\s*(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|eins|zwei|drei|vier|fünf|[ivx]{1,4})\b')
 
 
 def vol_tail762(eb, hc):
@@ -8479,6 +8479,37 @@ def title_number2448(title, series):
     return m[2] if m and int(m[2]) and fold(m[1]) == fold(series) != '' else ''
 
 
+def file_number3416(raw, series):
+    """The number the e-book file itself gives the volume behind the series' name: 'Die Elfen 04 - Die Elfenkönigin' in 'Die Elfen' -> '4', else ''."""
+    n = re.sub(r'^(?:the|a|an|der|die|das) (?=.)', '', fold(series)); m = n and re.search(rf'(?:^| ){re.escape(n)}(?: (?:series|saga|book|volume|vol|band|teil|buch))* 0*([1-9]\d?)(?= |$)', fold(str(raw or '')))
+    return m[1] if m else ''
+
+
+def side_work3416(rows, said, same, held, file_num, year):
+    """F3416 (user 2026-12-30: 'Elfenkönigin' stood at #5 of 'Die Elfen' because Hardcover counts the slim side work 'Elfenlied' as #4; Audible, the publisher and the file itself say #4): two witnesses beat Hardcover's count. An Audible list that numbers at least three other volumes
+    like the library, and none otherwise, names the book #p, and the book's own file names #p, too; the library book now at #p is in no such list and its file names no number. The book is #p, the side work goes between the volumes (#3.5) when the first editions came out in that order, else it has no number.
+    rows as in other_count1500 with the numbers as they came; said(row, series) -> {source: number}; year(row) -> first edition of the e-book or None. -> {key: (series, number, why)}"""
+    grp, out = {}, {}
+    for r in rows:
+        for n, q in r['ser'] if r['au'] else (): grp.setdefault((series_key732(n), r['la'], surname(r['au'][0])), []).append((r, n, num(q)))
+    whole = lambda q: bool(re.fullmatch(r'[1-9]\d*', q or ''))
+    for g in grp.values():
+        if len(g) < 5: continue
+        for r, n, q in g:
+            for s, p in said(r, n).items() if whole(q) and r['k'] not in out else ():
+                if s == 'hardcover' or not whole(p): continue
+                work = [x for x in g if same(x[0], r)]; other = [x for x in g if not same(x[0], r)]; at = [x for x in other if x[2] == p]
+                if not at or not any(file_num(x[0], n) == p for x in work) or any(file_num(x[0], n) not in ('', p) for x in work): continue
+                if any(said(a, b).get(s) or file_num(a, b) for a, b, _ in at) or any(v != c for a, b, c in other if (v := said(a, b).get(s))): continue
+                if len({c for a, b, c in other if whole(c) and said(a, b).get(s) == c}) < 3 or any(held(x[0], x[2], True) for x in (*work, *at)): continue
+                y = lambda xs: min((v for x in xs if (v := year(x[0]))), default=None); half = f'{int(p) - 1}.5'
+                a_, b_, c_ = y([x for x in other if x[2] == str(int(p) - 1)]), y(at), y(work)
+                if not (a_ and b_ and c_ and a_ < b_ <= c_) or any(x[2] == half for x in other): half = None
+                why = f"Audible's list and the book's own file say #{p}"
+                out.update({x[0]['k']: (x[1], p, why) for x in work}); out.update({x[0]['k']: (x[1], half, f"a side work, '{r['t']}' is #{p}") for x in at}); break
+    return out
+
+
 def number_pass880(books, dry, st, only=None):
     """only (F1500, new audiobooks at the end of their own run): the ids that may be written, for two countings alone."""
     A.journal_last('', 'series'); Q = __import__('abs_series'); path = os.path.join(A.SCRIPT_DIR, 'number880.json'); kept = A.rw_json(path, track=False) or {}; rows, by = [], {}
@@ -8550,6 +8581,11 @@ def number_pass880(books, dry, st, only=None):
         if loses: return 'series' in (A.MANUAL_FIELDS.get(k) or {}) or bool((A.OVERRIDES.get(k) or {}).get('ignore') or A.user_series901(k) or left_alone915(k) or {'lock_all', 'lock_series', 'lock_metadata'} & tags_(k)) \
             or q in {num(a or b) for a, b in RE_VOL915.findall(t)}  # 'Overlord, Vol. 1' beside 'Overlord: The Undead King': its own title says that it is the first
         return ' / ' in t or A.is_boxset_title(t) or A.is_boxset_subtitle(m.get('subtitle')) or bool(RE_OMNI759.search(t) or {num(a or b) for a, b in RE_VOL915.findall(t)} - {q}) or edition1484(k, t, r['la']) == 'split'
+    opf16_ = A.rw_json(os.path.join(A.SCRIPT_DIR, 'ebook_opf871.json'), track=False) or {}
+    year16_ = lambda r: None if r['l'] else (int(y) if re.fullmatch(r'1[5-9]\d\d|20\d\d', y := str(by[r['k']]['media']['metadata'].get('publishedYear') or '')) else None)
+    raw16_ = [{'k': k, 'l': k.split('_', 1)[0] in A.LIBRARY_IDS, 't': t, 'la': lang_of(by[k]['media']['metadata'].get('language')), 'au': author_list732(by[k]['media']['metadata'].get('authorName')), 'ser': ser} for k, t, _, _, ser in rows if not by[k].get('isMissing')]
+    file16_ = functools.cache(lambda k, n: file_number3416((opf16_.get(k) or opf16_.get(k.split('_', 1)[-1]) or {}).get('t') or '', n))
+    side_ = side_work3416(raw16_, lambda r, n: said_(r['k'], n), same_, held_, lambda r, n: '' if r['l'] else file16_(r['k'], n), year16_); p880_.update(side_)  # F3416
     r_ = [{'k': k, 'l': k.split('_', 1)[0] in A.LIBRARY_IDS, 't': t, 'la': lang_of(by[k]['media']['metadata'].get('language')), 'au': author_list732(by[k]['media']['metadata'].get('authorName')), 'ser': ser_(k, ser), 'new': FR.fresh1382(by[k].get('addedAt')), 'at': float(by[k].get('addedAt') or 0), 'lost': {series_key732(new[k]['n'])} if k in new and new[k].get('f') == 1500 else ()} for k, t, _, _, ser in rows]
     count_ = other_count1500([r for r in r_ if not by[r['k']].get('isMissing')], lambda r, n: said_(r['k'], n), same_, held_)
     # the number is free again (the other book is gone, has another one or is now the one to lose it): the entry goes, a source may give it back

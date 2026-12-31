@@ -260,6 +260,97 @@ WHOLE2862 = [('Osten Ard', 'tad williams', {'Memory, Sorrow & Thorn': (0, 3), 'T
 OURS2862 = ('manual:series-fix', 'manual:fl10-r2-20261208')  # our own batches in the journal, no value of the owner's
 
 
+# F3418 (owner 2026-12-30: every book without a series was looked at): books that tell on what another one began - the publisher or the author says so, but the sources have no row, only its first volume or a label in it. (row, author's surname, {title: number}); no number: it belongs there without one
+ROWS3418 = (('Catch-22', 'Joseph Heller', {'catch-22': '1', 'closing time': '2'}), ("Rosemary's Baby", 'Ira Levin', {"rosemary's baby": '1', 'son of rosemary': '2'}), ('The Tatami Galaxy', 'Tomihiko Morimi', {'the tatami galaxy': '1', 'the tatami time machine blues': '2', 'tatami time machine blues': '2'}),
+            ('Scion', 'James Islington', {'scion': '1'}), ('The Scarlet Pimpernel', 'Baroness Emma Orczy, Baroness Orczy, Emma Orczy, Emmuska Orczy, Baroness Emmuska Orczy', {'the scarlet pimpernel': '1'}), ('Below', 'Ryan Lockwood', {'below': '1', 'what lurks beneath': '2'}), ('Loch Ness Revenge', 'Hunter Shea', {'loch ness revenge': '1', 'savage jungle': '2'}),
+            ('Wild Swans', 'Jung Chang', {'wild swans': '1', 'fly, wild swans': '2'}), ('1491', 'Charles C. Mann', {'1491': '1', '1493': '2'}), ('1177 B.C.', 'Eric H. Cline', {'1177 b.c.': '1', 'after 1177 b.c.': '2'}), ('Ancestors', 'Alice Roberts', {'ancestors': '1', 'buried': '2', 'crypt': '3'}),
+            ('The Biggest Ideas in the Universe', 'Sean Carroll', {'the biggest ideas in the universe': '1', 'the biggest ideas in the universe 1': '1', 'space, time, and motion': '1', 'quanta and fields': '2', 'the biggest ideas in the universe 2': '2'}),
+            ('Fifty Things That Made the Modern Economy', 'Tim Harford', {'fifty inventions that shaped the modern economy': '1', 'fifty things that made the modern economy': '1', 'the next fifty things that made the modern economy': '2'}),
+            ('The Ultimates', 'Michael Jan Friedman', {'the ultimates: tomorrow men': '1', 'tomorrow men': '1'}), ('The Ultimates', 'Alex Irvine, Alexander C. Irvine', {'the ultimates: against all enemies': '2', 'against all enemies': '2'}), ('Arkham Horror', 'Josh Reynolds', {"wrath of n'kai": '1'}), ('Arkham Horror', 'S. A. Sidor', {'the last ritual': '2'}),
+            ('Hellboy', 'Christopher Golden', {'hellboy and the bprd: the goddess of manhattan': '', 'lobster johnson: the proteus club': ''}), ('Elantris', 'Brandon Sanderson', {'the hope of elantris': ''}),
+            ('Cole Family Trilogy', 'Noah Gordon', {'the physician': '1', 'shaman': '2', 'matters of choice': '3'}), ('Théâtre Illuminata', 'Lisa Mantchev', {'eyes like stars': '1', 'perchance to dream': '2', 'so silver bright': '3'}),
+            ('Jacop der Fuchs', 'Frank Schätzing', {'tod und teufel': '1', 'helden': '2'}), ('Kommissär Bärlach', 'Friedrich Dürrenmatt', {'der richter und sein henker': '1', 'der verdacht': '2'}),
+            ('Pure Dead', 'Debi Gliori', {'pure dead magic': '1', 'pure dead wicked': '2', 'pure dead brilliant': '3', 'pure dead trouble': '4', 'pure dead batty': '5', 'pure dead frozen': '6'}))
+# the sub-row that counts for itself although Audible squeezes it into the wider series: 'His Dark Materials' #0.5 took the number of 'Once Upon a Time in the North'; (row, surname, {title: number}, the wider series, titles that keep it as well)
+OWN3419 = (('The Book of Dust', 'Philip Pullman', {'la belle sauvage': '1', 'the secret commonwealth': '2', 'the rose field': '3'}, 'His Dark Materials', ('la belle sauvage',)),)
+
+
+_who3418 = lambda a: re.sub(r'[\W_]+', '', str((a.get('name') if isinstance(a, dict) else a) or '')).lower()
+RE_SET3418 = re.compile(r'(?i)\b(?:complete|collect(?:ion|ed)|omnibus|box(?:ed)? ?set|gesamt\w*|trilogy|books? \d+\s*[-\u2013])')
+
+
+def _names3418(title, authors):
+    """-> [the whole title, what stands behind the colon, what stands in front of it], {names of the authors}. A collection is no volume."""
+    t = re.sub(r'\s+', ' ', str(title or '').replace('\u2019', "'")).strip().lower(); t = re.sub(r'\s*[\[(](?:dramati[sz]ed|unabridged|[^\])]*\b(?:edition|ausgabe|anniversary)\b)[^\])]*[\])]$', '', t); a, c, b = t.partition(': ')
+    return [] if RE_SET3418.search(t) else [t, *([b, a] if c else [])], {_who3418(x) for x in authors or ()} - {''}
+
+
+def row3418(title, authors):
+    """-> (row, number or '') of the list, or None. The whole title first, then the part behind the colon ('The Biggest Ideas in the Universe: Quanta and Fields' is volume 2), then the one in front of it. The full name of the author counts: Alice Roberts' 'Ancestors' is not Nora Roberts'."""
+    ts, who = _names3418(title, authors)
+    return next(((n, v[t]) for t in ts for n, a, v in ROWS3418 if t in v and who & {_who3418(x) for x in a.split(',')}), None)
+
+
+def own3419(title, authors, ser):
+    """-> the series of a volume of OWN3419, or None."""
+    ts, who = _names3418(title, authors)
+    for n, a, v, wide, both in OWN3419:
+        if _who3418(a) in who and (t := next((t for t in ts if t in v), None)): return [*((x, q) for x, q in ser if x != n and (x != wide or t in both)), (n, v[t])] if t in both else [(n, v[t]), *((x, q) for x, q in ser if x not in (n, wide))]
+    return None
+
+
+ALSO3418 = {core('China Duology'): 'Wild Swans'}  # Hardcover's name of a row of the list. Only what is known: an equal number proves nothing ('Turning Points in Ancient History' #1 on '1177 B.C.' is a series of its own)
+
+
+def gate3418(title, authors, old, updates, subtitle='', dropped=lambda n: False):
+    """F3423 (review 2026-12-30, five runs in a row): one place for every step. A row of the two lists stands because of the list, so no step takes it off ('Catch-22' #1 went as "named like the book, its only book" and came back, every time the book was due) or puts the wider one beside it
+    again (Audible's 'His Dark Materials' #0.5 on 'The Secret Commonwealth'), and the name of the row is not cut from the title of its first volume ('1491' became 'New Revelations of the Americas Before Columbus'). The number of the list is right: a step may write it, none may write another
+    one. An entry that turns into another book (another author, a title that is no piece of the old one) is none of ours. old: [(series, number)] of now; dropped(name): the user took this row off -> the updates that are left"""
+    up = dict(updates); au = [x for x in up.get('authors') or () if _who3418(x)]; new_t = str(up.get('title') or '')
+    if not authors or au and not {_who3418(x) for x in au} & {_who3418(x) for x in authors} and row3418(title, au) is None: return up  # 'Emma Orczy' for 'Baroness Orczy' is nobody else
+    x = row3418(title, authors); front = str(title).split(': ')[0]
+    if new_t and core(new_t) != core(str(title)):
+        piece = core(new_t) in {core(str(subtitle or '')), core(str(title).partition(': ')[2])} - {core('')}
+        bare_ = not {'authors', 'series', 'asin', 'isbn'} & set(up)  # only the title changes: no repair of a mixed-up entry, but a step that has cut
+        if x and (piece or bare_) and core(x[0]) in (core(str(title)), core(front)) and row3418(new_t, authors) is None:
+            del up['title']
+            if 'subtitle' in up and not up['subtitle']: del up['subtitle']  # it had become the title
+        elif row3418(new_t, authors) is None and own3419(new_t, authors, []) is None: return up  # another book
+        else: title = new_t; x = row3418(title, authors)
+    if not isinstance(up.get('series'), list): return up
+    new = [((s.get('name'), str(s.get('sequence') or '')) if isinstance(s, dict) else (s, '')) for s in up['series']]; was = list(new)
+    if (o := own3419(title, authors, new)) is not None and not any(dropped(n) for n, _ in o if n not in [m for m, _ in new]): new = o
+    elif x and not dropped(x[0]):
+        same = lambda n: core(n) == core(x[0]); h = next(((n, q) for n, q in old if same(n)), None)
+        if any(same(n) for n, _ in new): new = [(n, (x[1] or q or (h or ('', ''))[1]) if same(n) else q) for n, q in new]
+        elif h: new = [(h[0], x[1] or h[1]), *new]
+        elif any(ALSO3418.get(core(n)) == x[0] for n, _ in new): new = [x, *((n, q) for n, q in new if ALSO3418.get(core(n)) != x[0])]
+    if new == was: pass  # nothing to say: a finished merge writes the same list once more
+    elif new == list(old): del up['series']
+    else: up['series'] = [{'name': n, 'sequence': q or None} for n, q in new]
+    return up
+
+
+def offset3417(rows, same):
+    """F3417 ('Ambush at Sorato', new on 2026-12-30: Audible has it only as "Ranger's Apprentice: The Royal Ranger" #7, volumes 1-3 of that stand here as 11-13 of "Ranger's Apprentice"; it got no series, and the line 'The Royal Ranger, Book 7' stayed as its subtitle): the sub-row's
+    number is carried over when at least two other volumes of the author show the same whole distance and none another one. rows: those of series_proofs. -> {key: (series, number)}"""
+    out, subs = {}, {}
+    for r in rows:
+        for s, q in (r['a'] or {}).get('ser', ()) if r['au'] else ():
+            if RE_INT.fullmatch(number(q) or ''): subs.setdefault((s.lower(), r['au'][0], r['w'][2]), []).append((r, int(number(q))))
+    for (s, *_), v in subs.items():
+        new = [(r, q) for r, q in v if not r['ser'] or [(n.lower(), p) for n, p in r['ser']] == [(s, str(q))]]; far = {}  # without a series, or with the sub-row alone as the Audible step has just written it
+        for r, q in v:
+            for n, p in r['ser']:
+                if RE_INT.fullmatch(p or '') and int(p) > q and core(n) != core(s) and words(n) <= words(s): far.setdefault(n, {}).setdefault(int(p) - q, set()).add(r['w'])
+        far = {n: next(iter(d)) for n, d in far.items() if len(d) == 1 and len(next(iter(d.values()))) >= 2}
+        if len(far) != 1: continue
+        (n, d), = far.items()
+        for r, q in new:
+            if not any(x == n and p == str(q + d) and y['w'] != r['w'] and y['w'][2] == r['w'][2] for y in rows for x, p in y['ser']): out[r['k']] = (n, str(q + d))
+    return out
+
+
 def main_row2935(name, authors):
     """F2935: is this the main row of such a world, by its author? There a volume without a number stands right."""
     return any(core(name) == core(n) and any(''.join(_W(a)) == who.replace(' ', '') for a in authors) for n, who, _ in WHOLE2862)

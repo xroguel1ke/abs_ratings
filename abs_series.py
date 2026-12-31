@@ -8486,16 +8486,20 @@ _FRANCH810 = {'star wars', 'star trek', 'doctor who', 'warhammer', 'warhammer 40
               'battletech', 'shadowrun', 'pathfinder', 'stargate', 'sherlock holmes', 'discworld', 'scheibenwelt', 'cosmere', 'perry rhodan', 'mechwarrior', 'resident evil', 'battlestar galactica'}
 
 
+# F3424 (owner 2026-12-30, 'The Best Horror of the Year: Volume Eleven' became 'Volume Eleven'): the written numbers ended at ten
+RE_LABEL3424 = re.compile(r'(?i)(?:book|volume|vol|part|band|buch|teil|folge)\.?\s+(?:eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|(?:twenty|thirty|forty|fifty)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig)')
+
+
 def _real_title810(x):
     """The rest of a cut title is a title of its own."""
-    return len(re.findall(r'[^\W\d_]', x)) >= 3 and not RE_TAG810.match(x) and not marketing_subtitle(x) \
+    return not RE_LABEL3424.fullmatch(x.strip()) and len(re.findall(r'[^\W\d_]', x)) >= 3 and not RE_TAG810.match(x) and not marketing_subtitle(x) \
         and any(not w.isdigit() and w not in _BARE810 for w in re.findall(r"[^\W_]+", x.lower()))
 
 
 # review F852 (all Audible titles we hold): what is left of 'Die Schwerter - Die komplette Serie', "Mage Errant: Publisher's Pack", 'The Faraway Paladin: Volume Three
 # Secundus', 'Sherlock Holmes ... - Ultimative Sammlung, Volume 2', 'Wicked - Eine Liebe zwischen Licht und Dunkelheit' names no volume - the series name stays
-RE_LOOSE852 = re.compile(r"(?i)^(?:(?:the|an?|der|die|das|eine?)\s+)?(?:"
-                         r"(?:books?|band|bände|buch|teil|volumes?|vol|parts?|folgen?|episodes?|staffel|season|term|year|arc)\b\.?\s*(?:[#\d]|[ivxl]+\b|(?:one|two|three|four|five|six|seven|eight|nine|ten|eins|zwei|drei|vier|fünf|sechs)\b)"
+RE_LOOSE852 = re.compile(r"(?i)^(?!episode\s+(?:eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\b)(?:(?:the|an?|der|die|das|eine?)\s+)?(?:"
+                         r"(?:books?|band|bände|buch|teil|volumes?|vol|parts?|folgen?|episodes?|staffel|season|term|year|arc)\b\.?\s*(?:[#\d]|[ivxl]+\b|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig)\b)"
                          r"|(?:publisher['’]?s?\s+)?packs?\b|(?:final|finale|premium|extras?|bonus|special)$"
                          r"|(?:complete|collected|komplette[nrs]?|vollständige|gesamte|ultimate|ultimative|official|booktrack)\s+(?:\S+\s+){0,3}(?:series|serie|saga|reihe|set|collection|sammlung|edition|ausgabe|staffel|box|trilogy|trilogie|anthology|adventures)\b)"
                          r"|^eine\s+(?:liebe|geschichte)\b")

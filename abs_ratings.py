@@ -2765,6 +2765,10 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
         # F709 (Farewell Summer: 'GreenTown' #3 next to Audible's 'Green Town' #3): the same name but for spaces / punctuation next to Audible's
         sq709_ = lambda v_: re.sub(r'[^a-z0-9]', '', fold_accents(str(v_ or '')).lower())
         variant_dup = variant_dup or (not listed(n) and fact(n)['n'] < 2 and any(y is not x and listed(y['name']) and y['name'] != n and sq709_(y['name']) == sq709_(n) for y in out))
+        t3420_ = str(((item_data.get('media') or {}).get('metadata') or {}).get('title') or '')
+        if others_ok and not x.get('sequence') and fact(n)['n'] <= 1 and not (folder and same(n, folder)) and _k(n) and _k(n) in (_k(t3420_), _k(t3420_.split(': ')[0])):
+            # F3420 (owner 2026-12-30, 'I Have a Secret', new): the file's album name came in as a series without a number and stayed beside 'The Yoru Sumino Collection' #4 - the rules below only look when Audible names no series
+            out.remove(x); notes.append(f"'{n}' removed (only the book's own title, without a number; the book is in {', '.join(repr(y['name']) for y in others)})"); continue
         if aud_series and others_ok and (variant_dup or non_latin_name(n) or _ffb(n, book_lang)):  # NOT by book count: 'Skyward Flight' is real
             missing = [a for a in aud_series if not any(same(y['name'], a['name']) for y in out)]
             near = [a for a in missing if non_latin_name(n) or _ffb(n, book_lang) or difflib.SequenceMatcher(None, _k(n), _k(a['name'])).ratio() >= 0.75]
@@ -2778,7 +2782,7 @@ def series_cleanup(lib, item_data, series, aud_series, book_authors, book_varian
                 out.remove(x); notes.append(f"'{n}' removed (Audible does not list it; the book is in {', '.join(repr(y['name']) for y in others)})")
         elif not aud_series and others_ok and fact(n)['n'] == 1 and not (folder and same(n, folder)):
             out.remove(x); notes.append(f"'{n}' removed (single-book series; the book is in its folder series)")
-        elif (NEW_RULES_LIBRARY or recent_sc) and not aud_series and not others and fact(n)['n'] == 1 and not (folder and same(n, folder)) and not __import__('franchise_place').fixed3240(n, book_authors) and not volumes2211(hc_facts(f"{lib}_{item_data.get('id')}"), n, x.get('sequence')) \
+        elif (NEW_RULES_LIBRARY or recent_sc) and not aud_series and not others and fact(n)['n'] == 1 and not (folder and same(n, folder)) and not __import__('franchise_place').fixed3240(n, book_authors) and not __import__('series_places').row3418(t3420_, book_authors) and not volumes2211(hc_facts(f"{lib}_{item_data.get('id')}"), n, x.get('sequence')) \
                 and not (recent_sc and re.fullmatch(r"0*(?:[2-9]|[1-9]\d{1,3})(?:\.\d+)?", str(x.get("sequence") or "").strip())) \
                 and normalize_title_text(((item_data.get('media') or {}).get('metadata') or {}).get('title') or '') in (
                     {normalize_title_text(n)} | {normalize_title_text(p_) for p_ in re.split(r'\s+[/&]\s+', n)[:1] if re.search(r'\s[/&]\s', n)}):
@@ -4342,6 +4346,10 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     if not str(source).startswith(('applied:', 'manual', 'review', 'book_page', 'title_spelling875', 'clean_title879', 'number880', 'year_pair877', 'year_imprint1107', 'co_author889', 'side_credit868', 'main_fields924')) and (key in CO_AUTHORS889 or key in SAME_TITLE867 or key in SIDE_CREDIT868 or key in YEAR_PAIR877 or key in CLEAN_TITLE879 or key in NUMBER880 or key in MF.STATE or MF.NO_NUMBER and updates.get('series')):
         updates = guard867(key, updates, old_meta or {}, title, source)
         if not updates and tags is None: return source != 'folder_number'  # F1500: the folder ('11 - The Lost Stories') names another book's number: not written, and no 'number set' in the log of every run
+    if ('series' in updates or 'title' in updates) and not str(source).startswith(('applied:', 'manual', 'review', 'book_page', 'series_page', 'user_alias870', 'undo', 'series_merge')):  # F3423
+        updates = __import__('series_places').gate3418((old_meta or {}).get('title') or title, (old_meta or {}).get('authors') or [], [(s_.get('name'), str(s_.get('sequence') or '')) for s_ in (old_meta or {}).get('series') or [] if isinstance(s_, dict)], updates,
+                                                              (old_meta or {}).get('subtitle') or '', lambda n_: bool(key) and not without_user_dropped_series(key, [{'name': n_, 'sequence': None}], []))
+        if not updates and tags is None: return True
     if key in TO.STATE and updates.get('description') and not (updates := TO.guard(sys.modules[__name__], key, updates, old_meta or {}, source)) and tags is None: return True  # F2630
     if (key in SP.STATE or updates.get('series')) and not (updates := SP.guard(sys.modules[__name__], key, updates, old_meta or {}, source)) and tags is None: return True  # F1610
     if not str(source).startswith(('applied:', 'manual', 'review', 'book_page')):
@@ -8553,6 +8561,8 @@ def title_series_tail(title, series, aud_title=None, new650=False):
         series = list(series) + [dict(s_, name=x_) for s_ in series if isinstance(s_, dict) and (x_ := _ssf657(str(s_.get('name') or '')).strip())
                                  and x_ != str(s_.get('name') or '').strip()]
     n = lambda x: normalize_title_text(x or '')
+    # F3421 (2026-12-30 "Dragon's Code: Anne McCaffrey's Dragonriders of Pern", 'Pern' #24): the world's name with its founder in front of it, no part of the title
+    if (m := re.match(r"^(.{3,}?):\s+(?:[A-Z][\w.]*\s+){1,3}[A-Z][\w.]*['’]s\s+((?:\S+\s+){0,4}\S+)$", t)) and any(str(s_.get('sequence') or '').strip() and len(n(s_.get('name'))) >= 4 and f" {n(m.group(2))}".endswith(f" {n(s_.get('name'))}") for s_ in series) and not any(n(m.group(1)) == n(s_.get('name')) for s_ in series) and not re.search(r'(?i)^(?:volume|vol\.?|book|part|band|teil|buch)\s+\S+$|\b(?:complete|collection|omnibus|trilogy)\b', m.group(1).strip()): return m.group(1).strip()
     def ok_head(h):
         h = h.strip(' ,:-–—')
         if len(n(h)) < 3: return None
@@ -16738,6 +16748,9 @@ def authors2770(p):
     return ', '.join(n for a in p.get('authors') or [] if (n := str(a.get('name') or '').strip()) and ' - ' not in n)
 
 
+FAILED3414 = set()  # (shop, list) without an answer in this run: a timeout is not 'no such list'
+
+
 def series_members_full(host, sasin, cache):
     """Audible series list with number, title, release date and language of every volume (cached SERIES_LIST_DAYS). None = unknown."""
     ck = f"v2|{host}|{sasin}"
@@ -16751,7 +16764,8 @@ def series_members_full(host, sasin, cache):
             r = requests.get(f"https://{host}/1.0/catalog/products/{sasin}", params={"response_groups": "relationships"}, headers=hdr, timeout=15)
             if r.status_code == 404: cache[ck] = {'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'members': []}; return []
             rel = (r.json().get('product') or {}).get('relationships') if r.status_code == 200 else None
-        except (requests.RequestException, ValueError): rel = None
+            if r.status_code != 200: FAILED3414.add((host, sasin))
+        except (requests.RequestException, ValueError): rel = None; FAILED3414.add((host, sasin))
     if rel is None: return None
     kids = [(x['asin'], str(x.get('sequence') or '').strip()) for x in rel if x.get('relationship_to_product') == 'child' and x.get('asin')]
     sort692_ = {x['asin']: str(x.get('sort') or '').strip() for x in rel if x.get('relationship_to_product') == 'child' and x.get('asin')}  # F692
@@ -16764,12 +16778,82 @@ def series_members_full(host, sasin, cache):
                              headers=hdr, timeout=20)
             prods = (r.json().get('products') or []) if r.status_code == 200 else None
         except (requests.RequestException, ValueError): prods = None
-        if prods is None: return None
+        if prods is None: FAILED3414.add((host, sasin)); return None
         for p in prods: info[p.get('asin')] = p
     members = [{'asin': a, 'num': q, 'title': (info.get(a) or {}).get('title') or '', 'release': (info.get(a) or {}).get('release_date') or '',
                 'language': map_language((info.get(a) or {}).get('language')), 'sort': sort692_.get(a, ''), 'author': authors2770(info.get(a) or {})} for a, q in kids_]
     cache[ck] = {'ts': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'members': members}
     return members
+
+BOOK_SERIES3410 = 'books3410'  # its key in series_members.json
+
+
+def book_series3410(rows, cache):
+    """F3410: which Audible lists hold these books, asked 50 books at a time and kept 7 days. rows: [(hosts, asin)]. An unanswered question is not kept."""
+    kept = cache.setdefault(BOOK_SERIES3410, {}); now = datetime.now(timezone.utc); hdr = {"User-Agent": FIXED_USER_AGENT, "Accept": "application/json"}
+    def fresh(a):
+        try: return now - datetime.fromisoformat(kept[a]['ts']) < timedelta(days=max(7, SERIES_LIST_DAYS))
+        except (KeyError, ValueError, TypeError): return False
+    due = {}
+    for hosts, a in rows:
+        if a and not fresh(a): due.setdefault(tuple(hosts), []).append(a)
+    for hosts, left in due.items():
+        left = sorted(set(left)); answered = True
+        for h in hosts:
+            got = set()
+            for i in range(0, len(left), 50):
+                throttle('audible_api', h)
+                try:
+                    r = requests.get(f"https://{h}/1.0/catalog/products", params={"asins": ",".join(left[i:i + 50]), "response_groups": "series,product_desc"}, headers=hdr, timeout=30)
+                    prods = (r.json().get('products') or []) if r.status_code == 200 else None
+                except (requests.RequestException, ValueError): prods = None
+                if prods is None: answered = False; continue
+                for p in prods:
+                    if p.get('asin') in left and p.get('title'):
+                        got.add(p['asin']); kept[p['asin']] = {'ts': now.isoformat(timespec='seconds'), 's': [[s['asin'], str(s.get('title') or ''), str(s.get('sequence') or '')] for s in p.get('series') or [] if s.get('asin')]}
+            left = [a for a in left if a not in got]
+            if not left: break
+        if answered:
+            for a in left: kept[a] = {'ts': now.isoformat(timespec='seconds'), 's': []}  # no shop has it
+    return {a: v.get('s') or [] for a, v in kept.items() if isinstance(v, dict)}
+
+
+def second_list3414(host, sasin, cache):
+    """A further list of a series that already has one (F3413, F3414). Many list numbers are dead at Audible; asked in every run they cost a minute, so an empty answer is kept for three days."""
+    dead = cache.setdefault('dead3414', {}); k = f'{host}|{sasin}'
+    try:
+        if 0 <= time.time() - float(dead.get(k) or 0) < 3 * 86400: return None
+    except (TypeError, ValueError): pass
+    FAILED3414.discard((host, sasin)); m = series_members_full(host, sasin, cache)
+    if (host, sasin) in FAILED3414: return None
+    if m is None: dead[k] = int(time.time())
+    else: dead.pop(k, None)
+    return m
+
+
+def released3413(name, books, members, miss, others, variant, language, novellas):
+    """F3413 (Dragon Rider 3: 'The Volcano Mission' without a date in one list, 'The Aurelia Curse' out since July in another list of the same name): an announced volume without a date gives way to the released one of the same number. others: volume lists of the same series. A list counts when
+    it holds one of our books and numbers every volume it shares with the first list alike -> the volumes missing"""
+    if not any(m['upcoming'] and not m['release'] for m in miss): return miss
+    key = lambda m: MS.norm_title(m.get('title')); first = {key(m): MS.num_of(m.get('num')) for m in members if key(m)}; ids = {m['asin']: MS.num_of(m.get('num')) for m in members if m.get('asin')}
+    top = {MS.num_of(m.get('num')) for m in members}; out = {m['num']: m for m in miss}
+    for lst in others:
+        if MS.proof(books, lst, match_author) != 2: continue
+        if any(ids.get(m.get('asin'), first.get(key(m), n)) != n for m in lst if (n := MS.num_of(m.get('num'))) is not None): continue
+        for m in MS.compare(books, lst, variant, language, novellas):
+            cur = out.get(m['num'])
+            if m['upcoming'] and not m['release'] or not m.get('author') or not MS.proof(books, [{'author': m['author']}], match_author): continue
+            if (cur and cur['upcoming'] and not cur['release']) or (cur is None and MS.num_of(m['num']) not in top): out[m['num']] = m
+    return sorted(out.values(), key=lambda m: MS.num_of(m['num']))
+
+
+def held3412(lib, m, authors):
+    """F3412 ('Apocalypse' by Josh Reynolds counted as held because of Troy Denning's 'Apocalypse'): a library book of this title is the missing volume when its author wrote the volume. Without the volume's author the old rule: the author of the series, or anybody in a series by several."""
+    own = {a for _, a in TITLE_OWNERS.get((lib, normalize_title_text(m.get('title') or '')), set())}
+    if not own: return False
+    if m.get('author'): return bool(own & {_first_author(x) for x in m['author'].split(',')}) or any(MS.ours(m, [a], match_author) for a in own if a) or bool(len(authors) == 1 and own & authors)
+    return len(authors) != 1 or bool(own & authors)
+
 
 _SERIES_PROD_PREFETCH = {}  # (api host, asin) -> product of a series volume (F813, filled in bulk per run)
 _SERIES_REL_PREFETCH = {}  # (api host, series asin) -> relationships of the series product (I5, filled in bulk per run)
@@ -16812,6 +16896,7 @@ def prefetch_series_relationships(pairs, cache):
 def missing_in_series_task():
     """User request 2026-11-09: missing volumes of the library's series (only real gaps, see missing_series.py) -> reports/missing_in_series.json."""
     from abs_series import series_key as _k, series_variant as _v
+    FAILED3414.clear()
     cache = rw_json(SERIES_MEMBERS_FILE) or {}
     prev = rw_json(os.path.join(REPORT_DIR, 'missing_in_series.json')) or {}
     prev_rel = {m.get('asin') for x in prev.get('series') or [] for m in x.get('missing') or [] if not m.get('upcoming')}
@@ -16853,6 +16938,9 @@ def missing_in_series_task():
     # code loop 2026-12-01 (F165): a series whose Audible list could not be loaded THIS run (network / Audible error - not a 404) was
     # dropped from the report: its gaps vanished (calendar events deleted, back next run). Its last entry is kept instead
     prev_by = {(x.get('lib'), x.get('series')): x for x in prev.get('series') or [] if isinstance(x, dict)}
+    def kept3414(e, books):  # the last entry of a series whose list does not answer, without what has come into the library since
+        au_ = {b.get('author') for b in books if b.get('author')}; m_ = [m for m in e.get('missing') or [] if not ASIN_OWNERS.get(m.get('asin')) and not held3412(e.get('lib'), m, au_)]
+        return [dict(e, missing=m_)] if m_ else []
     prev_checked = set(prev.get('checked') or [])
     todo_ = sorted(SERIES_BOOKS.items())
     logging.info(f"📚 Missing volumes: checking {len(todo_)} series (Audible series lists are refreshed after {SERIES_LIST_DAYS:g} day(s))")
@@ -16866,51 +16954,93 @@ def missing_in_series_task():
         c_p = [(h, sa) for h in hosts[lang_p] for sa in sorted(sas_p)]
         c_p.sort(key=lambda c: not (cache.get(f"v2|{c[0]}|{c[1]}") or {}).get('members'))
         first_.append(c_p[0])
+    # F3410: a series whose lists by name do not hold one of its books is looked up through the books themselves
+    by_books_, need_ = {}, []
+    for (lib_p, k_p), books_p in todo_:
+        langs_p = [b['lang'] for b in books_p if b.get('lang')]; lang_p = max(set(langs_p), key=langs_p.count) if langs_p else None
+        if lang_p not in hosts or (BOOK_LANGUAGES and lang_p not in BOOK_LANGUAGES): continue
+        if not any(MS.proof(books_p, m_ := (cache.get(f"v2|{h}|{sa}") or {}).get('members'), match_author) == 2 and MS.order3414(books_p, m_) for h in hosts[lang_p] for sa in asins818(lib_p, books_p[0]['name'])): need_.append(((lib_p, k_p), books_p, hosts[lang_p]))
+    if need_:
+        known_ = book_series3410([(h_, b['asin']) for _, bs_, h_ in need_ for b in bs_ if b.get('asin')], cache)
+        for k_, bs_, h_ in need_:
+            if l_ := MS.lists_of_books3410(bs_[0]['name'], bs_, known_): by_books_[k_] = l_; first_.append((h_[0], l_[0]))
+        logging.info(f"📚 Missing volumes: {len(by_books_)} of {len(need_)} series that Audible lists under another name were found through their books")
     prefetch_series_relationships(first_, cache)
-    for n_, ((lib, _), books) in enumerate(todo_, 1):
+    own3415_, un3415_, ebooks3415_ = [], [], {}
+    def unchecked3415(lib, books, lang, why, gaps=True):  # every series that is not checked is named with its reason (owner 2026-12-30)
+        un3415_.append({'lib': lib, 'series': books[0]['name'], 'author': books[0].get('author_name') or books[0].get('author'), 'list_author': '', 'why': why})
+        if why != 'collection' and gaps: gaps3415(lib, books, lang, [], later=True)
+    def gaps3415(lib, books, lang, members, skip=(), later=False, foreign=False):
+        """later (F3422, 'Claudius the God', 'Force 10 from Navarone': Audible has no list, the owner's e-books go on): the volumes behind the last audiobook, by the e-book row. foreign: Audible's list of this name is another author's, so only our author's e-books count."""
+        held_ = {MS.norm_title(t) for l_, t in TITLE_OWNERS if l_ == lib} if members else set(); nums_ = [i for i in MS.own_gaps3415(books, members, held_.__contains__) if str(i) not in skip]
+        if not nums_ and not later: return
+        if not ebooks3415_:  # the owner's e-books by row; a library that does not answer costs only the titles
+            ebooks3415_[''] = []
+            for l_ in EBOOK_LIBRARY_IDS:
+                try:
+                    for it in abs_session.get(f"{ABS_URL}/api/libraries/{l_}/items").json()['results']:
+                        m_ = (it.get('media') or {}).get('metadata') or {}
+                        for s_ in re.finditer(r'(?:^|, )(.+?) #(\d+)(?=,|$)', m_.get('seriesName') or ''): ebooks3415_.setdefault(_k(s_[1]), []).append((int(s_[2]), str(m_.get('title') or ''), str(m_.get('authorName') or ''), map_language(m_.get('language')) or ''))
+                except Exception as e: logging.warning(f"Missing volumes: e-book library {l_} not read for titles ({type(e).__name__}: {e})")
+        row_ = MS.ebook_row3422(ebooks3415_.get(_k(books[0]['name'])) or [], books, lang, match_author, foreign)
+        if later and (top_ := max([MS.span3410(b.get('num')) and max(MS.span3410(b.get('num'))) or 0 for b in books], default=0)):
+            nums_ += sorted(q for q, (t_, _) in row_.items() if q > top_ and MS.norm_title(t_) not in {MS.norm_title(b.get('title')) for b in books} and not held3412(lib, {'title': t_, 'author': row_[q][1]}, {b.get('author') for b in books if b.get('author')}))
+        if not nums_: return
+        by_t = {MS.norm_title(m.get('title')): m.get('asin') for m in members if MS.num_of(m.get('num')) is None and m.get('title')}
+        rows_ = [{'num': str(i), 'title': (t_ := row_.get(i, ('', ''))[0]), 'author': row_.get(i, ('', ''))[1], 'asin': by_t.get(MS.norm_title(t_)) if t_ else None, 'release': '', 'upcoming': False, 'own': True} for i in nums_]
+        own3415_.append({'lib': lib, 'series': books[0]['name'], 'author': books[0].get('author_name') or books[0].get('author'), 'language': lang, 'have': len(books), 'store': (hosts.get(lang) or [''])[0].replace('api.', 'www.'), 'missing': rows_})
+    for n_, ((lib, key_), books) in enumerate(todo_, 1):
         if n_ % 100 == 0: logging.info(f"   … {n_}/{len(todo_)} series checked")  # 2026-11-16: the daily list refresh took 15 min without a line (looked stuck)
         name = books[0]['name']
         if __import__('abs_series').publisher_collection659(name, [n_ for b in books if (n_ := MS.num_of(b.get('num'))) is not None and float(n_).is_integer()]):
-            continue  # F659: a publisher's numbered collection (Very Short Introductions) has no 'missing volumes'
+            unchecked3415(lib, books, None, 'collection'); continue  # F659: a publisher's numbered collection (Very Short Introductions) has no 'missing volumes'
         langs = [b['lang'] for b in books if b.get('lang')]
         lang = max(set(langs), key=langs.count) if langs else None
         sasins = asins818(lib, name)
-        if not sasins or lang not in hosts or (BOOK_LANGUAGES and lang not in BOOK_LANGUAGES): continue
+        if not (sasins or by_books_.get((lib, key_))) or lang not in hosts or (BOOK_LANGUAGES and lang not in BOOK_LANGUAGES): unchecked3415(lib, books, lang, 'language' if lang not in hosts or (BOOK_LANGUAGES and lang not in BOOK_LANGUAGES) else 'no_list'); continue
         members = None
         # user 2026-11-24 (library tasks slow): a series often has several ASINs and some are dead on Audible (an answer without a
         # series list - not cached, so asked again in EVERY run: 76 lookups, 1-3.5 min per quick run). The one that answered before is
         # asked first; the others only when it fails. Every series is still checked in every run, lists stay as fresh as before.
         cands = [(h, sa) for h in hosts[lang] for sa in sorted(sasins)]
         cands.sort(key=lambda c: not (cache.get(f"v2|{c[0]}|{c[1]}") or {}).get('members'))  # stable: the old order otherwise
+        own_ = by_books_.get((lib, key_)) or []; cands = [(h, sa) for sa in own_ for h in hosts[lang]] + [c for c in cands if c[1] not in own_]  # F3410: they are ours, asked first
         unknown_ = False
         # F336 (parallel review round 8): series names with the same key ('The Inheritance Cycle' / 'The Inheritance Trilogy', 'Die Zwerge
         # Saga' / 'Die Zwerge') pool their lists - a list sharing NO book with the library series is used only when no other one does
         # F2770 (Salvatore's 'Homecoming' 1-3, the only list of that name was Orson Scott Card's): and then only when its author is ours (missing_series.proof), also when it is the only list. Without proof no gap; the series stands under 'unchecked'
-        fallback_, others_ = None, []
+        fallback_, others_, order_ = None, [], None
         for h, sa in cands:
-            m = series_members_full(h, sa, cache); asked += 1
+            m = (second_list3414 if order_ else series_members_full)(h, sa, cache); asked += 1
             p_ = MS.proof(books, m, match_author) if m else 0
+            if p_ == 2 and not MS.order3414(books, m): order_ = order_ or (m, h.replace('api.', 'www.')); continue  # F3414: another reading order, only when no other list is ours
             if p_ == 2: members, store = m, h.replace('api.', 'www.'); break
             if p_ and fallback_ is None: fallback_ = (m, h.replace('api.', 'www.'))
             if m and not p_: others_.append((sa, m))
-            unknown_ = unknown_ or m is None
-        if not members and fallback_: members, store = fallback_
+            unknown_ = unknown_ or (m is None and not order_)
+        if not members and order_ and any(c in FAILED3414 for c in cands) and prev_by.get((lib, name)): out.extend(kept3414(prev_by[(lib, name)], books)); kept_ += 1; checked.append(name); continue  # the list in the library's order did not answer: the last entry stays
+        if not members and (order_ or fallback_): members, store = order_ or fallback_
         if not members:
             old_ = prev_by.get((lib, name)) if unknown_ else None
             if old_ and {x.get('asin') for x in old_.get('missing') or []} & {x.get('asin') for _, m in others_ for x in m}: old_ = None  # F2770: the last entry came from the other author's list (a second, dead list keeps the series 'unknown' in every run)
-            if old_: out.append(old_); kept_ += 1
+            if old_: out.extend(kept3414(old_, books)); kept_ += 1
+            if not (others_ and not old_): unchecked3415(lib, books, lang, 'no_answer' if unknown_ else 'no_list', gaps=not old_)
+            else: gaps3415(lib, books, lang, [], later=True, foreign=True)
             if others_ and not old_: foreign_.append({'lib': lib, 'series': name, 'author': books[0].get('author_name') or books[0].get('author'), 'list': others_[0][0], 'list_author': next((x['author'] for x in others_[0][1] if x.get('author')), '')})
             elif unknown_ and name in prev_checked: checked.append(name)
             continue
         checked.append(name)  # Audible knows this series: the series page can show 'complete'
         miss = MS.compare(books, members, _v(name), lang, MISSING_NOVELLAS)
+        if any(m['upcoming'] and not m['release'] for m in miss) and len(cands) > 1:  # F3413
+            miss = released3413(name, books, members, miss, [l_ for h, sa in cands if (l_ := second_list3414(h, sa, cache)) and l_ is not members], _v(name), lang, MISSING_NOVELLAS)
+            if any(c in FAILED3414 for c in cands) and (o_ := prev_by.get((lib, name))) and {m['num'] for m in o_.get('missing') or [] if not m.get('upcoming')} & {m['num'] for m in miss if m['upcoming'] and not m['release']}: out.extend(kept3414(o_, books)); kept_ += 1; continue
         # a volume the library has OUTSIDE this series (other series name, no series, other ASIN) is no gap: ASIN or title anywhere
         # F336 (parallel review round 8): the title must be held by a book of the SAME author - 'Crucible' (Awaken Online) hid Beastborne #4,
         # 'Champion' (Victor of Tucson) Legend #3: 12 real gaps
         auth_ = {b.get('author') for b in books if b.get('author')}
         # F340: only for a one-author series - shared worlds (Horus Heresy, Star Wars) have volumes by authors with no other tagged book
-        miss = [m for m in miss if not ASIN_OWNERS.get(m.get('asin')) and not any(
-            a_ in auth_ or len(auth_) != 1 for _, a_ in TITLE_OWNERS.get((lib, normalize_title_text(m.get('title') or '')), set()))]
+        # F3412: the author of the missing volume decides
+        miss = [m for m in miss if not ASIN_OWNERS.get(m.get('asin')) and not held3412(lib, m, auth_) and not (m.pop('part', None) and held3412(lib, {**m, 'title': __import__('volume_parts').part_of(m['title'])[0]}, auth_))]  # F3431: nor a part when the whole book is here
         for m in miss:
             # 'new' = NEWLY RELEASED since the last report: announced there, or released after it (14 days slack for late listings).
             # Only on the list for the first time (a series checked for the first time, a better match rule) is no news (user 2026-11-09).
@@ -16920,6 +17050,7 @@ def missing_in_series_task():
                 if m.get('asin') not in hidden_v_ and f"{lib}|{name}" not in hidden_s_ and name not in hidden_s_:  # F244 / F287: the web UI stores 'lib|name'
                     if f"{name} #{m['num']}" not in NEW_VOLUMES and not (m.get('asin') and m['asin'] in NEW_ASINS_): NEW_VOLUMES.append(f"{name} #{m['num']}")  # F336: umbrella + sub-series once
                     if m.get('asin'): NEW_ASINS_.add(m['asin'])
+        gaps3415(lib, books, lang, members, {m['num'] for m in miss})
         if miss: out.append({'lib': lib, 'series': name, 'author': books[0].get('author_name') or books[0].get('author'), 'language': lang, 'have': len(books), 'store': store, 'missing': miss})
     if EBOOK_LIBRARY_IDS and EBOOK_SERIES_AUDIO and USE_AUDIBLE_API:  # F730: series held only as e-books - their audiobooks are wanted too
         try:
@@ -16929,9 +17060,12 @@ def missing_in_series_task():
             checked += [x['series'] for x in eb_out_]; foreign_ += eb_st_.get('unchecked') or []
         except Exception as e: logging.warning(f"Missing volumes of e-book-only series skipped ({type(e).__name__}: {e})")
     rw_json(SERIES_MEMBERS_FILE, cache)
-    rw_json(os.path.join(REPORT_DIR, 'missing_in_series.json'), {'generated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'series': out, 'checked': sorted(set(checked)), 'unchecked': foreign_})
+    rw_json(os.path.join(REPORT_DIR, 'missing_in_series.json'), {'generated': datetime.now().strftime('%Y-%m-%d %H:%M'), 'series': out, 'checked': sorted(set(checked)), 'unchecked': [{**x, 'why': 'other_author'} for x in foreign_] + un3415_, 'own_gaps': own3415_})
     logging.info(f"📚 Missing volumes: {sum(len(x['missing']) for x in out)} in {len(out)} series (series lists checked: {asked})"
                  + (f" - {kept_} series kept from the last report (Audible list not loadable this run)" if kept_ else ''))
+    for w_, t_ in (('no_list', 'Audible has no list of it'), ('no_answer', 'Audible did not answer'), ('language', 'neither English nor German'), ('collection', "a publisher's collection")):
+        if x_ := [x['series'] for x in un3415_ if x['why'] == w_]: logging.info(f"📚 Not checked for later volumes, {t_} ({len(x_)}): {'; '.join(x_)}")
+    if own3415_: logging.info(f"📚 Gaps in the library's own numbers, not in Audible's list ({sum(len(x['missing']) for x in own3415_)}): " + '; '.join(f"{x['series']} {', '.join('#' + m['num'] + (' ' + m['title'] if m['title'] else '') for m in x['missing'])}" for x in own3415_))
     if foreign_: logging.info(f"📚 Not checked, Audible's list of that name belongs to another author ({len(foreign_)}): " + '; '.join(f"{x['series']} by {x['author']} (list: {x['list_author'] or 'author unknown'})" for x in foreign_[:20]) + (' ...' if len(foreign_) > 20 else ''))  # F2770
 
 def source_down(source, why):

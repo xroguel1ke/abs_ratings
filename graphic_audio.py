@@ -318,9 +318,7 @@ def split2810(st, hit, b, names_, no, part, of):
     if _PRODS['rows'] is not st['catalog']['rows']: _PRODS.update(rows=st['catalog']['rows'], p=productions(st['catalog']['rows']))
     ks = {key(aside(x)) for x in names_ if x} - {''}; au = [*(a for q in hit.get('pages') or [] for a in q.get('authors') or []), *(a['name'] for p in hit.get('aud') or [] for a in p.get('authors') or []), *b['authors']]
     got = {float(k[1]) for k in _PRODS['p'] if k[0] in ks and re.fullmatch(r'\d+\.\d+', str(k[1] or ''))} | {float(q) for (s, q), x in _TAKEN2810.items() if s in ks and writers2789(x, au)}
-    n = len(str(of))
-    while n < 5 and any(float(f'{no}.{i:0{n}d}') in got for i in range(1, of + 1)): n += 1
-    return f'{no}.{part:0{n}d}'
+    return __import__('volume_parts').number(no, part, of, got)
 
 
 def number2810(st, e, b, hit, v, src):
@@ -1971,6 +1969,9 @@ def want(A, S, b, hit, w, ys, st, row=''):
         o_ = [(s, q) for s, q in b['series'] if key(line(s)) != key(x[0])]; put('series', [{'name': aside(next((line(s) for s, _ in b['series'] if key(line(s)) == key(x[0])), x[0])), 'sequence': x[1]}, *({'name': s, 'sequence': q or None} for s, q in o_)], 'Audible')
     elif both_ and key(aside(l['series'])) not in {key(s) for s, _ in b['series']}:
         put('series', [{'name': aside(l['series']), 'sequence': None}], 'publisher + Audible')  # F2544 ('The Reigateway to Another World', a story of 'Warlock Holmes'): both name the series, neither a number
+    left_ = b['series'] if not ga or w or (h_ := house_rows2733(b, hit)) is None else [(x['name'], x['sequence']) for x in h_]  # the house in the file's series field goes in this very run
+    # F3418: the title of this run, the one with the words in front ('Lobster Johnson: The Proteus Club', cut here and put back below, F2687), the one that stands: the file's own is no title of a book ('What Lurks Beneath [GraphicAudio]')
+    if 'series' not in v and (x_ := next((r for t_ in (v.get('title'), f"{l['series']}: {l.get('title') or ''}" if l.get('series') else '', b['title']) if t_ and (r := __import__('series_places').row3418(t_, v.get('authors') or b['authors']))), None)) and (not left_ or [key(s) for s, _ in left_] == [key(x_[0])]): put('series', [{'name': x_[0], 'sequence': x_[1] or None}], 'publisher')  # F3418
     if 'series' not in v and (c_ := [(line(s), q) for s, q in b['series']]) != b['series'] and all(s for s, _ in c_) and any(re.search(r'(?i)[(\[{]\s*(?:a\s+)?(?:dramati[sz]ed|graphic\s*audio)', s) for s, _ in b['series']): put('series', [{'name': s, 'sequence': q or None} for s, q in c_], 'form')
     if ga and not w and 'series' not in v and (x_ := house_rows2733(b, hit)) is not None: v['series'], src['series'] = x_, 'no series'
     rows_ = [(x['name'], x['sequence']) for x in v['series']] if v.get('series') else b['series'] if 'series' not in v else []

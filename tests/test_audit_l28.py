@@ -1910,7 +1910,7 @@ def test_round9():
     """F339-F340."""
     g = open('webui/gcal.py', encoding='utf-8').read(); assert "if start <= today.isoformat(): continue" in g  # F339
     src = open('abs_ratings.py', encoding='utf-8').read()
-    assert 'TASK_FAILED' in src and "if series_result or ONLY_ITEMS: SERIES_BOOKS.clear()" in src and 'len(auth_) != 1' in src
+    assert 'TASK_FAILED' in src and "if series_result or ONLY_ITEMS: SERIES_BOOKS.clear()" in src and 'not held3412(lib, m, auth_)' in src  # F3412 took the place of F340's rule
     ap = open('abs_apply.py', encoding='utf-8').read(); assert 'F340' in ap and "failed_keys.add(changes[0].get('key')); continue" in ap
     assert 'F340' in open('abs_undo.py', encoding='utf-8').read() and "'few pauses' in why" in open('chapter_check.py', encoding='utf-8').read()
 

@@ -16,7 +16,7 @@ def task(monkeypatch, tmp_path):
     def run(books, lists):
         monkeypatch.setattr(A, 'SERIES_BOOKS', {('AU', books[0]['name'].lower()): books}); monkeypatch.setattr(A, 'SERIES_ASINS', {books[0]['name']: set(lists)})
         monkeypatch.setattr(A, 'series_members_full', lambda h, sa, c: lists[sa]); A.missing_in_series_task()
-        r = json.loads((tmp_path / 'missing_in_series.json').read_text()); return [m['title'] for x in r['series'] for m in x['missing']], r['checked'], [(x['series'], x['author'], x['list_author']) for x in r['unchecked']]
+        r = json.loads((tmp_path / 'missing_in_series.json').read_text()); return [m['title'] for x in r['series'] for m in x['missing']], r['checked'], [(x['series'], x['author'], x['list_author']) for x in r['unchecked'] if x['why'] == 'other_author']
     run.file = tmp_path / 'missing_in_series.json'; return run
 
 

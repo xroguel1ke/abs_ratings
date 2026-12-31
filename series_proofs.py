@@ -327,12 +327,44 @@ def current(e, names):
     return {**e, **{f: [[to.get(n, n), q] for n, q in e[f]] for f in ('was', 'now') if f in e}, **({'sub': [to.get(n, n) for n in e['sub']]} if e.get('sub') else {}), **({'ren': {a: to.get(b, b) for a, b in e['ren'].items()}} if e.get('ren') else {})}
 
 
+COUNT30 = {}  # key -> {fold(series): number}: the parts with volume numbers of their own, as the last run() of this process saw them
+
+
+def lists3430(A, E):
+    """Audible's kept lists for volume_parts.plan3430, each with the names its series has at Audible."""
+    c = A._members_file_cache(); names = collections.defaultdict(set); [names[str(a)].add(str(n)) for n, x in list(A.SERIES_ASINS.items()) for a in x or ()]
+    return [(tuple(sorted(names.get(k.rpartition('|')[2], ()))), [(str(y.get('title') or ''), E.num(y.get('num')), A.name_key(str(y.get('author') or '').split(',')[0]), E.lang_of(y.get('language'))) for y in x['members']]) for k, x in (c if isinstance(c, dict) else {}).items() if isinstance(x, dict) and x.get('members')]
+
+
+def counted3430(A, E, key, old, name, q):
+    """The number the part has as a volume of its own in this series, by Audible's kept lists as they are now or the last run(); '' = none."""
+    a = next((x.get('name') if isinstance(x, dict) else x for x in old.get('authors') or ()), ''); t = str(old.get('title') or ''); own = {}
+    __import__('volume_parts').plan3430([{'k': key, 't': t, 'w': (E.fold(t), A.name_key(a), E.lang_of(old.get('language'))), 'ser': [(name, q)], 'hc': set(), 'a': None}], lists3430(A, E), E.same_series859, E.fold, own=own)
+    return (own.get(key) or COUNT30.get(key) or {}).get(E.fold(name), '')
+
+
+def parts3430(A, E, key, up, old, source, free):
+    """F3430: 'Shōgun, Part One' #1.1 does not become #1 again: one place for every step. An entry that turns into another title (the whole book) is none of ours, nor are your values, an undo and the dramas (they have F2810).
+    A part the source counts as a volume of its own ('The Sixth Realm, Part 1' #6.1, the list says 6 and 7) gets that number from every step; free: a set that takes the names of these series."""
+    if not isinstance(up.get('series'), list) or str(source).startswith((*OWN, SOURCE, 'graphic_audio1970')) or re.search('undo|restore', str(source)): return up
+    V = __import__('volume_parts'); a, b = V.part_of(old.get('title')), V.part_of(up.get('title') or old.get('title')); seq = lambda x: str(x.get('sequence') or ''); is_ = lambda x: isinstance(x, dict)
+    if not a or not b or a[1] != b[1]: return up
+    stay = V.keep(old.get('title'), {x.get('name'): seq(x) for x in old.get('series') or () if is_(x)}, {x.get('name'): seq(x) for x in up['series'] if is_(x)})
+    seq_ = {x.get('name'): seq(x) for x in up['series'] if is_(x)}; here_ = {str(x.get('name')).lower(): seq(x) for x in old.get('series') or () if is_(x)}
+    for n in [n for n in stay if seq_[n] and seq_[n] == counted3430(A, E, key, old, n, here_[str(n).lower()])]: free.add(str(n).lower()); del stay[n]
+    if not stay: return up
+    new = [{**x, 'sequence': stay[x['name']]} if is_(x) and x.get('name') in stay else x for x in up['series']]; ent = lambda L: [(x.get('name'), seq(x)) for x in L or () if is_(x)]
+    return {y: z for y, z in up.items() if y != 'series'} if ent(new) == ent(old.get('series')) else {**up, 'series': new}
+
+
 def guard(A, key, up, old, source=''):
     """What run() settled is not written back by a source; your own values (OWN) always count. -> updates"""
     E = __import__('ebook_meta')
     if E.A is None: E.A = A  # F3386: same_series859 / num below as well
     if not str(source).startswith((*OWN, SOURCE)): up = __import__('series_places').guard2862(A, E, key, up, old)
+    free = set(); up = parts3430(A, E, key, up, old, source, free)
     e = STATE.get(key)
+    if e and free and 'now' in e: e = {**e, **{f: [x for x in e.get(f, ()) if str(x[0]).lower() not in free] for f in ('was', 'now')}}
     if not e or str(source).startswith((*OWN, SOURCE)): return up
     from ebook_meta import fold, num, same_series859
     if fold(up.get('title') or old.get('title') or e['t']) != e['t']: return up  # another book in this entry now
@@ -482,11 +514,31 @@ def run(A, E, ebooks, audio, dry, st, only=None):
     for k, x in more.items(): o = p.get(k) or {}; p[k] = {**o, **x, 'by': sorted({*o.get('by', ()), *x['by']}), 'why': [*o.get('why', ()), *x['why']]}
     for t in lines if only is None else (): logging.info(f"   📚 {t}")  # F2414: for you to decide, nothing is written
     for k, (n_, q_) in pages2861(A, E, books, aud, rows, p).items(): o = p.get(k) or {}; p[k] = {**o, 'ser': [(a, q_ if a == n_ else b) for a, b in (o or rows[k])['ser']], 'by': sorted({*o.get('by', ()), 'p:' + k}), 'why': [*o.get('why', ()), f"'{n_}' #{q_}: the book's own page and Audible's list of the series"]}
+    now3 = {k: {**r_, 'ser': (p.get(k) or r_)['ser']} for k, r_ in rows.items()}; far3 = {k: x for k, x in P24.offset3417([r_ for k, r_ in now3.items()], E.same_series859).items() if not Q.franchise_series692(x[0])}
+    here3 = {}
+    for r_ in now3.values():
+        for n_, q_ in r_['ser']: here3.setdefault(P24.core(n_), {}).setdefault(n_, set()).add((q_, r_['w'], tuple(r_['au'][:1])))
+    for k, r_ in now3.items():  # F3417-F3419
+        if E.left_alone915(k) or not r_['au']: continue
+        au3 = E.author_list732((item[k].get('media') or {}).get('metadata', {}).get('authorName')); why = 'its own row'
+        if not (s_ := P24.own3419(r_['t'], au3, r_['ser'])) and (k in far3 or not r_['ser'] and not rows[k]['ser']):  # a row that a proof above has just taken off ('The Harlequin Tea Set', 'Hercule Poirot' #46) does not come back
+            if x_ := far3.get(k): why = "the sub-series' number, carried over like its other volumes"
+            elif x_ := P24.row3418(r_['t'], au3): why = 'the publisher names it a volume of this row'
+            else: continue
+            own_ = {n: v for n, v in here3.get(P24.core(x_[0]), {}).items() if any(a == tuple(r_['au'][:1]) for _, _, a in v)}
+            if x_[1] and any(q == x_[1] and w != r_['w'] and w[2] == r_['w'][2] for v in own_.values() for q, w, _ in v): continue  # another book of the author stands there
+            s_ = [(max(sorted(own_), key=lambda n: len(own_[n])) if own_ else x_[0], x_[1])]
+            if A.without_user_dropped_series(k, z_ := [{'name': n, 'sequence': q or None} for n, q in s_], []) != z_: continue
+        if s_ and s_ != list(r_['ser']): o = p.get(k) or {}; p[k] = {**o, 'ser': s_, 'by': o.get('by', []), 'why': [*o.get('why', ()), why]}
     W47 = __import__('series_watch')
     for k, r_ in rows.items():  # F2475: an empty number of a Very Short Introduction, from the fixed list
         if (s_ := W47.fill2475(r_, (p.get(k) or r_)['ser'], E.fold)) and not E.left_alone915(k): o = p.get(k) or {}; p[k] = {**o, 'ser': s_, 'by': o.get('by', []), 'why': [*o.get('why', ()), 'the number on the spine of the Very Short Introductions']}
     for k, r_ in rows.items():  # F2862, after all others: the owner decided this row, what stood there was ours ('manual:series-fix')
         if (s_ := P24.whole2862(r_, (p.get(k) or r_)['ser'])) and s_ != list((p.get(k) or r_)['ser']): o = p.get(k) or {}; more.pop(k, None); p[k] = {**o, 'ser': s_, 'by': o.get('by', []), 'why': [*o.get('why', ()), f"'{s_[0][0]}' counts all its parts"], 'whole': True}
+    V30 = __import__('volume_parts'); cur30 = {b[0]: b[4] for b in books}; COUNT30.clear()  # F3430, after all others: they reckon with the number of the volume
+    parts = V30.plan3430([{**r_, 'ser': (p.get(k) or r_)['ser'], 'cur': cur30[k], 'asked': r_['a'] is not None or k in aud and (A.RESULTS.get(k) or {}).get('status') == 'not_found'} for k, r_ in rows.items()], lists3430(A, E), E.same_series859, E.fold, P24.labels, COUNT30)
+    for k, x in parts.items(): o = p.get(k) or {}; p[k] = {**o, 'ser': x['ser'], 'by': o.get('by', []), 'why': [*o.get('why', ()), *x['why']], **({'back': True} if x.get('back') else {})}
+    if only is not None: only = {*only, *(j.partition('_')[2] for k, x in parts.items() if k.partition('_')[2] in only for j in x['with'])}  # the first part was here alone
     lost = lambda x: (r := rows.get(str(x)[2:])) and not r[{'a': 'a', 'h': 'hc', 't': 'ht', 'b': 'fw', 'l': 'l', 'm': 'mem', 'p': 'pg'}.get(str(x)[0], 'nf')]  # the answer is missing now
     new = {k: e for k, e in STATE.items() if k not in rows or k in p or e.get('t') == E.fold(rows[k]['t']) and any(map(lost, e.get('by', ())))}  # a book that is not listed keeps its entry
     for k, l_, it, m, ser in books:  # F1801: a second volume turned up - the first one gets the series back that was taken off

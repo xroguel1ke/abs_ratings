@@ -38,7 +38,7 @@
    {% if s.langs|length > 1 %}<span class="badge warn">{{ s.langs|join(' + ') }}</span>{% endif %}
    {% if s.missing_new %}<span class="badge ok">{{ _('new') }}</span>{% endif %}
    {% if s.missing_rel %}<a class="badge err" href="{{ url_for('series_page', view='list', f='inc') }}#s-{{ s.name|urlencode }}">{{ _('%(n)s missing', n=s.missing_rel) }}</a>
-   {% elif s.known %}<span class="badge ok" title="{{ _('Complete') }}">{{ icon('check', 14) }}</span>{% elif s.other_list is defined and s.other_list is not none %}<span class="badge" title="{{ _('Not checked: Audible only has a series of this name by another author') }}{{ ': ' ~ s.other_list if s.other_list }}">?</span>{% else %}<span class="badge" title="{{ _('Audible does not list this series') }}">–</span>{% endif %}
+   {% elif s.known %}<span class="badge ok" title="{{ _('Complete') }}">{{ icon('check', 14) }}</span>{% elif s.other_list is defined and s.other_list is not none %}<span class="badge" title="{{ _('Not checked: Audible only has a series of this name by another author') }}{{ ': ' ~ s.other_list if s.other_list }}">?</span>{% elif s.why in ('no_list', 'no_answer', 'language', 'collection') %}<span class="badge" title="{{ {'no_list': _('Later volumes not checked: Audible has no list of this series'), 'no_answer': _('Later volumes not checked: Audible did not answer'), 'language': _('Later volumes not checked: neither English nor German'), 'collection': _('Not checked: a collection of the publisher')}[s.why] }}">?</span>{% else %}<span class="badge" title="{{ _('Audible does not list this series') }}">–</span>{% endif %}
    {% if s.missing_up %}<span class="badge" title="{{ _('announced') }}">+{{ s.missing_up }}</span>{% endif %}
   </span>
  </summary>
@@ -64,9 +64,9 @@
   {{ hideform('series', s.sid, s.hidden, s.name) }}</div>
  <table class="mtable small" style="margin-top:6px">{% for m in s.entries if m.kind == 'missing' %}<tr class="{{ 'upcoming' if m.upcoming }}{{ ' hid' if m.hidden }}" data-up="{{ 1 if m.upcoming else 0 }}"><td class="num">#{{ m.num }}</td>
   {# an announced volume without a date has no product page yet (Audible placeholder): the search finds it once it is listed #}
-  <td>{% if m.upcoming and not m.release %}<a href="https://{{ s.store }}/search?keywords={{ (m.title or s.name)|urlencode }}" target="_blank">{{ m.title or s.name }} {{ icon('search', 14) }}</a>
+  <td>{% if m.upcoming and not m.release or not m.asin %}<a href="https://{{ s.store }}/search?keywords={{ (m.title or s.name)|urlencode }}" target="_blank">{{ m.title or s.name }} {{ icon('search', 14) }}</a>
    {% else %}<a href="https://{{ s.store }}/pd/{{ m.asin }}" target="_blank">{{ m.title }} {{ icon('arrow-up-right', 14) }}</a>{% endif %}{% if m.new %} <span class="badge ok">{{ _('new') }}</span>{% endif %}</td>
-  <td class="hidecol">{{ hideform('volumes', m.asin, m.hidden, s.name) }}</td>
+  <td class="hidecol">{{ hideform('volumes', m.vid or m.asin, m.hidden, s.name) }}</td>
   <td class="muted rel">{{ rel(m) }}</td></tr>{% endfor %}</table>
 </div>{% endfor %}
 <div class="card muted" id="nomiss" hidden>{{ _('Nothing missing.') }}</div>
