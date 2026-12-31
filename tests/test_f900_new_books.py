@@ -255,7 +255,7 @@ def test_main_wiring(w, monkeypatch, ebook_only):
     monkeypatch.setattr(E, 'run_task', task); monkeypatch.setattr(A.HC2620, 'look', lambda *a: 0)  # F2620 lists them first, the real session keeps that answer (F951)
     A.main()
     assert w.book('E_5')['first']['title'] == 'Dune Messiah' and not NB.RUN.on
-    assert len([u for u in asked if '/E/items' in u]) == 1 and len([u for u in asked if '/items' in u]) <= 2  # no request of its own (the second: the audiobook listing of F1994; the real session answers it from memory, F951)
+    assert len([u for u in asked if '/E/items' in u]) == 1 and len([u for u in asked if '/items' in u]) <= 3  # no request of its own (the others: the audiobook listing of F3564 and F1994; the real session answers the second from memory, F951)
 
 
 def test_main_quick_run_then_full_run(w, monkeypatch):

@@ -111,9 +111,8 @@ def add(W, cover, **k):
 
 
 def test_no_reader_known_then_found(states):
-    """'The Eagle Has Landed': no reader, the shop's cover 'Performed by Michael Page' is taken; when the reader is known it is searched again, and stays until there is another square one."""
-    W = states; it = add(W, None); a = W['shop']('audiobook', 'Stalingrad', art(1000, 1000, 7)); W['said'][CT.md5(a)] = THEIRS
-    assert W['run']()['set'] == 1 and W['cov']['m'] == a
+    """'The Eagle Has Landed': no reader, the shop's cover 'Performed by Michael Page' had been taken (since F3558 it is not any more); when the reader is known it is searched again, and stays until there is another square one."""
+    W = states; a = W['shop']('audiobook', 'Stalingrad', art(1000, 1000, 7)); W['said'][CT.md5(a)] = THEIRS; it = add(W, a); W['run']()
     for _ in range(2): assert not W['run']().get('set') and not W['asked'] and not W['posts']               # nobody is contradicted
     it['media']['metadata']['narratorName'] = 'Grover Gardner'; it['updatedAt'] += 1
     W['run'](); assert W['asked'] and not W['posts'] and W['cov']['m'] == a and on_list(W)['AUD_m']['code'] == 'READER'
@@ -164,8 +163,8 @@ def test_ebooks_are_not_judged_again(states):
     assert sig.split('|')[2] == str(CT.RULES); W['add']('b', 'Stalingrad', im); CT.look([('AUD', W['items'][-1])], {}, audio=True); assert CT.store()['i']['b'][0].split('|')[2] == str(CT.RULES + CT.RULES_AUDIO)
 
 
-@pytest.mark.parametrize('heard, own, given', [(True, False, True), (False, False, False), (True, True, False)])
+@pytest.mark.parametrize('heard, own, given', [(True, False, True), (False, False, False), (True, True, True)])
 def test_f2278_the_book_cover_when_our_reader_is_proven(lettered, monkeypatch, heard, own, given):
     W = lettered; old = jpg(art(1000, 1000)); W['said'][CT.md5(old)] = THEIRS; W['add']('m', 'Stalingrad', old, narratorName='Grover Gardner', asin='B1'); monkeypatch.setattr(E, 'heard2278', lambda k, n: heard)
-    if own: A.COVER_STATE['m'] = 'B1@orig'  # Audible itself shows it for our recording
+    if own: A.COVER_STATE['m'] = 'B1@orig'  # F3551: also when Audible itself shows it for our recording
     b = W['shop']('ebook', 'Stalingrad', art(1000, 1500, 3)); W['said'][CT.md5(b)] = PLAIN; W['run'](); assert (W['cov']['m'] == E.squared3020(b)) is given and (W['cov']['m'] == old) is not given

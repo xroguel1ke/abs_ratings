@@ -837,8 +837,15 @@ def cut1231(T, b):
 RE_BY1260 = re.compile(r'^(?:complete(?:and)?|an?)?(?:unabridged)?[il]?(?:(?:read|narrated|performed)by|(?:(?:un)?gekurzte|autorisierte|vollstandige)*(?:lesung(?:mit|von)|(?:vor)?gelesenvon|gesprochenvon)|es(?:liest|lesen))(.*)$')
 RE_SAID1260 = re.compile(r'(?i)^.*?(?:(?:read|narrated|performed)\s*by|lesung\s*(?:mit|von)|gelesen\s*von|gesprochen\s*von|es\s*(?:liest|lesen))\W*')
 RE_READS2278 = re.compile(r'^liest[a-z]{0,2}$|^(.{6,})liest$')
-RE_NOBODY1260 = re.compile(r'nominee|winner|award|author|bestsell|cast$|various|others|ensemble|onlyfrom|audible|^(?:the|an?|your|his|her)[a-z]*$')
+RE_NOBODY1260 = re.compile(r'nominee|winner|award|author|bestsell|cast$|various|others|ensemble|onlyfrom|audible|autor(?:in|en|innen)?$|narrators?$|specialguests?|guests$|voices$|stimmen$|(?:schau)?spieler[a-z]{0,5}$|sprechern$|sprecherinnen$|verteilt\w*rollen|rollen$|(?:actors|readers|performers)$|^(?:the|an?|your|his|her)[a-z]*$')
 RE_PART1260 = re.compile(r'introduction|foreword|afterword|preface|epilogue|prologue|excerpt|interview|bonus|essay|witha?note|vorwort|nachwort')
+
+
+def official3562(asin):
+    """F3562: all readers Audible itself names for the recording with this ASIN (kept answer; the book may list only some of them). `book_of` takes them only when one of ours is among them: else the ASIN is another recording's, or our reader is wrong, and the picture is judged as before."""
+    if not asin: return []
+    if 'heard' not in _S: _S['heard'] = {a['asin']: [str(n) for n in a.get('narrators_raw') or []] for e in list(A.SOURCE_STATE.values()) if isinstance(e, dict) and isinstance(a := e.get('aud'), dict) and a.get('asin')}
+    return _S['heard'].get(asin) or []
 
 
 def reader1260(x, b, first=None):
@@ -848,6 +855,7 @@ def reader1260(x, b, first=None):
     reader we do not know, or a cover with a part of its own ('Introduction read by the author'). 4,901 covers: 2,790 name a reader, 7 another one, all seven read. -> his name as it was read, or None"""
     ours = [n for n in b.get('n') or [] if len(fold(n).split()) > 1]; first = _S.get('first') if first is None else first
     if not b.get('audio') or not first or not 1 <= len(b.get('n') or []) <= 4 or len(ours) < len(b['n']) or any(RE_NOBODY1260.search(_plain(n)) for n in ours): return None
+    ours = [*ours, *(b.get('also') or [])]  # F3562: a name of Audible's own list is no other reader
     known = {k: k for k in map(_k, first)}; rows = sorted((r for r in x or [] if r[1] >= 50 and _k(r[0])), key=lambda r: (r[3], r[2]))
     if any(RE_PART1260.search(_plain(r[0])) for r in rows): return None
     def person(s):
@@ -876,6 +884,20 @@ def reader1260(x, b, first=None):
         if any(_near(_k(w), f) >= (0.75 if len(w) > 4 else 0.7) for n in ours for w in fold(n).split() if len(w) >= 3 for f in flat) or any(_near(_k(w), _k(name)) >= 0.8 for n in b.get('a') or [] for w in fold(n).split() if len(w) >= 3): return None
         return name
     return None
+
+
+def names_reader3550(data, m, cur=None):
+    """F3550 ('Merle. Das Steinerne Licht': no reader in the book, 'gelesen von Nina Petri und Katharina Thalbach' on its own small cover, and the shop's 'Simon Jäger liest' took its place): the reader this picture names when the
+    book has none, unless he stands on the present cover, too (cur). The author reading himself is no other reader. -> his name as it was read, or None"""
+    _bind(); b = {**book_of(m, '', True), 'n': ['Zzyzx Qqvwxj']}; w = reader1260((lettering(data) or {}).get('x'), b)  # a name nothing resembles: whoever stands there is told
+    if not w or not cur: return w
+    flat = _k(''.join(r[0] for r in (lettering(cur) or {}).get('x') or []))
+    return None if any(_near(_k(q), flat) >= 0.8 for q in fold(w).split() if len(q) >= 5) else w
+
+
+def partly3552(data, m):
+    """F3552: some of the title can be read on it."""
+    _bind(); r = lettering(data); return bool(r) and not nameless(r['x'], book_of(m, '', False))
 
 
 def judge(x, b, others=(), titles=()):
@@ -1156,7 +1178,7 @@ def book_of(m, hid, audio):
     if isinstance(m.get('series'), list): se = [(x.get('name') or '', x.get('sequence')) for x in m['series']]
     else: se = A.split_series_name(m.get('seriesName') or '', None) if m.get('seriesName') else []
     na = m['narrators'] if isinstance(m.get('narrators'), list) else [n for n in re.split(r'\s*,\s*', str(m.get('narratorName') or '')) if n]
-    return {'t': str(m.get('title') or ''), 'sub': m.get('subtitle'), 'a': au, 's': [(n, q) for n, q in se], 'n': na, 'lang': E.lang_of(m.get('language')), 'pub': m.get('publisher'), 'hid': str(hid or ''), 'audio': audio}
+    return {'t': str(m.get('title') or ''), 'sub': m.get('subtitle'), 'a': au, 's': [(n, q) for n, q in se], 'n': na, 'lang': E.lang_of(m.get('language')), 'pub': m.get('publisher'), 'hid': str(hid or ''), 'audio': audio, **({'also': also} if audio and (also := official3562(m.get('asin'))) and A.narr_keys(na) & A.narr_keys(also) else {})}
 
 
 CODE = {'other book': 'WRONG', 'adaptation': 'WRONG', 'program': 'DEFAULT', 'page': 'DEFAULT', 'foreign': 'LANGUAGE', 'audio': 'AUDIO', 'proof': 'PROOF', 'mark': 'MARK', 'cut': 'TECH', 'reader': 'READER', 'shop': 'REPRINT', 'label': 'LABEL', 'stranger': 'TECH'}

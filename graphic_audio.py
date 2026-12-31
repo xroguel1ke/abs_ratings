@@ -2331,7 +2331,7 @@ def put_cover(A, E, iid, k, b, it, hit, e, locks, foreign=False):
         if r.status_code not in (200, 404): return failed()
         pic = hashlib.md5(r.content).hexdigest() if r.status_code == 200 else ''
         if pic and (e.get('cr') or {}).get('pic', pic) != pic: e.pop('cr'); e['cover'] = 'yours'; return ''  # ABS keeps the path when you put another picture there
-        why = judge(E, r.content, url, A, len(hit['aud'] or hit['pages']) > 1 and not foreign) if r.status_code == 200 else 'no cover'
+        why = judge(E, r.content, url, A, len(hit['aud'] or hit['pages']) > 1 and not foreign, it['media'].get('metadata') or {}) if r.status_code == 200 else 'no cover'
     if why is None: return failed()
     if why is False: e.pop('cr', None); return ''
     if why and not A.abs_set_cover(iid, k, b['title'], url, SRC, replace=has): return failed()
@@ -2414,7 +2414,7 @@ def chapters(A, iid, k, b, it, hit, e, locks, asin, now):
     logging.info(f"📑 '{b['title']}': " + (f"{n_} chapters from {'Audible' if new else 'the file itself'} (before: {len(old)}; {why})" if done else f'no chapters from Audible ({why})')); return why if done else ''
 
 
-def judge(E, data, url, A, parts=False):
+def judge(E, data, url, A, parts=False, book=None):
     """Why the cover in ABS goes: '' = it stays, None = the new one could not be loaded, False = the new one is no good (F2260: not asked for again). parts: the file holds all parts, but the shop's picture says '1 of 2' - a large square cover of yours is better, unless the book carried the
     ASIN of another recording ('Super Powereds: Year Four', 'Read by Kyle McCarley')."""
     im = E._img750(data)
@@ -2425,5 +2425,6 @@ def judge(E, data, url, A, parts=False):
     if r.status_code != 200 or (new := E._img750(r.content)) is None: return None
     if abs(new.size[0] - new.size[1]) > 0.03 * max(new.size) or min(new.size) < 500: return False
     if abs(w - h) > 0.03 * max(w, h): return f'not square ({w}x{h})'
+    if book is not None and E.corner_worse3553(data, r.content, book): return ''  # F3553
     if min(w, h) < 800 and min(new.size) > 1.2 * min(w, h): return f'small ({w}x{h})'
     return '' if parts or E.same_picture763(data, r.content, 70) else 'another picture'

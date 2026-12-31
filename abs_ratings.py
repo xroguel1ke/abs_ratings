@@ -12,6 +12,7 @@ import net_guard
 net_guard.install(os.getenv('ABS_URL', ''))  # network outages: wait for the host instead of 'not found' + strike (user 2026-11-24)
 import source_health as SH
 from abs_series import _text_cache950, _desc_cache1041, journal_lines, name_key, plain_key, append_jsonl  # F97 / F99: one person key for every name comparison (abs_series imports nothing from here)
+from abs_series import GENERIC574, GENERIC_REST663  # what is no title of its own; asked by the final check, too (F3559)
 from abs_series import AUTHOR_NO_NAME as AUTHOR_NO_NAME645  # F645: placeholder author keys (N.N., Unknown)
 import missing_series as MS
 import settle as RL
@@ -5028,6 +5029,17 @@ def cover_cut2277(iid=None, data=None):
         return im is not None and ebook_meta.cut_off2277(im)
     except Exception: return False
 
+def corner_keeps3553(iid, key, aud_data, meta):
+    """F3553: the present cover is the clean one, Audible's has the corner 'Only from / Hören bei audible' (a small copy of it is enough to see that). False when it cannot be told: as before."""
+    import ebook_meta as E_
+    try:
+        r = abs_session.get(f"{ABS_URL}/api/items/{iid}/cover", params={'raw': 1}, timeout=60); im = E_._img750(r.content) if r.status_code == 200 else None
+        if im is None or E_.sticker2360(im): return False
+        n = requests.get(aud_data.get('cover_url_small') or aud_data['cover_url'], headers={'User-Agent': FIXED_USER_AGENT}, timeout=60); E_.A = E_.A or sys.modules[__name__]
+        return n.status_code == 200 and E_.corner_worse3553(r.content, n.content, meta, (HC_CACHE.get(key) or {}).get('id'))
+    except (requests.exceptions.RequestException, OSError, ValueError): return False
+
+
 def cover_upload_self640(iid, url):
     """F640: the cover image fetched here (Amazon) and uploaded to ABS as a file - only a real jpg / png / webp of 5 kB+. True = ABS took it."""
     try:
@@ -5859,7 +5871,7 @@ def runtime_mismatch(abs_sec, aud_sec):
 
 _CORRUPT_KEPT = set()  # paths whose unreadable content was already copied aside in this process
 COMPACT_JSON = frozenset({'audible_chapters.json', 'series_members.json', 'summary_index.json',  # I8: caches written without indentation
-                          'ebook_snapshot.json', 'hardcover_cache.json'})  # F1046: copies, written up to six times a run; the state files stay readable
+                          'ebook_snapshot.json', 'audiobook_snapshot.json', 'hardcover_cache.json'})  # F1046: copies, written up to six times a run; the state files stay readable
 _RW_BLOCKED = set()   # F135: paths that could not be read AND not be copied aside - not written until a read works again
 
 def redownload_flag(key, item_data, kind, reason, **extra):
@@ -6650,15 +6662,13 @@ def label_title_sub571(sub, title, series):
     m = re.match(r'(?i)^(?:books?|volume|vol\.|part)\s+(\d+(?:\.\d+)?)\s*(?::|[-–])\s+(.+)$', (sub or '').strip())
     return bool(m and normalize_title_text(title) and normalize_title_text(m.group(2)) == normalize_title_text(title) and _on571(m.group(1), series or []))
 
-_GENERIC574 = re.compile(r"(?i)^(?:mission|final|finale|prequel|sequel|origins?|beginnings?|prologue|epilogue|novel|novella|book|volume|part|"
-                         r"extras?|bonus|special|companion|compendium|omnibus|collection|anthology|stories|tales|the end)$")
+_GENERIC574 = GENERIC574
 
 
 # F662A (review300_g18 #293 'Zerbrochener Himmel: Die komplette apokalyptische Horrorsaga' on 'Zerbrochener Himmel' #1-8, review300_g19
 # B0CR1KT67J 'Dead Drift: The First Season' on #1-5): a pack / season tagline after the own series is no volume name - the title stays whole
 # F663 (corpus g21 B00W3C62W8 'Patrick Melrose: The Novels' -> 'The Novels'): an article + a plural kind noun is no volume name
-RE_GENERIC_REST663 = re.compile(r"(?i)^\W*(?:the|die|der|das)\s+(?:(?:complete|collected|selected|gesammelten|s(?:ä|ae)mtlichen|ausgew(?:ä|ae)hlten)\s+)?(?:novels|romane|stories|geschichten|erz(?:ä|ae)hlungen|tales|works|werke|"
-                                r"poems|gedichte|essays|plays|dramen|novellas|novellen|krimis|thrillers|abenteuer|adventures|mysteries|fälle|cases|chronicles|chroniken)\W*$")
+RE_GENERIC_REST663 = GENERIC_REST663
 RE_PACK_KIND662A = re.compile(r"(?i)^\W*(?:(?:the|die|der|das|eine?)\s+)?(?:(?:complete|komplette?n?|gesamte?n?|ganze?n?|entire|whole|vollst(?:ä|ae)ndige?n?|ultimate|"
                               r"first|second|third|fourth|fifth|final|erste[n]?|zweite[n]?|dritte[n]?|vierte[n]?|f(?:ü|ue)nfte[n]?|letzte[n]?)\s+)+(?:[\wäöüß-]+\s+){0,2}?"
                               r"[\wäöüß-]*(?:saga|serie|series|season|staffel|reihe|trilogie|trilogy|collection|sammlung|chronicles?|chroniken)\W*$")
@@ -8854,6 +8864,21 @@ def title_sim_head(title, other):
 def title_similarity(a, b):
     na, nb = normalize_title_text(a), normalize_title_text(b)
     if not na or not nb: return 0.0
+    return _similar3580(na, nb)
+
+def titles_alike3580(a, b, least):
+    """F3580: title_similarity(a, b) >= least, without comparing letter by letter what cannot reach it (pairs of a whole library: 660,000 a run). SequenceMatcher's
+    own upper bounds: ratio() is never above real_quick_ratio() and quick_ratio(); the additions of title_similarity need one title inside the other."""
+    na, nb = normalize_title_text(a), normalize_title_text(b)
+    if not na or not nb: return 0.0 >= least
+    if na not in nb and nb not in na:
+        x, y = len(na), len(nb)
+        if 2.0 * min(x, y) / (x + y) < least: return False
+        if difflib.SequenceMatcher(None, na, nb).quick_ratio() < least: return False
+    return _similar3580(na, nb) >= least
+
+@functools.lru_cache(maxsize=65536)
+def _similar3580(na, nb):
     score = difflib.SequenceMatcher(None, na, nb).ratio()
     if (len(na) > 3 and na in nb) or (len(nb) > 3 and nb in na): score += 0.15
     # One title fully contained in the other (e.g. 'From Percy Jackson - Camp Half-Blood Confidential: ...'
@@ -16381,6 +16406,12 @@ _TEXT_EB1574 = {}  # F1574: key -> the text (comparable form) a book without a u
 _UNDONE_TAGS = {}  # key -> tags (lower case) a tags write YOU undid had added (F163)
 
 
+def scan_memory3564():
+    """F3564: values of the audiobooks that a scan of Audiobookshelf took back come back (scan_memory.restore3564)."""
+    import ebook_meta as E, scan_memory
+    E.A = sys.modules[__name__]
+    return 0 if wait_for_abs_scan('the look at audiobooks read again') else scan_memory.restore3564(E.A, E, [*LIBRARY_IDS, *GRAPHIC_AUDIO_LIBRARY_IDS], {})
+
 def _undone_ids():
     if '_ids' not in _UNDONE_VAL:
         ids = set()
@@ -20872,6 +20903,9 @@ def process_queue(work_queue, history, failed, recheck):
                                                                             (cover_ok_ and (UPDATE_COVERS or id_switch) and has_cover and cover_due(iid, asin) and not HC2620.chosen(sys.modules[__name__], key))):
                         if 'lock_cover' in tags: logging.info("        🔒 Cover Update Skipped (Locked)")
                         elif not has_cover and cover_undone(key): logging.info("        ↩️ Cover not set: you undid this book's cover before")  # F351
+                        elif has_cover and not id_switch and not DRY_RUN and corner_keeps3553(iid, key, aud_data, meta):  # F3553
+                            with IO_LOCK: COVER_STATE[iid] = cover_token(asin); COVER_RETRY.pop(key, None)
+                            logging.info("        🖼️ Cover kept: Audible's has its own corner over the picture, the present one has not")
                         elif cover_used := next((u for u in dict.fromkeys(filter(None, (aud_data['cover_url'], aud_data.get('cover_url_small'))))
                                                  if abs_set_cover(iid, key, title, u, 'audible_cover' if not has_cover else 'audible_cover_verified', replace=has_cover,
                                                                   fallback=u == aud_data['cover_url'] and bool(aud_data.get('cover_url_small')) and aud_data['cover_url_small'] != u)), None):
@@ -22524,6 +22558,9 @@ def main():
     if EBOOK_LIBRARY_IDS and not (REWRITE_RATING_SYMBOLS or MOVE_RATINGS or YEARS_NOW or AUTHORS_NOW or REMOVE_RATINGS or DRY_RUN):  # F3540: before anything reads an e-book as a twin
         try: __import__('ebook_meta').moved_now3540(sys_.modules[__name__], EBOOK_LIBRARY_IDS, os.path.join(SCRIPT_DIR, 'ebook_state.json'))
         except Exception as e: logging.warning(f"Moved e-books not looked at ({type(e).__name__}: {e}) - the e-book task does it")
+    if not (REWRITE_RATING_SYMBOLS or MOVE_RATINGS or YEARS_NOW or AUTHORS_NOW or REMOVE_RATINGS or DRY_RUN):  # F3564: before a step hands the series of an audiobook to its e-book
+        try: scan_memory3564()
+        except Exception as e: logging.warning(f"Audiobooks read again by Audiobookshelf: not looked at ({type(e).__name__}: {e}) - the next run does it")
     if EBOOK_ONLY:  # F744: quick mode, new e-books (the chain wrote their metadata.json from the audiobook): the e-book task, with the closing steps for these books (F1105)
         second_look1360()
         eb_st_ = {}

@@ -97,7 +97,7 @@ def soul(w, mins=211, **k):
 def test_f1970_the_other_libraries_do_not_see_it_and_the_setting_is_there():
     f = {x[0]: x for x in core.FIELDS}['GRAPHIC_AUDIO_LIBRARY_IDS']; assert f[2] == 'libraries' and f[3] == '' and 'GRAPHIC_AUDIO_LIBRARY_IDS' in core.SCRIPT_KEYS
     s = open(A.__file__, encoding='utf-8').read(); assert 'l.strip() not in LIBRARY_IDS and l.strip() not in EBOOK_LIBRARY_IDS]  # F1970' in s
-    assert s.count('GRAPHIC_AUDIO_LIBRARY_IDS') <= 6  # read in the setting, in its own step, in the look at the covers set by hand (F2620) and in the scan of chosen books (F3010)
+    assert s.count('GRAPHIC_AUDIO_LIBRARY_IDS') <= 7  # read in the setting, in the look at what a scan took back (F3564: only our own proven values, written back), in its own step, in the look at the covers set by hand (F2620) and in the scan of chosen books (F3010)
     # ... and through author_libs2120, which names them all: whoever calls it is listed here with what it may do there
     import ast, glob; who = []; root = os.path.dirname(A.__file__)
     for p in sorted([*glob.glob(os.path.join(root, '*.py')), *glob.glob(os.path.join(root, 'webui', '*.py'))]):

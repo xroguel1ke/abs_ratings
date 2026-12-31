@@ -215,7 +215,13 @@ def main():
             if r_.status_code == 404: print('     ℹ️ the series is no longer in ABS - nothing to undo'); mark_done(e); continue
             if r_.status_code != 200: print('     ⏭️ the series could not be read - skipped, undo again later'); skipped += 1; continue
             if (r_.json() or {}).get('name') != e['new'] and not a.force: print('     ⏭️ renamed again since - skipped'); skipped += 1; continue
-            if sess.patch(u_, json={'name': e['old']}, timeout=30).status_code == 200: ok += 1; mark_done(e); keep_name818(e)
+            if sess.patch(u_, json={'name': e['old']}, timeout=30).status_code == 200:
+                ok += 1; mark_done(e); keep_name818(e)
+                if e.get('lib'):  # F3563: ABS renames the series only, not in the metadata.json of its books
+                    import scan_memory
+                    for i_ in scan_memory.of_series3563(sess, url, e['lib'], str(e['item']).split(':', 1)[-1]):
+                        try: scan_memory.write_anew3563(sess, url, i_)
+                        except Exception as x: print(f'     (metadata.json of {i_} not written again: {type(x).__name__})')
             else: print('     ❌ not renamed'); fail += 1
             continue
         if str(e['field']).startswith('author_'):  # F773: one field of an ABS author object (item 'author:<id>')

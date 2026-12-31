@@ -8287,6 +8287,7 @@ def xl688_effective(mark, r, sibs, marks):
 RE_LEGAL790 = re.compile(r'(?:[\s,]+(?:inc|llc|ltd|limited|gmbh|corp|corporation|pty|l\.?l\.?c|lp)\.?)+\s*$', re.I)
 
 
+@_text_cache950
 def spell_key790(v):
     import unicodedata
     v = RE_LEGAL790.sub('', re.sub(r'[®™©]', '', str(v or '')).strip())
@@ -8511,6 +8512,12 @@ def open_end3515(new, old='', german=False):
     n, o = (re.sub(r'\s+', ' ', str(x or '')).strip() for x in (new, old))
     if german or not RE_OPEN3515.search(n): return False
     return not o or n.lower() != o.lower() and o.lower().startswith(n.lower()) and bool(re.match(r'\s*[^\W_]', o[len(n):]))
+
+
+GENERIC574 = re.compile(r"(?i)^(?:mission|final|finale|prequel|sequel|origins?|beginnings?|prologue|epilogue|novel|novella|book|volume|part|"
+                         r"extras?|bonus|special|companion|compendium|omnibus|collection|anthology|stories|tales|the end)$")
+GENERIC_REST663 = re.compile(r"(?i)^\W*(?:the|die|der|das)\s+(?:(?:complete|collected|selected|gesammelten|s(?:ä|ae)mtlichen|ausgew(?:ä|ae)hlten)\s+)?(?:novels|romane|stories|geschichten|erz(?:ä|ae)hlungen|tales|works|werke|"
+                                r"poems|gedichte|essays|plays|dramen|novellas|novellen|krimis|thrillers|abenteuer|adventures|mysteries|fälle|cases|chronicles|chroniken)\W*$")
 
 
 def said3523(new, old, said):

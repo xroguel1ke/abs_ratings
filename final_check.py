@@ -738,10 +738,17 @@ def title_others(b):
     s = b.sub.strip(); return 'title+subtitle', (f'{b.t.rstrip(" ,:")} {s[0].lower()}{s[1:]}', ''), 'the end of the title stood in the subtitle'
 
 
-def own_front3557(h, names):
-    """F3557 ('The Royal Ranger: The Red Fox Clan' in "Ranger's Apprentice: The Royal Ranger", owner's run of 2026-12-31): are the words in front of the title a part of the name of the book's own row? The audiobook step takes exactly those away (F582: a part of two words or more);
-    the long title of the other edition or of Audible is no witness against it."""
-    return bool(bare(h)) and any(bare(h) == bare(p) for n in names if len(ps := re.split(r'\s*:\s+|\s+[-–—]\s+', str(n or ''))) > 1 for p in ps if len(p.split()) >= 2)
+def own_front3557(h, rows, rest='', alone=False):
+    """F3557 ('The Royal Ranger: The Red Fox Clan' in "Ranger's Apprentice: The Royal Ranger", owner's run of 2026-12-31): are the words in front of the title only a part of the name of the book's own row? The audiobook step takes exactly those away (F582: a part of two words or more);
+    the long title of the other edition or of Audible is no witness against it. alone: a source has the title without them; then also the row's name without its 'Trilogy' ("The Farseer: Assassin's Apprentice" in 'The Farseer Trilogy').
+    F3559: not when the rest is no title of its own ('Mountain Man: Origins', 'The High Republic: Tales', 'Die Zwerge: Die Trilogie'), and not for a side work ('Mistborn: Secret History', #3.5): it is no volume of the row, the world's name belongs to it. rows: [(name, number)]"""
+    Q = __import__('abs_series'); g = str(rest or '').strip(' .!?')
+    if not bare(h) or g and (Q.GENERIC574.fullmatch(g) or Q.GENERIC_REST663.match(g) or not Q._real_title810(g)): return False
+    for n, q in rows:
+        if re.search(r'\d\.\d', str(q or '')): continue
+        ps = re.split(r'\s*:\s+|\s+[-–—]\s+', str(n or ''))
+        if len(ps) > 1 and any(bare(h) == bare(p) for p in ps if len(p.split()) >= 2) or alone and bare(h) == tuple(y for y in bare(n) if y not in KIND): return True
+    return False
 
 
 def front_cut(b):
@@ -751,8 +758,7 @@ def front_cut(b):
     for t in dict.fromkeys(t for _, t in has):
         h, _, r = t.partition(': ')
         if words(r) != words(b.t) or len({y for y, u in has if words(u) == words(t)}) < 2 or RE_VOL.search(h) or b.fronts(h) or b.brand(h) or RE_SHOP3542.fullmatch(h.strip()): continue  # F3542 ('AmazonClassics: Dracula'): a publisher or a shop
-        if own_front3557(h, [n for n, _ in [*b.ser, *(y for x in b.out for y in x['ser'])]]): continue
-        if any(same(x["t"], b.t) for x in b.out) and any(bare(h) == tuple(y for y in bare(n) if y not in KIND) for n, _ in [*b.ser, *(y for x in b.out for y in x["ser"])]): continue  # F3557 ("The Farseer: Assassin's Apprentice" in "The Farseer Trilogy"; Hardcover has the title alone). "Mistborn: Secret History" has nobody alone
+        if own_front3557(h, [*b.ser, *(y for x in b.out for y in x['ser'])], r, any(same(x['t'], b.t) for x in b.out)): continue
         rows = [bare(z) for n, _ in [*b.ser, *(y for x in b.out for y in x["ser"])] for z in (n, (RE_NOVEL3542.match(str(n)) or ['', ''])[1])]  # F3542: 'A Cormoran Strike Novel' is the row 'Cormoran Strike'  # not the folder: it is called 'Mistborn'
         if any(n and bare(h)[:len(n)] == n for n in rows) or re.search(r'\d|\b[IVX]+$', h): continue
         return 'title', t, 'two sources have these words in front, no label'
@@ -1049,6 +1055,15 @@ def row_form3262(b):
     return None
 
 
+def form3559(title, series, filed, others):
+    """F3559 ('AstroNuts Mission Three: The Perfect Planet'): the title says '<row> <word> <its number>: ...', the file says it, too, and the volume before or behind it stands here so: the form F3262 gives. No step cuts it."""
+    for n, q in series or ():
+        m = re.match(rf'(?i){re.escape(str(n))}\s+([^\W\d_]+)\s+(\w+)\s*:\s+\S', str(title or ''))
+        if not m or m[1].lower() in KIND or not str(q or '').isdigit() or number(m[2]) != number(q) or words(filed) != words(title): continue
+        if any((y := re.match(rf'(?i){re.escape(str(n))}\s+{re.escape(m[1])}\s+(\w+)\s*:\s+\S', str(t))) and number(y[1]) in (str(int(q) - 1), str(int(q) + 1)) for t in others): return True
+    return False
+
+
 def pair_title3343(b):
     """F3343 ('Unfinished Tales', no series: 'the title only named the series' made the e-book 'Unfinished Tales of Númenor and Middle-Earth', the audiobook kept its name; 'Throne Hunters', 'The Heroic Villain 1'): the e-book has no word of Audible about it, its audiobook has. What this check took off the e-book although its audiobook is called so,
     here and at Audible, comes back. The volume's own name (F3019) is asked for both of them and stays."""
@@ -1167,8 +1182,8 @@ def refused2660(A, k, updates, source, meta=None):
     """The fields of a write that would bring back what this check took away. meta: the book's present fields."""
     if str(source).startswith(OWN) or source == SOURCE: return []
     if 'title' in updates and (k, 'title') in NO:  # F3557: this check had put the name of the own row in front (F3536) - taking that off again is right
-        m = meta or {}; h, _, r = str(m.get('title') or '').partition(': '); rows = [x for x in updates.get('series') or m.get('series') or [] if isinstance(x, dict)]
-        if r and words(r) == words(updates['title']) and own_front3557(h, [x.get('name') for x in rows] or re.split(r'\s+#[\d.–-]+(?:,\s+|$)', str(m.get('seriesName') or ''))): updates = {f: v for f, v in updates.items() if f != 'title'}
+        m = meta or {}; h, _, r = str(m.get('title') or '').partition(': '); rows = [(x.get('name'), x.get('sequence')) for x in updates.get('series') or m.get('series') or [] if isinstance(x, dict)]
+        if r and words(r) == words(updates['title']) and own_front3557(h, rows or re.findall(r'(\S.*?)(?:\s+#([\d.–-]+))?(?:,\s+|$)', str(m.get('seriesName') or '')), r): updates = {f: v for f, v in updates.items() if f != 'title'}
     return [f for f, v in updates.items() if f in FIELDS and (A.listing_value(f, v) in (no := NO.get((k, f), ())) or f == 'title' and (p := plain2802(v)) and p in map(plain2802, no))]  # F2802: the number written in another way is the same title
 
 

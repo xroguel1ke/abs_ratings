@@ -45,7 +45,34 @@ def test_what_belongs_to_the_title_stays():
     for r in ([('The Mistborn Saga', '3.5')], [('Mistborn: The Original Trilogy', '3.5')]): assert ask('Secret History', ser=r, out=[src('audible', M, r), src('hardcover', M)])[0].get('title') == M
     f = lambda hc: ask("Assassin's Apprentice", ser=[('The Farseer Trilogy', '1')], out=[src('audible', "The Farseer: Assassin's Apprentice", [('Farseer Trilogy', '1')]), src('hardcover', hc)], fuller=lambda: ["The Farseer: Assassin's Apprentice"])[0].get('title')
     assert f("Assassin's Apprentice") is None and f("The Farseer: Assassin's Apprentice")
-    assert not F.own_front3557('Mountain Man', ['Mountain Man']) and F.own_front3557('Ciaphas Cain', ['Ciaphas Cain: Warhammer 40,000']) and not F.own_front3557('', ['A: B c'])
+    assert not F.own_front3557('Mountain Man', [('Mountain Man', '2')]) and F.own_front3557('Ciaphas Cain', [('Ciaphas Cain: Warhammer 40,000', '')]) and not F.own_front3557('', [('A: B c', '1')])
     up = {'title': 'Secret History'}; k = 'l_1'; F.NO[k, 'title'] = {'secret history'}
     try: assert F.refused2660(A, k, up, 'audible_meta', {'title': M, 'seriesName': 'The Mistborn Saga #3.5'}) == ['title'] and F.refused2660(A, k, up, 'audible_meta') == ['title']
     finally: F.NO.clear()
+
+
+@pytest.mark.parametrize('rest', ['Origins', 'Tales', 'Epilogue', '2nd Prequel', 'Book 3', 'Eine Novelle', 'Die Trilogie', 'Stories', 'The Novels'])
+def test_f3559_what_is_no_title_alone_gets_the_front_back(rest):
+    T = f'Mountain Man: {rest}'; r = [('Whitewater: Mountain Man', '2')]; two = [src('audible', T, r), src('hardcover', T)]
+    assert ask(rest, ser=r, out=two)[0].get('title') == T
+    k = 'l_1'; F.NO[k, 'title'] = {rest.lower()}
+    try: assert F.refused2660(A, k, {'title': rest}, 'audible_meta', {'title': T, 'seriesName': 'Whitewater: Mountain Man #2'}) == ['title']
+    finally: F.NO.clear()
+
+
+@pytest.mark.parametrize('row, no, long', [('The Mistborn Saga', '3.5', True), ('Mistborn Trilogy', '3.5', True), ('Cosmere: Mistborn Saga', '3.5', True), ('The Mistborn Saga', '3', False)])
+def test_f3559_a_side_work_keeps_the_name_of_its_world(row, no, long):
+    """Audible and the other edition have the long title, Hardcover the short one."""
+    M, r = 'Mistborn: Secret History', [(row, no)]
+    assert (ask('Secret History', ser=r, out=[src('audible', M, r), src('hardcover', 'Secret History')], fuller=lambda: [M])[0].get('title') == M) is long
+
+
+def test_f3559_the_file_s_own_form_stays(monkeypatch):
+    """'AstroNuts Mission Three: The Perfect Planet': F1320 cut it, F3262 gave it back in the same run."""
+    T, row = 'AstroNuts Mission Three: The Perfect Planet', [('AstroNuts', '3')]; near = ['AstroNuts Mission Two: The Water Planet']; f = F.form3559
+    assert f(T, row, 'Astronuts Mission Three: The Perfect Planet', near) and not f(T, row, 'The Perfect Planet', near) and not f(T, row, T, ['The Water Planet']) and not f(T, [('AstroNuts', '2')], T, near)
+    assert not f('Foo Book 2: Bar', [('Foo', '2')], 'Foo Book 2: Bar', ['Foo Book 1: Baz'])  # a label is cut as before
+    it = {'id': 'i', 'path': '/b/ebooks/J S/AstroNuts/03 - The Perfect Planet', 'media': {'metadata': {'title': T, 'authorName': 'J S'}}}; E.A = A; opened = []
+    monkeypatch.setattr(A, 'TITLE_OWNERS', {}); monkeypatch.setattr(A, 'LIBRARY_IDS', []); monkeypatch.setattr(E, '_TITLES1320', {E.series_dir1323(it): {'i': T, 'j': near[0]}}); monkeypatch.setattr(E, 'file_opf871', lambda i: opened.append(1) or {'t': T})
+    assert E.tail1320('l', it, T, row) == {} and opened
+    monkeypatch.setattr(E, '_TITLES1320', {E.series_dir1323(it): {'i': T, 'j': 'The Water Planet'}}); opened.clear(); E.tail1320('l', it, T, row); assert not opened

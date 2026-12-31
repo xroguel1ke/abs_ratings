@@ -2,7 +2,7 @@
 already prove. run() looks at the listing of all books in every run of the e-book task (quick mode: only the new books), asks nobody outside and writes only
 what stored evidence shows: Audible's record of this very recording (source_state.json), the folder, the other volumes. What it settled stands in
 main_fields924.json, and guard() keeps every source from turning it back - so audiobook, e-book and Audible never write against each other."""
-import collections, html, logging, os, re, time
+import collections, functools, html, logging, os, re, time
 
 FILE = 'main_fields924.json'
 RE_ASIN = re.compile(r'B0[A-Z0-9]{8}')
@@ -1285,7 +1285,12 @@ _KIN1164 = ({'Simon & Schuster', 'Baen'}, {'Simon & Schuster', 'Games Workshop'}
 
 def family1164(p):
     """F1164: the group a publishing house belongs to ('Orbit' -> 'Hachette', 'Tor' -> 'Macmillan'), '' when unknown or the name fits two."""
-    h = [k for k, r in _RE_FAM1164.items() if r.search(str(p or ''))]
+    return _family3580(str(p or ''))
+
+
+@functools.lru_cache(maxsize=65536)
+def _family3580(p):
+    h = [k for k, r in _RE_FAM1164.items() if r.search(p)]
     return h[0] if len(h) == 1 else ''
 
 
