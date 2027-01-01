@@ -19,6 +19,7 @@ import chapter_marks as CM
 import embed_new as EN
 import settle as RL
 import text_chapters as TC
+import track_lists as TL
 from abs_series import load_full_items, expand_locks
 
 AUD_CACHE_FILE = os.path.join(A.SCRIPT_DIR, 'cache', 'audible_chapters.json')
@@ -528,6 +529,7 @@ def main():
                 from_text(job, sil)
                 if (texts.get(key) or (None,))[0]: return job, sil, None, 'the chapters from the text of the e-book'
                 if key not in replaced and TC.kept3624(A.SCRIPT_DIR, key, d, chs0): return job, sil, None, 'its chapters are those from the text of the e-book, proven on this file: kept'  # F3625: the new list was refused, the one taken before stays
+            if TL.WHY in str(TC.kept3624(A.SCRIPT_DIR, key, d, chs0)): return job, sil, None, 'its chapters are those of the e-book, no tracks: kept'  # F3629: also when everything is checked again (kept3624 asks itself whether it is the same audio)
             if CA.played3618(d): return job, sil, None, CA.PLAYED3618  # F3618
             if (r_ := CM.decide(d, chs0, dur, aud, sil, title, ((d.get('media') or {}).get('metadata') or {}).get('language')))[0] and (not theirs3391(key) or TC.outdone3628(chs0, r_[0], dur, sil)):  # F3391: before Audible's list; F3628
                 ruled.add(key); return job, sil, A.chapter_names1251(key, r_[0]), r_[1]

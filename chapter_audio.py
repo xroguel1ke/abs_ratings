@@ -737,20 +737,23 @@ def drift_align(chs, dur, sil, need=0.8, max_chance=1e-12, max_rate=0.003):
 
 
 
-def on_pause_share(abs_chs, sil, tol=1.0):
-    """Share of the file's own inner chapter marks that sit at a pause (>= 1 s): real chapter marks do, split points of a
-    download (every 30 min, per file) mostly do not."""
-    inner = [float(c.get('start') or 0) for c in (abs_chs or [])[1:]]
-    if not inner or not sil: return 0.0
-    marks = _marks(sil, 1.0)
-    spans = sorted((s, e) for s, e in sil if e - s >= 1.0)
-    starts_ = [s for s, _ in spans]
+def pause_test(sil, tol=1.0):
+    """-> ok(t): sits this time at a pause (>= 1 s)? The pauses are sorted once, for many questions about one file."""
+    marks = _marks(sil, 1.0); spans = sorted((s, e) for s, e in sil if e - s >= 1.0); starts_ = [s for s, _ in spans]
     def ok(t):
         i = bisect.bisect_left(marks, t)
         if any(0 <= j < len(marks) and abs(marks[j] - t) <= tol for j in (i - 1, i)): return True
         k = bisect.bisect_right(starts_, t) - 1
         return k >= 0 and spans[k][0] - tol <= t <= spans[k][1] + tol  # a mark anywhere inside the pause
-    return sum(1 for t in inner if ok(t)) / len(inner)
+    return ok
+
+
+def on_pause_share(abs_chs, sil, tol=1.0):
+    """Share of the file's own inner chapter marks that sit at a pause (>= 1 s): real chapter marks do, split points of a
+    download (every 30 min, per file) mostly do not."""
+    inner = [float(c.get('start') or 0) for c in (abs_chs or [])[1:]]
+    if not inner or not sil: return 0.0
+    ok = pause_test(sil, tol); return sum(1 for t in inner if ok(t)) / len(inner)
 
 
 def build(chs, starts, dur):

@@ -8,6 +8,7 @@ chapter_verdicts3614.json {library_item: {'v', 'why', 'at': day, 'n': chapters, 
  open        the file was never measured: it lies on the hard disks, the nightly chapter check reads it
 No audio is read here: the pauses are those chapter_audio keeps (known3614). Nothing is written to Audiobookshelf."""
 import bisect, json, logging, os, re, time
+import track_lists as TL
 
 FIXED3620 = {}  # {key: why}: the books the last sweep found a better list for; the chapter check writes them in the same run
 RE_BEHIND3619 = re.compile(r"(?i)podcast|glossary|\bnotes?\b|interview|discussion|conversation|appendi|\bindex\b|bibliograph|references|sources|reading group|book ?club|q ?& ?a|afterword|foreword|nachwort|anhang|glossar|anmerkung|dank|thanks|about the|über d|copyright|credits|sample|leseprobe|also (?:by|available)")
@@ -16,6 +17,7 @@ FILE, WISHES = 'chapter_verdicts3614.json', 'chapter_wishes3614.json'
 ENOUGH, WEAK, CHANCE = 0.8, 0.6, 1e-3
 NOT_MEASURABLE = 'not measurable: '  # the chain tries the text first, another file would not be easier to judge
 CA_PLAYED = 'not measurable (audio drama)'  # chapter_audio.PLAYED3618
+PAST = 'the list runs past the end of the file'
 NEXT = ': the next chapter check writes it'
 EARLY, LATE = -6.0, 30.0  # F3616: how far from the end of a pause all marks may lie
 LAID = ('audible_chapters_audio', 'chapter_check', 'text_chapters', 'chapters_finer3136')  # journal sources of lists that were laid on the pauses
@@ -104,7 +106,7 @@ def judge(chs, dur, sil, aligned=False, laid=False, single=False, text=False, sa
     if len(chs) == 1 and (dur <= 1800 or single): return 'proven', 'one chapter, ' + ('no longer than 30 minutes' if dur <= 1800 else 'Audible has no more'), None, False
     if len(chs) == 1: return 'unprovable', 'a single chapter', None, True
     gap = dur - max(float(c.get('end') or 0) for c in chs)
-    if gap < -300 or float(chs[-1].get('start') or 0) >= dur: return 'unprovable', 'the list runs past the end of the file', None, True
+    if gap < -300 or float(chs[-1].get('start') or 0) >= dur: return 'unprovable', PAST, None, True
     if gap > max(300, 0.03 * dur): return 'unprovable', f'the list ends {gap / 60:.0f} min before the file', None, True
     if isinstance(text, str): return 'proven', text, None, False  # F3625: heard, and as long as Audible's chapters; no pause is needed
     if text and sil is not None and len(sil) < max(4, dur / 1800): return 'computed', 'found with the text of the e-book', None, False
@@ -139,31 +141,47 @@ def verdict(A, key, item, aud=None, chs=None, before=None):
         mark = f"{EN.file_print(item)}|{len(chs)}|{sum(float(c.get('start') or 0) for c in chs):.0f}"
         if (before or {}).get('fix') == mark: fix = mark
         elif (nl := better_list(A, key, chs, dur, aud, sil)) and (not hands_off(A, key, item, chs, j) or not EN.chapters_locked(item) and __import__('text_chapters').outdone3628(chs, nl, dur, sil)): fix, v, why, w = mark, 'unprovable', f"{share:.0%} of the chapter starts at a pause; Audible's list laid on the pauses fits{NEXT}", False
+    tr, ask = TL.verdict(A.SCRIPT_DIR, key, item, chs, aud) if not (text or drama or fix) else ('', False)  # F3629
+    if text and len(chs) > 1 and TL.on() and TL.WHY in str(got): ask = TL.text_of(A.SCRIPT_DIR, key, item)[1]  # F3633: its list has a hole, the chain looks for the rest
+    if tr and not why.startswith(PAST): v, why, w = 'unprovable', tr, False
     if v == 'open' and ((before or {}).get('miss') or 0) > 2: v, why, w = 'unprovable', NOT_MEASURABLE + 'the file could not be read three times', not drama
-    if sil and v in GOOD and not drama and (gone := end_gone3619(a, chs, dur, sil)): v, why, w = 'unprovable', f"the end is missing: {gone} of Audible's chapters lie behind the end of the file", True
+    if sil and (v in GOOD or tr) and not drama and (gone := end_gone3619(a, chs, dur, sil)): v, why, w = 'unprovable', f"the end is missing: {gone} of Audible's chapters lie behind the end of the file", True
+    if tr and w: ask = False  # a file that is cut off is replaced, CD tracks or not: no text for this one
     if w and CA.few_there3626(aud): w, why = False, f"{why}; Audible has only {len(a)} chapters"
     if w and hands_off(A, key, item, chs, j): w, why = False, why + '; the list is yours'
-    return {'v': v, 'why': why, 'f': EN.file_print(item), 'at': time.strftime('%Y-%m-%d'), 'n': len(chs), **({'share': share} if share is not None else {}), **({'al': True} if al else {}), **({'num': True} if __import__('chapter_titles').poor(chs) else {}), **({'w': True} if w else {}), **({'few': few} if few else {}), **({'fix': fix} if fix else {}), **({'miss': before['miss']} if v == 'open' and (before or {}).get('miss') else {}), 'u': item.get('updatedAt')}
+    return {'v': v, 'why': why, **({'j': str(j['ts'])} if j.get('ts') else {}), 'f': EN.file_print(item), 'at': time.strftime('%Y-%m-%d'), 'n': len(chs), **({'share': share} if share is not None else {}), **({'al': True} if al else {}), **({'num': True} if __import__('chapter_titles').poor(chs) else {}), **({'w': True} if w else {}), **({'tl': 1} if TL.on() else {}), **({'ask': True} if ask and not EN.chapters_locked(item) else {}), **({'few': few} if few else {}), **({'fix': fix} if fix else {}), **({'miss': before['miss']} if v == 'open' and (before or {}).get('miss') else {}), 'u': item.get('updatedAt')}
+
+
+def marks3635(chs): return f"{len(chs or [])}|{sum(float(c.get('start') or 0) for c in chs or []):.0f}"
+
+
+def moved3637(A, k, e, n=None):
+    """F3637 (run 191841: 138 books got chapters, 4 were judged): Audiobookshelf leaves updatedAt as it is when only chapters are written. Our journal says whether the book got others after its verdict ('j': the time of the line the verdict knew), the listing how many there are."""
+    if isinstance(n, int) and isinstance(e.get('n'), int) and n != e['n']: return True
+    t = str((A.journal_last(k, 'chapters') or {}).get('ts') or ''); return t != e['j'] if 'j' in e else bool(t) and t[:10] >= str(e.get('at') or '')
 
 
 def order(A, key, item, e, before=None):
-    """Owner 2027-01-01: when the chapters of a new book (or of a new file) cannot be proven, the chain gets the order in the same run. The book stays and keeps its chapters. One order per file, taken back when they are proven.
+    """Owner 2027-01-01: when the chapters of a new book (or of a new file) cannot be proven, the chain gets the order in the same run. The book stays and keeps its chapters. One order per file, taken back when they are proven; when the book has other chapters than the order speaks of, it is decided anew (F3635).
     The stock gets none from here: its entries never carry 'new' (the chain has that list)."""
     import embed_new as EN
     had, old = (before or {}).get('ord'), (before or {}).get('f'); emb = EN.load(EN.embedded_file(A.SCRIPT_DIR)) if had or old else {}
     same = lambda p: bool(p) and (EN.same_audio(p, item) or EN.embed_only_change(key, p, EN.file_print(item), emb))
     if (before or {}).get('new') or old and not same(old): e['new'] = True
     if had and same(had): e['ord'] = had
-    cur = (A.rw_json(A.REDOWNLOAD_FILE, track=False) or {}).get(key) or {} if e.get('new') or had else {}
+    cur = (A.rw_json(A.REDOWNLOAD_FILE, track=False) or {}).get(key) or {} if e.get('new') or had else {}; lies = marks3635((item.get('media') or {}).get('chapters'))
+    stale = cur.get('by') == BY and cur.get('kind') == 'chapters' and (cur['list'] != lies if cur.get('list') else cur.get('chapters') not in (None, e.get('n')))
+    if stale: e['new'] = True; e.pop('ord', None)  # F3635 ('Opal': 'no chapters', and the same run gave it three)
     if e['v'] in GOOD or 'the list is yours' in str(e.get('why')) or CA_PLAYED in str(e.get('why')):
         e.pop('new', None); e.pop('ord', None)
         if cur.get('by') == BY: A.redownload_clear(key, {'chapters'}, verdict=True); logging.info(f"        📏 The chapters are right now ({e['why']}): the order to the chain is taken back")
         return e
+    if stale and (not e.get('w') or e['v'] == 'open' or NEXT in str(e.get('why'))): A.redownload_clear(key, {'chapters'}, verdict=True); cur_why = cur.get('reason'); cur = {}; logging.info(f"        📏 The book has other chapters now ({e['why']}): the order to the chain ('{cur_why}') is taken back")
     if e['v'] == 'open' or NEXT in str(e.get('why')): return e  # decided when the file is measured / the better list is written
     if e.pop('new', None) and e.get('w') and not e.get('ord'):
         e['ord'] = e.get('f') or EN.file_print(item)
         if cur and cur.get('by') != BY: logging.info(f"        📏 The chapters cannot be proven ({e['why']}): the chain has an order for this book already ({cur.get('kind')})")
-        else: A.redownload_flag(key, item, 'chapters', e['why'] if e['why'].startswith(NOT_MEASURABLE) else f"the chapters cannot be proven on this file: {e['why']}", by=BY, share=e.get('share'), chapters=e.get('n')); logging.info(f"        🔁 {'Would be handed' if A.DRY_RUN else 'Handed'} to the audiobook chain: the chapters cannot be proven on this file ({e['why']})")
+        else: A.redownload_flag(key, item, 'chapters', e['why'] if e['why'].startswith(NOT_MEASURABLE) else f"the chapters cannot be proven on this file: {e['why']}", by=BY, share=e.get('share'), chapters=e.get('n'), list=lies); logging.info(f"        🔁 {'Would be handed' if A.DRY_RUN else 'Handed'} to the audiobook chain: the chapters cannot be proven on this file ({e['why']})")
     return e
 
 
@@ -174,6 +192,7 @@ def store(A, new, here=None):
         d = load(A); old = repr(d); d.update(new)
         if here is not None: d = {k: e for k, e in d.items() if k in here}
         if repr(d) != old: A.rw_json(path(A), d)
+        if TL.on() and (w := TL.wishes(A.SCRIPT_DIR, d)) != (A.rw_json(p := os.path.join(A.SCRIPT_DIR, 'cache', TL.WISHES), track=False) or {}): A.rw_json(p, w)  # F3629
 
 
 def measure(A, item):
@@ -209,7 +228,7 @@ def sweep(A, load_full):
     for lib in A.LIBRARY_IDS:
         for it in A.abs_session.get(f"{A.ABS_URL}/api/libraries/{lib}/items").json()['results']:
             k = f"{lib}_{it['id']}"; here.add(k); e = have.get(k)
-            if not it.get('isMissing') and (not e or e.get('v') == 'open' or NEXT in str(e.get('why')) or e.get('ord') or e.get('new') or e.get('u') != it.get('updatedAt')): todo.append((lib, it))
+            if not it.get('isMissing') and (not e or e.get('v') == 'open' or NEXT in str(e.get('why')) or e.get('ord') or e.get('new') or TL.on() and (e.get('ask') or e.get('num') and (e.get('n') or 0) >= TL.LEAST and not e.get('tl')) or e.get('u') != it.get('updatedAt') or moved3637(A, k, e, (it.get('media') or {}).get('numChapters'))): todo.append((lib, it))
     auds = A.rw_json(os.path.join(A.SCRIPT_DIR, 'cache', 'audible_chapters.json'), track=False) or {}; new = {}
     for lib in A.LIBRARY_IDS:
         for it, d, err in load_full(A.abs_session, A.ABS_URL, [i for l, i in todo if l == lib]):

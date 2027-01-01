@@ -98,7 +98,7 @@ def test_the_check_writes_it_once_and_keeps_it(run, monkeypatch):
 
 def test_every_refused_file_is_seen_again(run):
     run.put(v=js(NEW[:-3])); c0 = L(HAD); run(book(chs=c0, marks=c0), sil=NOISE, aud=AUD()); assert run.state()['a.json']['v'] == 'refused'
-    st = run.state(); f = st['a.json']['f']; assert f.endswith(f'|{TC.RULES}') and TC.RULES == 2 and TC.due({'a.json': dict(st['a.json'], f=f[:-1] + '1')}, 'a.json', f, None)
+    st = run.state(); f = st['a.json']['f']; assert f.endswith(f'|{TC.RULES}t') and TC.RULES == 3 and TC.due({'a.json': dict(st['a.json'], f=f[:-1] + '1')}, 'a.json', f, None)
 def test_the_first_piece_holds_title_and_chapter_one():
     """'The Mammoth Hunters': pieces of a download beside the marks, the text's first mark was called like the book."""
     rows = [(0, 'Saltmarsh (v5.0)'), (27, '1'), *[(s, str(i)) for i, (s, _) in enumerate(NEW[2:], 2)]]; one = [(0, '1'), *rows[2:]]; got, why = judge(js(rows), [(s, f'Glass Harbour {i + 1:02}-16') for i, (s, _) in enumerate(one)], aud=AUD(one)); assert got, why

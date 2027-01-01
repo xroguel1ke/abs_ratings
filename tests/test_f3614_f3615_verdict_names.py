@@ -281,3 +281,55 @@ def test_an_entry_gives_its_name_only_to_a_mark_of_its_own_length():
     for last, a, l, want in (('NUMBERS AND TERMS', 'Numbers and Terms', 1900.0, 'Numbers and Terms'), ('Chapter 14', AFTER, 3438.0, AFTER), ('NUMBERS AND TERMS', AFTER, 1222.0, AFTER), ('NUMBERS AND T...', 'Chapter 14: Numbers and Terms', 1900.0, 'Chapter 14: Numbers and Terms')):
         assert T.from_audible(book([*old, last]), aud(a, l))[-1]['title'] == want, (last, a)
     assert not T.says('Ash', 'The Crash') and not T.says('', 'x') and T.says('The Long Ro...', 'Chapter 4: The Long Road') and T.says('BLOODLANDS', 'Blood Lands')
+
+
+SET3635, LAST3635 = A.abs_set_chapters, A.journal_last
+REASON = 'the chapters cannot be proven on this file: '
+
+
+def test_chapters_of_the_same_run_are_judged(new, tmp_path, monkeypatch):
+    """F3635 'Opal' (run 163206): the journal had been read, then the book step wrote three chapters, and the verdict ordered another file for 'no chapters'."""
+    monkeypatch.setattr(A, 'CHANGES_FILE', str(tmp_path / 'changes.jsonl')); (tmp_path / 'changes.jsonl').write_text(''); monkeypatch.setattr(A, '_JOURNAL_LAST', {}); monkeypatch.setattr(A, 'journal_last', LAST3635)
+    monkeypatch.setattr(A, 'abs_session', type('S', (), {'post': lambda s, u, **k: type('R', (), {'status_code': 200, 'text': ''})()})())
+    assert LAST3635('l_i', 'chapters') is None and A._JOURNAL_LAST; got = at(IRR); assert SET3635('i', 'l_i', 'Opal', got, [], 'audible_chapters')
+    assert A.same_chapters(LAST3635('l_i', 'chapters')['new'], got) and A.chapter_source1251('l_i') == 'audible_chapters'
+    e, o, _ = new([]); assert e['n'] == len(got) and e['v'] in V.GOOD and not o
+    names_ = [dict(c, title=f'The {c["title"]}') for c in got]; assert SET3635('i', 'l_i', 'Opal', names_, got, 'chapter_names3615') and A.chapter_source1251('l_i') == 'audible_chapters'   # only names: whose list it is stays known
+    monkeypatch.setattr(A, 'DRY_RUN', True); monkeypatch.setattr(A, 'PLANNED_FILE', str(tmp_path / 'planned.jsonl')); SET3635('i', 'l_i', 'Opal', got, names_, 'audible_chapters'); assert LAST3635('l_i', 'chapters')['new'][0]['title'] == 'The Chapter 1'
+
+
+def test_an_order_whose_reason_is_gone_is_taken_back(new):
+    """F3635: other chapters than the order speaks of - decided anew, whatever the verdict is."""
+    off = lambda d: at([0.0, *(t + 90 + d + 41 * (i % 5) for i, t in enumerate(IRR[1:]))]); e, o, _ = new([]); assert o['reason'] == REASON + 'no chapters' and e['ord']
+    e, o, _ = new([], step='sweep'); assert o and e['ord']                                                        # nothing has changed: one order per file
+    bad = off(0); e, o, _ = new(bad, step='sweep'); assert e['v'] == 'unprovable' and e['ord'] and o['chapters'] == len(bad) and 'no chapters' not in o['reason'] and o['reason'].startswith(REASON)
+    first = o['updated'], o['list']; e, o, _ = new(bad, step='sweep'); assert (o['updated'], o['list']) == first
+    e, o, _ = new(off(25), step='sweep'); assert o['list'] != first[1]                                            # as many, but elsewhere
+    e, o, _ = new(at(IRR), step='sweep'); assert e['v'] in V.GOOD and not o and 'ord' not in e
+
+
+@pytest.mark.parametrize('v, why, stays', [('unsure', 'may be chance', False), ('open', 'the file was never measured', True), ('unprovable', 'x' + V.NEXT, True)])
+def test_no_order_without_a_reason(new, monkeypatch, v, why, stays):
+    e, o, _ = new([]); d = item(dur=12000.0); d['media'].update(chapters=at(IRR[:4])); b = dict(V.load(A)['l_i']); assert o
+    e = V.order(A, 'l_i', d, {'v': v, 'why': why, 'n': 4, 'f': b['f']}, b); assert 'l_i' not in A.rw_json(A.REDOWNLOAD_FILE) and 'ord' not in e and bool(e.get('new')) is stays   # decided when it is measured / written
+
+
+def test_an_order_of_another_program_stays(new):
+    e, o, _ = new([]); q = A.rw_json(A.REDOWNLOAD_FILE); q['l_i'].update(by='chain', kind='incomplete'); A.rw_json(A.REDOWNLOAD_FILE, q)
+    e, o, _ = new(at(IRR), step='sweep'); assert o['by'] == 'chain'
+
+
+@pytest.mark.parametrize('source', ['text_chapters', 'chapter_check', 'audible_chapters_audio'])
+def test_the_sweep_judges_what_the_check_has_written(new, tmp_path, monkeypatch, source):
+    """F3637 (run 191841): the check wrote lists from the text, updatedAt stayed the same, and the book was 'unprovable' as before; then the order goes, too. Also a write of an earlier run."""
+    monkeypatch.setattr(A, 'CHANGES_FILE', str(tmp_path / 'changes.jsonl')); (tmp_path / 'changes.jsonl').write_text(''); monkeypatch.setattr(A, '_JOURNAL_LAST', {}); monkeypatch.setattr(A, 'LIBRARY_IDS', ['l'])
+    bad = at([0.0, *(t + 90 + 41 * (i % 5) for i, t in enumerate(IRR[1:]))]); new(bad); monkeypatch.setattr(A, 'journal_last', LAST3635); book = item(dur=12000.0); book['updatedAt'] = 7; book['media'].update(chapters=bad, size=1000, metadata={'title': 'T', 'asin': None, 'language': 'English'}, tags=[])
+    R = lambda **j: type('R', (), {'status_code': 200, 'text': '', 'json': lambda s: j})(); monkeypatch.setattr(A, 'abs_session', type('S', (), {'get': lambda s, u, **k: R(results=[{"id": "i", "updatedAt": 7, **({"media": {"numChapters": num[0]}} if num else {})}]), 'post': lambda s, u, **k: R()})())
+    num = []; seen = []; full = lambda s, u, its: [(seen.append(x['id']), (x, book, None))[1] for x in its]; go = lambda: (seen.clear(), V.sweep(A, full), V.load(A)['l_i'])[2]
+    e = go(); assert e['v'] == 'unprovable' and 'l_i' in A.rw_json(A.REDOWNLOAD_FILE); V.store(A, {'l_i': {k: x for k, x in e.items() if k != 'ord'}}); go(); assert seen == []   # nothing has changed: not asked again
+    V.store(A, {'l_i': e}); assert LAST3635('l_i', 'chapters') is None; good = at(IRR); assert SET3635('i', 'l_i', 'T', good, bad, source); book['media']['chapters'] = good
+    e = go(); assert seen == ['i'] and e['v'] in V.GOOD and e['n'] == len(good) and 'l_i' not in A.rw_json(A.REDOWNLOAD_FILE); go(); assert seen == []
+    A._JOURNAL_LAST.clear(); go(); assert seen == []                                                                         # the next run reads the same time in the journal
+    old = {k: x for k, x in e.items() if k != 'j'}; V.store(A, {'l_i': {**old, 'v': 'unprovable'}}); assert go()['v'] in V.GOOD and seen == ['i']      # entries from before: written on the day of the verdict or later
+    V.store(A, {'l_i': {**old, 'at': '2099-01-01'}}); go(); assert seen == []
+    num[:] = [3]; go(); assert seen == ["i"]; num[:] = [len(good)]; go(); assert seen == []                                     # other chapters that no program of ours wrote

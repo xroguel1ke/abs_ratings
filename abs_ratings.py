@@ -4095,6 +4095,7 @@ def journal_change(iid, key, title, field, old, new, source, extra=None):
         FINAL.past(sys.modules[__name__], entry)  # F2660
         append_jsonl(path, entry, IO_LOCK)  # F542 (round 77) fresh line after a torn one; F543 (round 78): one helper for every appender
     except OSError as e: logging.error(f"Journal write failed: {e}")
+    return entry
 
 def listing_value(field, v):
     """A metadata value in the form of the ABS library listing (one request per run compares against it)."""
@@ -5904,8 +5905,12 @@ def abs_set_chapters(iid, key, title, new, old, source):
             r = type('R', (), {'status_code': 200, 'text': ''})()
         if r.status_code != 200:
             logging.error(f"        ❌ Chapter update failed for '{title}' (HTTP {r.status_code}): {r.text[:150]}"); return False
-    journal_change(iid, key, title, 'chapters', [{k: c.get(k) for k in ('start', 'end', 'title')} for c in old or []],
-                   [{k: c.get(k) for k in ('start', 'end', 'title')} for c in new], source, **({'extra': {'of': chapter_source1251(key) if same_chapters((journal_last(key, 'chapters') or {}).get('new'), old, tol=1.0) else ''}} if source in (CH_NAMES1251, 'chapter_names3615', 'chapter_names3626') else {}))
+    was_, is_ = ([{k: c.get(k) for k in ('start', 'end', 'title')} for c in L or []] for L in (old, new))
+    of_ = {'of': chapter_source1251(key) if same_chapters((journal_last(key, 'chapters') or {}).get('new'), old, tol=1.0) else ''} if source in (CH_NAMES1251, 'chapter_names3615', 'chapter_names3626') else None
+    line_ = journal_change(iid, key, title, 'chapters', was_, is_, source, **({'extra': of_} if of_ else {}))
+    if key and line_ and not DRY_RUN:  # F3635 ('Opal'): journal_last reads the journal once per run - a later step of this run (the verdict) has to see these chapters
+        with IO_LOCK:
+            if _JOURNAL_LAST: _JOURNAL_LAST[(key, 'chapters')] = line_
     CH_WRITTEN1251.add(key)
     return True
 
