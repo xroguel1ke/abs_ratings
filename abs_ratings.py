@@ -4904,6 +4904,8 @@ def embed_new_books():
         if why_ is not None:
             if why_[0] != 'already embedded': logging.info(f"   🏷️ '{title}': metadata not embedded - {why_[0]}{'' if why_[1] else ' (tried again later)'}")
             continue
+        if not again_ and (place_ := EN.place_why_not3612(key, item, SCRIPT_DIR)):  # F3612: no hard disk wakes up for it by day; the web UI starts a run when its time has come, also after the 24 hours
+            EN.note_wait1851(SCRIPT_DIR, key); logging.info(f"   🏷️ '{title}': metadata not embedded yet - {place_[0]} (tried again later, also after the 24 hours)"); continue
         try: tasks_ = EN.get_tasks(abs_session, ABS_URL)
         except Exception: tasks_ = None
         if tasks_ is None or EN.busy_tasks(tasks_):
@@ -4932,6 +4934,8 @@ def embed_new_books():
                 logging.info(f"   🏷️ '{title}': not embedded again - {now_why_} (tried again later)"); continue
             n_again_ += 1
             logging.info(f"   🏷️ '{title}': {', '.join(again_[0])} changed after embedding - written into the file once more ({again_[2] + 1} of {EN.MAX_AGAIN})")
+        elif (place_ := EN.place_why_not3612(key, full_ or item, SCRIPT_DIR)):  # F3612: once more right before the write
+            EN.note_wait1851(SCRIPT_DIR, key); logging.info(f"   🏷️ '{title}': metadata not embedded yet - {place_[0]} (tried again later, also after the 24 hours)"); continue
         elif (EN.age_sec(item) or 0) > EN.MAX_AGE_SEC and (late_ := EN.late_why_not1851(SCRIPT_DIR)):  # F1851: once more right before the write: the wait for a scan can take 15 minutes
             logging.info(f"   🏷️ '{title}': metadata not embedded yet - {late_[0]} (tried again later)"); continue
         elif EN.heard1795(full_ or item, ids_ := EN.listening1795(lambda p_: abs_session.get(f"{ABS_URL}{p_}", timeout=30).json())):  # F1851: the first embed waits, too; no try is counted
@@ -5319,6 +5323,8 @@ def audio_chapters(iid, key, title, item_data, abs_chs, abs_dur, aud_ch, source=
     import chapter_audio as CA
     if not (CHAPTER_AUDIO and MATCH_CHAPTERS): return False, 'pause analysis off'
     if not CA.available(): return False, 'ffmpeg missing'
+    if CA.played3618(item_data): return False, CA.PLAYED3618
+    if __import__('text_chapters').kept3624(SCRIPT_DIR, key, item_data, abs_chs): return False, 'the chapters are those from the text of the e-book: kept'  # F3624
     try:
         sil = CA.book_silences(item_data, SILENCE_CACHE_DIR)
         if sil is None: return False, 'the audio file cannot be read here'
@@ -5335,6 +5341,7 @@ def audio_chapters(iid, key, title, item_data, abs_chs, abs_dur, aud_ch, source=
         logging.warning(f"        ⚠️ Pause analysis failed: {type(e).__name__}: {e}"); return False, 'pause analysis failed'
 
     if not new: return False, why
+    if __import__('text_chapters').waiting3621(SCRIPT_DIR, key, item_data): return False, 'the chapters from the text of the e-book wait for the next chapter check'  # F3621
     new = chapter_names1251(key, new)
     if same_chapters(new, abs_chs):
         # night chapter run 2026-11-29 (Excalibur, Eulalia!, 'How to Break a Dragon's Heart'): Audible's list on the pauses was written
@@ -5701,7 +5708,7 @@ def text_list1150(key, chs):
 
 def chapter_source1251(key):
     """Who made the chapters we wrote last. An entry that only cleaned names (F1251) does not hide it: its field 'of' ('' = the list before it was not ours)."""
-    j = journal_last(key, 'chapters') or {}; return str(j.get('of' if j.get('source') == CH_NAMES1251 else 'source') or '')
+    j = journal_last(key, 'chapters') or {}; return str(j.get('of' if j.get('source') in (CH_NAMES1251, 'chapter_names3615') else 'source') or '')
 
 
 # --- F1251 / F1252: names of chapter marks without any information -------------------------------------------------------------------------------------
@@ -5898,7 +5905,7 @@ def abs_set_chapters(iid, key, title, new, old, source):
         if r.status_code != 200:
             logging.error(f"        ❌ Chapter update failed for '{title}' (HTTP {r.status_code}): {r.text[:150]}"); return False
     journal_change(iid, key, title, 'chapters', [{k: c.get(k) for k in ('start', 'end', 'title')} for c in old or []],
-                   [{k: c.get(k) for k in ('start', 'end', 'title')} for c in new], source, **({'extra': {'of': chapter_source1251(key) if same_chapters((journal_last(key, 'chapters') or {}).get('new'), old, tol=1.0) else ''}} if source == CH_NAMES1251 else {}))
+                   [{k: c.get(k) for k in ('start', 'end', 'title')} for c in new], source, **({'extra': {'of': chapter_source1251(key) if same_chapters((journal_last(key, 'chapters') or {}).get('new'), old, tol=1.0) else ''}} if source in (CH_NAMES1251, 'chapter_names3615') else {}))
     CH_WRITTEN1251.add(key)
     return True
 
@@ -6098,13 +6105,14 @@ def export_review():
             else: out[k] = dict(v, path=rel_path1118(k, ip_))
         rw_json(REVIEW_EXPORT_FILE, out)
 
-def redownload_clear(key, kinds=None):
-    """The book's file is fine now (chapters fit / complete): off the redownload list (kinds: only these kinds)."""
+def redownload_clear(key, kinds=None, verdict=False):
+    """The book's file is fine now (chapters fit / complete): off the redownload list (kinds: only these kinds). F3617: an order of chapter_verdict stands until the chapters are proven (verdict=True):
+    'marks at Audible's starts' says nothing about this file, and the same run would take back what it has just ordered."""
     if DRY_RUN: return
     if kinds is None: forget_short1360(key)  # F1360: an order that waits for its second reading as well
     with IO_LOCK:
         cur = rw_json(REDOWNLOAD_FILE) or {}
-        if key in cur and (kinds is None or cur[key].get('kind') in kinds):
+        if key in cur and (kinds is None or cur[key].get('kind') in kinds) and (verdict or cur[key].get('by') != 'chapter_verdict'):
             cur.pop(key); rw_json(REDOWNLOAD_FILE, cur)
 
 # --- F1340 (2026-12-24, 'Transcendence': the download was cut off from the start, its mp3 header claimed 83,011 s, 71,729 s are in it; the tag clean-up of the import set the
@@ -21040,7 +21048,7 @@ def process_queue(work_queue, history, failed, recheck):
                         if not a_ok_ and a_why_ == 'the audio file cannot be read here' and __import__('chapter_audio').audio_blocked(item_data):  # F671: per file
                             # F409 (F404 review): by day the pauses are not read (cache only) - the night run decides; no review entry (the
                             # chain reads a 'chapters' entry of a book with ASIN as a download order)
-                            logging.info("        ℹ️ Chapters: pauses are read at night only - decided by the next night run")
+                            refine_update712(add={key: EN.NIGHT3612}); logging.info("        🌙 Chapters go on the night list: the file lies on the hard disks, its pauses are read 02:00-04:00")  # F3612
                         elif not a_ok_:
                             add_review(key, title, 'chapters', 'no chapters' if not chs0_ else 'a single chapter',
                                        "the book has no chapters and Audible's could not be matched (recording not verified) - add them in ABS (Edit > Chapters)")
@@ -21147,26 +21155,31 @@ def process_queue(work_queue, history, failed, recheck):
                                 ch_done_ = True
                                 logging.info(f"        📑 Chapters {'would be ' if DRY_RUN else ''}taken from Audible: {len(new_chs)} (before: {poor}; {why_c})")
                                 if RE_REFINE_WHY712.match(why_c):  # F712: Audible's list as listed - the night chapter check lays it on the file's pauses
-                                    refine_update712(add={key: why_c}); logging.info("        🌙 Chapters go on the night list: laid on the file's pauses in the 02:00-06:00 window (F712)")
+                                    refine_update712(add={key: why_c}); logging.info("        🌙 Chapters go on the night list: laid on the file's pauses in the 02:00-04:00 window (F712)")
                             elif not new_chs and 'lock_chapters' not in tags and (au_ := audio_chapters(iid, key, title, item_data, abs_chs, abs_dur, aud_ch, verified=cover_verified))[0]:
                                 stats['chapters'] += 1
                                 ch_done_ = True
                             elif not new_chs:
                                 logging.info(f"        ℹ️ Audible's chapters not taken: {why_c}" + (f"; pauses: {au_[1]}" if 'lock_chapters' not in tags else ''))
                                 if poor in ('no chapters', 'a single chapter') and __import__('chapter_audio').audio_blocked(item_data) and 'lock_chapters' not in tags and au_[1] == 'the audio file cannot be read here':
-                                    logging.info("        🌙 no entry: the file's pauses are measured only at night (02:00-06:00) - the night run decides")  # F505 (round 53, like F409)
+                                    refine_update712(add={key: EN.NIGHT3612}); logging.info("        🌙 no entry: the file's pauses are measured only at night (02:00-04:00) - the night run decides")  # F505 (round 53, like F409); F3612: on its list
                                 elif poor in ('no chapters', 'a single chapter') and why_c != 'Audible lists a single chapter too':  # user 2026-11-10: books WITHOUT chapters that cannot be matched go on the list
                                     add_review(key, title, 'chapters', poor, f"the book has no chapters and Audible's do not fit reliably ({why_c}) - add them in ABS (Edit > Chapters)")
                         elif not poor and new_book and CHAPTER_AUDIO and abs_dur and abs_chs and 'lock_chapters' not in tags \
-                                and (aud_ch := audible_chapters(asin, aud_data.get('domain'))) and len(aud_ch[0] or []) >= 4 \
-                                and not ((an_ := anchor_align(abs_chs, aud_ch[0], abs_dur)) and abs(len(abs_chs) - len(aud_ch[0])) <= max(1, len(aud_ch[0]) // 10)):
+                                and (aud_ch := audible_chapters(asin, aud_data.get('domain'))) and len(aud_ch[0] or []) >= 4:
+                            # F3614 (owner 2027-01-01): also when the marks sit at Audible's starts already - the file's own pauses decide
                             # user 2026-11-26: a NEW book gets the chapter check of the scan task (chapter_check.classify): named own marks that do
                             # not sit at Audible's chapter starts - the file's pauses decide (own marks on the pauses are kept, misplaced ones replaced)
                             a_ok_, a_why_ = audio_chapters(iid, key, title, item_data, abs_chs, abs_dur, aud_ch)
                             if a_ok_: stats['chapters'] += 1; ch_done_ = True
-                            else: logging.info(f"        ℹ️ Own chapters kept ({len(abs_chs)}, Audible {len(aud_ch[0])}): {a_why_}")
+                            else:
+                                logging.info(f"        ℹ️ Own chapters kept ({len(abs_chs)}, Audible {len(aud_ch[0])}): {a_why_}")
+                                if a_why_ == 'the audio file cannot be read here' and __import__('chapter_audio').audio_blocked(item_data): refine_update712(add={key: EN.NIGHT3612}); logging.info("        🌙 on the night list: the file lies on the hard disks, its pauses are read 02:00-04:00")  # F3612
 
                 if lib_ok_ and not dup_ and (new3384_ := chapter_ends3384(iid, key, title, item_data, asin, (aud_data or {}).get('domain'))): item_data['media']['chapters'] = new3384_; stats['chapters'] += 1
+                if new_book and lib_ok_ and not dup_ and not DRY_RUN:  # F3614: measured while it lies on the cache disk, whatever list it has
+                    try: __import__('chapter_verdict').after_import(sys.modules[__name__], key, item_data, audible_chapters(asin, (aud_data or {}).get('domain')) if asin else None)
+                    except Exception as e_: logging.warning(f"        ⚠️ No verdict on the chapters: {type(e_).__name__}: {e_}")
                 if MATCH_CHAPTERS and lib_ok_ and 'lock_chapters' not in tags and key not in CH_WRITTEN1251 and not dup_:  # F1251: its chapters stay - only their names
                     chapter_book1251(key, item_data, aud_data); clean_chapters1251(iid, key, title, (item_data.get('media') or {}).get('chapters') or [])
 

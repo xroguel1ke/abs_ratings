@@ -37,7 +37,7 @@ def test_two_files_and_another_unicode_form():
 
 def test_a_locked_book_starts_no_run(tmp_path, monkeypatch):
     monkeypatch.delenv('TEXT_CHAPTERS_DIR', raising=False); (tmp_path / 'text_chapters').mkdir(); (tmp_path / 'text_chapters' / 'a.json').write_text(json.dumps({'path': 'a/b/c', 'chapters': []}))
-    it = {'path': '/x/a/b/c', 'media': {'size': 5, 'duration': 9.0, 'tags': []}}; assert TC.pending(str(tmp_path), [('k', it)]) == ['k']; it['media']['tags'] = ['lock_chapters']; assert not TC.pending(str(tmp_path), [('k', it)])
+    it = {'path': '/x/a/b/c', 'media': {'size': 5, 'duration': 9.0, 'tags': [], 'numChapters': 0}}; assert TC.pending(str(tmp_path), [('k', it)]) == ['k']; it['media']['tags'] = ['lock_chapters']; assert not TC.pending(str(tmp_path), [('k', it)])
 
 
 P = lambda hc, t, ser=(), place=None, **k: bool(A.part1151({'title': hc, 'place': place or {}}, [t], ser, k.get('sub'), k.get('path'), k.get('lang', 'English')))

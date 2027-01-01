@@ -58,7 +58,7 @@ def test_the_web_ui_starts_no_run(env, monkeypatch):
     it = book(hours=5); json.dump({KEY: [1]}, open(os.path.join(cfg, 'rating_history.json'), 'w')); B.write('embedded.json', {}); started = []; heard = [{IID}]
     monkeypatch.setattr(core.RUNNER, 'running', lambda: False); monkeypatch.setattr(core.RUNNER, 'start', lambda kind, **k: started.append(k.get('only_items')))
     monkeypatch.setattr(core, 'abs_get', lambda s, p, timeout=10: T.R(js={'tasks': []} if 'tasks' in p else {'results': [it]})); monkeypatch.setattr(EN, 'listening1795', lambda get, now=None: heard[0])
-    monkeypatch.setattr(EN, 'lock_state', lambda *a, **k: 'absent'); monkeypatch.setattr(EN, 'mover_time1795', lambda now=None: False); monkeypatch.setattr(EN, 'pool_share1795', lambda: (50, 10 ** 12)); core._quick['embed'][KEY] = 1
+    monkeypatch.setattr(core, 'full_items3612', lambda s, ids: {i: it for i in ids}); monkeypatch.setattr(EN, 'place_why_not3612', lambda *a, **k: None); monkeypatch.setattr(EN, 'lock_state', lambda *a, **k: 'absent'); monkeypatch.setattr(EN, 'mover_time1795', lambda now=None: False); monkeypatch.setattr(EN, 'pool_share1795', lambda: (50, 10 ** 12)); core._quick['embed'][KEY] = 1
     s = {'QUICK_MODE_MINUTES': 5, 'LIBRARY_IDS': 'lib', 'EMBED_NEW_BOOKS': True, 'ABS_URL': 'http://x', 'API_TOKEN': 't'}
     def poll(): core._quick['t'] = 0; core.quick_poll(s)
     try:

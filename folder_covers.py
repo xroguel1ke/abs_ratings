@@ -1,7 +1,7 @@
 """F1741: covers of e-books that lie in the book folder on the hard disks. ABS takes a picture it finds beside the book (cover.jpg, left there by the program the library came from) and shows it from there: every look
 at the shelf in a size it has not kept yet wakes a disk. The very same picture is uploaded once through ABS's cover upload (abs_ratings.cover_to_metadata, as for the audiobooks since 2026-11-19); ABS keeps it in
 /metadata/items/<id>/ on the SSD. Nothing in the book folder is touched, and ABS does not go back: it looks for a picture in the folder only while a book has none (64 audiobooks moved since November, 0 came back).
-Read is only what lies on the SSD cache (a new import), everything else between 02:00 and 06:00: a run in that time, or the web UI's night job (open_work)."""
+Read is only what lies on the SSD cache (a new import), everything else between 02:00 and 04:00 (chapter_audio.AUDIO_WINDOW): a run in that time, or the web UI's night job (open_work)."""
 import logging, os, time
 
 FILE = 'folder_covers1741.json'  # {'n': still on the disks, 'full': the day all of them were tried, 'b': {item: [tries, time]}}

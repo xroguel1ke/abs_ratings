@@ -896,9 +896,8 @@ class RunManager:
                 log_path = os.path.join(LOG_DIR, f"undo_{run_id}.log")
             elif kind == 'chapters':  # chapter check of the library (chapter_check.py: Audible's chapters on the file's pauses)
                 if only_items: env['ONLY_ITEMS'] = ','.join(only_items)
-                # F356 (parallel review round 13): audio only 02:00-06:00 (user rule) - by day a chapter check uses cached pauses only
-                if not (2 <= datetime.now().hour < 6) and trigger != 'quick': env['CHAPTER_CACHE_ONLY'] = 'true'
-                elif trigger != 'quick': env['CHAPTER_NIGHT_ONLY'] = 'true'  # F541: audio only while the window lasts  # F358: a file the chain just swapped (cache disk) is read
+                # F356 (parallel review round 13): audio on the array only 02:00-04:00 (user rule) - by day a chapter check uses cached pauses only; a file on the cache disk (F358: the chain just swapped it) is read at any time (F671)
+                env['CHAPTER_NIGHT_ONLY' if __import__('chapter_audio').audio_window_open(datetime.now()) else 'CHAPTER_CACHE_ONLY'] = 'true'  # F541: audio only while the window lasts; F3612: quick runs, too
                 cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'chapter_check.py')]
                 log_path = os.path.join(LOG_DIR, f"run_{run_id}.log")
             elif kind == 'apply':  # apply a dry run (abs_apply.py checks every value against ABS before writing)
@@ -906,13 +905,13 @@ class RunManager:
                 cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'abs_apply.py')] + list(undo_args or [])
                 log_path = os.path.join(LOG_DIR, f"run_{run_id}.log")
             else:
-                # F404 (round 34): the audio rule (pauses read only 02:00-06:00) for scans too - by day a single-book / selection / review
-                # run used ffmpeg on array files (only quick mode's NEW books are read: they sit on the cache disk; the cover retry is not)
-                if not (2 <= datetime.now().hour < 6) and not (trigger == 'quick' and 'cover' not in str(label or '').lower()): env['CHAPTER_CACHE_ONLY'] = 'true'
-                elif not (trigger == 'quick' and 'cover' not in str(label or '').lower()): env['CHAPTER_NIGHT_ONLY'] = 'true'  # F541
+                # F404 (round 34): the audio rule (pauses on the array read only 02:00-04:00) for scans too - by day a single-book / selection / review run used ffmpeg on array files
+                # F3612 ('Fairest': a proof came days after the import, the quick run read the file on the array): quick mode as well. New books lie on the cache disk, which is read at any time (F671)
+                env['CHAPTER_NIGHT_ONLY' if __import__('chapter_audio').audio_window_open(datetime.now()) else 'CHAPTER_CACHE_ONLY'] = 'true'  # F541
+                if trigger == 'quick' and 'cover' in str(label or '').lower(): env['QUICK_COVERS'] = 'true'  # such a run takes no new books (more_books)
                 cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'abs_ratings.py')]
                 log_path = os.path.join(LOG_DIR, f"run_{run_id}.log")
-            # F631: AUDIO_READ_ANYTIME (run setting of ONE run the user starts on purpose) lifts the 02:00-06:00 audio rule for that run only;
+            # F631: AUDIO_READ_ANYTIME (run setting of ONE run the user starts on purpose) lifts the 02:00-04:00 audio rule for that run only;
             # never inherited from the container's environment
             env.pop('AUDIO_READ_ANYTIME', None)
             if (run_settings or {}).get('AUDIO_READ_ANYTIME') and kind not in ('undo', 'apply'):
@@ -1146,15 +1145,22 @@ def chapter_auto_keys(s, listing=None):
     except Exception: _loop_error('Finer chapters')
     keys += [k for _, k in sorted(roll_)[:roll_max_]]  # F714: never-compared (missing list) first, then the oldest lists
     keys += bare_[:roll_max_]
+    try: keys += [k for k in __import__('chapter_verdict').open_keys(CONFIG_DIR) if k in listed]  # F3614: never measured; F3615: poor names
+    except Exception: _loop_error('Chapter verdicts')
+    _first3620['key'] = next(iter(sorted(listed)), None)
     return list(dict.fromkeys(keys))
 
 
+_first3620 = {'key': None}  # F3620: any book of the library
+
+
 def scheduled_after(s):
-    """F631: the chapter follow-up of the scheduled scan (None when there is nothing to align). It reads audio only inside 02:00-06:00
+    """F631: the chapter follow-up of the scheduled scan (None when there is nothing to align). It reads audio only inside 02:00-04:00
     (CHAPTER_NIGHT_ONLY / CHAPTER_CACHE_ONLY, RunManager.start) - outside it only the pauses measured before."""
     try: keys = chapter_auto_keys(s)
     except Exception:
         _loop_error('Chapter follow-up'); return None
+    if not keys and _first3620['key'] and not os.path.exists(os.path.join(CONFIG_DIR, 'chapter_verdicts3614.json')): keys = [_first3620['key']]  # F3620: the first look over the library comes at the end of a chapter check, whatever else is due
     if not keys: return None
     return [('chapters', {'only_items': keys, 'trigger': 'schedule', 'run_settings': {'ABS_BACKUP': False},
                           'label': f'Scheduled: chapter alignment ({len(keys)} book(s): open chapter entries / replaced files)'})]
@@ -1250,6 +1256,15 @@ def save_prints1140(read, new):
     except (OSError, RuntimeError): return False  # (never in the way of the new books - F157: also a save F134 refuses)
 
 
+def full_items3612(s, ids):
+    """{item id: full item} in one request; {} when ABS does not answer."""
+    if not ids: return {}
+    try:
+        r = requests.post(f"{s['ABS_URL'].rstrip('/')}/api/items/batch/get", json={'libraryItemIds': ids}, headers={'Authorization': f"Bearer {s['API_TOKEN']}"}, timeout=120)
+        return {d['id']: d for d in r.json().get('libraryItems') or [] if isinstance(d, dict) and d.get('id')} if r.status_code == 200 else {}
+    except (requests.RequestException, ValueError, AttributeError): return {}
+
+
 def embed_again_due1795(s, listed, emb_done, tries, queue, dec, pend, mrv, mdec):
     """F1795: recent, embedded books whose files lie on the cache pool and whose title / subtitle / authors / narrators / series / genres / chapters changed since. The full items
     are asked in one request and only of books ABS has touched since the last look. -> {key: name for the count of started runs} (at most EN.AGAIN_RUN)"""
@@ -1262,10 +1277,7 @@ def embed_again_due1795(s, listed, emb_done, tries, queue, dec, pend, mrv, mdec)
                 and p.startswith(root) and '..' not in p and os.path.exists(os.path.join(CA.CACHE_BOOKS_ROOT, p[len(root):])): look.append(k)
     if not look: return {}
     look = sorted(look, key=lambda k: listed[k].get('updatedAt') or 0)[:200]
-    try:
-        r = requests.post(f"{s['ABS_URL'].rstrip('/')}/api/items/batch/get", json={'libraryItemIds': [listed[k]['id'] for k in look]}, headers={'Authorization': f"Bearer {s['API_TOKEN']}"}, timeout=120)
-        got = {d['id']: d for d in r.json().get('libraryItems') or [] if isinstance(d, dict) and d.get('id')} if r.status_code == 200 else {}
-    except (requests.RequestException, ValueError, AttributeError): return {}
+    got = full_items3612(s, [listed[k]['id'] for k in look])
     vals, due = EN.embedded_values1795(CONFIG_DIR, look, emb_done), {}
     for k in look:
         it = got.get(listed[k]['id'])
@@ -1399,6 +1411,12 @@ def quick_poll(s):
             old_p = (ipaths.get(k) or [None])[0]
             if k in {c[0] for c in changed} or k not in hist or EN.same_print(_quick['tried'].get(k), fp) or old_p and listed[k].get('path') and old_p != listed[k].get('path'): continue  # F318
             changed.append((k, fp))
+    if embed_due:  # F3612: files on the hard disks wait for 02:00 - 04:00, files on the cache disk for the end of the mover; no run is started and none is counted
+        full_ = full_items3612(s, [listed[k]['id'] for k in embed_due if k in listed][:200])
+        for k in list(embed_due):
+            d_ = full_.get((listed.get(k) or {}).get('id')); p_ = EN.place_why_not3612(k, d_, CONFIG_DIR) if d_ else None
+            if p_: EN.note_wait1851(CONFIG_DIR, k); _quick['embed'].pop(k, None)
+            if p_ or not d_: embed_due.remove(k)
     if embed_due:  # F1851: somebody listens to a new book (or ABS does not tell): its first embed waits, no run is started and none is counted
         ids_ = EN.listening1795(lambda p: abs_get(s, p, timeout=30).json())
         for k in [k for k in embed_due if EN.heard1795({'id': k.partition('_')[2], **(listed.get(k) or {})}, ids_)]: EN.note_wait1851(CONFIG_DIR, k); embed_due.remove(k); _quick['embed'].pop(k, None)
@@ -1502,7 +1520,7 @@ def texts_poll(s):
     except OSError: return  # no pass at all yet: the first whole-library run makes the file
     if _texts['open'][0] != sig: _texts['open'] = (sig, EC.open_work(_load_json(p, {})))
     import folder_covers  # F1741: covers that lie in the book folders on the disks
-    if not _texts['open'][1] and not (s.get('COVERS_TO_METADATA', True) and folder_covers.open_work(_load_json(os.path.join(CONFIG_DIR, folder_covers.FILE), {}))): return
+    if not _texts['open'][1] and not (s.get('COVERS_TO_METADATA', True) and __import__('chapter_audio').audio_window_open(datetime.now()) and folder_covers.open_work(_load_json(os.path.join(CONFIG_DIR, folder_covers.FILE), {}))): return
     end = min(now + TEXTS_SLICE, datetime.now().replace(hour=5, minute=0, second=0, microsecond=0).timestamp()); nxt = next_run_time(s)
     if nxt: end = min(end, nxt.timestamp() - 30)
     if end - now < 120: return

@@ -119,8 +119,9 @@ def test_f1741_what_is_left_alone(cov, monkeypatch):
     monkeypatch.setattr(A, 'COVERS_TO_METADATA', True); cov.ok = False; assert cov.go([cov.it(str(i)) for i in range(9)]) == 0 and len(cov.sent) == 3 and F.open_work({**cov.file(), 'full': ''})  # ABS does not take them
 
 
-def test_f1741_night_job_and_web_ui(ui, cov):
-    ui.put(n=0); assert ui.poll() == 0
+def test_f1741_night_job_and_web_ui(ui, cov, monkeypatch):
+    ui.put(n=0); assert ui.poll() == 0; import chapter_audio as CA_; (ui.tmp / F.FILE).write_text(json.dumps({'n': 7, 'b': {}})); ui.core._texts.update(next=0)
+    monkeypatch.setattr(CA_, 'audio_window_open', lambda *a: False); assert ui.poll() == 0; monkeypatch.setattr(CA_, 'audio_window_open', lambda *a: True)   # F3612: the folders lie on the hard disks, 02:00 - 04:00
     ui.core._texts.update(next=0); (ui.tmp / F.FILE).write_text(json.dumps({'n': 7, 'b': {}})); assert ui.poll() == 1
     ui.core._texts.update(next=0); ui.s['COVERS_TO_METADATA'] = False; assert ui.poll() == 0; ui.s.pop('COVERS_TO_METADATA')
     (ui.tmp / F.FILE).write_text(json.dumps({'n': 7, 'full': time.strftime('%Y-%m-%d')})); assert ui.poll() == 0

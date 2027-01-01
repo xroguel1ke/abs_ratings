@@ -54,8 +54,8 @@ def _note(A, keys):
 def collect(A, history, failed, recheck, since):
     """since: time.monotonic() when the first books began. -> how many books were added"""
     off = lambda n: os.getenv(n, 'false').lower() == 'true'
-    # a cover retry may not read audio files (webui/core.py): a new book would get no pauses there
-    if not (A.QUICK_RUN and A.ONLY_ITEMS and A.FOLLOW_UP_TASKS) or A.DRY_RUN or A.SERIES_ONLY or not minutes() or off('CHAPTER_CACHE_ONLY') or off('CHAPTER_NIGHT_ONLY'): return 0
+    # a cover retry takes no new books (webui/core.py; F3612: every quick run has the audio rule now, so it is no sign of one any more)
+    if not (A.QUICK_RUN and A.ONLY_ITEMS and A.FOLLOW_UP_TASKS) or A.DRY_RUN or A.SERIES_ONLY or not minutes() or off('QUICK_COVERS'): return 0
     added = []
     while not (A.stats['aborted_ratelimit'] or A.LISTING_FAILED or A.net_guard.GAVE_UP or A.net_guard.any_down() or 'audible' in A.SOURCE_DOWN):
         if (t := time.monotonic() - since) >= minutes() * 60:

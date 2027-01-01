@@ -74,6 +74,7 @@ def setup(monkeypatch, it=None, on=True, dry=False, quick=True, queue=None, **kw
     def abs_update(iid, key, title, upd, old, source, **k):
         writes.append((upd, source)); abs_.it['media']['metadata'].update(upd); return True
     monkeypatch.setattr(A, 'abs_update', abs_update)
+    if not any((a.get('metadata') or {}).get('path') for a in abs_.it['media'].get('audioFiles') or []): monkeypatch.setattr(EN, 'place_why_not3612', lambda *a, **k: None)  # F3612: this fake has no files on a disk
     monkeypatch.setattr(EN, 'TASK_POLL_SEC', 0)
     monkeypatch.setattr(EN, 'LOCK_FILE', os.path.join(cfg, 'lock'))  # folder exists, no lock file
     return abs_, journal, writes
@@ -240,6 +241,7 @@ def _poll(monkeypatch, it, s_extra=None, queue=None, tasks=None):
     monkeypatch.setattr(core, 'RUNNER', Run())
     monkeypatch.setattr(core, 'abs_get', get)
     monkeypatch.setattr(EN, 'listening1795', lambda *a, **k: set())  # F1851: nobody listens
+    monkeypatch.setattr(core, 'full_items3612', lambda s, ids: {i: it for i in ids}); monkeypatch.setattr(EN, 'place_why_not3612', lambda *a, **k: None)  # F3612: its files may be written now
     monkeypatch.setattr(EN, 'LOCK_FILE', os.path.join(cfg, 'lock'))
     monkeypatch.setitem(core._quick, 'embed', {})
     s = {'QUICK_MODE_MINUTES': 5, 'LIBRARY_IDS': 'lib', 'DRY_RUN': False, 'EMBED_NEW_BOOKS': True, 'MATCH_CHAPTERS': False, **(s_extra or {})}

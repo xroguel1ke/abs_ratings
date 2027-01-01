@@ -141,8 +141,8 @@ def test_window_blocks_daytime_unless_allowed(monkeypatch):
     import datetime as dt
     monkeypatch.setattr(CA, 'CACHE_ONLY', False); monkeypatch.setattr(CA, 'NIGHT_ONLY', True); monkeypatch.setattr(CA, 'AUDIO_ANYTIME', False)
     assert CA.cache_only(dt.datetime(2026, 12, 8, 14, 0)) is True   # daytime: no audio
-    assert CA.cache_only(dt.datetime(2026, 12, 8, 3, 0)) is False   # inside 02:00-06:00
-    assert CA.cache_only(dt.datetime(2026, 12, 8, 6, 0)) is True    # the window has closed
+    assert CA.cache_only(dt.datetime(2026, 12, 8, 3, 0)) is False   # inside 02:00-04:00
+    assert CA.cache_only(dt.datetime(2026, 12, 8, 4, 0)) is True    # the window has closed
     monkeypatch.setattr(CA, 'NIGHT_ONLY', False); monkeypatch.setattr(CA, 'CACHE_ONLY', True)
     assert CA.cache_only(dt.datetime(2026, 12, 8, 14, 0)) is True   # a daytime run of the web UI
     monkeypatch.setattr(CA, 'AUDIO_ANYTIME', True)
@@ -219,7 +219,7 @@ def test_scheduled_scan_gets_the_chapter_follow_up(monkeypatch):
     monkeypatch.setattr(C, 'chapter_auto_keys', lambda s_: ['L_a'])
     (k, kw), = C.scheduled_after(s)
     assert k == 'chapters' and kw['only_items'] == ['L_a'] and kw['trigger'] == 'schedule' and 'AUDIO_READ_ANYTIME' not in kw['run_settings']
-    monkeypatch.setattr(C, 'chapter_auto_keys', lambda s_: [])
+    monkeypatch.setattr(C, 'chapter_auto_keys', lambda s_: []); C._save_json(os.path.join(C.CONFIG_DIR, 'chapter_verdicts3614.json'), {})  # F3620: the first look has been
     assert C.scheduled_after(s) is None
     src = open(C.__file__, encoding='utf-8').read()
     assert "RUNNER.start('full', trigger='schedule', label='Scheduled scan', after=scheduled_after(s))" in src

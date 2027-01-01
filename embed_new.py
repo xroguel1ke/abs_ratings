@@ -75,10 +75,29 @@ def note_wait1851(data_dir, key):
     if key not in load(waits_file(data_dir)) or key not in load(waits_copy(data_dir)): _save_waits1851(data_dir, {**w, key: w.get(key) or datetime.now(timezone.utc).isoformat(timespec='seconds')})
 
 
+NIGHT3612 = "the pauses of a file on the hard disks are read 02:00 - 04:00"  # why of an entry in cache/chapter_refine.json: this book's chapters are not checked yet
+NIGHTS3612 = 3 * 24 * 3600  # s: so long an embed waits for that check, then the book is embedded with the chapters it has
+
+
+def place_why_not3612(key, item, data_dir, now=None):
+    """F3612 ('Fairest', 2027-01-01: proven and embedded at 05:20, its file lay on the hard disks, a disk woke up for it): may the FIRST embed write this book's files now? None = yes, else (reason, False).
+    All files on the cache pool: at once, but not while the mover may carry them off. None there: 02:00 - 04:00 only, when the disks are awake anyway, on Monday not before the weekly backup is over. Some here, some there,
+    or another size than ABS knows: the mover is not through, or ABS has not read the file again. No pool mounted = the files count as lying on the disks. item = the FULL item. Who waits is noted (note_wait1851) and not lost."""
+    from datetime import datetime as _dt
+    import chapter_audio as CA
+    now = now or _dt.now()
+    if on_cache1795(item): return ('the mover may be running (01:00 - 06:00)', False) if mover_time1795(now) else None
+    if any(CA.cache_path((a.get('metadata') or {}).get('path')) for a in ((item or {}).get('media') or {}).get('audioFiles') or []): return 'only a part of its files lies on the cache disk, or the file is another one than ABS knows', False
+    if not CA.audio_window_open(now): return 'its files lie on the hard disks: 02:00 - 04:00', False
+    if now.weekday() == 0 and (now.hour, now.minute) < (2, 30): return 'the weekly backup may be running (Monday until 02:30)', False
+    e = load(os.path.join(data_dir, 'cache', 'chapter_refine.json')).get(key)
+    if isinstance(e, dict) and e.get('why') == NIGHT3612 and now.timestamp() - float(e.get('ts') or 0) < NIGHTS3612: return 'its chapters are checked on the pauses of the file first', False
+    return None
+
+
 def late_why_not1851(data_dir=None):
-    """A first embed after the 24 h: the mover has carried the file to the hard disks by then, or is about to: not while it may be at work. None = go on.
+    """A first embed after the 24 h: the mover has carried the file to the hard disks by then, or is about to (the hour and the place: place_why_not3612). None = go on.
     data_dir: also not within 12 h after the pool was seen nearly full (pool_busy1795's note: that mover may still be at work while the share is falling)."""
-    if mover_time1795(): return 'the mover may be running (01:00 - 06:00)', False
     if not (s := pool_share1795()): return None  # not readable: the file is on the hard disks by then as a rule
     if data_dir is None: return ('the cache pool is nearly full (the mover may start)', False) if s[0] >= POOL_FULL1795 else None
     return (w, False) if (w := pool_busy1795(data_dir)) and 'GB free' not in w else None
@@ -174,11 +193,9 @@ def on_cache1795(item, at=None):
 
 
 def mover_time1795(now=None):
-    """01:00 - 06:00: the mover starts at 02:00, the weekly backup stops ABS at 01:20 (Monday), and an embed takes some minutes - no repeat then."""
+    """01:00 - 06:00: the mover starts at 02:00, the weekly backup stops ABS at 01:20 (Monday), and an embed takes some minutes - nothing on the pool is written then."""
     from datetime import datetime as _dt
-    import chapter_audio as CA
-    now = now or _dt.now()
-    return now.hour == CA.AUDIO_WINDOW[0] - 1 or CA.audio_window_open(now)
+    return 1 <= (now or _dt.now()).hour < 6  # the mover's hours, not chapter_audio.AUDIO_WINDOW (F3612)
 
 
 POOL_FULL1795 = 78            # %: at 80 % the mover starts at every full hour of the day

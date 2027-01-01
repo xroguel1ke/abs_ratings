@@ -12,7 +12,7 @@ one book's chapters against another book's pauses.
 
 The audio is only READ (read-only mount, same paths as audiobookshelf: /data/media/books/...). Pauses are cached per file
 (size + mtime), a file is decoded once."""
-import bisect, hashlib, json, logging, math, os, re, shutil, subprocess, threading
+import bisect, hashlib, json, logging, math, os, re, shutil, subprocess, threading, unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
 FFMPEG = shutil.which('ffmpeg')
@@ -21,19 +21,19 @@ CACHE_ONLY = os.getenv('CHAPTER_CACHE_ONLY', '').lower() == 'true'  # loop 2026-
 NIGHT_ONLY = os.getenv('CHAPTER_NIGHT_ONLY', '').lower() == 'true'  # F541: a run started in the window reads audio only while it lasts
 
 
-AUDIO_ANYTIME = os.getenv('AUDIO_READ_ANYTIME', '').lower() == 'true'  # F631: one run that may read audio outside 02:00-06:00 (user's own start)
-AUDIO_WINDOW = (2, 6)  # user rule: audio files are read only 02:00-06:00 (the array may spin up then)
+AUDIO_ANYTIME = os.getenv('AUDIO_READ_ANYTIME', '').lower() == 'true'  # F631: one run that may read audio outside AUDIO_WINDOW (user's own start)
+AUDIO_WINDOW = (2, 4)  # user rule: audio files on the array are read only 02:00-04:00 (F3612, 2027-01-01; before 02:00-06:00), the hour when the disks are awake anyway
 
 
 def audio_window_open(now=None):
-    """F631: True inside the audio-read window (02:00-06:00 local time)."""
+    """F631: True inside the audio-read window (AUDIO_WINDOW, local time)."""
     from datetime import datetime as _dt
     h = (now or _dt.now()).hour
     return AUDIO_WINDOW[0] <= h < AUDIO_WINDOW[1]
 
 
 def cache_only(now=None):
-    """F541 (round 77): no audio read now - by day (CHAPTER_CACHE_ONLY) or, for a run started inside 02:00-06:00 (a scheduled scan
+    """F541 (round 77): no audio read now - by day (CHAPTER_CACHE_ONLY) or, for a run started inside AUDIO_WINDOW (a scheduled scan
     delayed by a busy run, F539), once the clock has left that window. F631: AUDIO_READ_ANYTIME=true (a run the user starts on purpose)
     reads at any time."""
     if AUDIO_ANYTIME: return False
@@ -42,7 +42,7 @@ def cache_only(now=None):
     return False
 # F671 (user 2026-12-13): fresh imports sit on the cache pool until the mover (02:00) - reading them by day spins up no array disk.
 # The host's cache copy of the library (/mnt/dl_cache/data/media/books, mounted read-only at CACHE_BOOKS_ROOT) is read at ANY time for a
-# file that is there under the same relative path; every other file keeps the 02:00-06:00 rule. The /data path is never touched for it.
+# file that is there under the same relative path; every other file keeps the AUDIO_WINDOW rule. The /data path is never touched for it.
 CACHE_BOOKS_ROOT = os.getenv('CACHE_BOOKS_ROOT', '/cache_books') or '/cache_books'
 DATA_BOOKS_ROOT = os.getenv('DATA_BOOKS_ROOT', '/data/media/books') or '/data/media/books'
 
@@ -262,23 +262,111 @@ def split_silences807(path, dur, n=None):
         logging.info(f"        ℹ️ Pause analysis in parts not possible for {os.path.basename(str(path))} ({e}) - the whole file is read"); return None
 
 
+# F3614: the measured pauses outlive a rename and our own embed. Their file was named after path + size + time; now a second name without the path stands beside it, and cache/silences/books/<item>.json keeps for each
+# audio file of a book what was measured under which name and how the sound is stored. After OUR embed (time in embedded.json) a file with the same sound takes the old pauses; every other new size or time is measured anew:
+# the chain may put a file's parts in another order at the same length and bit rate ('Wolves of the Calla').
+TAGS3614 = 16_000_000  # bytes an embed may add or take away (cover, tags, marks), as proven_editions.MAX_TAGS
+
+
+def _name3614(size, mtime, dur): return hashlib.sha1(f"3614|{int(size)}|{int(mtime)}|{float(dur or 0):.1f}".encode()).hexdigest() + '.json'
+def _old3614(path, size, mtime): return hashlib.sha1(f"{path}|{int(size)}|{int(mtime)}".encode()).hexdigest() + '.json'
+
+
+def _pauses3614(p):
+    try:
+        with open(p, encoding='utf-8') as f: return [tuple(x) for x in json.load(f)]
+    except (OSError, ValueError, TypeError): return None
+
+
+def _book3614(item, cache_dir):
+    try:
+        with open(os.path.join(cache_dir, 'books', f"{item['id']}.json"), encoding='utf-8') as f: d = json.load(f)
+        return [x if isinstance(x, dict) else {} for x in d] if isinstance(d, list) else []
+    except (OSError, ValueError, TypeError, KeyError): return []
+
+
+def _afs3614(item): return sorted((a for a in ((item or {}).get('media') or {}).get('audioFiles') or [] if not a.get('exclude')), key=lambda a: a.get('index') or 0)
+
+
+def _sound3614(a):
+    """How the sound of this file is stored, from ABS's own reading; None when ABS does not say."""
+    x = [a.get('codec'), a.get('bitRate'), a.get('channels')]; return [*x, round(float(a.get('duration') or 0), 2)] if all(x) else None
+
+
+def _ours3614(item, mtime, cache_dir):
+    """The file of this time was written by our embed."""
+    import embed_new as EN
+    ts = EN.load(EN.embedded_file(os.path.dirname(os.path.dirname(cache_dir)))).get(f"{item.get('libraryId')}_{item.get('id')}")
+    return bool(ts) and EN.embed_time1140(f'0|0|{int(mtime)}', ts)
+
+
+def kept3614(item, i, a, size, mtime, cache_dir, n):
+    """The pauses measured before for the i-th of n files of this item, whose file has this size and time now, or None. Found under another name they get the new one as well."""
+    path, dur = (a.get('metadata') or {}).get('path'), float(a.get('duration') or 0); new = os.path.join(cache_dir, _name3614(size, mtime, dur))
+    if (s := _pauses3614(new)) is not None: return s
+    old = os.path.join(cache_dir, _old3614(path, size, mtime)); s = _pauses3614(old)
+    if s is None and len(b := _book3614(item, cache_dir)) == n and (x := _sound3614(a)) and (y := b[i].get('x')) and x[:3] == y[:3] and abs(x[3] - y[3]) <= 0.1 and abs(size - (b[i].get('s') or 0)) <= TAGS3614 and _ours3614(item, mtime, cache_dir):
+        old = os.path.join(cache_dir, str(b[i].get('c') or '-')); s = _pauses3614(old)
+    if s is None: return None
+    try: os.link(old, new)
+    except FileExistsError: pass
+    except OSError:
+        try: shutil.copyfile(old, new + '.tmp'); os.replace(new + '.tmp', new)
+        except OSError: pass
+    return s
+
+
+def note3614(item, sizes, cache_dir):
+    """sizes [(size, time)] of the book's files in play order, all of them measured."""
+    afs = _afs3614(item)
+    if not (item or {}).get('id') or len(afs) != len(sizes): return
+    new = [{'c': _name3614(s, t, a.get('duration')), 's': int(s), 'm': int(t), 'x': _sound3614(a)} for a, (s, t) in zip(afs, sizes)]
+    if new == _book3614(item, cache_dir): return
+    p = os.path.join(cache_dir, 'books', f"{item['id']}.json")
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p + '.tmp', 'w', encoding='utf-8') as f: json.dump(new, f)
+        os.replace(p + '.tmp', p)
+    except OSError: pass
+
+
+PLAYED3618 = 'not measurable (audio drama)'
+
+
+def played3618(item):
+    """F3618 (owner's Harry Potter full-cast editions): a production with music and sounds between the scenes - its pauses say nothing about the chapters. Told by what the book itself says: title, folder, series, genres, narrator, or the
+    description naming THIS edition one. Five narrators alone are no drama (collections of stories are read with plain pauses)."""
+    S = __import__('abs_series'); m = ((item or {}).get('media') or {}).get('metadata') or {}; l_ = lambda v: v if isinstance(v, list) else [v]
+    names = [x.get('name') if isinstance(x, dict) else x for k in ('title', 'subtitle', 'genres', 'narrators', 'narratorName', 'series', 'seriesName') for x in l_(m.get(k)) if x]
+    return bool(S.FULL_CAST_RE.search(unicodedata.normalize('NFC', ' '.join(map(str, [*names, (item or {}).get('path') or '']))))) or bool(S.RE_DESC_FULL_CAST703.search(str(m.get('description') or '')))
+
+
+def known3614(item, cache_dir):
+    """book_silences from what was measured before, by the sizes and times ABS has of the files: no disk of the library is touched. None = not (all) measured."""
+    afs, out, off, sizes = _afs3614(item), [], 0.0, []
+    for i, a in enumerate(afs):
+        try: size, mtime = int(a['metadata']['size']), int(float(a['metadata']['mtimeMs']) // 1000)
+        except (KeyError, TypeError, ValueError): return None
+        if (s := kept3614(item, i, a, size, mtime, cache_dir, len(afs))) is None: return None
+        out += [(x + off, y + off) for x, y in s]; off += float(a.get('duration') or 0); sizes.append((size, mtime))
+    if afs: note3614(item, sizes, cache_dir)
+    return out if afs else None
+
+
 def book_silences(item_data, cache_dir):
     """Pauses of the whole book on its play timeline (several files: offset by the earlier files' durations). Cached per file."""
     files = audio_files(item_data)
     if not files or not FFMPEG: return None
     os.makedirs(cache_dir, exist_ok=True)
-    out, off = [], 0.0
-    for path, dur in files:
+    out, off, afs_, sizes_ = [], 0.0, _afs3614(item_data), []
+    for i_, (path, dur) in enumerate(files):
         # code loop 2026-12-01 (F140): a file moved away under the run (in-place swap by the chain, nightly m4b conversion: ABS still lists
         # the old parts) raised here - a book error + strike instead of 'no pause evidence now' (asked again next time)
-        rp = cache_path(path)  # F671: the cache-pool copy (read at any time); the pause-cache key stays the ABS path + size + mtime
+        rp = cache_path(path)  # F671: the cache-pool copy (read at any time); F3614: the names of the pause cache
         try: st = os.stat(rp or path)
         except OSError: return None
-        ck = os.path.join(cache_dir, hashlib.sha1(f"{path}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest() + '.json')
-        sil = None
-        try:
-            with open(ck, encoding='utf-8') as f: sil = [tuple(x) for x in json.load(f)]
-        except (OSError, ValueError): pass
+        ck = os.path.join(cache_dir, _name3614(st.st_size, st.st_mtime, dur)); sizes_.append((st.st_size, st.st_mtime))
+        sil = kept3614(item_data, i_, afs_[i_] if len(afs_) == len(files) else {'metadata': {'path': path}, 'duration': dur}, st.st_size, st.st_mtime, cache_dir, len(files))
         if sil is None and cache_only() and not rp: return None  # (daytime checks: no audio is read, only the pauses measured before)
         if sil is None:
             sil = split_silences807(rp or path, dur)
@@ -287,7 +375,7 @@ def book_silences(item_data, cache_dir):
             if len(sil) < 3 and dur > 1800:
                 # audit 2026-11-28 ('White Wolf': 17 h, 0 pauses cached): no measurable pauses in a long file (noise floor above the
                 # threshold, music bed, or a failed read) - not cached, it is measured again next time; the book has no pause evidence
-                out += [(a + off, b + off) for a, b in sil]; off += dur
+                out += [(a + off, b + off) for a, b in sil]; off += dur; sizes_.append(None)  # (not noted)
                 continue
             try:
                 with open(ck + '.tmp', 'w', encoding='utf-8') as f: json.dump([[round(a, 3), round(b, 3)] for a, b in sil], f)
@@ -295,6 +383,7 @@ def book_silences(item_data, cache_dir):
             except OSError: pass
         out += [(a + off, b + off) for a, b in sil]
         off += dur
+    note3614(item_data, sizes_, cache_dir)
     return out
 
 

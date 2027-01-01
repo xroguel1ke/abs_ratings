@@ -1,6 +1,6 @@
 """F1150 (2026-12-23): chapter marks the audiobook chain found by comparing the audio with the text of the e-book, one JSON per audiobook
 ({asin, title, path, duration, audio_bytes, chapters: [{title, start}]}). The chain puts them into <config>/text_chapters (TEXT_CHAPTERS_DIR; its own folder is
-not mounted here); chapter_check.py takes them over in the nightly follow-up, after Audible's list has failed: judge() says yes or names the reason.
+not mounted here); chapter_check.py takes them over in the next check, before it lays Audible's list on the pauses (F3621): judge() says yes or names the reason.
 State cache/text_chapters.json {file: {'f': size|time of the JSON, 'p': print of the audio, 'v': 'taken' / 'refused', 'why', 'ts'}}: a file is decided once - again only
 when it or the audio is another one -, so chapters you set in ABS afterwards stay."""
 import bisect, json, os, re, time, unicodedata
@@ -73,13 +73,53 @@ def due(state, name, f, fp):
     return s.get('v') != 'taken' and bool(fp) and not EN.same_print(s.get('p'), fp)
 
 
+def lists3624(item):
+    """F3624 (owner 2027-01-01): which books may get a list from text_chapters. TEXT_LISTS=empty (the default): only a book without chapters, or with a single one; on: every book; off: none.
+    What is held back here is NOT noted as refused: it is judged as soon as the switch allows it."""
+    m = os.getenv('TEXT_LISTS', '').strip().lower()
+    if m in ('off', '0', 'false', 'no'): return False
+    if m in ('on', '1', 'true', 'yes'): return True
+    md = (item or {}).get('media') or {}; n = len(md['chapters']) if isinstance(md.get('chapters'), list) else md.get('numChapters')
+    return isinstance(n, int) and n < 2
+
+
+def kept3624(data_dir, key, item, chs=None):
+    """F3624: the book has the list taken from the text of its e-book, for the file it still has, and its marks sit at the file's pauses: no later run lays Audible's list over it."""
+    m = item.get('media') or {}; chs = m.get('chapters') or [] if chs is None else chs; emb = None
+    if len(chs) < 2: return False
+    for n, x in EN.load(os.path.join(data_dir, STATE)).items():
+        if not isinstance(x, dict) or x.get('key') != key or x.get('v') != 'taken': continue
+        if not EN.same_audio(x.get('p'), item):
+            emb = EN.load(EN.embedded_file(data_dir)) if emb is None else emb
+            if not EN.embed_only_change(key, x.get('p'), EN.file_print(item), emb): continue
+        import abs_ratings as A, chapter_audio as CA
+        sil, why = CA.known3614(item, A.SILENCE_CACHE_DIR), re.match(r'(\d+) chapters \((\d+) of (\d+) starts at a pause', str(x.get('why') or ''))
+        if not (CA.on_pause_share(chs, sil) >= PAUSE_SHARE if sil else why and int(why[1]) == len(chs)): continue
+        try:
+            with open(os.path.join(folder(data_dir), n), encoding='utf-8') as f: rows = [float(c['start']) for c in json.load(f)['chapters']]
+        except (OSError, ValueError, KeyError, TypeError): rows = []
+        if A.text_list1150(key, chs) or len(rows) == len(chs) and all(abs(a - float(c.get('start') or 0)) <= 1 for a, c in zip(rows[1:], chs[1:])): return True
+    return False
+
+
 def pending(data_dir, items):
     """The books of a listing [(key, item)] with a chapter file to be decided (webui.core.chapter_auto_keys)."""
     files = load(data_dir)
     if not files: return []
     st = EN.load(os.path.join(data_dir, STATE)); its = dict(items)
     who = assign(files, [(k, it.get('path'), ((it.get('media') or {}).get('metadata') or {}).get('asin')) for k, it in its.items()])
-    return [k for k, n in who.items() if not EN.chapters_locked(its[k]) and due(st, n, files[n]['f'], EN.file_print(its[k]))]
+    return [k for k, n in who.items() if not EN.chapters_locked(its[k]) and lists3624(its[k]) and due(st, n, files[n]['f'], EN.file_print(its[k]))]
+
+
+def waiting3621(data_dir, key, item):
+    """F3621 (owner 2027-01-01: the list found with the text of the e-book goes before Audible's list laid on the pauses): a list made for this very file (length and size) waits for the next chapter check, which judges it."""
+    files = load(data_dir) if os.path.isdir(folder(data_dir)) else {}
+    if not files or not lists3624(item): return False
+    m = item.get('media') or {}; st = EN.load(os.path.join(data_dir, STATE)); n = assign(files, [(key, item.get('path'), (m.get('metadata') or {}).get('asin'))]).get(key)
+    if not n or EN.chapters_locked(item) or not due(st, n, files[n]['f'], EN.file_print(item)): return False
+    v = files[n]['d']; size = [((a or {}).get('metadata') or {}).get('size') for a in m.get('audioFiles') or [] if not (a or {}).get('exclude')]
+    try: return abs(float(v.get('duration') or 0) - float(m.get('duration') or 0)) <= SAME_S and int(v.get('audio_bytes') or 0) == sum(int(x) for x in size) > 0
+    except (TypeError, ValueError): return False
 
 
 def numbers(titles):

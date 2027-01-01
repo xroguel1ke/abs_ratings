@@ -28,7 +28,7 @@ def book(iid='w', chs=(), asin='B0TEST', tags=(), path=P, size=1000, marks=(), m
 
 @pytest.fixture
 def run(monkeypatch, tmp_path):
-    monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'refine_load712', lambda: {}); monkeypatch.setattr(A, 'REDOWNLOAD_STATUS_FILE', str(tmp_path / 'rs.json')); monkeypatch.delenv('TEXT_CHAPTERS_DIR', raising=False)
+    monkeypatch.setenv('TEXT_LISTS', 'on'); monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'refine_load712', lambda: {}); monkeypatch.setattr(A, 'REDOWNLOAD_STATUS_FILE', str(tmp_path / 'rs.json')); monkeypatch.delenv('TEXT_CHAPTERS_DIR', raising=False)
     (tmp_path / 'text_chapters').mkdir()
     class X:
         dir = tmp_path
@@ -84,8 +84,24 @@ def test_refused_ones_again_with_another_audio(run):
     run.put(v=text(audio_bytes=2000)); assert not run(book()); assert 'L_w' in run(book(size=2000))
 
 
-def test_audibles_list_that_fits_wins(run):
-    fit = R._chs(); run.put(); assert run(book(), decide=(fit, 'aligned'))['L_w'] == fit and run.src != ['text_chapters'] and run.state()['a.json']['v'] == 'refused'
+def test_the_list_from_the_text_goes_before_audibles(run):
+    """F3621 (owner 2027-01-01, before: Audible's list that fits won): made for this very file and sound. For another file, or unsound, Audible's list is laid on the pauses as before."""
+    fit = R._chs(); run.put(); assert [c['title'] for c in run(book(), decide=(fit, 'aligned'))['L_w']] == NAMES and run.src == ['text_chapters'] and run.state()['a.json']['v'] == 'taken'
+    for n, v in (('b.json', text(audio_bytes=2000)), ('c.json', text(duration=DUR - 60)), ('d.json', text([dict(c, start=c['start'] + 400 * (i > 0)) for i, c in enumerate(MARKS)]))):
+        (run.dir / 'text_chapters' / 'a.json').unlink(missing_ok=True); [x.unlink() for x in (run.dir / 'text_chapters').iterdir()]; run.put(n, v); assert run(book(), decide=(fit, 'aligned'))['L_w'] == fit and run.src != ['text_chapters'] and run.state()[n]['v'] == 'refused', n
+
+
+def test_the_book_step_waits_for_it(run):
+    """F3621: Audible's list is not laid on the pauses while such a list waits; it does not touch the audio file."""
+    run.put(); b = book(); d = str(run.dir); w = lambda b_=b: TC.waiting3621(d, 'L_w', b_); assert w() and not w(book(size=2000)) and not w({**b, 'media': {**b['media'], 'tags': ['lock_chapters']}})
+    run(book()); assert not w()   # decided
+    run.put(v=text(duration=DUR - 60)); assert not w()
+
+
+def test_the_audio_file_is_never_touched(run, tmp_path):
+    """The chain still works on these files: taking a list over, or laying Audible's on the pauses, writes to ABS only."""
+    f = tmp_path / 'a.m4b'; f.write_bytes(b'x' * 1000); os.utime(f, (1, 1)); b = book(); b['media']['audioFiles'][0]['metadata']['path'] = str(f); run.put()
+    for k in ({}, {'decide': (R._chs(), 'aligned')}): assert run(b, **k) is not None and f.read_bytes() == b'x' * 1000 and f.stat().st_mtime == 1 and sorted(x.name for x in tmp_path.glob('*.m4b*')) == ['a.m4b']
 
 
 def test_locked_chapters_stay_and_are_not_noted(run):

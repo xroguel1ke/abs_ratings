@@ -108,7 +108,8 @@ def test_known_locked_and_struck_books_are_not_new(q):
 def test_only_in_a_quick_run(q, flags): assert books(q.run(['1'], {'1': ['2']}, **flags)) == ['A_1']
 def test_not_in_a_full_run(q, monkeypatch):
     monkeypatch.setattr(A, 'build_queue', lambda lib, h, r: [dict(q.shelf['1'], _lib='A')]); q.shelf['1'] = item('1'); q.run([], {'1': ['2']}, FOLLOW_UP_TASKS=False, QUICK_RUN=False); assert books(q.log) == ['A_1'] and 'missing' in q.log
-def test_not_while_a_cover_is_tried_again(q, monkeypatch): monkeypatch.setenv('CHAPTER_CACHE_ONLY', 'true'); assert books(q.run(['1'], {'1': ['2']})) == ['A_1']
+def test_not_while_a_cover_is_tried_again(q, monkeypatch): monkeypatch.setenv('QUICK_COVERS', 'true'); assert books(q.run(['1'], {'1': ['2']})) == ['A_1']
+def test_the_audio_rule_is_no_hindrance(q, monkeypatch): monkeypatch.setenv('CHAPTER_CACHE_ONLY', 'true'); assert books(q.run(['1'], {'1': ['2']})) == ['A_1', 'A_2']  # F3612: every quick run has it
 
 
 def test_a_wave_without_its_listing_is_left_to_the_next_run(q, monkeypatch):

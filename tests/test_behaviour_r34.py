@@ -26,4 +26,4 @@ def test_replaced_file_entry_survives_sweep():
 def test_scan_cache_only_by_day_in_source():
     src = open(os.path.join(os.path.dirname(A.__file__), 'webui', 'core.py'), encoding='utf-8').read()
     i = src.index("# F404 (round 34)"); j = src.index("cmd = [sys.executable, '-u', os.path.join(APP_DIR, 'abs_ratings.py')]")
-    assert i < j and "env['CHAPTER_CACHE_ONLY'] = 'true'" in src[i:j] and "'cover' not in str(label or '').lower()" in src[i:j]
+    assert i < j and "env['CHAPTER_NIGHT_ONLY' if __import__('chapter_audio').audio_window_open(datetime.now()) else 'CHAPTER_CACHE_ONLY'] = 'true'" in src[i:j]  # F3612: for quick mode, too
