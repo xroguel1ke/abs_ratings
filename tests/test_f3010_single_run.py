@@ -29,7 +29,7 @@ def test_f3010_a_wrong_file_and_a_book_that_is_gone_are_said(task, monkeypatch, 
 @pytest.fixture
 def main_(monkeypatch):
     x = type('X', (), {})(); x.calls = []
-    for n, v in dict(LIBRARY_IDS=['a'], EBOOK_LIBRARY_IDS=['e'], GRAPHIC_AUDIO_LIBRARY_IDS=['g'], MANGA_LIBRARY_IDS=['m'], TASK_FAILED=set(), DRY_RUN=True, keep_own_writes=lambda f: f(), wait_for_abs_scan=lambda *a: None, genres_late1332=lambda: None,
+    for n, v in dict(LIBRARY_IDS=['a'], EBOOK_LIBRARY_IDS=['e'], GRAPHIC_AUDIO_LIBRARY_IDS=['g'], MANGA_LIBRARY_IDS=['m'], TASK_FAILED=set(), DRY_RUN=True, keep_own_writes=lambda f: f(), wait_for_abs_scan=lambda *a, **k: None, genres_late1332=lambda: None,
                      save_source_caches=lambda **k: None, new_authors2124=lambda k: x.calls.append(('authors', k))).items(): monkeypatch.setattr(A, n, v)
     monkeypatch.setattr(A.YS, 'save', lambda: None)
     monkeypatch.setattr(E, 'run_task', lambda mod, libs, f, *a, **k: x.calls.append(('e', a[0], k['only'])) or {'keys1105': ['e_1']}); monkeypatch.setattr(G, 'run', lambda mod, e, only_new=False, only=None: x.calls.append(('g', only)))

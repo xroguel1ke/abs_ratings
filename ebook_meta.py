@@ -3352,6 +3352,15 @@ def fresh_keys1105(fresh, audio, by_title, links):
     return out
 
 
+def pairs3608(keys, books, audio, by_title, links):
+    """F3608: the new audiobooks of a quick run and the e-books that are the same work."""
+    out, ids = set(keys), {k.partition('_')[2] for k in keys}
+    for l_, it in books if ids else ():
+        m = (it.get('media') or {}).get('metadata') or {}; t_ = _same_twin(m, audio, by_title, links, it.get('path'))[0] or hc_twin834(f"{l_}_{it['id']}", m)
+        if t_ and t_[1]['id'] in ids: out.add(f"{l_}_{it['id']}")
+    return out
+
+
 def first_steps1333(fresh, lib_ids, state, faulty, nb, dry, st, complete):
     """F1333 (bench 2026-12-24: 4 of 79 new e-books got their genres, others a text or a Hardcover match only in the next run over the library, hours after the import): what that run asks for the books
     processed before it - F1102 (a volume between two matched ones), F1115 (review entries a rule solves), the genres of the series, F825 and F829 (Audible's categories and text) - at once
@@ -3500,11 +3509,12 @@ def last_look2280(fresh, lib_ids, state, faulty, dry, st):
 
 
 @_ungated1105
-def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False, force_all=False, new_only=False, closing=None, only=None):
+def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False, force_all=False, new_only=False, closing=None, only=None, audio=()):
     """F729: the e-book libraries after the normal run. State {item id: {'t': ms, 'yp': year pending}}: a book is due when it is new,
     changed in ABS since (updatedAt), its year waits, or it is older than refresh_days. -> stats dict.
     F1105: a book in here for the first time gets every step in this run: its own steps, the series & author task (closing), then the passes over the stock. In quick mode (new_only)
     these write only to the new books and their audiobooks, all others serve for comparison.
+    audio (F3608, with new_only): the keys of the new audiobooks of a quick run: the closing steps write to them and to their e-books, too, also when no e-book is new.
     only (F3010, with new_only): the item ids somebody asked for ('Scan this book'): exactly these are due, however lately they were done; new books, replaced files and today's share wait for their own run."""
     global A
     A = mod
@@ -3516,7 +3526,7 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
         A.rw_json(state_file, state); A.BR.taken(A, again_)
     logging.info(f"   📕 Comparing the e-books with the audiobooks ... (10 - 20 s)")
     due, all_, listed, later1105 = [], [], set(), set()
-    audio = {}
+    new3608_, audio = set(audio), {}; links3608_ = plan_links() if new3608_ else {}
     for alid in A.LIBRARY_IDS:
         try:
             for it in items(alid): audio[it['path']] = (alid, it)
@@ -3529,7 +3539,7 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
         except Exception as e: logging.warning(f"E-book library {lid}: listing failed ({type(e).__name__}) - skipped"); continue
         try: snapshot803(lid, its, state, dry, st)
         except Exception as e: logging.warning(f"   📕 Moved e-books: check failed ({type(e).__name__}: {e})")
-        listed.add(lid); all_ += [(lid, it) for it in its]
+        listed.add(lid); all_ += [(lid, it) for it in its]; mine3608_ = {k_.partition('_')[2] for k_ in pairs3608(new3608_, [(lid, it) for it in its], audio, by_title, links3608_)}  # F3608: the e-book of a new audiobook is due as in a full run
         for it in its:
             s_ = state.get(it['id']) or {}
             # skipped by an older check, or processed BEFORE the folder check existed (2026-12-20: The Hobbit 'Season of Storms' stayed
@@ -3538,15 +3548,15 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
             y840_ = not s_.get('y840') and veto_due840(lid, it)
             hc_old_ = s_.get('hv') != HC_VERSION740 and not (A.HC_CACHE.get(f"{lid}_{it['id']}") or {}).get('id')  # F740: no Hardcover match yet - once more
             part89_ = not s_.get('p89') and not (A.HC_CACHE.get(f"{lid}_{it['id']}") or {}).get('id') and bool(RE_PART2089.fullmatch(str(it['media']['metadata'].get('title') or '')))  # F2089: finished without Hardcover before the rule existed - once more
-            if new_only:  # F744 quick mode: only books never processed
+            if new_only and it['id'] not in mine3608_ and not (new3608_ and s_.get('t') and ((it.get('updatedAt') or 0) > s_['t'] or s_.get('sw'))):  # F3608: in a run with new audiobooks a moved, replaced or changed e-book is no stock, as before. F744 quick mode: only books never processed
                 if only is not None and it['id'] in only:
                     due.append((lid, it))
                     for k_ in ('at', 'ag', 'as'): s_.pop(k_, None)  # F3010: a text or genre nobody had lately is asked for once more
                 elif only is not None and not s_: pass
-                elif not s_: due.append((lid, it))
+                elif not s_.get('t') or s_.get('nw'): due.append((lid, it))  # F3608: 'nw' = new, and the run that took it did not reach its end
                 elif (it.get('updatedAt') or 0) > s_.get('t', 0): later1105.add(it['id'])  # F1105 review: changed in ABS since - the full run's work, the end of this run must not note it as done
                 continue
-            if (other_ := force_all or not s_ or (it.get('updatedAt') or 0) > s_.get('t', 0) or mm_old_ or hc_old_ or y840_ or s_.get('sw') or part89_ or now - s_.get('t', 0) > A.SST.spread2394(it['id'], refresh_days) * 86400000) or s_.get('yp'):
+            if (other_ := force_all or not s_ or s_.get('nw') or (it.get('updatedAt') or 0) > s_.get('t', 0) or mm_old_ or hc_old_ or y840_ or s_.get('sw') or part89_ or now - s_.get('t', 0) > A.SST.spread2394(it['id'], refresh_days) * 86400000) or s_.get('yp'):
                 due.append((lid, it))
                 if not other_: year1331.add(it['id'])
     if st.get('moved') and not dry: A.rw_json(state_file, state)  # F803
@@ -3710,7 +3720,7 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
     try:
         if not new_only: genre_audible825(all_, state, faulty_, dry, st)  # F825
     except Exception as e: logging.warning(f"   📕 Genres from Audible: failed ({type(e).__name__}: {e})")
-    texts_ = lambda new_: texts_pass940([(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)] if new_ else [*audio.values(), *all_], state, dry, st, only={i_['id'] for _, i_ in due} if new_ else None, memo=memo940_)
+    texts_ = lambda new_: texts_pass940([(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)] if new_ else [*audio.values(), *all_], state, dry, st, only={i_['id'] for _, i_ in due} | {k_.partition('_')[2] for k_ in new3608_} if new_ else None, memo=memo940_)
     memo940_ = {}
     try:
         if not new_only:  # F940 - F945
@@ -3721,7 +3731,7 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
     rules_ = [] if new_only or getattr(A, 'ONLY_ITEMS', None) else rules_due1565(all_, state, faulty_)  # F1565
     why1291_ = '' if new_only or due or sweep_ else passes_due1291() or (f'{len(rules_)} are to be judged by the rules of this version' if rules_ else '')
     if why1291_: logging.info(f"   📕 No e-book is due, all books are checked all the same: {why1291_}")
-    if not due and not sweep_ and not why1291_ and not (st.get('genres825') or st.get('texts940')) and (new_only or not any(text_due829(l_, i_, state, faulty_, now) for l_, i_ in all_) and not twins_waiting1092(all_, audio, by_title, state, faulty_)):  # genres written: the rest runs, its end keeps the state (else these books were due again, with Hardcover requests)
+    if not new3608_ and not due and not sweep_ and not why1291_ and not (st.get('genres825') or st.get('texts940')) and (new_only or not any(text_due829(l_, i_, state, faulty_, now) for l_, i_ in all_) and not twins_waiting1092(all_, audio, by_title, state, faulty_)):  # genres written: the rest runs, its end keeps the state (else these books were due again, with Hardcover requests)
         if not dry: A.rw_json(state_file, state); save_review755(all_, listed == set(lib_ids))  # F825: when Audible was asked; F826: its review entries
         if text_ and not new_only: text_.stock()
         logging.info("📕 E-books: nothing due"); return st
@@ -3788,7 +3798,7 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
         if not new_only: text_audible829(all_, state, faulty_, dry, st)  # F829: after the index of all texts
     except Exception as e: logging.warning(f"   📕 Texts from Audible: failed ({type(e).__name__}: {e})")
     eb_names858(all_)
-    closed803 = set(); new1105_ = {it['id'] for _, it in due if not (state.get(it['id']) or {}).get('t')}
+    closed803 = set(); new1105_ = {it['id'] for _, it in due if not (s_ := state.get(it['id']) or {}).get('t') or s_.get('nw')}
     stop799 = False; _YIELD799.update(t=0.0, hit=False)
     for n, (lid, it) in enumerate(due, 1):
         if n > 1 and n % 10 == 1: logging.info(f"📕 E-books: {n - 1}/{len(due)} done")  # F805: the web UI's bar
@@ -3847,6 +3857,7 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
         if not dry:
             state[it['id']] = {**{k_: v_ for k_ in ('cv', 'cx', 'cu', 'ch', 'cp', 'cf', 'cg', 'cl', 'ag', 'agv', 'pb', 'ya', 'oa', 'at', 'atv', 'ib', 'ia', 'tw', 'tg', 'a990', 'd1115', 'pl') if (v_ := (state.get(it['id']) or {}).get(k_))}, 't': int(time.time() * 1000) + 5000, 'y840': 1, 'sv': SERIES_VERSION732, 'rv': program1291(), 'hv': 0 if _HCF760['failed'] and not (A.HC_CACHE.get(f"{lid}_{it['id']}") or {}).get('id') else HC_VERSION740, **({'yp': True, 'ypn': ypn_ + (not A.YS._STATE.get('stopped') and A.YS.budget_left() > 0)} if res == 'pending' else {}),
                                **({'iv': ISBN_VERSION755} if iv_ok else {'ivf': ivf_ + 1}), **({'sw': 1} if sw_ else {}), **({'p89': 1} if RE_PART2089.fullmatch(str(it['media']['metadata'].get('title') or '')) else {})}
+            if it['id'] in new1105_: state[it['id']]['nw'] = 1  # F3608: until the steps behind the books are through, too
             if sig885_: state[it['id']]['fm' if not fixed885_ or old885_.get('fr') == sig885_ else 'fr'] = sig885_  # F885: checked, nothing wrong; a repair that did not stick gets one more try
             if n % 25 == 0:
                 # F759 (2026-12-21: 160 e-books matched in runs that were stopped by a deploy lost their cache entry - the state said 'done'
@@ -3934,15 +3945,15 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
         if _COVERLIST763['changed']: A.rw_json(os.path.join(A.SCRIPT_DIR, COVER_CHECK763), _COVERLIST763['d'])
         save_review755(all_, listed == set(lib_ids)); CT.save(dry)  # F1180: the pictures offered in this run
     try:
-        if due: texts_(True)  # the books of this run: right already at the import
+        if due or new3608_: texts_(True)  # the books of this run: right already at the import
     except Exception as e: logging.warning(f"   📝 Descriptions: check failed ({type(e).__name__}: {e})")
     fresh_ = [(l_, i_) for l_, i_ in due if i_['id'] in (new1105_ if only is None else only) & closed803]; ids1105_ = None  # F3010: a chosen book gets the closing steps of a new one, a full run would give it them, too
-    freshid_ = {i_['id'] for _, i_ in fresh_}
+    freshid_ = {i_['id'] for _, i_ in fresh_}; also3608_ = {f"{l_}_{i_['id']}" for l_, i_ in due if i_['id'] in closed803} if new3608_ else set()
     if fresh_:  # F1105
         keys_ = {f"{l_}_{i_['id']}" for l_, i_ in fresh_}
         try: keys_ = fresh_keys1105(fresh_, audio, by_title, links)
         except Exception as e: logging.warning(f"   📕 Audiobooks of the new e-books not found ({type(e).__name__}: {e}) - only the e-books are written")
-        A.ONLY1105 = keys_
+        A.ONLY1105 = keys_ = keys_ | pairs3608(new3608_, all_, audio, by_title, links) | also3608_
         logging.info(f"📕 E-books: series, numbers, titles and authors of the {len(fresh_)} {'new' if only is None else 'chosen'} e-books against all books ... (20 - 40 s)")
         name_ = lambda: {f"{l_}_{i_['id']}": i_['media']['metadata'].get('title') for l_ in lib_ids for i_ in items(l_) if i_['id'] in freshid_}
         try:
@@ -3957,9 +3968,14 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
         except Exception as e: logging.warning(f"   📕 Last steps of the new e-books failed ({type(e).__name__}: {e}) - the next run over the library")
         if new_only: ids1105_ = {k_.split('_', 1)[1] for k_ in keys_}
         else: A.ONLY1105 = None  # the passes of a full run are for every book
+    elif new3608_:
+        A.ONLY1105 = keys_ = pairs3608(new3608_, all_, audio, by_title, links) | also3608_; ids1105_ = {k_.split('_', 1)[1] for k_ in keys_}
+        if closing and keys_ - new3608_:  # the series & author task for the e-books of these audiobooks: canon or Legends may be known only now
+            try: closing()
+            except Exception as e: logging.warning(f"   📕 Series & author task for the e-books of the new audiobooks failed ({type(e).__name__}: {e})")
     bad1291_ = 0
     if fresh_ and not dry: CT.letters3545(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_) if i_['id'] in freshid_ and f"{l_}_{i_['id']}" not in faulty_])  # F3545
-    if not new_only or fresh_:
+    if not new_only or fresh_ or new3608_:
         try: series_spelling788([(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)], st, dry)
         except Exception as e: bad1291_ += 1; logging.warning(f"   📚 Series spelling failed ({type(e).__name__}: {e})")
         try: p847_ = [(l_, i_) for l_ in lib_ids for i_ in items(l_)]; any(not series_years847(p847_, st, dry) for _ in range(3))  # F847: a corrected year is the neighbour of the next one
@@ -4039,7 +4055,7 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
         except Exception as e: bad1291_ += 1; logging.warning(f"   📚 LitRPG genre failed ({type(e).__name__}: {e})")
         try: MF.nobody1017(A, sys.modules[__name__], [(l_, i_) for l_ in A.LIBRARY_IDS for i_ in items(l_)], dry, st)  # F1017
         except Exception as e: bad1291_ += 1; logging.warning(f"   📚 Narrators without a name failed ({type(e).__name__}: {e})")
-        try: MF.publishers(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_) if f"{l_}_{i_['id']}" not in faulty_], [(l_, i_) for l_ in A.LIBRARY_IDS for i_ in items(l_)], dry, st, only={i_['id'] for _, i_ in fresh_} if new_only else None)  # F1010 - F1014, before the spelling
+        try: MF.publishers(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_) if f"{l_}_{i_['id']}" not in faulty_], [(l_, i_) for l_ in A.LIBRARY_IDS for i_ in items(l_)], dry, st, only=(ids1105_ if new3608_ else {i_['id'] for _, i_ in fresh_}) if new_only else None)  # F1010 - F1014, before the spelling
         except Exception as e: bad1291_ += 1; logging.warning(f"   📚 Missing publishers failed ({type(e).__name__}: {e})")
         try: RI.pairs(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], dry, st, ids1105_)  # F2636
         except Exception as e: bad1291_ += 1; logging.warning(f"   📚 ISBN and publisher of one house: failed ({type(e).__name__}: {e})")
@@ -4057,20 +4073,20 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
     if fresh_:
         try: last_look2280(fresh_, lib_ids, state, faulty_, dry, st)  # F2280
         except Exception as e: logging.warning(f"   📕 Last look at the new e-books failed ({type(e).__name__}: {e})")
-    if fresh_ or not new_only:
-        try: __import__('cover_proofs').run(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], twins3567([(l_, i_) for l_ in A.LIBRARY_IDS for i_ in items(l_)], links), dry, st, {i_['id'] for _, i_ in fresh_} if new_only else None, faulty_)  # F3567, F3569, F3570
+    if fresh_ or not new_only or new3608_:
+        try: __import__('cover_proofs').run(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], twins3567([(l_, i_) for l_ in A.LIBRARY_IDS for i_ in items(l_)], links), dry, st, (ids1105_ if new3608_ else {i_['id'] for _, i_ in fresh_}) if new_only else None, faulty_)  # F3567, F3569, F3570
         except Exception as e: bad1291_ += 1; logging.warning(f"   🖼️ Covers as witnesses failed ({type(e).__name__}: {e})")
         try:  # F2470: the new books, once every rule has had its say; a full run also has the audiobooks of the last days
-            all2470_ = [(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)]; new2470_ = {i_['id'] for _, i_ in fresh_} | ({i_['id'] for _, i_ in all2470_ if time.time() - float(i_.get('addedAt') or 0) / 1000 < 3 * 86400} if not new_only else set())
+            all2470_ = [(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)]; new2470_ = {i_['id'] for _, i_ in fresh_} | (ids1105_ if new3608_ else set()) | ({i_['id'] for _, i_ in all2470_ if time.time() - float(i_.get('addedAt') or 0) / 1000 < 3 * 86400} if not new_only else set())
             try: A.FINAL.run(A, sys.modules[__name__], all2470_, dry, st, new2470_ if new_only else None, faulty_)  # F2660: the last word on title, subtitle, authors and series
             except Exception as e: bad1291_ += 1; logging.warning(f"   🔎 Final check failed ({type(e).__name__}: {e})")
             __import__('series_watch').look2470(A, sys.modules[__name__], [(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)], new2470_, dry)
         except Exception as e: logging.warning(f"   🔢 Series watch failed ({type(e).__name__}: {e})")
-    if not new_only or fresh_:
+    if not new_only or fresh_ or new3608_:
         # F1310: last of all, every title is settled; the closing steps above are the ones that clean it
-        try: apple_text.run(sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], state, faulty_, dry, st, only={i_['id'] for _, i_ in fresh_} if new_only else None)
+        try: apple_text.run(sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_)], state, faulty_, dry, st, only=(ids1105_ if new3608_ else {i_['id'] for _, i_ in fresh_}) if new_only else None)
         except Exception as e: bad1291_ += 1; logging.warning(f"   📕 Texts from Apple Books: failed ({type(e).__name__}: {e})")
-        try: folder_covers.run(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_) if f"{l_}_{i_['id']}" not in faulty_], state, dry, st, only={i_['id'] for _, i_ in fresh_} if new_only else None)  # F1741
+        try: folder_covers.run(A, sys.modules[__name__], [(l_, i_) for l_ in lib_ids for i_ in items(l_) if f"{l_}_{i_['id']}" not in faulty_], state, dry, st, only=(ids1105_ if new3608_ else {i_['id'] for _, i_ in fresh_}) if new_only else None)  # F1741
         except Exception as e: logging.warning(f"   🖼️ Covers in the book folders: failed ({type(e).__name__}: {e})")
     __import__('one_write').flush(A, 'the end of the e-book task')  # F3593: before the state is kept and the journal compared
     if not new_only:
@@ -4081,6 +4097,7 @@ def run_task(mod, lib_ids, state_file, max_books=300, refresh_days=90, dry=False
             except Exception as e: logging.warning(f"🔎 Full check failed ({type(e).__name__}: {e})")
             try: __import__('weekly_check').due(A.SCRIPT_DIR) and __import__('weekly_check').run(A, [(l_, i_) for l_ in dict.fromkeys(list(A.LIBRARY_IDS) + list(lib_ids)) for i_ in items(l_)])  # F2244 / F2245
             except Exception as e: logging.warning(f"📋 Weekly check failed ({type(e).__name__}: {e})")
+    if [1 for i_ in closed803 if (state.get(i_) or {}).pop('nw', None)] and not dry: A.rw_json(state_file, state)  # F3608: through
     if not dry and not A.DRY_RUN:
         # F803: the state after this run is kept for a move of the files. The spelling passes write after a book was marked done - without this
         # every one of these books was due again (with Hardcover requests) in the next run

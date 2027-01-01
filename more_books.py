@@ -66,7 +66,7 @@ def collect(A, history, failed, recheck, since):
         if not keys: break
         A.save_books3603()
         logging.info(f"➕ {len(keys)} new book(s) came meanwhile, this run takes them, too")
-        added += keys; A.ONLY_ITEMS.extend(keys); _note(A, added); A.run_libraries(history, failed, recheck, keys, lists)
+        added += keys; A.ONLY_ITEMS.extend(keys); _note(A, added); A.left3608(keys); A.run_libraries(history, failed, recheck, keys, lists)
         if A.LISTING_FAILED: added = added[:-len(keys)]; A.ONLY_ITEMS[:] = [k for k in A.ONLY_ITEMS if k not in set(keys)]; _note(A, added)  # not worked on: no later step may take them for books of this run
     return len(added)
 

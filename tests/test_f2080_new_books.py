@@ -182,7 +182,7 @@ def test_an_unanswered_search_waits_and_is_judged_again(monkeypatch):
     assert real(monkeypatch, None, 'asked') == k and E._STAGE2082 == {'x1': 'open'}  # one question failed, Hardcover is not switched off: no 'nothing found'
     monkeypatch.setitem(E._HCF760, 'failed', False); assert real(monkeypatch, None, 'asked') == '' and E._STAGE2082 == {'x1': 'asked'}
     src = open(E.__file__, encoding='utf-8').read()  # the state remembers it: due again, judged like in a first run, the home-made series does not stand for ever
-    assert src.count("{'sw': 1} if sw_ else {}") == 1 and src.count("or s_.get('sw')") == 1 and "_STAGE2082.get(it['id']) in ('asked', 'open') and new" in src
+    assert src.count("{'sw': 1} if sw_ else {}") == 1 and src.count("or s_.get('sw')") == 2 and "_STAGE2082.get(it['id']) in ('asked', 'open') and new" in src
 
 
 def test_hardcover_is_asked_when_audible_names_a_coauthor_later():

@@ -1323,6 +1323,14 @@ def moved2391(lib, its):
     return {(k, it.get('ctimeMs')) for it in its if (o := old.get(k := f"{lib}_{it.get('id')}")) and o[:2] == (it.get('path'), it.get('size')) and o[2] and o[2] != it.get('ctimeMs')}
 
 
+def quick_pause3609():
+    """F3609 (2027-01-01: the audiobook chain converts files at night and never got its turn): while its file quick_pause is there and younger than 2 hours, no new quick run starts between 02:45 and 04:00 local time. Runs by the
+    schedule or by hand and a run that works already are not touched. No file, an older one, another time, not readable = no pause."""
+    if not '02:45' <= datetime.now().strftime('%H:%M') < '04:00': return False
+    try: return -300 < time.time() - os.path.getmtime(os.path.join(CONFIG_DIR, 'quick_pause')) < 2 * 3600
+    except OSError: return False
+
+
 def quick_poll(s):
     """Quick mode: every QUICK_MODE_MINUTES look for books that were never checked and process them at once (1 ABS listing request)."""
     every = int(s.get('QUICK_MODE_MINUTES') or 0)
@@ -1330,6 +1338,7 @@ def quick_poll(s):
     if RUNNER.running():
         _quick_state('busy', pids=other_script_pids(RUNNER.proc.pid if RUNNER.proc else None), own=bool(RUNNER.proc and RUNNER.proc.poll() is None))
         return
+    if quick_pause3609(): _quick_state('paused'); return  # F3609: its time stays as it was: the first look comes right after the pause, and texts_poll waits as well
     _quick['t'] = time.time()
     hist = _load_json(os.path.join(CONFIG_DIR, 'rating_history.json'), {})
     failed = _load_json(os.path.join(CONFIG_DIR, 'failed_history.json'), {})

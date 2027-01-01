@@ -4764,17 +4764,19 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     if isinstance(w691_, dict) and w691_.get('_key') == key: w691_.update(updates or {})
     return True
 
-def wait_for_abs_scan(where, max_wait=900):
+def wait_for_abs_scan(where, max_wait=900, libs=None):
     """Check of the run 2026-11-15: the ABS library scan (cron every 30 min) ran WHILE the script wrote - it had read a book's files
     before our write and saved its own result after it, so cleared subtitles came back from the audio tags (41 books, every run).
     Before writing, the script waits until no ABS scan task is running (at most max_wait seconds).
-    F3548: a scan that has cost this run its 900 seconds is waited for no second time; a new one is. -> True: it still runs"""
+    F3548: a scan that has cost this run its 900 seconds is waited for no second time; a new one is. -> True: it still runs
+    libs (F3606): the only libraries the step writes to - the scan of another one (Audiobookshelf names it in the task) touches none of these books.
+    Only a 'library-scan': the folder watcher puts the changed files of ALL libraries into one 'watcher-scan' and names the library of the first file"""
     if DRY_RUN: return
     t0 = time.monotonic(); said = False
     while time.monotonic() - t0 < max_wait:
         try: tasks = (abs_session.get(f"{ABS_URL}/api/tasks", timeout=15).json() or {}).get('tasks') or []
         except Exception: return
-        busy = [t for t in tasks if 'scan' in str(t.get('action') or '').lower() and not t.get('isFinished')]
+        busy = [t for t in tasks if 'scan' in str(t.get('action') or '').lower() and not t.get('isFinished') and (libs is None or t.get('action') != 'library-scan' or not (l_ := (t.get('data') or {}).get('libraryId')) or l_ in libs)]
         if not busy: break
         if all((RUN_ID, t.get("id")) in _SCAN_GATE.get("lost", ()) for t in busy): return True
         if not said: logging.info(f"   ⏳ ABS is scanning a library - waiting before {where} (writes during a scan can be overwritten)"); said = True
@@ -4787,14 +4789,15 @@ def wait_for_abs_scan(where, max_wait=900):
 _SCAN_GATE = {'t': 0.0}
 _SCAN_GATE_LOCK = threading.Lock()
 
-def scan_gate():
+def scan_gate(libs=None):
     """At most every 30 s: is an ABS scan running? Then wait for it - the other workers wait at the lock meanwhile, so no book is
-    written during the scan."""
+    written during the scan. libs: see wait_for_abs_scan (a time of its own: such a look says nothing about the other libraries)."""
     if DRY_RUN: return
     with _SCAN_GATE_LOCK:
-        if time.monotonic() - _SCAN_GATE['t'] < 30: return
-        wait_for_abs_scan('the next books')
-        _SCAN_GATE['t'] = time.monotonic()
+        t_ = 't' if libs is None else tuple(libs)
+        if time.monotonic() - max(_SCAN_GATE['t'], _SCAN_GATE.get(t_, 0.0)) < 30: return
+        wait_for_abs_scan('the next books', libs=libs)
+        _SCAN_GATE[t_] = time.monotonic()
 
 OUR_WRITTEN = set()  # keys this run wrote to
 SECOND_PASS = []  # books whose ASIN came from Hardcover in this run: processed once more after the book step
@@ -16540,7 +16543,7 @@ def block_lost(key, item):
     return 'lock_description' not in expand_locks(item_tags(item))
 def _undo_sig(field, v):
     """F236: comparable form of a description BODY (rating block aside) / a chapter list (starts to the second, titles)."""
-    if field == 'description': return normalize_desc(RE_RATING_BLOCK.sub('', str(v or '')))
+    if field == 'description': return normalize_desc(RE_RATING_BLOCK.sub('', v) if 'Ratings' in (v := str(v or '')) or 'Bewertungen' in v else v)  # F3607: without the word there is no block
     try: return json.dumps([(round(float(c.get('start') or 0)), str(c.get('title') or '').strip()) for c in v or []], ensure_ascii=False)
     except (AttributeError, TypeError, ValueError): return ''
 
@@ -16717,7 +16720,11 @@ def journal_last(key, field):
     with IO_LOCK:
         if not _JOURNAL_LAST:
             _JOURNAL_LAST['_'] = True
-            und1044_ = _undone_ids()
+            und1044_, last_ = _undone_ids(), {}
+            def sig_(e, side):  # F3607: what one line wrote is mostly the old text of the next line of this book - its form is known already
+                v = e.get(side); t_ = last_.get(e.get('key'))
+                if not t_ or t_[0] != v: last_[e.get('key')] = t_ = (v, _undo_sig('description', v))
+                return t_[1]
             try:
                 for line in steps357(open(CHANGES_FILE, encoding='utf-8', errors='replace')):  # F543 (round 78): a torn multi-byte char skips one line only
                     try: e = json.loads(line)
@@ -16738,7 +16745,7 @@ def journal_last(key, field):
                     if e.get('field') == 'description':  # did our last description write carry a rating block? (block_lost)
                         _BLOCK_KEYS[e.get('key')] = bool(RE_RATING_BLOCK.search(str(e.get('new') or ''))) and 'undo' not in str(e.get('source') or '')  # F285
                         if str(e.get('source') or '').startswith(_TOOL_SRC_DENY689): _TEXT_OURS2622.discard(e.get('key'))  # your text
-                        elif not off1044_ and e.get('source') != 'desc_tidy940' and e.get('new') and _undo_sig('description', e.get('old')) != _undo_sig('description', e.get('new')): _TEXT_OURS2622.add(e.get('key'))
+                        elif not off1044_ and e.get('source') != 'desc_tidy940' and e.get('new') and e.get('key') not in _TEXT_OURS2622 and sig_(e, 'old') != sig_(e, 'new'): _TEXT_OURS2622.add(e.get('key'))
                         if e.get('source') == 'ebook_fill812' and not off1044_: _TEXT_EB1574[e.get('key')] = _undo_sig('description', e.get('new'))
                         elif e.get('key') in _TEXT_EB1574:  # the same text, tidied or with new rating lines, is still the e-book's
                             if e.get('source') == 'desc_tidy940': _TEXT_EB1574[e.get('key')] = _undo_sig('description', e.get('new'))
@@ -22192,7 +22199,7 @@ def run_books(work_queue, one):
                 try: g = jobs.get_nowait()
                 except _queue_mod.Empty: break
                 for idx, item in g:
-                    scan_gate()  # an ABS library scan started meanwhile (cron every 30 min): pause the writes until it is done
+                    scan_gate(LIBRARY_IDS)  # an ABS library scan started meanwhile (cron every 30 min): pause the writes until it is done
                     _TL.logbuf = []
                     try: one(idx, item)
                     finally:
@@ -22202,7 +22209,7 @@ def run_books(work_queue, one):
         finally:
             stats.merge(_TL.stats); _TL.stats = None
     threads = [threading.Thread(target=worker, name=f"book-worker-{i+1}", daemon=True) for i in range(min(WORKERS, len(groups)))]
-    wait_for_abs_scan('the book step')
+    wait_for_abs_scan('the book step', libs=LIBRARY_IDS)
     logging.info(f"Parallel: {len(threads)} workers for {len(work_queue)} books ({len(groups)} author groups); max. 1 request at a time per host")
     for t in threads: t.start()
     for t in threads: t.join()
@@ -22441,6 +22448,30 @@ def series_free1323(key, new, cur):
         and not any(ebook_meta.taken_off1161(key, ebook_meta.series_key732(x['name'])) for x in new if x['name'].lower() not in have)
 
 
+def short3608():
+    """F3608 (owner 2027-01-01: the steps over the library belong to the full run, the quick run gives the new books their data): may this quick run leave the e-books of the stock alone? Only while the full run does its part:
+    all its passes ran to their end within 26 hours and with this very program (ebook_meta.passes_done1291). Else everything as before. QUICK_SHORT=off: never, always: bench only."""
+    how = os.getenv('QUICK_SHORT', 'on').strip().lower()
+    if not (QUICK_RUN and ONLY_ITEMS and FOLLOW_UP_TASKS) or DRY_RUN or SERIES_ONLY or how in ('off', 'false', '0'): return False
+    if how == 'always': return True
+    import ebook_meta
+    d = rw_json(os.path.join(SCRIPT_DIR, ebook_meta.PASSES1291), track=False); d = d if isinstance(d, dict) else {}; fp = ebook_meta.program1291()
+    try: age = time.time() - float(d.get('t') or 0)
+    except (TypeError, ValueError): return False
+    return bool(fp) and d.get('fp') == fp and -3600 < age < 26 * 3600
+
+
+def left3608(keys=None):
+    """F3608: the audiobooks of quick runs whose e-book task did not reach its end (stopped, failed): the next one does its steps for them, too. keys: those of this run, noted before the work on them; None = the task is through. -> all"""
+    p = os.path.join(SCRIPT_DIR, 'short_left3608.json'); old = rw_json(p, track=False) if os.path.exists(p) else []; old = set(old) if isinstance(old, list) else set()
+    if DRY_RUN: return old | set(keys or ())
+    if keys is None:
+        if old: rw_json(p, [])
+        return set()
+    if (new := old | {k for k in keys if k.partition('_')[0] in LIBRARY_IDS}) != old: rw_json(p, sorted(new))
+    return new
+
+
 def closing_task1105():
     """F1105: the series & author task once more for the new e-books of this run, between their own steps and the passes over the stock (ebook_meta.run_task calls it; ONLY1105 keeps it
     to these books). It works on what the book steps have just written; before them it saw the raw import, and in quick mode it did not run at all."""
@@ -22463,7 +22494,7 @@ def manga_step1950(new_only=False):
     if not MANGA_LIBRARY_IDS: return
     try:
         import manga_meta
-        wait_for_abs_scan('the manga step')
+        wait_for_abs_scan('the manga step', libs=MANGA_LIBRARY_IDS)
         manga_meta.FRESH.clear(); manga_meta.run(sys.modules[__name__], MANGA_LIBRARY_IDS, DRY_RUN, new_only)
         return list(manga_meta.FRESH)
     except Exception as e: logging.exception(f"Manga step failed: {e}"); TASK_FAILED.add('manga step failed')
@@ -22514,7 +22545,7 @@ def graphic_step1970(only_new=False, only=None):
     if not GRAPHIC_AUDIO_LIBRARY_IDS: return
     try:
         import ebook_meta, graphic_audio
-        wait_for_abs_scan('the library Graphic Audio')
+        wait_for_abs_scan('the library Graphic Audio', libs=GRAPHIC_AUDIO_LIBRARY_IDS)
         graphic_audio.FRESH.clear()
         r_ = keep_own_writes(lambda: graphic_audio.run(sys.modules[__name__], ebook_meta, only_new, **({'only': only} if only is not None else {}))) or {}
         if only is not None: stats['dramas3031'] = stats.get('dramas3031', 0) + max(0, sum(int(r_.get(k_) or 0) * f_ for k_, f_ in (('books', 1), ('left', -1), ('later', -1))))
@@ -22716,6 +22747,7 @@ def main():
             recheck.update({k: datetime.now(timezone.utc).isoformat(timespec='seconds') for k in again_}); rw_json(RECHECK_FILE, recheck); BR.taken(sys_.modules[__name__], again_)  # F922: held back before
         if not ONLY_ITEMS and 'audible' not in SOURCE_DOWN: recheck.update({k: datetime.now(timezone.utc).isoformat(timespec='seconds') for k in PE.due(sys_.modules[__name__], history)})  # F1250
         PU.at('Audiobooks')
+        if QUICK_RUN and ONLY_ITEMS and FOLLOW_UP_TASKS: left3608(ONLY_ITEMS)
         since3603_ = time.monotonic(); run_libraries(history, failed, recheck)
         MB3603.collect(sys.modules[__name__], history, failed, recheck, since3603_)  # F3603: the books that came meanwhile
         if net_guard.GAVE_UP: logging.error(f"🌐 Run stopped early - network outage: {', '.join(f'{h} ({w})' for h, (w, _t) in net_guard.GAVE_UP.items())}. Untouched books are done next run, no strikes.")
@@ -22754,6 +22786,8 @@ def main():
     # F550 (review round 86): the embed runs after the series task because that task may still rename a series / author - when it was due
     # but failed or stopped early (library listing failed), its changes and review entries (F549) are missing: no embed in this run
     series_due_, series_done_ = (SERIES_MERGE or LIBRARY_REPORT) and (not ONLY_ITEMS or FOLLOW_UP_TASKS), False
+    short_ = short3608()
+    if short_: logging.info("⏩ Short quick run: the e-books of the stock are left to the full run")
     if series_due_:  # user 2026-11-15: 'only new' left merges + missing list undone
         lib_written = set()
         def lib_update(iid, key, *a, **kw):  # library-task writes are OUR writes: not a 'manual update' in the next run
@@ -22830,7 +22864,7 @@ def main():
         # role credits (illustrator / translator / editor) out, empty authors deleted, folder series / numbers, volume-title harmony. Its genre,
         # tag and language parts stay OFF there (ebook_meta's own rules: the audiobook vocabulary, no 'Full Cast' on an e-book); own state files
         # so the audiobook review lists, index and report stay untouched
-        if EBOOK_LIBRARY_IDS and SERIES_MERGE:
+        if EBOOK_LIBRARY_IDS and SERIES_MERGE and not short_:  # F3608: new e-books get it behind their own steps (closing_task1105)
             try:
                 PU.at('Series and authors of the e-books')
                 ebook_series_task754(lib_update, kinds1081_ if kinds_done1081_ else None)
@@ -22853,7 +22887,7 @@ def main():
         try:
             import ebook_meta, sys as sys_
             PU.at('Audiobook covers')
-            wait_for_abs_scan('the cover check')
+            wait_for_abs_scan('the cover check', libs=LIBRARY_IDS + EBOOK_LIBRARY_IDS)
             ebook_meta.audio_covers853(sys_.modules[__name__], LIBRARY_IDS, EBOOK_LIBRARY_IDS, DRY_RUN, ONLY_ITEMS)
         except Exception as e: logging.warning(f"Audiobook cover check failed ({type(e).__name__}: {e})")
     if ONLY_ITEMS and not FOLLOW_UP_TASKS and LIBRARY_IDS and EBOOK_LIBRARY_IDS and not SERIES_ONLY and not stats['aborted_ratelimit']:  # F1092: the e-book of this audiobook at once (all others: in the e-book task)
@@ -22879,11 +22913,11 @@ def main():
         try:
             import ebook_meta, sys as sys_
             wait_for_abs_scan('the e-book task'); PU.at('E-books')
-            keep_own_writes(lambda: ebook_meta.run_task(sys_.modules[__name__], EBOOK_LIBRARY_IDS, os.path.join(SCRIPT_DIR, 'ebook_state.json'), EBOOK_PER_RUN, REFRESH_DAYS, DRY_RUN, closing=closing_task1105))
+            keep_own_writes(lambda: ebook_meta.run_task(sys_.modules[__name__], EBOOK_LIBRARY_IDS, os.path.join(SCRIPT_DIR, 'ebook_state.json'), EBOOK_PER_RUN, REFRESH_DAYS, DRY_RUN, closing=closing_task1105, **({'new_only': True, 'audio': left3608(ONLY_ITEMS)} if short_ else {}))); left3608()
             if not DRY_RUN: export_review()  # F1133: an order this task took back (or gave) reaches the chain now, not one run later
             save_source_caches(force=True); YS.save()
         except Exception as e: logging.exception(f"E-book task failed: {e}"); TASK_FAILED.add('e-book task failed')
-    if YO.ENABLED and (not ONLY_ITEMS or FOLLOW_UP_TASKS) and not SERIES_ONLY:  # F851: the last year step - audiobooks and e-books together, after every step that reads a year
+    if YO.ENABLED and (not ONLY_ITEMS or FOLLOW_UP_TASKS) and not SERIES_ONLY and not (short_ and EBOOK_LIBRARY_IDS and 'e-book task failed' not in TASK_FAILED):  # F3608: a short run has it inside the e-book task. F851: the last year step - audiobooks and e-books together, after every step that reads a year
         try:
             import ebook_meta, sys as sys_
             wait_for_abs_scan('the years of the originals')

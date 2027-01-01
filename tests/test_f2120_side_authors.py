@@ -216,6 +216,6 @@ def test_which_run_does_it():
 def test_graphic_audio_and_the_author_task_do_not_stop_each_other(monkeypatch):
     import graphic_audio as G
     def boom(*a, **k): raise RuntimeError('source away')
-    monkeypatch.setattr(A, 'GRAPHIC_AUDIO_LIBRARY_IDS', [GA]); monkeypatch.setattr(A, 'wait_for_abs_scan', lambda *a: None); monkeypatch.setattr(A, 'TASK_FAILED', set()); monkeypatch.setattr(A, 'AUTHOR_META', True)
+    monkeypatch.setattr(A, 'GRAPHIC_AUDIO_LIBRARY_IDS', [GA]); monkeypatch.setattr(A, 'wait_for_abs_scan', lambda *a, **k: None); monkeypatch.setattr(A, 'TASK_FAILED', set()); monkeypatch.setattr(A, 'AUTHOR_META', True)
     monkeypatch.setattr(G, 'run', boom); monkeypatch.setattr(M, 'run_task', boom); assert A.graphic_step1970() is None and A.new_authors2124(None) is None and A.new_authors2124(['x_1']) is None
     assert A.TASK_FAILED == {'Graphic Audio failed', 'author task failed'}

@@ -631,6 +631,7 @@ add({'Mark all: apply': 'Alle markieren: übernehmen',
 
 # overview, shorter (user 2026-11-24: 'das muss deutlich kürzer gehen')
 add({'checked': 'geprüft', 'books': 'Bücher', 'series/authors': 'Reihen/Autoren', 'other': 'Sonstiges', 'Nothing open': 'Nichts offen',
+     'New books: waits for the conversion of the audiobook chain': 'Neue Bücher: wartet auf die Umwandlung der Kette',
      'New books every %(n)s min': 'Neue Bücher alle %(n)s Min.', 'Scans and history': 'Scans und Verlauf',
      '%(n)s / %(m)s today': '%(n)s / %(m)s heute', 'next in %(n)s min': 'nächstes in %(n)s Min.', 'Background mode is off': 'Hintergrundmodus aus',
      '%(n)s more checks without findings': '%(n)s weitere Prüfungen ohne Befund', 'All %(n)s checks without findings': 'Alle %(n)s Prüfungen ohne Befund',

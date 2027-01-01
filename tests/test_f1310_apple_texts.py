@@ -191,4 +191,4 @@ def test_one_broken_answer_never_stops_the_others(w):
 
 
 def test_it_stands_behind_every_step_that_cleans_a_title_and_runs_after_an_import():
-    s = open(E.__file__, encoding='utf-8').read(); i = s.index('apple_text.run(sys.modules'); assert s.index('clean_titles_pass879(all867_()') < i < s.index('import stock_check\n') and '    if not new_only or fresh_:\n        # F1310' in s
+    s = open(E.__file__, encoding='utf-8').read(); i = s.index('apple_text.run(sys.modules'); assert s.index('clean_titles_pass879(all867_()') < i < s.index('import stock_check\n') and '    if not new_only or fresh_ or new3608_:\n        # F1310' in s

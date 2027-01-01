@@ -314,7 +314,7 @@ def dashboard():
              'other': len(rv.get('languages') or []) + len(rv.get('other') or []) + len(rv.get('outliers') or []),  # F129: F128's list too
              'history': core.history_count()}
     sources = core._load_json(os.path.join(core.CONFIG_DIR, 'source_health.json'), {})
-    return render_template('dashboard.html', sources=sources, tab=tab, tiles=tiles, problems=problems, merged=merged, review=rv, queue=queue,
+    return render_template('dashboard.html', quick_pause=core.quick_pause3609(), sources=sources, tab=tab, tiles=tiles, problems=problems, merged=merged, review=rv, queue=queue,
                            last=last, gr_note=gr_note, grmode=core.GR_BG.status(), status_filter=status_filter, q=q, counts=counts,
                            settings=core.load_settings(), **status_context())
 

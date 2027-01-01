@@ -45,7 +45,7 @@
  <a class="card herocard" href="{{ url_for('runs') }}">
   <div class="muted small">{{ _('Next scan') }}</div><div class="v" style="font-size:1.2em">{{ next_run|dt if next_run else _('no schedule') }}</div>
 
-  <div class="small muted">{% if settings.QUICK_MODE_MINUTES %}{{ _('New books every %(n)s min', n=settings.QUICK_MODE_MINUTES) }}{% else %}{{ _('Scans and history') }}{% endif %}</div></a>
+  <div class="small muted">{% if settings.QUICK_MODE_MINUTES and quick_pause %}{{ _('New books: waits for the conversion of the audiobook chain') }}{% elif settings.QUICK_MODE_MINUTES %}{{ _('New books every %(n)s min', n=settings.QUICK_MODE_MINUTES) }}{% else %}{{ _('Scans and history') }}{% endif %}</div></a>
  <a class="card herocard grmode" id="grmode" href="{{ url_for('settings') }}#sources">
   <div class="muted small">Goodreads</div>
   <div class="v" style="font-size:1.2em"><span class="dot {{ 'ok' if grmode.on and grmode.running and not grmode.pause_until and not grmode.scan else 'warn' if grmode.on else '' }}"></span>{% if not grmode.on %}{{ _('off') }}{% elif grmode.scan %}{{ _('waits for the scan') }}{% elif grmode.pause_until %}{{ _('paused until %(t)s', t=grmode.pause_until[11:16]) }}{% elif not grmode.running %}{{ _('starting …') }}{% else %}{{ _('running') }}{% endif %}</div>
