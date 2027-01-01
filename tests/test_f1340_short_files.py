@@ -180,6 +180,7 @@ NO = "Audible's chapters do not line up with the pauses of the file"
 
 
 def check(monkeypatch, tmp_path, chs=None, dur=D, decide=(None, NO), realign=None, marks=None, was=None, order=None, status=None, added=0, size=900, narrators=('Ann Moon',), raw=('Ann Moon',), sil=None, files=None, prints=True, dry=False):
+    monkeypatch.setenv('CHAPTER_ORDERS', 'new')   # F3640 off: these are about the 'incomplete' orders
     b = R._book('t', [dict(c) for c in chs or R._chs()]); b['media'].update(duration=dur); b['media']['metadata']['narrators'] = list(narrators); b['addedAt'] = added
     if files: b['media']['audioFiles'] = files
     for f in ('SOURCE_STATE_FILE', 'REDOWNLOAD_STATUS_FILE', 'FILLED_NARR_FILE'): monkeypatch.setattr(A, f, str(tmp_path / f))

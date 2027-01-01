@@ -18,7 +18,7 @@ def on(): return os.getenv('TRACK_LISTS', 'on').strip().lower() not in ('off', '
 def own_names(chs):
     """The entries whose name says more than a number, a track or a piece; a name three entries share but for its number is the title of the book or a chapter cut into pieces ('Sehen 18', 'Feuersturm (1 von 4)')."""
     import chapter_audio as CA, chapter_titles as CT
-    rows = [(CT.flat(c.get('title')), c) for c in chs or [] if not CA.RE_CREDITS.match(CT.flat(c.get('title')))]; stem = lambda t: re.sub(r'[\d\W_]+', '', t).lower(); n = Counter(stem(t) for t, _ in rows)
+    rows = [(CT.flat(c.get('title')), c) for c in chs or [] if not CA.RE_CREDITS.match(t := CT.flat(c.get('title'))) and not re.fullmatch(r'(?i)\W*the end\W*', t)]; stem = lambda t: re.sub(r'[\d\W_]+', '', t).lower(); n = Counter(stem(t) for t, _ in rows)
     return [c for t, c in rows if CT.real(t) and n[stem(t)] < 3]
 
 
@@ -78,11 +78,13 @@ def gaps(titles, lack=(), placed=False):
     """F3633 -> (what the names of a list from the text show to be missing, why that is too much: '' = single chapters only). Numbers ('12 The Gull', 'Chapter 12', 'FÜNFTES KAPITEL'), parts, entries nobody can read; lack: what the chain itself names (lacking).
     A list may begin with a later number (the second volume of one numbering); a part that begins right at its first chapter stands for it, too ('Der Engelsturm': 'Erster Teil: ...', then '2 Geistermond')."""
     import text_chapters as TC, text_merge as TM
+    whole, titles = list(titles), TC.told(titles)
     gone, nos, parts, part, bare = [f"entry {i + 1} has no readable name" for i, t in enumerate(titles) if not re.search(r'[^\W_]', str(t or ''))], [], {}, False, [None if TC.RE_DATE.match(str(t or '')) else re.match(r'\s*(\d{1,3})(?=\s|$)', str(t or '')) for t in titles]
     plain = sum(map(bool, bare)) >= 0.8 * TM.real_of([{'start': 999, 'title': t} for t in titles])
-    for t, m in zip(titles, bare):
-        t = str(t or ''); word = PART.match(t); o = TC.ordinals([t])
-        n = int(m[1]) if m and plain else next(iter(TC.numbers([t]) or o.get('kapitel') or o.get('chapter') or ()), None) if not word else None
+    for w, t, m in zip(whole, titles, bare):
+        t, new = str(t or ''), t != w; word = PART.match(str(w or '')); o = TC.ordinals([t])
+        n = int(m[1]) if m and plain else next(iter(TC.numbers([t]) or o.get('kapitel') or o.get('chapter') or ()), None) if not word or new else None   # (new: 'Part 2 - Into the Wilderness - Chapter 6', told has found the number)
+        if word and new: t, o = str(w), TC.ordinals([w])
         if n is not None: nos += [n - 1] * (part and n in (2, (nos[-1] if nos else 0) + 2)) + [n]
         part = bool(word)
         if word and (x := next(iter([*(y for v in o.values() for y in v), *TC.numbers(['chapter ' + re.sub(r'^\W*\w+\s+', '', t)])]), None)): parts.setdefault(re.search(r'(?i)book|part|buch|teil|band', word[0])[0].lower(), []).append(x)
@@ -106,8 +108,14 @@ def fuller(new, old):
     at = [float(c['start']) for c in new]; return count(new) > count(old) and all(min(abs(float(c['start']) - t) for t in at) <= 3 for c in old)
 
 
+def mixed(new, old):
+    """F3643 ('Der Verfluchte', 307 entries): the tracks came in between the chapters of the list from the text: half as many entries again, and every mark of the clean list is there."""
+    at = [float(c['start']) for c in old]; return len(old) >= 1.5 * len(new) and sum(min(abs(float(c['start']) - t) for t in at) <= 25 for c in new) >= 0.95 * len(new)
+
+
 def tidy(t, word):
     """'Kapitel59' -> 'Kapitel 59'; the chain's own 'Chapter 1: Erster Teil' in a German list -> 'Kapitel 1: Erster Teil'."""
+    if m := re.fullmatch(r'\s*[-–—]\s*(\d{1,3})\s*[-–—]\s*', t): return f'{word} {m[1]}'   # '- 12 -' ('Das Parfum')
     t = re.sub(r'^(Kapitel|Chapter)(?=\d{1,3}(?:\W|$))', r'\1 ', t); return re.sub(r'^Chapter(?= \d{1,3}(?::|$))', word, t)
 
 
@@ -118,7 +126,7 @@ def take(v, chs0, dur, sil, aud=None, word='Chapter'):
     except (KeyError, TypeError, ValueError): return None
     lack = lacking(v); where = unplaced(v, lack); gone, no = gaps([c['title'] for c in text], lack, where == ''); no = where or no; first = len(text) > 1 and not re.search(r'[^\W_]', str(text[1]['title'] or '')); v = {**v, 'chapters': [c for c in v['chapters'] if re.search(r'[^\W_]', str(c.get('title') or ''))]} if gone else v; text = [c for c in text if re.search(r'[^\W_]', str(c['title'] or ''))]
     n, audible = count(text), as_list(aud)
-    if not on() or not nameless(chs0) or n < 4 or 2 * n > len(chs0): return None
+    if not on() or not nameless(chs0) or n < 4 or not fewer(n, chs0): return None
     if no: return None, f"{WHY}, but {no}"
     def proof(chs):
         k, m = TC.spoken3625(v, len(chs) - 1), len(chs) - 1
@@ -137,6 +145,8 @@ def take(v, chs0, dur, sil, aud=None, word='Chapter'):
     new, why = TC.chapter_list(v, dur, sil, None if nameless(audible) else aud, proof, 'holes' + ' opening' * first)
     if not new: return None, why
     if len(audible) > 1 and count(audible) > count(new) and not (nameless(audible) and (2 * count(new) <= len(audible) or cut_finer(new, audible, dur))): return None, f"{WHY}, but Audible has {count(audible)} chapters, the e-book {count(new)}"
+    for a, c, b in zip(new, new[1:], new[2:]):   # 'VII - 49' between '48' and '50' ('Todesurteil': the number of the part was left in the e-book)
+        if (m := re.fullmatch(r'[IVXLC]+\s*[-–—]\s*(\d{1,3})', c['title'])) and a['title'] == str(int(m[1]) - 1) and b['title'] == str(int(m[1]) + 1): c['title'] = m[1]
     new = TM.clean(new, chs0, audible)
     if lost := TM.lost_of(own_names(chs0), new): return None, f"{WHY}, but '{lost}' would be lost"
     if len(new) < 4: return None, 'fewer than four chapters'
@@ -162,13 +172,29 @@ def text_of(data_dir, key, item):
     except (KeyError, TypeError, ValueError, AttributeError): return None, False
 
 
+def listed(data_dir, key, item):
+    """F3642: the chain has a list for this book which is not taken: refused, or not judged yet. The chain and we may still find the chapters with it."""
+    import embed_new as EN, text_chapters as TC
+    text_of(data_dir, key, item); files = _TEXTS.get('files') or {}
+    if not files or not os.path.isdir(TC.folder(data_dir)) or not TC.lists3624(item): return False
+    n = TC.assign(files, [(key, item.get('path'), ((item.get('media') or {}).get('metadata') or {}).get('asin'))]).get(key); s = EN.load(os.path.join(data_dir, TC.STATE)).get(n) if n else None
+    return bool(n) and not (isinstance(s, dict) and s.get('v') == 'taken' and s.get('f') == files[n]['f'])
+
+
+def fewer(n, chs):
+    """The e-book has at most half as many chapters as the list has entries; F3643: three quarters will do when these are short and all alike ('Todesurteil' 139 entries, 77 chapters; real short chapters are as many as in the e-book: 110 and 111, 83 and 91)."""
+    return 2 * n <= len(chs) or 4 * n <= 3 * len(chs) and even(chs, WIDE)
+
+
 def verdict(data_dir, key, item, chs, aud=None):
     """-> (why, ask): why: these are tracks, proven by the e-book or by Audible's much shorter list, whatever lies at the pauses ('' = not proven); ask: nobody knows yet how many chapters the e-book has, or its list was refused."""
     if not on() or not nameless(chs): return '', False
     n, again = text_of(data_dir, key, item); audible = count(as_list(aud))
-    if n and n >= 4: return (f'{WHY}: {len(chs)} entries, the e-book has {n} chapters', again) if 2 * n <= len(chs) and even(chs, WIDE) else ('', again and even(chs, WIDE))
+    if n and n >= 4: return (f'{WHY}: {len(chs)} entries, the e-book has {n} chapters', again) if fewer(n, chs) and even(chs, WIDE) else ('', again and even(chs, WIDE))
     if audible >= 4 and 2 * audible <= len(chs) and even(chs, WIDE): return f'{WHY}: {len(chs)} entries, Audible has {audible} chapters', True
-    return '', even(chs, WIDE)
+    l = [float(c.get('end') or 0) - float(c.get('start') or 0) for c in chs]
+    if even(chs, WIDE) and sum(l) / len(l) < 330: return f'{WHY}: {len(chs)} entries of {sum(l) / len(l) / 60:.1f} min, all alike', True   # F3643: Audible has the same tracks ('Hawaii' 931, 'Tschick', 'Der dunkle Thron' 500)
+    return '', even(chs, WIDE) or len(chs) >= 120 and even(chs, 0.5)   # ('Der Name des Windes': 250 entries, a spread of 0.41; its text says what they are)
 
 
 def wishes(data_dir, d):

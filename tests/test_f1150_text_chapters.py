@@ -28,7 +28,7 @@ def book(iid='w', chs=(), asin='B0TEST', tags=(), path=P, size=1000, marks=(), m
 
 @pytest.fixture
 def run(monkeypatch, tmp_path):
-    monkeypatch.setenv('TEXT_LISTS', 'on'); monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'refine_load712', lambda: {}); monkeypatch.setattr(A, 'REDOWNLOAD_STATUS_FILE', str(tmp_path / 'rs.json')); monkeypatch.delenv('TEXT_CHAPTERS_DIR', raising=False)
+    monkeypatch.setenv('TEXT_LISTS', 'on'); monkeypatch.setenv('CHAPTER_ORDERS', 'new'); monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'refine_load712', lambda: {}); monkeypatch.setattr(A, 'REDOWNLOAD_STATUS_FILE', str(tmp_path / 'rs.json')); monkeypatch.delenv('TEXT_CHAPTERS_DIR', raising=False)
     (tmp_path / 'text_chapters').mkdir()
     class X:
         dir = tmp_path

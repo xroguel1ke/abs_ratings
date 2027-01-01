@@ -64,7 +64,7 @@ def test_the_verdict_and_the_text_order(new, tmp_path):
     """Never an order for another file; the wish for the text goes when the e-book has been counted."""
     d12 = lambda n: L([(i * 12000 / n, f'Kapitel {i + 1}') for i in range(n)], 12000.0); wish = lambda: json.load(open(tmp_path / 'cache' / TL.WISHES)) if os.path.exists(tmp_path / 'cache' / TL.WISHES) else {}
     aud = AUDT(L([(i * 1200, f'Kapitel {i + 1}') for i in range(10)], 12000.0)); e, o, w = new(d12(60), aud); assert e['v'] == 'unprovable' and e['why'].startswith(TL.WHY) and not o and not w and 'w' not in e and wish() == {'i': 60}
-    sil = [(i * 200 - .6, i * 200 + .6) for i in range(1, 60)]; e, o, _ = new(d12(60), AUDT(d12(60)), sil=sil, size=2); assert e['v'] == 'proven' and e['ask'] and not o     # nobody has counted yet
+    sil = [(i * 200 - .6, i * 200 + .6) for i in range(1, 60)]; e, o, _ = new(d12(60), AUDT(d12(60)), sil=sil, size=2); assert e['v'] == 'unprovable' and 'all alike' in e['why'] and e['ask'] and not o     # nobody has counted yet; F3643: 60 entries of 200 s are tracks without that
     (tmp_path / 'text_chapters').mkdir(); put = lambda n: (tmp_path / 'text_chapters' / 'a.json').write_text(json.dumps({'asin': 'B1', 'chapters': [{'start': i * 12000 / n, 'title': f'Chapter {i + 1}'} for i in range(n)]}))
     for n, v in ((12, 'unprovable'), (58, 'proven')): put(n); TL._TEXTS['at'] = None; e, o, _ = new(d12(60), AUDT(d12(60)), sil=sil, step='sweep'); assert e['v'] == v and not o and 'ask' not in e and wish() == {}
 

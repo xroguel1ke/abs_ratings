@@ -41,12 +41,24 @@ def test_unsure():
     assert V.judge(c(*[e[n] + 11.0 * n + 31 for n in range(1, 12)]), 10000.0, sil)[::3] == ('unprovable', True)
 
 
-@pytest.mark.parametrize('drama', [True, False])
-def test_no_order_and_no_new_list(monkeypatch, tmp_path, drama):
+SOME3642 = [[[i * 3000.0 + 90 * (i % 3), 3000.0, f"The Gull {i + 1}"] for i in range(12)], 0, 0]
+
+
+@pytest.mark.parametrize("drama", [True, False])
+def test_no_new_list_for_a_drama(monkeypatch, tmp_path, drama):
     sil = [(x * 1500.0 + 20, x * 1500.0 + 22) for x in range(24)]; monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); monkeypatch.setattr(CA, 'known3614', lambda i, c: sil); monkeypatch.setattr(CA, 'duplicate_audio', lambda i: False); monkeypatch.setattr(A, 'journal_last', lambda *a: None); monkeypatch.setattr(A, 'chapter_source1251', lambda k: '')
-    monkeypatch.setattr(V, 'hands_off', lambda *a: False); monkeypatch.setattr(V, 'better_list', lambda *a: [1]); it = item(**({'narrators': ['Full Cast']} if drama else {})); e = V.verdict(A, 'L_i', it)
-    assert e['v'] == 'unprovable' and bool(e.get('fix')) is not drama and not e.get('w') and (CA.PLAYED3618 in e['why']) is drama and V.CA_PLAYED == CA.PLAYED3618
-    monkeypatch.setattr(V, 'better_list', lambda *a: None); e = V.verdict(A, 'L_i', it); assert bool(e.get('w')) is not drama
-    got = []; monkeypatch.setattr(A, 'redownload_flag', lambda *a, **k: got.append(a)); monkeypatch.setattr(A, 'rw_json', lambda *a, **k: {}); e['new'] = True; V.order(A, 'L_i', it, e, {'new': True}); assert bool(got) is not drama
+    monkeypatch.setattr(V, 'hands_off', lambda *a: False); monkeypatch.setattr(V, 'better_list', lambda *a: [1]); it = item(**({'narrators': ['Full Cast']} if drama else {})); e = V.verdict(A, 'L_i', it, SOME3642)
+    assert e['v'] == 'unprovable' and bool(e.get('fix')) is not drama and bool(e.get("w")) is drama and (CA.PLAYED3618 in e['why']) is drama and V.CA_PLAYED == CA.PLAYED3618
+    monkeypatch.setattr(V, 'better_list', lambda *a: None); e = V.verdict(A, 'L_i', it, SOME3642); assert e.get("w")   # F3640: the same question as for any other book
+    got = []; monkeypatch.setattr(A, 'redownload_flag', lambda *a, **k: got.append(a)); monkeypatch.setattr(A, 'rw_json', lambda *a, **k: {}); e['new'] = True; V.order(A, 'L_i', it, e, {'new': True}); assert bool(got) is not drama and bool(e.get('txt')) is drama   # the text first
     monkeypatch.setattr(CA, 'available', lambda: True); monkeypatch.setattr(CA, 'book_silences', lambda *a: []); monkeypatch.setattr(CA, 'decide', lambda *a: (None, 'asked'))
     assert A.audio_chapters('i', 'L_i', 'B', it, it['media']['chapters'], 36000.0, ([], None))[1] == (CA.PLAYED3618 if drama else 'asked')
+
+
+def test_a_drama_is_asked_what_every_book_is_asked(monkeypatch, tmp_path):
+    """F3640 (main 2027-01-01): no rule of its own. As long as Audible's edition, or Audible has hardly any chapters ('Four Past Midnight': six in thirty hours): no order, and the reason says so."""
+    sil = [(x * 1500.0 + 20, x * 1500.0 + 22) for x in range(24)]; monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); monkeypatch.setattr(CA, 'known3614', lambda i, c: sil); monkeypatch.setattr(CA, 'duplicate_audio', lambda i: False); monkeypatch.setattr(A, 'journal_last', lambda *a: None); monkeypatch.setattr(A, 'chapter_source1251', lambda k: '')
+    it = item(narrators=['Full Cast']); dur = float(it['media']['duration']); monkeypatch.setattr(V, 'hands_off', lambda *a: False); aud = lambda n, more: ([(i * (dur + more) / n, (dur + more) / n, f'The Gull {i + 1}') for i in range(n)], None, None)
+    e = V.verdict(A, 'L_i', it, aud(20, 30)); assert e['w'] and e['txt'] and CA.PLAYED3618 in e['why']
+    e = V.verdict(A, 'L_i', it, aud(20, 1)); assert not e.get('w') and e['why'].startswith(V.SAME3640) and V.reason3640('k', e, {}).startswith('as long')
+    e = V.verdict(A, 'L_i', it, aud(2, 30)); assert not e.get('w') and 'Audible has only 2 chapters, hours apart' in e['why'] and V.reason3640('k', e, {}) == 'Audible has hardly any chapters'

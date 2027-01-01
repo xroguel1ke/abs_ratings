@@ -141,6 +141,20 @@ def misplaced(v, old, aud, sil, dur, music=False):
     return '' if good >= 2 else f'nothing says that its marks stand at the right second in {3 - good} of its three thirds'
 
 
+def one_place(chs, text, dur):
+    """F3643: an entry of Audible's or of the book a few seconds beside a mark of the text is the same place, the name of the text stays: 'Chapter 15' 21 s before "Author's Notes" ('A Murderous Procession'), 'End Credits' 3 s behind 'Chapter 69', which lasts 45 min ('The Aeronaut's Windlass')."""
+    ks, out = kinds(chs), []; at = lambda c: any(abs(c['start'] - t) < 0.01 for t in text)
+    for i, c in enumerate(chs):
+        if i and not at(c):
+            by = [j for j in (i - 1, i + 1) if 0 < j < len(chs) and at(chs[j]) and abs(chs[j]['start'] - c['start']) <= 25]
+            if ks[i][0] == 'no' and CA_generic(c['title']) and any(ks[j][0] in ('name', 'end') for j in by) or ks[i][0] == 'end' and by and dur - c['start'] > 900: continue
+        out.append(c)
+    return chs if len(out) == len(chs) else [dict(c, id=i, end=out[i + 1]['start'] if i + 1 < len(out) else chs[-1]['end']) for i, c in enumerate(out)]
+
+
+def CA_generic(t): import chapter_audio as CA; return bool(CA.RE_GENERIC.match(t) or CA.RE_WORD_NUMBER.match(t))
+
+
 def bare(old):
     """F3631, 'Into the Void - Chapter 2': the title of the book before nearly every number is no name of a chapter -> the list without it."""
     m = [re.match(r'(?i)^(.{2,80}?)\s+[-–—]\s+((?:chapter|kapitel)\s+[\w-]+)\W*$', flat(c.get('title'))) for c in old]; pre = {x[1].lower() for x in m if x}
@@ -167,11 +181,11 @@ def proven(new, aud, dur):
     return ''
 
 
-def _behind(c, t, sil, dur, aud):
-    """The place of an entry after the last mark (epilogue, appendix, credits): a clear pause where it is expected - beside the last mark's move, where it stood, as far from the end as Audible's. Credits stay where they stood when there is none."""
+def _behind(c, t, sil, dur, aud, last=0.0):
+    """The place of an entry after the last mark (epilogue, appendix, credits): a clear pause where it is expected - beside the last mark's move, where it stood, as far from the end as Audible's. Credits stay where they stood when there is none. last: where the chapter before it stands now - nothing of this goes before that (F3638, 'The Traitor's Hand': the chapters moved by 820 s, the credits stayed in the middle of chapter 20)."""
     import chapter_titles as CT
     s = start(c); rows = (aud or [None])[0] or []; a = [dur - (float(rows[-1][0]) + float(rows[-1][1]) - float(r[0])) for r in rows if word(r[2]) == word(c.get('title'))][-1:]
-    return next((x for e in (t, s, *a) if (x := at_pause(e, sil, 8.0)) is not None), s if kinds([c])[0][0] == 'end' else None)
+    return next((x for e in (t, s, *a) if (x := at_pause(e, sil, 8.0)) is not None and last + 30 < x < dur - 1), s if kinds([c])[0][0] == 'end' and last + 30 < s < dur - 1 else None)
 
 
 def _begin(s, sil): return at_pause(s, sil, 4.0) or s   # a list has not drifted in its first minute
@@ -205,7 +219,7 @@ def _lay(old, new, sil, dur, near, aud=None):
         elif abs(off[i] - mid) > 5 and dense and max(around) - min(around) <= 5 and CA.on_pause_share([{'start': 0}, new[to[i]]], sil) < 1: at[i] = at_pause(start(old[i]) + mid, sil, 3.0) or start(new[to[i]])   # 'Ender in Exile' 23: 15 s beside its neighbours
         else: at[i] = start(new[to[i]])
     if far > max(1, 0.1 * len(ks)): return None, f'{far} of {len(ks)} marks lie elsewhere than their neighbours say'
-    off = {i: at[i] - start(old[i]) for i in ks}; rows, junk = [], old_marks(old)
+    off = {i: at[i] - start(old[i]) for i in ks}; rows, junk, gone = [], old_marks(old), set()
     a_ = [(float(r[0]), r[2], k) for r, k in zip((aud or [None])[0] or [], kinds([{'title': r[2]} for r in (aud or [None])[0] or []]))]; here = [(start(c), start_) for c, k in zip(new, kinds(new)) if k[0] == 'no' and len(w := [x[0] for x in a_ if x[2] == k]) == 1 for start_ in w]
     def there(t): return t - next((n - a for n, a in reversed(here) if n <= t + 1), here[0][0] - here[0][1] if here else 0)   # F3630: the same place in Audible's list, as the chapter before it lies ('Queen's Hope': 440 s later)
     for i, c in enumerate(old):
@@ -218,7 +232,9 @@ def _lay(old, new, sil, dur, near, aud=None):
         p, n = max((k for k in ks if k < i), default=None), min((k for k in ks if k > i), default=None)
         if p is None and s <= PART_GAP and n is not None and start(old[n]) - s > PART_GAP: d = _begin(s, sil) - s
         elif n is None and abs(off[p]) > 5:
-            if (x := _behind(c, s + off[p], sil, dur, aud)) is None: return None, f"no safe place for '{t}'"
+            if (x := _behind(c, s + off[p], sil, dur, aud, at[p])) is None:
+                if kinds([c])[0][0] != 'end': return None, f"no safe place for '{t}'"
+                gone.add(i); x = dur   # F3638: credits nobody knows the place of are left out
             d = x - s
         elif n is not None and start(old[n]) - s <= PART_GAP: d = off[n]
         elif p is not None and n is not None and abs(off[p] - off[n]) <= 5: d = off[p]
@@ -228,7 +244,11 @@ def _lay(old, new, sil, dur, near, aud=None):
             x = at_pause(s + off[p if n is None or p is not None and s - start(old[p]) < start(old[n]) - s else n], sil, 8.0)
             if x is None: return None, f"no safe place for '{t}'"
             d = x - s
+        if i not in gone and (p is not None and s + d <= at[p] or n is not None and s + d >= at[n]):   # F3638: between the same neighbours as before, or not at all
+            if kinds([c])[0][0] != 'end': return None, f"no safe place for '{t}': it would leave its neighbours"
+            gone.add(i); d = dur - s
         rows.append((s + d, t))
+    if gone: rows = [None if i in gone else r for i, r in enumerate(rows)]
     if None in rows: return [r for r in rows if r], [j for j in range(len(new)) if j not in to.values()]
     for (i, c), (a, t), (b, _) in zip(enumerate(old), rows, [*rows[1:], (dur, '')]):   # 'Childhood's End': the foreword of 159 s is not in this file, ten seconds of it would be left
         was = (start(old[i + 1]) if i + 1 < len(old) else dur) - start(c)
@@ -251,6 +271,29 @@ def lost_of(old, chs):
     """The first entry of old worth keeping that chs does not name, or ''."""
     have, names = [word(c.get('title')) for c in chs], [_name_of(c.get('title')) for c in chs]
     return next((flat(c.get('title')) for c in worth(old) if not any(h.startswith(word(c.get('title'))) for h in have) and not any(n and n == _name_of(c.get('title')) for n in names)), '')
+
+
+NEAR3639 = 20.0   # s between Audible's mark and the place in the text
+
+
+def beside_audible(chs, aud, dur, sil=None, heard=()):
+    """F3639 (heard at 12 places, 2027-01-01: between the two lay music or the announcement, never text): the file is as long as Audible's edition of this ASIN (2 s) - of Audible's mark and the place found with the text the earlier one counts, when they are at most 20 s apart
+    ('Dark Lord' 1: 139.7, not 152.6, behind the announcement; 'Mossflower' 2: 708.0, not 713.0). Further apart: the text ('The Traitor's Hand'). Another name there ('Brotherhood': 'Introduction' 29.0, Audible 'Prologue' 46.9): Audible's place.
+    sil, heard (the starts whose announcement the chain heard): a place before Audible's needs one of them as its proof - the chain missed announcements and had marks 8 to 18 s too early ('Twilight Company' 38). -> (list, how many marks moved)"""
+    import chapter_audio as CA, chapter_verdict as V, track_lists as TL
+    a = [{'start': float(r[0]), 'title': r[2]} for r in (aud or [None])[0] or []]
+    if len(a) < 2 or len(chs or []) < 2 or not V.as_long3640(aud, dur) or old_marks(a) or len(a) > 1.25 * len(chs) and TL.nameless([dict(x, end=y['start']) for x, y in zip(a, [*a[1:], {'start': dur}])]): return chs, 0
+    ka, kc = kinds(a), kinds(chs); at = [start(c) for c in chs]; same = lambda i, j: ka[j] == kc[i] if 'no' in (ka[j][0], kc[i][0]) else ka[j][0] == kc[i][0] != 'name' or word(a[j]['title']) == word(chs[i].get('title'))
+    near = {i: [j for j in range(1, len(a)) if abs(start(a[j]) - at[i]) <= NEAR3639] for i in range(1, len(chs))}; pair_ = {i: min((j for j in js if same(i, j)), key=lambda j: abs(start(a[j]) - at[i]), default=None) for i, js in near.items()}
+    used = {j for j in pair_.values() if j is not None}; sure = lambda t: sil is None or any(abs(t - h) <= 0.6 for h in heard) or CA.on_pause_share([{'start': 0}, {'start': t}], sil) == 1
+    want = {i: start(a[j]) if start(a[j]) < at[i] or not sure(at[i]) else at[i] for i, j in pair_.items() if j is not None}
+    for i, js in near.items():
+        free = [j for j in js if j not in used]
+        if pair_[i] is None and len(free) == 1 and not any(free[0] in near[x] and pair_[x] is None for x in near if x != i): want[i] = start(a[free[0]])
+    new = [want.get(i, t) for i, t in enumerate(at)]
+    while (bad := next((i for i in range(1, len(new)) if new[i] - new[i - 1] < 1.0 and (new[i], new[i - 1]) != (at[i], at[i - 1])), None)) is not None: new[bad], new[bad - 1] = at[bad], at[bad - 1]   # no two at one place, the order stays
+    n = sum(abs(x - y) > 0.5 for x, y in zip(new, at))
+    return ([dict(c, start=round(t, 3), end=round(new[i + 1], 3) if i + 1 < len(new) else c.get('end')) for i, (c, t) in enumerate(zip(chs, new))], n) if n else (chs, 0)
 
 
 def merge(new, old, aud, sil, dur, heard=()):
@@ -297,9 +340,8 @@ def merge(new, old, aud, sil, dur, heard=()):
         if ko[0][0] == 'open' and kn[0][0] == 'open': rows[0] = (rows[0][0], flat(old[0].get('title')))
         elif ko[0][0] == 'open' and 0 < start(old[1]) <= PART_GAP and rows[1][0] > start(old[1]) + PART_GAP: rows[:1] = [(0.0, flat(old[0].get('title'))), (_begin(start(old[1]), sil), rows[0][1])]
         if ko[-1][0] == 'end' and kn[-1][0] != 'end':
-            s = start(old[-1]); x = _behind(old[-1], s, sil, dur, aud)
-            if s < rows[-1][0] + 5 or x is None: return None, f"no safe place for '{flat(old[-1].get('title'))}' ({why})"
-            rows.append((x, flat(old[-1].get('title'))))
+            s = start(old[-1]); x = _behind(old[-1], s, sil, dur, aud, rows[-1][0])
+            if x is not None: rows.append((x, flat(old[-1].get('title'))))   # F3638: else they are left out
         for c in lost:   # a part right before a chapter of the text
             if any(word(t) == word(c.get('title')) for _, t in rows): continue
             n = next((s for s, _ in sorted(rows) if start(c) - 8 <= s <= start(c) + NEAR), None); x = n and next((max((a + b) / 2, b - 1.5) for a, b in reversed(sil or []) if b - a >= 0.6 and n - NEAR <= b < n - 1.5), None)

@@ -337,9 +337,12 @@ def main():
             if isinstance(d, dict): books.append((lib, d))
     if not whole_: A.NARR_LANG801.clear()  # a reader's other language may stand in the missing library
     logging.info(f"{len(books)} books loaded")
-    ordered = set()  # keys handed to the chain in this run (a test run writes no order)
+    CV_ = __import__('chapter_verdict'); ordered = set()  # keys handed to the chain in this run (a test run writes no order)
     short_, fresh = set(), set()  # F1340: noted as too short / the file is new or changed since its last check
     def flag(key, d, kind, reason, pre, **kw):
+        if kind == 'chapters' and CV_.stock3640() and CV_.ORDER3640 not in reason:  # F3640: one place decides whether another file can help
+            e_ = CV_.verdict(A, key, d, (cache.get(str(((d.get('media') or {}).get('metadata') or {}).get('asin') or '')) or {}).get('aud'), before=CV_.load(A).get(key))
+            if not CV_.wanted3640(e_): A.redownload_clear(key, {'chapters'}, verdict=True); logging.info(f"{pre}: ℹ️ {reason}, but no other file is wanted: {e_['v']}, {e_['why']}"); return
         ordered.add(key)
         logging.info(f"{pre}: 🔁 {'would be handed' if A.DRY_RUN else 'handed'} to the audiobook chain for a redownload ({kind}: {reason})")
         A.redownload_flag(key, d, kind, reason, **kw)
@@ -466,7 +469,7 @@ def main():
                 flag(key, d, 'chapters', f"the file plays its parts in the wrong order (chapters = merged part files out of order; Audible's "
                      f"lengths fit the sorted order {po[1]}/{po[2]}, the current one {po[0]}/{po[2]})", f"{title} [{len(chs0)} chapters]")
                 continue
-            if key not in tkeys and not changed and not over_ and key not in replaced and TC.kept3624(A.SCRIPT_DIR, key, d, chs0):  # F3624
+            if key not in tkeys and (not changed or force) and not over_ and key not in replaced and TC.kept3624(A.SCRIPT_DIR, key, d, chs0):  # F3624
                 st['kept'] += 1; logging.info(f"{title}: ℹ️ its chapters are those from the text of the e-book, proven on this file: kept"); A.refine_update712(drop=[key]); settled(key); chapters_present(key, len(chs0)); names(key, d, title, chs0); continue
             if not changed and key not in replaced and (b3136_ := finer_back3136(key, chs0)) and st.get('finer', 0) < FINER3136:  # F3136
                 w_ = A.abs_set_chapters(d['id'], key, title, b3136_, chs0, 'chapters_finer3136')
@@ -732,7 +735,7 @@ def main():
                      + (f", {len(open_ch) - len(auto)} not checked (not in this run / no ASIN / locked)" if len(open_ch) > len(auto) else ''))
     if whole_:  # F3614 / F3615
         CV = __import__('chapter_verdict')
-        try: CV.sweep(A, load_full_items)
+        try: CV.sweep(A, load_full_items, full=not only)
         except Exception as e: logging.warning(f"Verdicts on the chapters not renewed ({type(e).__name__}: {e})")
         try: n_ = __import__('chapter_titles').run(A, books, cache, CV.load(A), load=load_full_items); logging.info(f"Better names for chapters: {n_} books") if n_ else None
         except Exception as e: logging.warning(f"Chapter names not looked for ({type(e).__name__}: {e})")

@@ -1,7 +1,7 @@
 """F3614 / F3615 (pkg359d): the pauses of a file are measured once, each book has a verdict on its chapters, and numbers give way to better names without moving a time."""
 import json, os, types
 import pytest
-import abs_ratings as A, chapter_audio as CA, chapter_titles as T, chapter_verdict as V, embed_new as EN, ebook_meta as E
+import abs_ratings as A, chapter_audio as CA, chapter_titles as T, chapter_verdict as V, embed_new as EN, ebook_meta as E, track_lists as TL
 
 
 # --- the store of pauses
@@ -182,16 +182,20 @@ def test_a_better_list_is_asked_for_once(tmp_path, monkeypatch):
 OFF = at([0.0, *(t + 90 + 31 * (i % 5) for i, t in enumerate(IRR[1:]))])
 
 
+# (F3642: without a length at Audible nothing is ordered; this one is a minute longer than the book)
+SOME = [[[i * 1000.0 + 37 * (i % 3), (i + 1) * 1000.0 + 37 * ((i + 1) % 3) - i * 1000.0 - 37 * (i % 3) if i < 11 else 1060.0 - 37 * (i % 3), f"The Gull {i + 1}"] for i in range(12)], 0, 0]
+
+
 @pytest.fixture
 def new(tmp_path, monkeypatch):
     """new(chapters, aud, sil=..., better=list) -> (entry, order, written lists); the same book again with again=True."""
-    (tmp_path / 'cache').mkdir(exist_ok=True); w, st = [], {'blocked': False, 'known': True}
+    (tmp_path / 'cache').mkdir(exist_ok=True); (tmp_path / "cache" / "audible_chapters.json").write_text(json.dumps({"B1": {"aud": SOME}})); w, st = [], {'blocked': False, 'known': True}
     for k, v in (('SCRIPT_DIR', str(tmp_path)), ('REDOWNLOAD_FILE', str(tmp_path / 'redownload.json')), ('DRY_RUN', False), ('MANUAL_FIELDS', {}), ('CH_WRITTEN1251', set()), ('CHAPTER_AUDIO', True), ('MATCH_CHAPTERS', True)): monkeypatch.setattr(A, k, v)
     monkeypatch.setattr(A, 'journal_last', lambda *a: {'source': st.get('src', 'chapter_check'), 'new': st['d']['media']['chapters'] if st.get('src') else w[-1]} if w or st.get('src') else None); monkeypatch.setattr(A, 'abs_set_chapters', lambda i, k, t, n, o, s: w.append(n) or True)
     monkeypatch.setattr(__import__('text_chapters'), 'hand_set', lambda *a: st.get('hand', False)); monkeypatch.setattr(T, 'ebooks', lambda a: {}); monkeypatch.setattr(E, 'A', A)
     monkeypatch.setattr(CA, 'audio_blocked', lambda i: st['blocked']); monkeypatch.setattr(CA, 'known3614', lambda *a: st['sil'] if st['known'] else None); monkeypatch.setattr(CA, 'book_silences', lambda *a: None)
     night = []; monkeypatch.setattr(A, 'refine_update712', lambda add=None, drop=(): night.extend(add or {}))
-    def go(c, aud=None, sil=PAUSES, better=None, size=1000, t=1_700_000_000, step='import', **s):
+    def go(c, aud=SOME, sil=PAUSES, better=None, size=1000, t=1_700_000_000, step='import', **s):
         st.update(s, sil=sil); d = item(dur=12000.0, size=size, t=t); d['media'].update(chapters=c, size=size, metadata={'title': 'T', 'asin': 'B1' if aud else None, 'language': 'English'}, tags=[]); st['d'] = d
         monkeypatch.setattr(CA, 'decide', lambda *a: (better, 'x'))
         if step == 'import': V.after_import(A, 'l_i', d, aud)
@@ -200,15 +204,15 @@ def new(tmp_path, monkeypatch):
     go.night = night; return go
 
 
-AU = [[[n * 600.0, 600.0, 'Chapter 1'] for n in range(5)], 0, 0]
+AU = [[[n * 600.0, 600.0, 'The Gull'] for n in range(5)], 0, 0]
 def test_new_right(new): e, o, w = new(at(IRR), AU); assert e['v'] == 'proven' and not o and not w and 'new' not in e
 def test_new_can_be_set(new): e, o, w = new(at([0.0, *(t - 20 for t in IRR[1:])]), AU, better=at(IRR)); assert w == [at(IRR)] and e['v'] in ('proven', 'computed') and not o and 'fix' not in e
 def test_new_cannot_be_set(new): e, o, w = new(OFF, AU); assert e['v'] == 'unprovable' and not w and (o['kind'], o['asin'], o['by'], o['share']) == ('chapters', 'B1', V.BY, e['share']) and 'pause' in o['reason'] and e['ord'] == e['f']
 def test_new_music(new): e, o, _ = new(at([0.0, *(t + 7 for t in IRR[1:])]), AU); assert e['v'] == 'proven' and not o
-def test_new_without_a_list_at_audible(new): e, o, _ = new(OFF); assert o['asin'] is None and o['kind'] == 'chapters'; e, o, _ = new(at(IRR), size=2, t=1_800_000_000); assert e['v'] == 'proven' and not o
+def test_new_without_a_list_at_audible(new): e, o, _ = new(OFF, None); assert not o and e["ask"]; e, o, _ = new(at(IRR), size=2, t=1_800_000_000); assert e['v'] == 'proven' and not o
 def test_new_no_order(new):
     assert new(at([0.0, *(t if i > 2 else t + 90 for i, t in enumerate(IRR[1:]))]))[0]['v'] in ('proven', 'usable') and new(at([0.0, *(t if i > 3 else t + 90 for i, t in enumerate(IRR[1:8]))]))[1]   # three lie elsewhere of fifteen; four of seven
-    assert not new(at([0.0]), size=9, t=1_700_000_001, hand=True)[1] and not new(OFF, size=9, t=1_700_000_001, hand=True)[1] and not new(OFF, hand=False, src='text_chapters')[1]
+    assert not new(OFF, hand=False, src='text_chapters')[1]
 
 
 def test_one_order_per_file_and_taken_back(new):
@@ -218,7 +222,8 @@ def test_one_order_per_file_and_taken_back(new):
     e, o, _ = new(OFF, AU, size=5000, t=1_800_000_000, step='sweep', src='text_chapters'); assert e['v'] == 'computed' and not o and 'ord' not in e                                     # the text of the e-book has come
 def test_by_night(new):
     e, o, _ = new(OFF, AU, blocked=True, known=False); assert e['v'] == 'open' and e['new'] and not o and new.night == ['l_i']; e, o, _ = new(OFF, AU, known=True, step='sweep'); assert o and 'new' not in e
-def test_the_stock_gets_no_order(new):
+def test_the_stock_gets_no_order_when_switched_off(new, monkeypatch):
+    monkeypatch.setenv('CHAPTER_ORDERS', 'new')
     e, o, _ = new(OFF, AU, step='sweep'); assert e['w'] and not o and 'new' not in e; A.rw_json(A.REDOWNLOAD_FILE, {'l_i': {'kind': 'incomplete'}}); assert new(OFF, AU)[1] == {'kind': 'incomplete'}   # an order that stands is not doubled
 
 
@@ -227,7 +232,7 @@ def test_what_counts_as_elsewhere(new):
     c = at([0.0, *(t + 3 * (i % 2) for i, t in enumerate(IRR[1:]))]); assert V.judge(c, 12000.0, PAUSES)[0] == 'usable'
     short = [(t - 0.7, t) if i % 2 else (t - 2, t) for i, t in enumerate(IRR[1:])] + PAUSES[15:]; assert V.judge(at(IRR), 12000.0, short)[0] in ('usable', 'proven') and V.beside(at(IRR), 12000.0, short) == (0, True)
     dense = [(x * 6.0, x * 6.0 + 0.7) for x in range(2000)]; assert V.beside(OFF, 12000.0, dense)[1] is False
-def test_hardly_any_pauses_has_its_own_reason(new): e, o, _ = new(at(IRR), AU, sil=[(1, 3)]); assert o['reason'].startswith(V.NOT_MEASURABLE) and e['v'] == 'unprovable'
+def test_hardly_any_pauses_has_its_own_reason(new): e, o, _ = new(at(IRR), AU, sil=[(1, 3)]); assert e['why'].startswith(V.NOT_MEASURABLE) and e['v'] == 'unprovable' and not o and e['txt'] and e['ask']   # F3640: the text first
 
 
 CUT = [f'{x} went away...' for x in NAMES]
@@ -255,7 +260,7 @@ def test_no_order_where_audible_has_no_more(new):
     """F3626: 'The Guernsey Literary and Potato Peel Pie Society' (two parts in eight hours)."""
     two = [[[0.0, 6000.0, 'Part One'], [6000.0, 6000.0, 'Part Two']], 0, 0]; far = [[[n * 11000.0, 11000.0, f'Part {n}'] for n in range(6)], 0, 0]
     assert CA.few_there3626(two) and CA.few_there3626(far) and not CA.few_there3626(AU) and not CA.few_there3626(None) and not CA.few_there3626([[], 0, 0])
-    e, o, _ = new(OFF, two); assert e['v'] == 'unprovable' and not o and 'w' not in e and e['why'].endswith('; Audible has only 2 chapters'); assert new(OFF, AU, size=7, t=1_800_000_000)[1]
+    e, o, _ = new(OFF, two); assert e['v'] == 'unprovable' and not o and 'w' not in e and e['why'].endswith('; Audible has only 2 chapters, hours apart'); assert new(OFF, AU, size=7, t=1_800_000_000)[1]
 
 
 @pytest.mark.parametrize('few, why, drama, order', [(False, 'no safe alignment', False, True), (True, 'no safe alignment', False, False), (True, CA.PLAYED3618, True, False), (False, CA.PLAYED3618, True, False)])
@@ -263,6 +268,7 @@ def test_the_chapter_check_orders_nothing_either(monkeypatch, caplog, few, why, 
     import test_behaviour_r74 as R
     had = [{'id': 0, 'start': 0.0, 'end': R.DUR, 'title': 'Saltmarsh'}]; monkeypatch.setattr(R.A, 'short_single698', lambda *a: False)
     if few: monkeypatch.setattr(R, 'AUD', ([(0.0, R.DUR / 2, 'Part One'), (R.DUR / 2, R.DUR / 2, 'Part Two')], *R.AUD[1:]))
+    else: monkeypatch.setattr(R, 'AUD', ([*R.AUD[0][:-1], (R.AUD[0][-1][0], R.AUD[0][-1][1] + 30, R.AUD[0][-1][2])], *R.AUD[1:]))   # (F3642: the chapter check asks with Audible's list, not with the entry of the sources)
     monkeypatch.setattr(CA, 'played3618', lambda d: drama); caplog.set_level('INFO'); R._run(monkeypatch, [R._book('g', had)], decide=(None, why))
     assert ('handed to the audiobook chain' in caplog.text) is order and ('no download order (F3626)' in caplog.text) is not order
 
@@ -323,13 +329,145 @@ def test_an_order_of_another_program_stays(new):
 def test_the_sweep_judges_what_the_check_has_written(new, tmp_path, monkeypatch, source):
     """F3637 (run 191841): the check wrote lists from the text, updatedAt stayed the same, and the book was 'unprovable' as before; then the order goes, too. Also a write of an earlier run."""
     monkeypatch.setattr(A, 'CHANGES_FILE', str(tmp_path / 'changes.jsonl')); (tmp_path / 'changes.jsonl').write_text(''); monkeypatch.setattr(A, '_JOURNAL_LAST', {}); monkeypatch.setattr(A, 'LIBRARY_IDS', ['l'])
-    bad = at([0.0, *(t + 90 + 41 * (i % 5) for i, t in enumerate(IRR[1:]))]); new(bad); monkeypatch.setattr(A, 'journal_last', LAST3635); book = item(dur=12000.0); book['updatedAt'] = 7; book['media'].update(chapters=bad, size=1000, metadata={'title': 'T', 'asin': None, 'language': 'English'}, tags=[])
+    bad = at([0.0, *(t + 90 + 41 * (i % 5) for i, t in enumerate(IRR[1:]))]); new(bad); monkeypatch.setattr(A, 'journal_last', LAST3635); book = item(dur=12000.0); book['updatedAt'] = 7; book['media'].update(chapters=bad, size=1000, metadata={'title': 'T', 'asin': "B1", 'language': 'English'}, tags=[])
     R = lambda **j: type('R', (), {'status_code': 200, 'text': '', 'json': lambda s: j})(); monkeypatch.setattr(A, 'abs_session', type('S', (), {'get': lambda s, u, **k: R(results=[{"id": "i", "updatedAt": 7, **({"media": {"numChapters": num[0]}} if num else {})}]), 'post': lambda s, u, **k: R()})())
     num = []; seen = []; full = lambda s, u, its: [(seen.append(x['id']), (x, book, None))[1] for x in its]; go = lambda: (seen.clear(), V.sweep(A, full), V.load(A)['l_i'])[2]
-    e = go(); assert e['v'] == 'unprovable' and 'l_i' in A.rw_json(A.REDOWNLOAD_FILE); V.store(A, {'l_i': {k: x for k, x in e.items() if k != 'ord'}}); go(); assert seen == []   # nothing has changed: not asked again
+    e = go(); assert e['v'] == 'unprovable' and 'l_i' in A.rw_json(A.REDOWNLOAD_FILE); V.store(A, {'l_i': {k: x for k, x in e.items() if k not in ('ord', 'w')}}); go(); assert seen == []   # nothing has changed: not asked again
     V.store(A, {'l_i': e}); assert LAST3635('l_i', 'chapters') is None; good = at(IRR); assert SET3635('i', 'l_i', 'T', good, bad, source); book['media']['chapters'] = good
     e = go(); assert seen == ['i'] and e['v'] in V.GOOD and e['n'] == len(good) and 'l_i' not in A.rw_json(A.REDOWNLOAD_FILE); go(); assert seen == []
     A._JOURNAL_LAST.clear(); go(); assert seen == []                                                                         # the next run reads the same time in the journal
     old = {k: x for k, x in e.items() if k != 'j'}; V.store(A, {'l_i': {**old, 'v': 'unprovable'}}); assert go()['v'] in V.GOOD and seen == ['i']      # entries from before: written on the day of the verdict or later
     V.store(A, {'l_i': {**old, 'at': '2099-01-01'}}); go(); assert seen == []
     num[:] = [3]; go(); assert seen == ["i"]; num[:] = [len(good)]; go(); assert seen == []                                     # other chapters that no program of ours wrote
+
+
+# --- F3640 (pkg359n): an order because of chapters only where another file can help
+def _off(n=16): return at([0.0, *(t + 90 + 41 * (i % 5) for i, t in enumerate(IRR[1:]))])
+def _aud(c, dur): return ([(x['start'], (c[i + 1]['start'] if i + 1 < len(c) else dur) - x['start'], x['title']) for i, x in enumerate(c)], None, None)
+
+
+@pytest.mark.parametrize('name, more, order', [('The Battle of Jedha', -0.1, False), ('High Rhulain', 0.0, False), ('Last Shot', -0.45, False), ('Doctor Aphra', 1.34, False), ('Path of Destruction', 499.9, True)])
+def test_a_file_as_long_as_audibles_is_not_ordered(new, tmp_path, name, more, order):
+    """The real distances between file and edition on 2027-01-01. Another copy of the same edition would have the same chapters."""
+    c = _off(); e, o, _ = new(c, _aud(c, 12000.0 + more)); assert e['v'] == 'unprovable' and bool(o) is order and bool(e.get('w')) is order
+    if not order: assert e['why'].startswith(V.SAME3640) and e['ask'] and 'ord' not in e and V.wanted3640(e) is False     # its own verdict, not right, and the chain still looks for the text
+    e, o, _ = new(c, _aud(c, 12000.0 + more), step='sweep'); assert bool(o) is order
+
+
+def test_damaged_files_are_ordered_all_the_same(new):
+    c = _off(); assert not V.as_long3640(None, 12000) and not V.as_long3640(([],), 12000) and V.as_long3640(_aud(c, 12001.9), 12000.0) and not V.as_long3640(_aud(c, 12002.1), 12000.0)
+    d = item(dur=12000.0); d['media'].update(chapters=c, metadata={'title': 'T', 'asin': 'B1'}); new(c, known=False); e = V.verdict(A, 'l_i', d, _aud(c, 12000.0), before={'miss': 3}); assert e['w'] and 'could not be read' in e['why']
+
+
+def test_the_stock_is_ordered_once_and_taken_back(new, tmp_path, monkeypatch):
+    """The chain orders nothing on its own any more: redownload.json says it, one entry a book, gone in the same run when its reason is."""
+    c = _off(); go = lambda c, aud=SOME, **k: new(c, aud, step='sweep', **k); e, o, _ = go(c); assert o['kind'] == 'chapters' and e['ord'] and list(A.rw_json(A.REDOWNLOAD_FILE)) == ['l_i']
+    A.rw_json(A.REDOWNLOAD_FILE, {}); e, o, _ = go(c); assert not o                                                         # the chain is done with it: one order per file
+    monkeypatch.setenv('CHAPTER_ORDERS', 'new'); V.store(A, {'l_i': {k: x for k, x in e.items() if k != 'ord'}}); assert not go(c)[1]; monkeypatch.delenv('CHAPTER_ORDERS')
+    q = {'kind': 'chapters', 'title': 'T', 'reason': "no chapters; Audible's chapters do not line up"}; d = lambda **k: {'l_i': {'v': 'unprovable', 'why': 'x', 'w': True, 'ord': '1', **k}}
+    for e_, r, stays in ((d(), q, True), (d(w=False), q, False), (d(txt=True), q, False), (d(v='proven'), q, False), (d(v='open'), q, False), (d(w=False), {**q, 'kind': 'incomplete'}, True), (d(w=False), {**q, 'reason': 'the file plays its parts in the wrong order'}, True)):
+        A.rw_json(A.REDOWNLOAD_FILE, {'l_i': r, 'x_y': q}); out = V.settle3640(A, e_, {'l_i'}); got = A.rw_json(A.REDOWNLOAD_FILE); assert ('l_i' in got) is stays and 'x_y' in got and (out == {} if stays else 'ord' not in out['l_i'])
+
+
+def test_a_list_from_the_text_is_judged_first(new, monkeypatch):
+    """Condition 2: the program has not tried everything yet; then the order comes, or never."""
+    monkeypatch.setattr(TL, 'listed', lambda *a: True); c = _off(); e, o, _ = new(c); assert e['txt'] and not o and e['new'] and not V.wanted3640(e)
+    monkeypatch.setattr(TL, 'listed', lambda *a: False); e, o, _ = new(c, step='sweep'); assert o and 'txt' not in e and 'new' not in e
+
+
+def test_the_chain_is_waited_for_three_days(new, tmp_path, monkeypatch):
+    p = tmp_path / 'text_chapters_status.json'; put = lambda why: p.write_text(json.dumps({'updated': 1, 'books': [{'item_id': 'x', 'why': why}, {'item_id': 'i', 'why': why, 'time': 5}]})); put('not calculated yet'); c = _off(); V._STATUS['at'] = None
+    e, o, _ = new(c); assert e['txt'] and e['wt'] and not o; t = e['wt']; e, o, _ = new(c, step='sweep'); assert e['wt'] == t and not o
+    V.store(A, {'l_i': {**e, 'wt': t - 3 * 86400}}); e, o, _ = new(c, step='sweep'); assert o and 'txt' not in e                       # nobody is left lying
+    A.rw_json(A.REDOWNLOAD_FILE, {}); put('3 of 4 chapters not found'); V._STATUS['at'] = None; V.store(A, {}, here=set()); e, o, _ = new(c); assert o and 'wt' not in e     # its result is there
+
+
+def test_a_list_by_hand_is_no_proof(new):
+    """Owner 2027-01-01 ('Perfect Shadow'): only a lock keeps the file."""
+    e, o, _ = new(_off(), hand=True); assert o and 'yours' not in e['why']
+
+
+def test_nobody_falls_through_in_silence(new, tmp_path):
+    """main 2027-01-01: an open book has an order or a reason. No chapters: ordered."""
+    for c, aud in ((_off(), SOME), ([], SOME), ([], _aud(_off(), 13000.0))):
+        A.rw_json(A.REDOWNLOAD_FILE, {}); V.store(A, {}, here=set()); e, o, _ = new(c, aud, step='sweep'); assert o['kind'] == 'chapters' and V.reason3640('l_i', e, {'l_i': o}) == 'ordered (chapters)', (c, aud)
+    other = {'l_i': {'kind': 'incomplete', 'reason': 'shorter'}}; A.rw_json(A.REDOWNLOAD_FILE, dict(other)); V.store(A, {}, here=set()); e, o, _ = new(_off(), step='sweep')
+    assert o['kind'] == 'incomplete' and 'ord' not in e                                                    # one entry a book, and not ours
+    A.rw_json(A.REDOWNLOAD_FILE, {}); e, o, _ = new(_off(), step='sweep'); assert o['kind'] == 'chapters' and e['ord']      # theirs is gone, the chapters are as they were
+    assert V.reason3640('l_i', {'v': 'unprovable', 'why': '5% of the chapter starts at a pause', 'w': True}, {}) is None and V.reason3640('l_i', {'v': 'unprovable', 'why': '5% of the chapter starts at a pause', 'w': True, 'ord': 'x'}, {}).startswith('ordered before') and V.reason3640('k', {'v': 'unprovable', 'why': V.SAME3640 + ': no chapters', 'ask': True}, {}).startswith('as long')
+
+
+def test_audibles_list_of_disc_sides_helps_nobody(new):
+    """F3640 'The Cestus Deception' (4 x 75 min), 'Perfect Shadow' (three marks, 42 min each); 'The Goldfinch' has long chapters, but real ones."""
+    S = lambda l, n='Chapter {}': ([(sum(l[:i]), float(x), n.format(i + 1)) for i, x in enumerate(l)], None, None)
+    sides, real = S([3000, 3010, 3020, 3030]), S([1500, 2600, 1900, 3400, 2660]); assert V.sides3640(sides[0]) and V.sides3640(S([200, 205, 202, 180])[0]) and not V.sides3640(S([900, 910, 920, 905, 880])[0]) and not V.sides3640(real[0]) and not V.sides3640(S([3000, 3010, 3020, 3030], 'The Gull {}')[0]) and not V.sides3640([])
+    for c, a in (([], sides), (_off(16), S([2505, 2510, 2250]))):
+        A.rw_json(A.REDOWNLOAD_FILE, {}); V.store(A, {}, here=set()); e, o, _ = new(c, a, step='sweep'); assert not o and e['ask'] and V.reason3640('k', e, {}) == 'Audible has hardly any chapters'
+    V.store(A, {}, here=set()); e, o, _ = new([], real, step='sweep'); assert o
+
+
+def test_what_the_pauses_cannot_judge_asks_the_text_first(new, tmp_path):
+    """main 2027-01-01 (11 full-cast books, 9 with hardly any pauses): 10 s and the number of chapters decide; then the text; then, at the latest after three days, the order, which says what file would be better."""
+    c = _off(); few = [(50.0, 52.0)]; go = lambda aud, c=c: new(c, aud, sil=few, step='sweep'); fresh = lambda: (A.rw_json(A.REDOWNLOAD_FILE, {}), V.store(A, {}, here=set()), V._STATUS.update(at=None)); fresh()
+    e, o, _ = go(_aud(c, 12009.0)); assert e['v'] == 'unprovable' and not o and e['ask'] and not e.get('w') and V.reason3640('k', e, {}).startswith('not measurable, but seconds')
+    for aud in (_aud(c, 12020.0), _aud(c[:-1], 12005.0)):
+        fresh(); e, o, _ = go(aud); assert e['v'] == 'unprovable' and not o and e['ask'] and e['txt'] and V.reason3640('k', e, {}) == 'a list from the text is awaited'
+        V.store(A, {'l_i': {**e, 'wt': e['wt'] - 3 * 86400}}); e, o, _ = go(aud); assert o and e['ord'] and e['ask'] and ("as long as Audible's edition (12020 s" in o['reason']) is (aud is not None and aud[0][-1][1] + aud[0][-1][0] == 12020.0)
+    fresh(); (tmp_path / 'text_chapters_status.json').write_text(json.dumps({'books': [{'item_id': 'i', 'why': '3 of 4 chapters not found'}]})); assert go(_aud(c, 12020.0))[1]   # the chain has looked and found nothing
+
+
+def test_a_file_that_is_cut_off_is_replaced_whatever_audibles_list_is(monkeypatch, tmp_path):
+    """F3640: 'the end is missing' goes before every reason against an order."""
+    c = _off(); d = item(dur=12000.0); d['media'].update(chapters=c, metadata={'title': 'T', 'asin': 'B1'}); monkeypatch.setattr(A, 'SCRIPT_DIR', str(tmp_path)); monkeypatch.setattr(A, 'journal_last', lambda *a: None); monkeypatch.setattr(CA, 'known3614', lambda *a: PAUSES); monkeypatch.setattr(V, 'judge', lambda *a: ('proven', 'x', 1.0, False)); monkeypatch.setattr(V, 'end_gone3619', lambda *a: 2)
+    for a in ([(i * 3000.0, 3000.0, f'Chapter {i + 1}') for i in range(4)], [(0.0, 12000.0, 'Chapter 1')]): e = V.verdict(A, 'l_i', d, (a, None, None)); assert e['w'] and 'the end is missing' in e['why'] and not e.get('txt')
+
+
+def test_a_second_run_without_a_change_judges_nobody(new, tmp_path, monkeypatch):
+    """F3641 (live 2027-01-01: 47 books, 90 s, after every single new book): asked again for a changed list of the chain, its word, another's order, a change in ABS; else once a day, by a check of everything."""
+    import os; new(_off())
+    c = _off(); monkeypatch.setattr(A, 'LIBRARY_IDS', ['l']); book = item(dur=12000.0); book['updatedAt'] = 7; book['media'].update(chapters=c, size=1000, metadata={'title': 'T', 'asin': "B1", 'language': 'English'}, tags=[]); V._STATUS['at'] = None
+    row = {'id': 'i', 'updatedAt': 7, 'path': '/x/T', 'media': {'numChapters': len(c), 'metadata': {'title': 'T'}}}; monkeypatch.setattr(A, 'abs_session', type('S', (), {'get': lambda s, u, **k: type('R', (), {'json': lambda s: {'results': [row]}})()})())
+    seen = []; go = lambda full=False: (seen.clear(), V.sweep(A, lambda s, u, its: [(seen.append(x['id']), (x, book, None))[1] for x in its], full=full), len(seen))[2]
+    assert go() == 1 and V.load(A)['l_i']['ord'] and go() == 0 and go(True) == 0                                       # an order stands, nothing has changed
+    for k in ('ask', 'txt', 'w'): V.store(A, {'l_i': {**{x: y for x, y in V.load(A)['l_i'].items() if x not in ('ord', 'ask', 'txt', 'w')}, k: True}}); assert go() == 0, k
+    V.store(A, {'l_i': {**V.load(A)['l_i'], 'd': '2026-12-31'}}); assert go() == 0 and go(True) == 1 and go(True) == 0       # the day's look belongs to the check of everything
+    (tmp_path / 'text_chapters').mkdir(); f = tmp_path / 'text_chapters' / 'a.json'; f.write_text(json.dumps({'path': '/x/T', 'duration': 5, 'chapters': []})); assert go() == 1 and go() == 0
+    os.utime(f, (1, 1)); assert go() == 1 and go() == 0
+    (tmp_path / 'text_chapters_status.json').write_text(json.dumps({'books': [{'item_id': 'i', 'why': 'not calculated yet'}]})); assert go() == 1 and go() == 0
+    A.rw_json(A.REDOWNLOAD_FILE, {'l_i': {'kind': 'incomplete'}}); assert go() == 1 and go() == 0
+    row['updatedAt'] = 8; book['updatedAt'] = 8; assert go() == 1 and go() == 0
+
+
+# --- F3642 (pkg359n2)
+def _list(tmp_path, v=None, t=1_700_000_000):
+    import os
+    (tmp_path / 'text_chapters').mkdir(exist_ok=True); f = tmp_path / 'text_chapters' / 'a.json'; f.write_text(json.dumps({'path': '/x/T', 'asin': 'B1', 'duration': 12000, 'chapters': [{'start': 0, 'title': 'x'}]})); os.utime(f, (t, t)); TL._TEXTS['at'] = None
+    TC = __import__('text_chapters'); p = tmp_path / TC.STATE; p.parent.mkdir(exist_ok=True); p.write_text(json.dumps({'a.json': {'v': v, 'f': TC.load(str(tmp_path))['a.json']['f'], 'p': ''}} if v else {}))
+
+
+def test_a_refused_list_waits_three_days_in_all(new, tmp_path):
+    c = _off(); aud = _aud(c, 12060.0); go = lambda **k: new(c, aud, step='sweep', **k); _list(tmp_path, 'refused'); e, o, _ = go(); assert e['txt'] and e['wt'] and not o and V.reason3640('k', e, {}) == 'a list from the text is awaited'; t = e['wt']
+    _list(tmp_path, 'refused', 1_700_009_000); e, o, _ = go(); assert e['wt'] == t and not o                            # a new list, refused again: the days run on
+    V.store(A, {'l_i': {**e, 'wt': t - 3 * 86400}}); e, o, _ = go(); assert o and e['ord'] and 'txt' not in e
+    _list(tmp_path, None, 1_700_019_000); e, o, _ = go(); assert o and 'txt' not in e and e['wt'] == t - 3 * 86400         # one more list afterwards: no new days
+    A.rw_json(A.REDOWNLOAD_FILE, {}); e, o, _ = go(size=9_000_000, t=1_800_000_000); assert not o and e['txt'] and e['wt'] >= t      # another file: its own days
+    _list(tmp_path, 'taken'); V.store(A, {}, here=set()); assert go()[1]                                                   # taken, and still not proven: nothing to wait for
+
+
+def test_a_file_that_lacks_much_does_not_wait(new, tmp_path):
+    c = _off(); _list(tmp_path, 'refused'); e, o, _ = new(c, _aud(c, 12900.0), step='sweep'); assert o and 'txt' not in e      # 15 min short
+
+
+def test_the_chain_is_computing(new, tmp_path):
+    (tmp_path / 'text_chapters_status.json').write_text(json.dumps({'books': [{'item_id': 'i', 'why': 'computing'}]})); V._STATUS['at'] = None; c = _off()
+    e, o, _ = new(c, _aud(c, 12060.0), step='sweep'); assert e['txt'] and not o; V.store(A, {'l_i': {**e, 'wt': e['wt'] - 3 * 86400}}); assert new(c, _aud(c, 12060.0), step='sweep')[1]
+
+
+def test_without_audibles_length_nothing_is_better(new, monkeypatch):
+    for c in (_off(), []):
+        for aud in (None, ([], None, None)): e, o, _ = new(c, aud, step='sweep'); assert not o and not e.get('w') and e['ask'] and V.BLIND3642 in e['why'] and V.reason3640('k', e, {}) == 'Audible has no length of it'
+    d = item(dur=12000.0); d['media'].update(chapters=_off(), metadata={'title': 'T', 'asin': 'B1'}); new(_off(), known=False); assert V.verdict(A, 'l_i', d, None, before={'miss': 3})['w']      # damaged: replaced all the same
+
+
+def test_tracks_whose_text_was_refused_have_a_reason():
+    assert V.reason3640('k', {'v': 'unprovable', 'why': TL.WHY + ': 55 entries, the e-book has 9 chapters'}, {}).startswith('tracks, and the list from the text was refused')

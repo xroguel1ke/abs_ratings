@@ -3,12 +3,12 @@
 not mounted here); chapter_check.py takes them over in the next check, before it lays Audible's list on the pauses (F3621): judge() says yes or names the reason.
 State cache/text_chapters.json {file: {'f': size|time of the JSON, 'p': print of the audio, 'v': 'taken' / 'refused', 'why', 'ts'}}: a file is decided once - again only
 when it or the audio is another one -, so chapters you set in ABS afterwards stay."""
-import bisect, json, os, re, time, unicodedata
+import difflib, bisect, json, os, re, time, unicodedata
 from collections import Counter
 
 import embed_new as EN
 
-RULES = 3             # of judge(): refused files are looked at again under a new one
+RULES = 4             # of judge(): refused files are looked at again under a new one
 STATE = os.path.join('cache', 'text_chapters.json')
 MAX_BYTES, MAX_FILES = 2_000_000, 20_000
 # 'the first chapter begins at about 0': the publisher's announcement before it is part of the first chapter. Audible's 3,802 lists with 'Opening Credits':
@@ -238,12 +238,75 @@ def breaks_off(ln, dur):
 RE_BARE = re.compile(r'(?i)^\W*(?:chapter|kapitel|part|teil|section|abschnitt)?\W*(?:\d{1,4}|[ivxlc]+)\W*$')
 
 
-def file_pieces(v, ln):
+def file_pieces(v, ln, least=4):
     """F3636 ('Five Little Pigs': 'Chapter 1' to '9', 37 to 43 min each, nobody announces one): nothing but numbers, no announcement ('heading') in the whole file, and every piece but the last as long as the others (spread below 10 %): the files of the e-book, no chapters. -> why, '' = fine"""
     import chapter_titles as CT
     rows = [(str(c.get('title') or ''), c.get('heading'), l) for c, l in zip(v['chapters'], ln)]; rows = rows[bool(rows and RE_OPENING.match(rows[0][0])):]; l = [x for *_, x in rows[:-1]]; m = sum(l) / len(l) if l else 0
-    if len(l) < 4 or any(h is True or CT.real(t) and not RE_BARE.match(t) for t, h, _ in rows): return ''
+    if len(l) < least or any(h is True or CT.real(t) and not RE_BARE.match(t) for t, h, _ in rows): return ''
     s = (sum((x - m) ** 2 for x in l) / len(l)) ** 0.5 / m; return f"its {len(rows)} entries are only numbers, none is announced, and all last about {m / 60:.0f} min (spread {s:.0%}): pieces of the e-book's file, no chapters" if s < 0.1 else ''
+
+
+def bulk(chs):
+    """Entries without the credits at both ends."""
+    import text_merge as TM
+    return sum(k[0] not in ('open', 'end') for k in TM.kinds(chs or []))
+
+
+def sides(titles, lens):
+    """F3643 (62 books on 2027-01-01 counted as right with them, their marks sit at pauses): numbered pieces of one length, the formula of file_pieces, from 28 min on or below 5 min - the sides of discs or tapes. Evenly long chapters of 10 to 27 min are real in many serial novels."""
+    import text_merge as TM
+    if len(titles) > 4: z = [(t, x) for (t, x), k in zip(zip(titles, lens), TM.kinds([{'title': t, 'start': 999} for t in titles])) if k[0] not in ('open', 'end')]; titles, lens = [t for t, _ in z], [x for _, x in z]   # F3644 'Smoke Bitten'
+    l = [float(x or 0) for x in lens[:-1]]; m = sum(l) / len(l) if l else 0
+    return len(titles) > 3 and not 300 <= m < 1680 and bool(file_pieces({'chapters': [{'title': t} for t in titles]}, [float(x or 0) for x in lens], 3))
+
+
+def own_sides(chs): return sides([str(c.get('title') or '') for c in chs or []], [float(c.get('end') or 0) - float(c.get('start') or 0) for c in chs or []])
+def aud_sides(aud): a = (aud or [None])[0] or []; return sides([str(r[2] or '') for r in a], [r[1] for r in a])
+
+
+def excused(aud, rows, dur):
+    """F3643: the chapter numbers of Audible's list nobody has to miss in a list from the text. Audible often only counts its entries ('Chapter 1' to 'Chapter 16'), and the number says nothing about a chapter of the book:
+    it stands where the text has an entry without a number ('Grave Goods': the author's note); it counts the prologue, too, entry by entry as long as the text's ('Confessional'); its entries lie nowhere near the chapters ('The Island of Sheep': 50 pieces, 'Moab Is My Washpot');
+    or one short piece is left behind the last chapter of a list that fits it mark by mark ('Sandry's Book')."""
+    a = [(float(r[0]), float(r[1] or 0), str(r[2] or '')) for r in (aud or [None])[0] or []]; ns = [n for r in a for n in numbers([r[2]])]; told_ = set(numbers([t for _, t in rows]))
+    if len(a) < 2: return set()
+    tol = 30 + min(300, abs(a[-1][0] + a[-1][1] - dur)); at = [s for s, t in rows if s and not numbers([t])]
+    free = {n for s, _, t in a for n in numbers([t]) if any(abs(s - x) <= tol for x in at)}
+    if ns != list(range(1, len(a) + 1)) or len(a) < 4: return free
+    text = [s for s, t in rows if not RE_OPENING.match(t)]; text = [0.0, *text[1:]]
+    if len(text) >= len(a) and all(abs(s - x) <= 30 + 0.012 * x for (s, _, _), x in zip(a, text)): return set(ns)
+    num = [(s, numbers([t])[0]) for s, t in rows if numbers([t])]; near = lambda x, s: abs(x - s) <= 15 + 0.004 * s
+    if len(num) >= 4 and [n for _, n in num] == list(range(1, len(num) + 1)) and all(any(near(s, x) for s, _, _ in a) for x, _ in num):   # F3644: every chapter of the text stands at a mark of Audible's, which also counts the opening, the credits or a cut inside chapter 8 ('Career of Evil', 'The Hobbit')
+        l = sorted(x[1] for x in a); rest = [(s, n) for s, n, _ in a if not any(near(s, x) for x, _ in rows)]
+        if len(rest) <= 2 and all(s < num[-1][0] or n < 0.35 * l[len(l) // 2] for s, n in rest): return set(ns)
+    best = max(sum(any(abs(s + o - x) <= 15 for s, _, _ in a) for x in text[1:]) for o in range(-120, 121, 10)) if len(text) > 4 else len(text)
+    if best <= 0.3 * (len(text) - 1): return set(ns)
+    l = sorted(x[1] for x in a[:-1])
+    if told_ == set(ns[:-1]) and a[-1][1] < 0.35 * l[len(l) // 2] and all(any(abs(s - x) <= 10 for x in text) for s, _, _ in a[:-1]): free.add(ns[-1])
+    return free
+
+
+def told(titles):
+    """F3643: the titles, for counting only, with their chapter number in front where it stands behind a part or a place: 'Part 2 - Into the Wilderness - Chapter 6 - ...', 'Falling In 1' before '2', 'VII - 49' between '48' and '50'; sections '1.', '2.' inside 'Chapter Three' do not count ('Inferno').
+    Only when that closes every hole; else as they are."""
+    broken = lambda l: any(b not in (a, a + 1, 1) for a, b in zip(l, l[1:])); ts = [str(t or '') for t in titles]
+    if not broken(numbers(ts)): return titles
+    deep = [f'Chapter {m[1]}' if not numbers([t]) and (m := re.search(r'(?i)\s[-–—:]\s*(?:chapter|kapitel)\s+([\w-]+)', t)) and numbers([f'Chapter {m[1]}']) else t for t in ts]
+    inner = [int(m[1]) if (m := re.search(r'\s(\d{1,3})\W*$', t) or re.search(r'\s[-–—]\s*(\d{1,3})\.\s', t)) else None for t in deep]
+    named = [bool(re.match(r'(?i)\W*(?:chapter|kapitel)\b', t)) for t in deep]; out, last = list(deep), None
+    if any(named):   # two levels: every section has to follow the one before it, the first may stand in the name of its chapter
+        for i, t in enumerate(deep):
+            n = next(iter(numbers([t])), None)
+            if named[i]: last = inner[i]
+            elif n is not None:
+                if n != (last or 0) + 1: return deep if not broken(numbers(deep)) else titles
+                last, out[i] = n, 'section'
+    else:
+        for i, t in enumerate(deep):
+            n = next(iter(numbers([t])), None)
+            if n is None and inner[i] and inner[i] in (1, (last or 0) + 1) and next(iter(numbers(deep[i + 1:i + 2])), None) == inner[i] + 1: n, out[i] = inner[i], str(inner[i])
+            last = n or last
+    return titles if broken(numbers(out)) else out
 
 
 def chapter_list(v, dur, sil, aud=None, proof=None, loose=''):
@@ -258,14 +321,16 @@ def chapter_list(v, dur, sil, aud=None, proof=None, loose=''):
     if any(not t for t in titles): return None, 'a chapter without a name'
     if sum(bool(RE_ANCHOR.match(t)) for t in titles) > len(titles) / 5: return None, f"its names are places in the e-book ('{titles[0]}'), no chapters"
     if len(titles) >= 4 and (same := Counter(t.lower() for t in titles).most_common(1)[0])[1] > len(titles) / 2: return None, f"{same[1]} of {len(titles)} chapters have the same name ('{same[0][:60]}')"
-    if sum(len(t) > 120 for t in titles) > len(titles) / 5: return None, f"its names are sentences of the text ('{max(titles, key=len)[:60]} ...')"
-    if 'opening' not in loose and RE_OPENING.match(titles[0]) and starts[1] - starts[0] > OPENING_S: return None, f"'{titles[0]}' lasts {(starts[1] - starts[0]) / 60:.0f} min: something stands there that has no mark"
+    if sum(len(t) > 120 for t in titles) > len(titles) / 5 and not (len(n_ := numbers(titles)) >= 0.8 * len(titles) and all(b == a + 1 for a, b in zip(n_, n_[1:]))): return None, f"its names are sentences of the text ('{max(titles, key=len)[:60]} ...')"
+    if 'opening' not in loose and RE_OPENING.match(titles[0]) and starts[1] - starts[0] > OPENING_S and not ((a_ := (aud or [None])[0] or []) and RE_OPENING.match(str(a_[0][2])) and abs(float(a_[0][1]) - starts[1]) <= 60): return None, f"'{titles[0]}' lasts {(starts[1] - starts[0]) / 60:.0f} min: something stands there that has no mark"
     if starts[0] > LEAD_S: return None, f"the first chapter begins at {starts[0]:.0f} s: something stands before it that has no mark"
     if not loose and (no := holes(titles) or (lack := __import__('track_lists').lacking(v)) and f"the chain did not find {len(lack)} of its chapters in the file ('{lack[0][:60]}')"): return None, no   # F3633
-    ns = numbers(titles)
+    ns = numbers(told(titles))
     if not loose and (gap := next(((a, b) for a, b in zip(ns, ns[1:]) if b not in (a, a + 1, 1)), None)): return None, f'after chapter {gap[0]} comes chapter {gap[1]}: one is missing'
-    if ns and (more := sorted(set(numbers([c[2] for c in (aud or [None])[0] or []])) - set(ns))): return None, f"Audible's list of this book has a chapter {more[0]}, this one has not"
-    if ns and (more := sorted((Counter(numbers([c[2] for c in (aud or [None])[0] or []])) - Counter(ns)).elements())): return None, f"Audible's list of this book has chapter {more[0]} once more (a second part): this one stops before it"  # F3625
+    his = numbers(told([c[2] for c in (aud or [None])[0] or []])); his = [n for i, n in enumerate(his) if not i or n != his[i - 1]]; free = excused(aud, rows, dur)
+    if len(his) >= 4 and free >= set(his) and not 0.75 <= len(aud[0]) / len(rows) <= 1.25: aud, his = None, []   # its list cuts the book another way: it asks for nothing, and proves nothing
+    if ns and (more := sorted(set(his) - set(ns) - free)): return None, f"Audible's list of this book has a chapter {more[0]}, this one has not"
+    if ns and (more := sorted(x for x in (Counter(his) - Counter(ns)).elements() if x in ns)): return None, f"Audible's list of this book has chapter {more[0]} once more (a second part): this one stops before it"  # F3625
     if dur / len(rows) > 3 * 3600: return None, 'only a few marks hours apart'
     ln = [b - a for a, b in zip(starts, [*starts[1:], dur])]
     if breaks_off(ln, dur): return None, f"the last chapter would last {ln[-1] / 3600:.1f} h ({ln[-1] / dur:.0%} of the book): the list stops before the end"  # 0 of 4,690 lists of Audible's
@@ -275,7 +340,19 @@ def chapter_list(v, dur, sil, aud=None, proof=None, loose=''):
     if k:
         import text_merge as TM
         if not (no := TM.proven(chs, aud, dur)): return chs, f'{k} of {len(chs) - 1} {HEARD3625}'
-    new, why = at_pauses(v, chs, dur, sil); return new, why if new or not k else f'{why}; heard, but {no}'
+    new, why = at_pauses(v, chs, dur, sil)
+    if k and not new and no.startswith('the announcements were only heard') and (n := half(v, chs, dur, sil)): return chs, n   # (where Audible has chapters they have the word: 'Daja's Book' lies 353 s beside them at the end)
+    return new, why if new or not k else f'{why}; heard, but {no}'
+
+
+def half(v, chs, dur, sil):
+    """F3643 ('Das Parfum', 'A Town Like Alice'): every announcement was heard, and half of the marks sit at pauses, far beyond chance; the others begin behind a short one. 432 lists shifted by 3 to 15 s, or growing by 10 and 30 s: none of them passes. -> why it is good, or ''"""
+    import chapter_audio as CA, text_merge as TM
+    n = len(chs) - 1; share = CA.on_pause_share(chs, sil or []); k = round(share * n)
+    if len(sil or []) < max(4, dur / 1800) or share < 0.5: return ''
+    if CA._tail(n, k, CA.on_pause_share([{'start': 0}, *({'start': (i + 0.5) * dur / 2000} for i in range(2000))], sil)) > MAX_CHANCE: return ''
+    top, far, _ = late([c['start'] for c in chs[1:]], sil)
+    return '' if far > top or TM.misplaced(v, [], None, sil, dur) else f'{spoken3625(v, n)} of {n} chapter announcements heard, {k} of them at a pause, no other distance fits'
 
 
 def at_pauses(v, chs, dur, sil):
@@ -307,6 +384,8 @@ def hand_set(d, chs0, last):
     if len(chs0 or []) < 2: return False
     if (last or {}).get('source') == A.CH_NAMES1251 and A.same_chapters(chs0, last.get('new') or [], tol=1.0):  # F1251 only cleaned the names: whose list was it before?
         if last.get('of'): return False
+        ts = [float(x['start']) for x in file_marks(d)[0]]
+        if len(ts) == len(chs0) and all(abs(t - float(c.get('start') or 0)) <= 1 for t, c in zip(ts, chs0)): return False   # F3640: the file's own marks, its names were cleaned in the file, too, by our embed ('Perfect Shadow', 'Dark Whispers')
         chs0, last = last.get('old') or [], None
     marks, per = file_marks(d)
     if A.same_chapters(chs0, marks, tol=1.0) or A.same_chapters(chs0, (last or {}).get('new') or [], tol=1.0): return False
@@ -334,12 +413,21 @@ def embedded_since(v, d, dur, size):
 
 
 def judge(v, d, dur, chs0, sil, aud=None, last=lambda: None):
+    """_judge, and for a file as long as Audible's edition the earlier of the two marks (F3639)."""
+    got, why = _judge(v, d, dur, chs0, sil, aud, last)
+    if not got: return got, why
+    new, n = __import__('text_merge').beside_audible(got, aud, dur, sil or [], [float(c['start']) for c in v['chapters'] if c.get('heard') is True]); return new, why + (f"; {n} of them where Audible has them" if n else '')
+
+
+def _judge(v, d, dur, chs0, sil, aud=None, last=lambda: None):
     """(new list, why) / (None, reason): is it this very file, is the list sound, and is it better than what the book has?"""
-    import chapter_audio as CA, track_lists as TL
+    import chapter_audio as CA, chapter_verdict as V, text_merge as TM, track_lists as TL
+    if own_sides(chs0) and not TL.nameless(chs0) and not 0.9 <= bulk([c for c in v.get('chapters') or [] if isinstance(c, dict)]) / max(1, bulk(chs0)) <= 1.1: chs0, last = [], lambda: None   # F3643: sides of discs are no chapters, whoever set them; their marks at the pauses prove nothing
+    if aud_sides(aud) and not TL.nameless(TL.as_list(aud)): aud = None   # nor do Audible's ask for anything
     chs0 = chs0 or []; j = last() or {} if len(chs0) > 1 else {}
     if hand_set(d, chs0, j):  # F3628: they stay unless they are plainly worse
-        got, why = judge(v, d, dur, chs0, sil, aud, lambda: {'source': 'chapter_check', 'new': chs0}); said = max(CA.on_pause_share(v['chapters'], sil or []), (spoken3625(v, len(v['chapters']) - 1) or 0) / max(1, len(v['chapters']) - 1) if HEARD3625 in why else 0) if got else 0
-        return (got, why + '; your own list fits the file plainly worse') if got and (why.startswith(TL.WHY) or outdone3628(chs0, got, dur, sil, said)) else (None, 'the chapters were set in ABS by hand: kept' + ('' if got else f' ({why})'))
+        got, why = _judge(v, d, dur, chs0, sil, aud, lambda: {'source': 'chapter_check', 'new': chs0}); said = max(CA.on_pause_share(v['chapters'], sil or []), (spoken3625(v, len(v['chapters']) - 1) or 0) / max(1, len(v['chapters']) - 1) if HEARD3625 in why else 0) if got else 0
+        return (got, why + '; your own list fits the file plainly worse') if got and (why.startswith(TL.WHY) or outdone3628(chs0, got, dur, sil, said) or sil and not V.own_good(chs0, dur, sil, aud) and displaced(chs0, got)) else (None, 'the chapters were set in ABS by hand: kept' + ('' if got else f' ({why})'))
     size = [((a or {}).get('metadata') or {}).get('size') for a in (d.get('media') or {}).get('audioFiles') or [] if not (a or {}).get('exclude')]
     try: vd, vb, size = float(v.get('duration') or 0), int(v.get('audio_bytes') or 0), sum(int(x) for x in size)
     except (TypeError, ValueError): return None, 'length or size of the audio file unknown'
@@ -348,20 +436,50 @@ def judge(v, d, dur, chs0, sil, aud=None, last=lambda: None):
     word = 'Kapitel' if (l := str(((d.get('media') or {}).get('metadata') or {}).get('language') or '').lower()) in ('german', 'deutsch', 'de', 'ger') or not l and sum('kapitel' in str(c.get('title')).lower() for c in chs0) > len(chs0) / 2 else 'Chapter'
     ours = j.get('source') == 'text_chapters' or j.get('of') == 'text_chapters'; was = j.get('old') or [] if j.get('source') == 'text_chapters' and __import__('abs_ratings').same_chapters(j.get('new') or [], chs0, tol=1.0) else []
     if was and (got := TL.take(v, was, dur, sil, aud, word)) and got[0]:   # F3633: the tracks went for a list from the text; another one comes in only when it has more
-        return got if TL.fuller(got[0], chs0) else (chs0, f'{got[1]}; the list it has is as complete')
+        return got if TL.fuller(got[0], chs0) or TL.mixed(got[0], chs0) else (chs0, f'{got[1]}; the list it has is as complete')
     tracks = None if ours else TL.take(v, chs0, dur, sil, aud, word)   # F3629: CD tracks go for the chapters of the e-book
     if tracks: got = tracks if tracks[0] else _joined(v, d, dur, chs0, sil, aud, j); return got if got[0] else tracks
     return _joined(v, d, dur, chs0, sil, aud, j)
 
 
+def gone(old, new):
+    """The first named entry of old that new has neither by name nor at its place, or ``. A bare "Part Two" is no name."""
+    import text_merge as TM
+    at = [c['start'] for c in new]; return next((c['title'] for c in TM.worth(old) if TM.lost_of([c], new) and not re.fullmatch(r"(?i)\W*(?:part|book|teil|buch)\s+\w+\W*", str(c["title"])) and min(abs(float(c['start']) - t) for t in at) > 40 and not any(alike(c['title'], n['title']) for n in new)), '')
+
+
+def displaced(old, new):
+    """F3644 ('Anansi Boys', 'The Rogue'): the book's own marks are not proven, the lists do not fit together - the one from the text may take over when it has as many chapters, and every named entry of the book is in it, by its name or by its place."""
+    import text_merge as TM
+    at = [c['start'] for c in new]; far = lambda c: min(abs(float(c['start']) - t) for t in at) > 40
+    if gone(old, new): return False
+    return TM.real_of(new) >= TM.real_of(old) or not any(far(c) for c, k in zip(old, TM.kinds(old)) if k[0] not in ('open', 'end'))
+
+
+def plain(t): return re.sub(r'[\W_]+', '', re.sub(r'(?i)^\W*(?:chapter|kapitel)\s+[\w-]+\s*[:.–—-]?\s*(?=\w)', '', str(t or ''))).lower()
+
+
+def alike(a, b):
+    """'Chapter 12: Machine-Gun Jetpack' and 'Machine-Gun Jetpack', 'Introduction to the 10th Anniversary Edition' and 'Introduction'."""
+    a, b = plain(a), plain(b); return len(min(a, b, key=len)) >= 5 and (a == b or a.startswith(b) or b.startswith(a) or len(min(a, b, key=len)) >= 6 and (a in b or b in a) or re.findall(r"\d+", a) == re.findall(r"\d+", b) and difflib.SequenceMatcher(None, a, b).ratio() >= 0.85)
+
+
+def spelled(new, old):
+    """A name in capitals as the book itself writes it ('CHAPTER II: ROAST MUTTON' -> 'Chapter II - Roast Mutton')."""
+    key = lambda t: re.sub(r'[\W_]+', '', str(t)).lower(); had = {}
+    for c in old: had.setdefault(key(c.get('title')), []).append(c['title'])
+    return [dict(c, title=h[0]) if str(c['title']).isupper() and len(h := had.get(key(c['title']), [])) == 1 else c for c in new]
+
+
 def _joined(v, d, dur, chs0, sil, aud, j):
     """The times of the text with the entries and names of the book (F3625)."""
-    import abs_ratings as A, chapter_audio as CA, chapter_check as CC, text_merge as TM
+    import abs_ratings as A, chapter_audio as CA, chapter_check as CC, chapter_verdict as V, text_merge as TM
     new, why = chapter_list(v, dur, sil, aud)
     if not new: return None, why
     share, before = CA.on_pause_share(chs0, sil), j.get('old') or [] if j.get('source') == 'text_chapters' and A.same_chapters(j.get('new') or [], chs0, tol=1.0) else []
     if len(before) < 2: before = []
-    if len(chs0) > 1 and share >= 0.6 and not before:  # the own marks fit this file
+    good = len(chs0) > 1 and bool(sil) and V.own_good(chs0, dur, sil, aud)
+    if good and share >= 0.6 and not before:  # the own marks fit this file
         numbered = all(CA.RE_GENERIC.match(c['title']) or CA.RE_WORD_NUMBER.match(c['title']) for c in new)
         if not A.chapters_poor(chs0, dur) or CC.own_named(chs0) and numbered: return None, f"the book's own {len(chs0)} named chapters sit at the file's pauses ({share:.0%}): kept"
     if no := TM.misplaced(v, before or chs0, aud, sil, dur, '(music)' in why): return None, f'{why}, but {no}'   # F3631
@@ -369,7 +487,10 @@ def _joined(v, d, dur, chs0, sil, aud, j):
     new = TM.clean(new, before or chs0, [{'title': r[2]} for r in (aud or [None])[0] or []]); new = [dict(c, id=i, end=new[i + 1]['start'] if i + 1 < len(new) else c['end']) for i, c in enumerate(new)]
     if len(new) < 2: return None, 'fewer than two chapters'
     if len(before or chs0) < 2: return new, why
-    if before and not TM.lost_of(before, chs0): return chs0, f'{why}; nothing was lost when the list was taken'
+    texts = [n['start'] for n in new]
+    if before and not TM.lost_of(before, chs0): return TM.one_place(chs0, texts, dur), f'{why}; nothing was lost when the list was taken'
     got, how = TM.merge(new, before or chs0, aud, sil, dur, hd)  # F3625: the text gives the times, the entries and names stay
+    own = before or chs0
+    if not got and len(own) > 1 and not (V.own_good(own, dur, sil, aud) if before else good) and CA.on_pause_share(new, sil) >= 0.85 and ' starts at a pause' in why and displaced(own, new) and (TM.real_of(his := [c for c in __import__("track_lists").as_list(aud) if c["start"] < dur]) <= TM.real_of(new) or not gone(his, new)): return spelled(new, own), f'{why}; those of the book are not proven and stand elsewhere'
     if not got: return None, f'{why}, but not to be put together with the chapters of the book without a loss: {how}'
-    return got, f'{why}; entries and names: {how}'
+    return TM.one_place(got, texts, dur), f'{why}; entries and names: {how}'

@@ -10,6 +10,7 @@ AT = [310, 1500, 3400, 4700, 6900, 8100, 10050, 11900, 13000, 15200, 16400, 1850
 HAD = [(0, 'Opening Credits'), (25, 'Epigraph'), (60, 'Prologue'), (304, 'Book One: The Shore'), *[(t, f'Chapter {i}') for i, t in enumerate(AT[:8], 1)], (12990, 'Book Two: The Hill'), *[(t, f'Chapter {i}') for i, t in enumerate(AT[8:], 9)], (27300, 'Epilogue'), (29950, 'End Credits')]
 L = lambda rows, end=DUR: [{'id': i, 'start': float(s), 'end': float(rows[i + 1][0] if i + 1 < len(rows) else end), 'title': t} for i, (s, t) in enumerate(rows)]
 AUD = lambda rows=HAD, end=DUR: ([(c['start'], c['end'] - c['start'], c['title']) for c in L(rows, end)], None, None)
+LONGER = AUD(HAD, DUR + 4)   # not the same length: F3639 leaves the marks where the text has them
 JIT = lambda i: (i * 7) % 5 - 2   # what the chain finds lies some seconds beside
 NEW = [(0, 'Opening'), *[(t + JIT(i), f'Chapter {i}') for i, t in enumerate(AT, 1)]]
 NOISE = [(x + 0.0, x + 1.4) for x in range(700, int(DUR), 1700)]
@@ -21,7 +22,7 @@ def names(chs): return [c['title'] for c in chs]
 
 
 def test_the_entries_stay_and_the_times_come():
-    new, why = judge(js()); assert names(new) == [t for _, t in HAD] and '16 of 16 ' + TC.HEARD3625 in why
+    new, why = judge(js(), aud=LONGER); assert names(new) == [t for _, t in HAD] and '16 of 16 ' + TC.HEARD3625 in why
     at = dict(zip(names(new), (c['start'] for c in new))); assert all(at[f'Chapter {i}'] == t + JIT(i) for i, t in enumerate(AT, 1))
     assert at['Book One: The Shore'] == 304 + JIT(1) and at['Book Two: The Hill'] == 12990 + JIT(9) and at['Epigraph'] == 25 and at['Prologue'] == 60 and new[0]['start'] == 0 and new[-1]['end'] == DUR
     assert all(a['end'] == b['start'] for a, b in zip(new, new[1:]))
@@ -54,10 +55,11 @@ def test_the_second_part_stops_early():
 
 def test_by_hand_stays_unless_plainly_worse():
     """F3628, owner 2027-01-01 (before: always kept). 'Blood of Tyrants', 'Das goldene Garn'."""
-    hand = lambda had, v=js(), sil=NOISE, aud=AUD(): judge(v, had, aud=aud, sil=sil, marks=[]); far = [(s - s * 0.006, t) for s, t in HAD]; quiet = js(heard=False)
+    hand = lambda had, v=js(), sil=NOISE, aud=LONGER: judge(v, had, aud=aud, sil=sil, marks=[]); far = [(s - s * 0.006, t) for s, t in HAD]; quiet = js(heard=False)
     for v, sil in ((js(), NOISE), (quiet, PAUSES(NEW))): new, why = hand(far, v, sil); assert names(new) == [t for _, t in HAD] and why.endswith('plainly worse'), why                          # proven against a list that sits nowhere
     good = [(s, t) for s, t in [*HAD[:4], *[(s, t) for s, t in NEW[1:]], *HAD[-2:]]]
-    for had, v, sil in ((good, js(), PAUSES(NEW)), ([(s + 1.5 * bool(s), f'My {t}') for s, t in HAD], js(), NOISE), (far, js(heard=False), NOISE), (far, js(), [])): assert hand(had, v, sil)[0] is None and 'set in ABS by hand: kept' in hand(had, v, sil)[1]   # at the pauses; names of yours; the new one unproven; never measured
+    for had, v, sil in ((good, js(), PAUSES(NEW)), (far, js(heard=False), NOISE), (far, js(), [])): assert hand(had, v, sil)[0] is None and 'set in ABS by hand: kept' in hand(had, v, sil)[1]   # at the pauses; the new one unproven; never measured
+    mine = [(s + 1.5 * bool(s), f'My {t}') for s, t in HAD]; assert names(hand(mine)[0]) == [t for _, t in mine]   # F3644: nothing proves your marks, the text proves the places - your names stay
     assert not TC.outdone3628(L([*far, (29970, 'The Gull Song')]), L(HAD), DUR, PAUSES(HAD)) and not TC.outdone3628(L([(s + 3 if i % 3 else s, t) for i, (s, t) in enumerate(HAD)]), L(HAD), DUR, PAUSES(HAD)[:0])
 
 
@@ -98,7 +100,7 @@ def test_the_check_writes_it_once_and_keeps_it(run, monkeypatch):
 
 def test_every_refused_file_is_seen_again(run):
     run.put(v=js(NEW[:-3])); c0 = L(HAD); run(book(chs=c0, marks=c0), sil=NOISE, aud=AUD()); assert run.state()['a.json']['v'] == 'refused'
-    st = run.state(); f = st['a.json']['f']; assert f.endswith(f'|{TC.RULES}t') and TC.RULES == 3 and TC.due({'a.json': dict(st['a.json'], f=f[:-1] + '1')}, 'a.json', f, None)
+    st = run.state(); f = st['a.json']['f']; assert f.endswith(f'|{TC.RULES}t') and TC.RULES == 4 and TC.due({'a.json': dict(st['a.json'], f=f[:-1] + '1')}, 'a.json', f, None)
 def test_the_first_piece_holds_title_and_chapter_one():
     """'The Mammoth Hunters': pieces of a download beside the marks, the text's first mark was called like the book."""
     rows = [(0, 'Saltmarsh (v5.0)'), (27, '1'), *[(s, str(i)) for i, (s, _) in enumerate(NEW[2:], 2)]]; one = [(0, '1'), *rows[2:]]; got, why = judge(js(rows), [(s, f'Glass Harbour {i + 1:02}-16') for i, (s, _) in enumerate(one)], aud=AUD(one)); assert got, why
@@ -171,7 +173,7 @@ def test_marks_alone_change_no_name(): got = names(judge(js([(s, t.replace('Chap
 
 def test_one_mark_beside_the_others():
     """'Ender in Exile' 23: 15 s late, its neighbours sit at their pauses; 'Mariel of Redwall' has music there, no pause says anything."""
-    late = [(s + 12 if t == 'Chapter 7' else s, t) for s, t in NEW]; at = lambda sil: next(c['start'] for c in judge(js(late), sil=sil)[0] if c['title'] == 'Chapter 7')
+    late = [(s + 12 if t == 'Chapter 7' else s, t) for s, t in NEW]; at = lambda sil: next(c['start'] for c in judge(js(late), aud=LONGER, sil=sil)[0] if c['title'] == 'Chapter 7')
     assert abs(at(SHARP) - 10050) <= 3 and at(NOISE) == late[7][0]
 
 
@@ -234,3 +236,65 @@ def test_the_first_number_at_zero_is_the_opening():
     """'Champion of the Titan Games': 'Chapter 1' at 0, in the text the opening and 'Paradise' at 47 s."""
     at = [47, *AT[1:]]; rows = [(0, 'Opening'), *[(t, w) for t, w in zip(at, WORDS)]]; had = [(0 if i == 0 else t, f'Chapter {i + 1}') for i, t in enumerate(at)]; sil = [(t - .6, t + .4) for t in at] + NOISE
     new, why = TM.merge(L(rows), L(had), AUD(had), sil, DUR, {s for s, _ in rows}); assert names(new) == [t for _, t in rows], why
+
+
+# --- F3638 / F3639 (pkg359n)
+AUD_ = lambda rows, dur: ([(s, (rows[i + 1][0] if i + 1 < len(rows) else dur) - s, t) for i, (s, t) in enumerate(rows)], None, None)
+
+
+@pytest.mark.parametrize('name, dur, mine, audible, want', [
+    ('Dark Lord', 2586.8, [(0, 'Opening Credits'), (45.5, 'The Essential Legends Collection'), (144.7, 'Part I: The Outer Rim Sieges'), (152.6, 'Chapter 1: Murkhana'), (879.8, 'Chapter 2'), (1737.5, 'Chapter 3')],
+     [(0, 'Opening Credits'), (45.5, 'The Essential Legends Collection'), (131.8, 'Part I: The Outer Rim Sieges'), (139.7, 'Chapter 1: Murkhana'), (880.5, 'Chapter 2'), (1730.7, 'Chapter 3')], [0, 45.5, 131.8, 139.7, 879.8, 1730.7]),
+    ('Mossflower', 6600.0, [(0, 'Opening Credits'), (20.7, 'Prologue'), (163.9, 'Book One: Kotir'), (166.9, 'Chapter 1'), (708.0, 'Chapter 2'), (5891.9, 'Chapter 9')],
+     [(0, 'Opening Credits'), (13.7, 'Prologue'), (149.5, 'Book One: Kotir'), (152.5, 'Chapter 1'), (713.0, 'Chapter 2'), (5877.3, 'Chapter 9')], [0, 13.7, 149.5, 152.5, 708.0, 5877.3]),
+    ('Blood Ties', 20000.0, [(0, 'Blood Ties'), (18.2, 'Dedication'), (64.4, 'Prologue: Felsoul Hold'), (798.5, 'Chapter One: Light'), (18196.0, 'Chapter Nine: Nagrand')],
+     [(0, 'Blood Ties: Intro'), (19.1, 'Dedication'), (47.2, 'Prologue: Felsoul Hold'), (792.4, 'Chapter One: Light'), (18184.3, 'Chapter Nine: Nagrand')], [0, 18.2, 47.2, 792.4, 18184.3]),
+    ('Brotherhood', 1832.1, [(0, 'Chapter AA - Opening Credits'), (29.0, 'Chapter BB - Introduction'), (117.2, 'Chapter 01 - Ruug Quarnom'), (794.1, 'Chapter 02 - Anakin Skywalker')],
+     [(0, 'Opening Credits'), (46.9, 'Prologue'), (116.1, 'Chapter 1: Ruug Quarnom'), (792.5, 'Chapter 2: Anakin Skywalker')], [0, 46.9, 116.1, 792.5]),
+    ("The Traitor's Hand", 9543.0, [(0, 'Opening Credits'), (297.0, 'Chapter One'), (6606.0, 'Chapter Five'), (8639.6, 'Chapter Six')], [(0, 'Opening Credits'), (296.0, 'Chapter One'), (6605.0, 'Chapter Five'), (8095.0, 'Chapter Six')], [0, 296.0, 6605.0, 8639.6])])
+def test_the_earlier_of_two_marks(name, dur, mine, audible, want):
+    c = L(mine, dur); got, n = TM.beside_audible(c, AUD_(audible, dur), dur); at = [x['start'] for x in got]
+    assert at == pytest.approx(want) and [x['title'] for x in got] == [t for _, t in mine] and [x['end'] for x in got[:-1]] == at[1:] and got[-1]['end'] == dur and n
+    assert TM.beside_audible(got, AUD_(audible, dur), dur)[1] == 0                                   # a second look changes nothing
+    assert TM.beside_audible(c, AUD_(audible, dur + 3), dur) == (c, 0) and TM.beside_audible(c, None, dur) == (c, 0)   # another length: another file
+
+
+def test_no_two_marks_fall_together():
+    c = L([(0, 'Opening'), (100.0, 'Chapter 1'), (110.0, 'The Gull'), (500.0, 'Chapter 2')], 900.0); got, _ = TM.beside_audible(c, AUD_([(0, 'Opening'), (100.0, 'The Gull'), (105.0, 'Chapter 1'), (495.0, 'Chapter 2')], 900.0), 900.0)
+    at = [x['start'] for x in got]; assert all(b - a >= 1 for a, b in zip(at, at[1:])) and at[3] == 495.0
+
+
+def test_the_credits_never_stand_before_a_chapter():
+    """F3638 'The Traitor's Hand' (run 191841): chapters 6 to 21 moved by 820 s, the credits stayed at 31940 in the middle of chapter twenty."""
+    import re
+    st = [296, 1824, 3920, 5659, 6605, 8095, 9543, 11558, 12719, 13993, 15762, 17034, 18388, 20200, 21568, 24254, 25126, 27292, 28918, 30491, 31432]; nt = [297, 1825, 3921, 5660, 6606, 8639, 10087, 12380, 13541, 14815, 16585, 17856, 19211, 21022, 22391, 25076, 25949, 28115, 29742, 31315, 32255]
+    w = 'One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen Twenty Twenty-One'.split(); old = [(0, 'Opening Credits'), *((s, f'Chapter {x}') for s, x in zip(st, w)), (31940, 'End Credits')]; new = [(0, 'Opening'), *((s, f'Chapter {x}') for s, x in zip(nt, w))]
+    for extra, want in (([], None), ([(31938.0, 31940.4)], None), ([(32761.0, 32763.5)], 32763)):
+        sil = sorted([(t - 2.0, t) for t in nt] + extra); got, how = TM.merge(L(new, 33100.0), L(old, 33100.0), AUD_(old, 32270.0), sil, 33100.0); assert got, how
+        end = [c for c in got if c['title'] == 'End Credits']; assert [c['title'] for c in got if c not in end][-1] == 'Chapter Twenty-One' and len(got) == 22 + len(end) and (not end if want is None else got[-1] is end[0] and abs(end[0]['start'] - want) < 4)
+
+
+def test_cleaned_names_do_not_make_the_files_marks_yours():
+    """F3640 'Perfect Shadow': the names were cleaned in ABS and, by our embed, in the file."""
+    long_ = [{'start': i * 480.0, 'end': (i + 1) * 480.0, 'title': f'Brent Weeks - Perfect Shadow (Unabridged), Chapter {i + 1:02}'} for i in range(16)]; now = [dict(c, title=f'Chapter {i + 1}') for i, c in enumerate(long_)]
+    d = lambda marks: {'media': {'audioFiles': [{'index': 1, 'duration': 7680.0, 'chapters': marks}]}}; j = {'source': A.CH_NAMES1251, 'of': '', 'old': long_, 'new': now}
+    assert not TC.hand_set(d(now), now, j) and not TC.hand_set(d(long_), now, j) and TC.hand_set(d([dict(c, start=c['start'] * 1.1) for c in now]), now, j) and TC.hand_set(d(now), [dict(c, start=c['start'] * 1.1) for c in now], None)
+
+
+def test_a_long_list_of_numbers_has_its_earlier_marks_too():
+    """F3639 ('Dark Lord', 'Mossflower': 54 and 58 entries, nearly all 'Chapter 12'): only a list of tracks of Audible's is left alone."""
+    at = [0.0]
+    for i in range(54): at.append(at[-1] + 500 + 137 * (i % 7))
+    dur = at[-1] + 900.0; n = lambda d, k=0: [(t + d * (i > 0), f'Chapter {i + 1 + k}') for i, t in enumerate(at)]
+    got, k = TM.beside_audible(L(n(0), dur), AUD_(n(-9.5), dur), dur); assert k == 54 and got[5]['start'] == pytest.approx(at[5] - 9.5)
+    got, k = TM.beside_audible(L(n(0), dur), AUD_(n(9.5), dur), dur); assert k == 0
+    tracks = [(i * 180.0, f'{i + 1}') for i in range(int(dur // 180))]; assert TM.beside_audible(L(n(0), dur), AUD_(tracks, dur), dur)[1] == 0
+
+
+def test_an_earlier_place_needs_a_proof():
+    """F3639 ('Twilight Company' 38, 'The Magician's Apprentice' 4: an announcement was missed, the mark stood 8 to 18 s too early): heard or at a pause, else Audible's place counts."""
+    mine = [(0, 'Opening'), (300.0, 'Chapter 1'), (900.0, 'Chapter 2'), (1500.0, 'Chapter 3')]; aud = AUD_([(0, 'Opening'), (312.0, 'Chapter 1'), (912.0, 'Chapter 2'), (1488.0, 'Chapter 3')], 2400.0)
+    at = lambda *a: [c['start'] for c in TM.beside_audible(L(mine, 2400.0), aud, 2400.0, *a)[0]][1:]
+    assert at([(100.0, 101.0)], ()) == [312.0, 912.0, 1488.0] and at([(298.0, 300.0)], ()) == [300.0, 912.0, 1488.0] and at([], [900.0]) == [312.0, 900.0, 1488.0]
+    m = [dict(c) for c in js()['chapters']]; i = next(i for i, c in enumerate(m) if c['title'] == 'Chapter 5'); right = m[i]['start']; m[i].update(start=right - 12, heard=False)
+    got = judge({**js(), 'chapters': m}, aud=AUD())[0]; assert abs(next(c['start'] for c in got if c['title'] == 'Chapter 5') - right) <= 3      # through the whole judging step

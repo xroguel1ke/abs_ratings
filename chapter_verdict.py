@@ -136,7 +136,7 @@ def verdict(A, key, item, aud=None, chs=None, before=None):
     TC = __import__('text_chapters'); text = src == 'text_chapters' or any(isinstance(x, dict) and x.get('key') == key and x.get('v') == 'taken' and EN.same_audio(x.get('p'), item) for x in EN.load(os.path.join(A.SCRIPT_DIR, TC.STATE)).values()) and len(chs) > 1  # (also when the book had this very list before)
     if len(chs) > 1 and TC.HEARD3625 in str(got := TC.kept3624(A.SCRIPT_DIR, key, item, chs)): text = re.search(rf'\d+ of \d+ {re.escape(TC.HEARD3625)}', got)[0]
     v, why, share, w = judge(chs, dur, sil, al, src in LAID, len(a) == 1, text, len(a) == len(chs)); fix = None; drama = CA.played3618(item)
-    if drama and v not in ('proven', 'computed', 'open'): v, why, w = 'unprovable', CA.PLAYED3618 + ': ' + why, False  # F3618: what is proven far beyond chance stays proven
+    if drama and v not in ('proven', 'computed', 'open'): v, why = 'unprovable', CA.PLAYED3618 + ': ' + why  # F3618: what is proven far beyond chance stays proven. F3640 (main): whether another file is wanted is asked as for any other book
     if sil and share is not None and share < ENOUGH and not text and not drama:  # F3616: a list that fits better goes before 'always the same distance'; asked for once per file and list
         mark = f"{EN.file_print(item)}|{len(chs)}|{sum(float(c.get('start') or 0) for c in chs):.0f}"
         if (before or {}).get('fix') == mark: fix = mark
@@ -144,15 +144,134 @@ def verdict(A, key, item, aud=None, chs=None, before=None):
     tr, ask = TL.verdict(A.SCRIPT_DIR, key, item, chs, aud) if not (text or drama or fix) else ('', False)  # F3629
     if text and len(chs) > 1 and TL.on() and TL.WHY in str(got): ask = TL.text_of(A.SCRIPT_DIR, key, item)[1]  # F3633: its list has a hole, the chain looks for the rest
     if tr and not why.startswith(PAST): v, why, w = 'unprovable', tr, False
-    if v == 'open' and ((before or {}).get('miss') or 0) > 2: v, why, w = 'unprovable', NOT_MEASURABLE + 'the file could not be read three times', not drama
+    if not (tr or text or fix) and v in GOOD and TL.on() and TC.own_sides(chs) and not TL.nameless(chs):   # F3643: the sides of discs or tapes, their ends are pauses, too
+        n = TL.text_of(A.SCRIPT_DIR, key, item)[0]; lens = [float(c.get('end') or 0) - float(c.get('start') or 0) for c in chs[:-1]]; m_ = sum(lens) / len(lens)
+        if n and 0.9 <= n / max(1, TC.bulk(chs)) <= 1.1: pass   # as many chapters as in the e-book
+        elif n or not 300 <= m_ < 3600: tr, ask = f"{SIDES3643}: {len(chs)} of {m_ / 60:.0f} min" + (f', the e-book has {n} chapters' if n else ''), True; v, why, w = 'unprovable', tr, False
+        else: ask = True   # 28 to 59 min: the text says what they are
+    if v == 'open' and ((before or {}).get('miss') or 0) > 2: v, why, w = 'unprovable', NOT_MEASURABLE + 'the file could not be read three times', True
     if sil and (v in GOOD or tr) and not drama and (gone := end_gone3619(a, chs, dur, sil)): v, why, w = 'unprovable', f"the end is missing: {gone} of Audible's chapters lie behind the end of the file", True
     if tr and w: ask = False  # a file that is cut off is replaced, CD tracks or not: no text for this one
-    if w and CA.few_there3626(aud): w, why = False, f"{why}; Audible has only {len(a)} chapters"
-    if w and hands_off(A, key, item, chs, j): w, why = False, why + '; the list is yours'
-    return {'v': v, 'why': why, **({'j': str(j['ts'])} if j.get('ts') else {}), 'f': EN.file_print(item), 'at': time.strftime('%Y-%m-%d'), 'n': len(chs), **({'share': share} if share is not None else {}), **({'al': True} if al else {}), **({'num': True} if __import__('chapter_titles').poor(chs) else {}), **({'w': True} if w else {}), **({'tl': 1} if TL.on() else {}), **({'ask': True} if ask and not EN.chapters_locked(item) else {}), **({'few': few} if few else {}), **({'fix': fix} if fix else {}), **({'miss': before['miss']} if v == 'open' and (before or {}).get('miss') else {}), 'u': item.get('updatedAt')}
+    cut = any(x in why for x in DAMAGED3640) or why.startswith(PAST) and not as_long3640(aud, dur)   # a damaged file is replaced, whatever Audible's list is like
+    if w and not cut and (CA.few_there3626(aud) or a and (real := __import__('text_merge').real_of(TL.as_list(aud), True)) < 4):   # F3644 'Rapport': opening, one story, credits, an extra
+        w, why = False, f"{why}; Audible has only {len(a) if CA.few_there3626(aud) else real} chapters{', hours apart' if dur > 3600 * 3 else ''}"
+    if w and EN.chapters_locked(item): w, why = False, why + '; the list is yours'   # F3640: only the lock; a list set by hand that nothing proves is no reason to keep the file ('Perfect Shadow': 16 pieces of 480 s)
+    if w and not cut and not a: w, ask, why = False, TL.on() or ask, f"{why}; {BLIND3642}"
+    if w and not cut and (eq := sides3640(a)): w, ask, why = False, TL.on() or ask, f"{why}; {eq}"
+    elif TL.on() and not w and 'Audible has only' in why: ask = True   # its text is the only help
+    twin = w and not cut and as_long3640(aud, dur); wait = False
+    if twin:
+        v, why, w = 'unprovable', f'{SAME3640}: {why}', False
+        ask = TL.on()   # the chain looks for the places in the text, not for another file
+    dumb = w and any(x in why for x in (NOT_MEASURABLE, CA_PLAYED)) and not cut   # its pauses say nothing, whoever's file it is
+    if dumb:
+        ask, far = TL.on(), abs(float(a[-1][0]) + float(a[-1][1] or 0) - dur) if a else None
+        if a and len(a) == len(chs) and far <= 10: w, dumb, why = False, False, f"{why}; {NEAR3640}"
+        elif a: why = f"{why}; better is a file as long as Audible's edition ({dur_text(a)}, to 2 s): its chapters are right there"
+    says = chain_says(A, item) if w and not cut else 'done'; hold = says == 'computing'
+    if w and not cut and not hold and not ((miss := A.missing1340(dur, __import__('chapter_check').core_len(aud))) and not A.settled1360(key, dur, miss)):   # F3644: shorter than Audible's without credits and previews ('Dragonsong'), and the chain has not read the whole text in it ('What If?')
+        never = (says == 'never' or dumb and not says) and TL.text_of(A.SCRIPT_DIR, key, item)[0] is None   # ('Genghis Khan')
+        hold = never or TL.listed(A.SCRIPT_DIR, key, item); ask = ask or never and TL.on()
+    wt = (before or {}).get('wt') if v not in GOOD and (before or {}).get('wt') and same_file(A, key, item, before.get('f')) else 0
+    wt = float(wt or (time.time() if hold else 0)); wait = hold and time.time() - wt < WAIT3640   # F3642: three days for a file in all, however often its list comes anew. A list from the text is there, the next chapter check judges it first
+    return {'v': v, 'why': why, 'r': RULES3644, **({'txt': True} if wait else {}), **({'wt': int(wt)} if wt else {}), **({'j': str(j['ts'])} if j.get('ts') else {}), 'f': EN.file_print(item), 'at': time.strftime('%Y-%m-%d'), 'n': len(chs), **({'share': share} if share is not None else {}), **({'al': True} if al else {}), **({'num': True} if __import__('chapter_titles').poor(chs) else {}), **({'w': True} if w else {}), **({'tl': 1} if TL.on() else {}), **({'ask': True} if ask and not EN.chapters_locked(item) else {}), **({'few': few} if few else {}), **({'fix': fix} if fix else {}), **({'miss': before['miss']} if v == 'open' and (before or {}).get('miss') else {}), 'u': item.get('updatedAt')}
+
+
+def stock3640(): return os.getenv('CHAPTER_ORDERS', '').strip().lower() not in ('new', 'off', '0', 'false', 'no')
 
 
 def marks3635(chs): return f"{len(chs or [])}|{sum(float(c.get('start') or 0) for c in chs or []):.0f}"
+
+
+SAME3640 = "as long as Audible's edition, its chapters are not proven"   # F3640: another copy of this edition would have the same chapters
+DAMAGED3640 = ('could not be read three times', 'the end is missing')
+ORDER3640 = 'wrong order'   # chapter_check: the file plays its parts in the wrong order - another file is the only help
+
+
+def as_long3640(aud, dur):
+    """The file is as long as Audible's edition of its ASIN (2 s; the end of Audible's last chapter)."""
+    a = (aud or [None])[0] or []
+    try: return bool(a) and abs(float(a[-1][0]) + float(a[-1][1] or 0) - float(dur or 0)) <= 2
+    except (TypeError, ValueError, IndexError): return False
+
+
+SIDES3643 = 'numbered pieces of one length, no chapters'
+BLIND3642 = 'Audible has no length of it: no other file could be told to be better'
+
+
+def same_file(A, key, item, p):
+    import embed_new as EN
+    return not p or EN.same_audio(p, item) or EN.embed_only_change(key, p, EN.file_print(item), EN.load(EN.embedded_file(A.SCRIPT_DIR)))
+
+
+NEAR3640 = "as many chapters as Audible's edition and no more than 10 s apart"   # the marks can only be seconds wrong
+
+
+def dur_text(a): return f"{float(a[-1][0]) + float(a[-1][1] or 0):.0f} s"
+
+
+def sides3640(a):
+    """F3640 ('The Cestus Deception': four marks, 75 min each): Audible's own list is nothing but numbered pieces of one length, the sides of a tape or disc (the formula of text_chapters.file_pieces). No copy has better chapters by that list. Only pieces from 28 min on or below 5 min: chapters of 10 to 27 min are evenly long in many serial novels ('Nova Terra'). -> why, '' = fine"""
+    return 'Audible has only pieces of one length' if __import__('text_chapters').sides([c[2] if len(c) > 2 else '' for c in a], [c[1] for c in a]) else ''
+
+
+_STATUS = {'at': None}
+WAIT3640 = 3 * 86400
+
+
+RULES3644 = 1   # of verdict(), kept in every entry as 'r': raise it with every change of the rules; the next full check then judges every book once anew
+
+
+def own_good(chs, dur, sil, aud=None):
+    """F3644 ('False Value', 'Needful Things': the list from the text was refused because the book's own sit at the pauses, and those counted as not proven): the one judgement on the chapters a book has, for the verdict and for the text."""
+    import abs_ratings as A
+    a = (aud or [None])[0] or []
+    try: al = bool(len(a) > 1 and len(chs) > 1 and A.anchor_align(chs, a, dur) and abs(len(chs) - len(a)) <= max(1, len(a) // 10))
+    except Exception: al = False
+    return judge(chs, dur, sil, al, False, len(a) == 1, False, len(a) == len(chs))[0] in GOOD
+
+
+def chain_says(A, item):
+    """What text_chapters_status.json says of this book: 'computing', 'never' (the chain reports, but not on this one: it was never asked), 'done', '' = the chain reports nothing at all."""
+    chain_waits(A, item); w = _STATUS['ids'].get(str(item.get('id')))
+    return 'computing' if w is not None and w.startswith(('not calculated yet', 'computing')) else 'done' if w is not None else 'never' if _STATUS['ids'] else ''
+
+
+def chain_waits(A, item, before=None, now=None, first=False):
+    """The chain has not worked out the text of this book yet (text_chapters_status.json, 'not calculated yet'): since when it is waited for, three days at most. 0 = nothing to wait for. first: the text goes before an order (the pauses say nothing): waited for until the chain has a result, a list or a reason."""
+    p = os.path.join(A.SCRIPT_DIR, 'text_chapters_status.json'); now = now or time.time()
+    try: at = (p, os.stat(p).st_mtime_ns)
+    except OSError: at = (p, None)
+    if _STATUS['at'] != at:
+        try:
+            with open(p, encoding='utf-8') as f: ids = {str(b.get('item_id')): str(b.get('why')) for b in json.load(f)['books'] if isinstance(b, dict)}
+        except (OSError, ValueError, KeyError, TypeError): ids = {}
+        _STATUS.update(at=at, ids=ids)
+    open_ = _STATUS['ids'].get(str(item.get('id'))); open_ = open_ if open_ is None else open_.startswith(('not calculated yet', 'computing')); open_ = first and TL.text_of(A.SCRIPT_DIR, f"_{item.get('id')}", item)[0] is None if open_ is None else open_
+    return float((before or {}).get('wt') or now) if open_ else 0
+
+
+def wanted3640(e): return bool(isinstance(e, dict) and e.get('w') and not e.get('txt') and e.get('v') not in (*GOOD, 'open'))
+
+
+def reason3640(k, e, got):
+    """Why a book without proven chapters has no order, or that it has one; None: nobody knows, and the log names the book (main 2027-01-01: none falls through in silence)."""
+    why = str(e.get('why'))
+    if k in got: return f"ordered ({got[k].get('kind')})"
+    for t, x in (('a list from the text is awaited', e.get('txt')), ('never measured', e.get('v') == 'open'), ('a better list is written next', NEXT in why), ('locked by you', 'the list is yours' in why), ("as long as Audible's edition", why.startswith(SAME3640)), ("not measurable, but seconds from Audible's edition", NEAR3640 in why), ('Audible has hardly any chapters', 'Audible has only' in why), ('audio drama, its chapters are usable', CA_PLAYED in why and not e.get('w')),
+                 ('a file listed twice', 'lists a file twice' in why), ('Audible has no length of it', BLIND3642 in why), ('the chain looks for the text', e.get('ask')), ('numbered pieces, and no text that says more: another file of the edition would be cut the same way', SIDES3643 in why), ('tracks, and the list from the text was refused: no other file would have other tracks', TL.WHY in why), ('unsure', e.get('v') == 'unsure'), ('ordered before, and the order is gone', e.get('ord'))):
+        if x: return t
+    return None
+
+
+def settle3640(A, d, here):
+    """F3640 (owner): an order because of chapters stands only as long as another file is really wanted; else it goes in the same run. d: {key: entry}, here: the keys of the libraries. -> the entries that changed"""
+    out = {}
+    if not stock3640(): return out
+    for k, q in (A.rw_json(A.REDOWNLOAD_FILE, track=False) or {}).items():
+        if not isinstance(q, dict) or q.get('kind') != 'chapters' or k not in here or not (e := d.get(k)) or wanted3640(e) or ORDER3640 in str(q.get('reason')): continue
+        A.redownload_clear(k, {'chapters'}, verdict=True); logging.info(f"📏 {q.get('title')}: the order to the chain ('{q.get('reason')}') is taken back: {e.get('v')}, {e.get('why')}"); out[k] = {x: y for x, y in e.items() if x != 'ord'}
+    return out
 
 
 def moved3637(A, k, e, n=None):
@@ -162,25 +281,25 @@ def moved3637(A, k, e, n=None):
 
 
 def order(A, key, item, e, before=None):
-    """Owner 2027-01-01: when the chapters of a new book (or of a new file) cannot be proven, the chain gets the order in the same run. The book stays and keeps its chapters. One order per file, taken back when they are proven; when the book has other chapters than the order speaks of, it is decided anew (F3635).
-    The stock gets none from here: its entries never carry 'new' (the chain has that list)."""
+    """Owner 2027-01-01: when the chapters of a book cannot be proven and another file can help, the chain gets the order in the same run (F3640: the stock, too, CHAPTER_ORDERS=new: only new books and files; the chain orders nothing because of chapters on its own). The book stays and keeps its chapters. One order per file, taken back when they are proven; when the book has other chapters than the order speaks of, it is decided anew (F3635)."""
     import embed_new as EN
     had, old = (before or {}).get('ord'), (before or {}).get('f'); emb = EN.load(EN.embedded_file(A.SCRIPT_DIR)) if had or old else {}
     same = lambda p: bool(p) and (EN.same_audio(p, item) or EN.embed_only_change(key, p, EN.file_print(item), emb))
     if (before or {}).get('new') or old and not same(old): e['new'] = True
     if had and same(had): e['ord'] = had
-    cur = (A.rw_json(A.REDOWNLOAD_FILE, track=False) or {}).get(key) or {} if e.get('new') or had else {}; lies = marks3635((item.get('media') or {}).get('chapters'))
+    cur = (A.rw_json(A.REDOWNLOAD_FILE, track=False) or {}).get(key) or {} if e.get('new') or had or e.get('w') else {}; lies = marks3635((item.get('media') or {}).get('chapters'))
     stale = cur.get('by') == BY and cur.get('kind') == 'chapters' and (cur['list'] != lies if cur.get('list') else cur.get('chapters') not in (None, e.get('n')))
     if stale: e['new'] = True; e.pop('ord', None)  # F3635 ('Opal': 'no chapters', and the same run gave it three)
-    if e['v'] in GOOD or 'the list is yours' in str(e.get('why')) or CA_PLAYED in str(e.get('why')):
+    if e['v'] in GOOD or 'the list is yours' in str(e.get('why')) or CA_PLAYED in str(e.get('why')) and not e.get('w') and not e['v'] == 'open':
         e.pop('new', None); e.pop('ord', None)
         if cur.get('by') == BY: A.redownload_clear(key, {'chapters'}, verdict=True); logging.info(f"        📏 The chapters are right now ({e['why']}): the order to the chain is taken back")
         return e
-    if stale and (not e.get('w') or e['v'] == 'open' or NEXT in str(e.get('why'))): A.redownload_clear(key, {'chapters'}, verdict=True); cur_why = cur.get('reason'); cur = {}; logging.info(f"        📏 The book has other chapters now ({e['why']}): the order to the chain ('{cur_why}') is taken back")
-    if e['v'] == 'open' or NEXT in str(e.get('why')): return e  # decided when the file is measured / the better list is written
-    if e.pop('new', None) and e.get('w') and not e.get('ord'):
-        e['ord'] = e.get('f') or EN.file_print(item)
-        if cur and cur.get('by') != BY: logging.info(f"        📏 The chapters cannot be proven ({e['why']}): the chain has an order for this book already ({cur.get('kind')})")
+    if stale and (not wanted3640(e) or e['v'] == 'open' or NEXT in str(e.get('why'))): A.redownload_clear(key, {'chapters'}, verdict=True); cur_why = cur.get('reason'); cur = {}; logging.info(f"        📏 The book has other chapters now ({e['why']}): the order to the chain ('{cur_why}') is taken back")
+    if e['v'] == 'open' or NEXT in str(e.get('why')) or e.get('txt'): return e  # decided when the file is measured / the better list is written
+    new = e.pop('new', None)
+    if (new or stock3640()) and e.get('w') and not e.get('ord'):
+        if not cur or cur.get('by') == BY: e['ord'] = e.get('f') or EN.file_print(item)   # F3640: another's order is not ours; when it goes and the chapters are still not proven, ours comes
+        if cur and cur.get('by') != BY: new and logging.info(f"        📏 The chapters cannot be proven ({e['why']}): the chain has an order for this book already ({cur.get('kind')})")
         else: A.redownload_flag(key, item, 'chapters', e['why'] if e['why'].startswith(NOT_MEASURABLE) else f"the chapters cannot be proven on this file: {e['why']}", by=BY, share=e.get('share'), chapters=e.get('n'), list=lies); logging.info(f"        🔁 {'Would be handed' if A.DRY_RUN else 'Handed'} to the audiobook chain: the chapters cannot be proven on this file ({e['why']})")
     return e
 
@@ -222,27 +341,46 @@ def after_import(A, key, item, aud=None):
     store(A, {key: e}); logging.info(f"        📏 Chapters: {e['v']} ({e['why']})"); return e
 
 
-def sweep(A, load_full):
+def outside(A, items):
+    """{key: what outside the book its verdict rests on}: the chain's list for it (name and file time), what the chain says of its text, an order that is not ours."""
+    TC = __import__('text_chapters'); files = TC.load(A.SCRIPT_DIR); who = TC.assign(files, [(k, it.get('path'), ((it.get('media') or {}).get('metadata') or {}).get('asin')) for k, it in items.items()])
+    got = A.rw_json(A.REDOWNLOAD_FILE, track=False) or {}; chain_waits(A, {'id': ''}); q = lambda k: got[k].get('kind') if isinstance(got.get(k), dict) and got[k].get('by') != BY else ''
+    return {k: '|'.join(str(x or '') for x in (who.get(k), (files.get(who.get(k)) or {}).get('f'), _STATUS['ids'].get(k.partition('_')[2]), q(k))) for k in items}
+
+
+def sweep(A, load_full, full=True):
     """End of a chapter check: the verdict of every book that ABS has touched since, or that is open. First time: the whole library is asked once. Logs the count; the books the chain may look for go to cache/chapter_wishes3614.json (a proposal, no order)."""
-    have, todo, here = load(A), [], set()
+    have, todo, here, soft, all_ = load(A), [], set(), {}, {}; day = time.strftime('%Y-%m-%d')
     for lib in A.LIBRARY_IDS:
         for it in A.abs_session.get(f"{A.ABS_URL}/api/libraries/{lib}/items").json()['results']:
-            k = f"{lib}_{it['id']}"; here.add(k); e = have.get(k)
-            if not it.get('isMissing') and (not e or e.get('v') == 'open' or NEXT in str(e.get('why')) or e.get('ord') or e.get('new') or TL.on() and (e.get('ask') or e.get('num') and (e.get('n') or 0) >= TL.LEAST and not e.get('tl')) or e.get('u') != it.get('updatedAt') or moved3637(A, k, e, (it.get('media') or {}).get('numChapters'))): todo.append((lib, it))
+            k = f"{lib}_{it['id']}"; here.add(k); e = have.get(k); all_[k] = it
+            if not it.get('isMissing') and (not e or full and e.get('r') != RULES3644 or e.get('v') == 'open' or NEXT in str(e.get('why')) or e.get('new') or TL.on() and e.get('num') and (e.get('n') or 0) >= TL.LEAST and not e.get('tl') or e.get('u') != it.get('updatedAt') or moved3637(A, k, e, (it.get('media') or {}).get('numChapters'))): todo.append((lib, it))
+            elif not it.get('isMissing') and (e.get('ord') or e.get('txt') or e.get('w') and stock3640() or TL.on() and e.get('ask')): soft[k] = (lib, it)
+    out_ = outside(A, {k: it for k, (_, it) in soft.items()}) if soft else {}   # F3641 (47 books, 90 s after every single new book): without new chapters asked again only when something outside the book has changed, else once a day, by a check of everything
+    todo += [x for k, x in soft.items() if have[k].get('s') != out_[k] or full and have[k].get('d') != day]
     auds = A.rw_json(os.path.join(A.SCRIPT_DIR, 'cache', 'audible_chapters.json'), track=False) or {}; new = {}
+    past = lambda e: {x: y for x, y in e.items() if x != 'fix'} if e and e.get('r') != RULES3644 else e   # a better list looked for under other rules is looked for again
     for lib in A.LIBRARY_IDS:
         for it, d, err in load_full(A.abs_session, A.ABS_URL, [i for l, i in todo if l == lib]):
             if not isinstance(d, dict): continue
             k = f"{lib}_{d['id']}"
-            try: new[k] = order(A, k, d, verdict(A, k, d, (auds.get(str(((d.get('media') or {}).get('metadata') or {}).get('asin') or '')) or {}).get('aud'), before=have.get(k)), have.get(k))
+            try: new[k] = order(A, k, d, verdict(A, k, d, (auds.get(str(((d.get('media') or {}).get('metadata') or {}).get('asin') or '')) or {}).get('aud'), before=past(have.get(k))), have.get(k))
             except Exception as e: logging.warning(f"   {d.get('id')}: no verdict on its chapters ({type(e).__name__}: {e})")
     for k, e in new.items():
         if (o := have.get(k)) and all(o.get(f) == e.get(f) for f in ('v', 'why', 'n')): e['at'] = o.get('at') or e['at']  # the day of the verdict, not of the look
     fix = {k: e for k, e in new.items() if e.get('fix') and e['fix'] != (have.get(k) or {}).get('fix')}; FIXED3620.clear(); FIXED3620.update({k: e['why'] for k, e in fix.items()})
     if fix: A.refine_update712(add={k: 'its pauses are known now: ' + e['why'] for k, e in fix.items()}); logging.info(f"📏 {len(fix)} books get Audible's chapters laid on their pauses")
+    new.update(settle3640(A, {**have, **new}, here))
+    for k, t in (outside(A, {k: all_[k] for k in new if k in all_}) if new else {}).items(): new[k] = {**new[k], 's': t, 'd': day}
     store(A, new, here); d = {k: e for k, e in {**have, **new}.items() if k in here}; n = {v: sum(e.get('v') == v for e in d.values()) for v in ('proven', 'computed', 'usable', 'unprovable', 'unsure', 'open')}
-    got = A.rw_json(A.REDOWNLOAD_FILE, track=False) or {}; wish = sorted(k.partition('_')[2] for k, e in d.items() if e.get('w') and not e.get('ord') and k not in got)  # the stock: the owner's list for the chain, never an order from here
-    logging.info(f"📏 Chapters of {len(d)} books: {n['proven']} proven, {n['computed']} laid on the pauses, {n['usable']} usable, {n['unprovable']} not provable, {n['unsure']} unsure, {n['open']} never measured; {len(new)} judged now, {len(wish)} of the stock without an order ({WISHES})")
+    got = A.rw_json(A.REDOWNLOAD_FILE, track=False) or {}; wish = sorted(k.partition('_')[2] for k, e in d.items() if wanted3640(e) and not e.get('ord') and k not in got)  # the stock: the owner's list for the chain, never an order from here
+    logging.info(f"📏 Chapters of {len(d)} books: {n['proven']} proven, {n['computed']} laid on the pauses, {n['usable']} usable, {n['unprovable']} not provable ({sum(str(e.get('why')).startswith(SAME3640) for e in d.values())} of them as long as Audible's edition), {n['unsure']} unsure, {n['open']} never measured; {len(new)} judged now, {len(wish)} of the stock without an order ({WISHES})")
+    left = {}
+    for k, e in d.items():
+        if e.get('v') not in GOOD: left.setdefault(reason3640(k, e, got) or '', []).append(k.partition('_')[2])
+    lost = left.pop('', [])
+    if left: logging.info('📏 Not proven: ' + ', '.join(f"{len(x)} {t}" for t, x in sorted(left.items(), key=lambda q: -len(q[1]))))
+    if lost and stock3640() and not A.DRY_RUN: logging.warning(f"📏 {len(lost)} books with chapters that are not proven have neither an order nor a reason: {', '.join(sorted(lost)[:20])}")
     if not A.DRY_RUN: A.rw_json(os.path.join(A.SCRIPT_DIR, 'cache', WISHES), wish)
     return n
 
