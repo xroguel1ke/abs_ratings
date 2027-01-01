@@ -2,10 +2,10 @@
 Three lists: the book's own, Audible's, the table of contents of its e-book (same folder, title and language). A list with real names stays, Audible's before the e-book's; the e-book's comes when there are only numbers
 ('Chapter 5' against 'Chapter 5: The Long Road') or when the names are visibly worse: cut off, capitals, file names. One list for the whole book, never mixed; Audible's opening and end credits stay.
 The proof is the length of every chapter: a mark of the file and an entry of the source belong together when 9 of 10 chapters have the length the source gives them (Audible: seconds, e-book: letters of text at one reading speed)
-and no other way to lay the two lists beside each other comes near - or the numbers of both say the same. In doubt everything stays. Pieces of a file ('Part 001 of 233') are no names, a list you set yourself or locked is left alone."""
+and no other way to lay the two lists beside each other comes near - or the numbers of both say the same. In doubt everything stays. Pieces of a file ('Part 001 of 233') are no names, a locked list is left alone; one you set yourself gets names only where it has bare numbers (F3628)."""
 import json, logging, os, re, time
 
-SOURCE, STATE = 'chapter_names3615', 'chapter_names3615.json'  # journal source; cache/: {library_item: what was asked}
+SOURCE, BACK, STATE = 'chapter_names3615', 'chapter_names3626', 'chapter_names3615.json'  # journal source; cache/: {library_item: what was asked}
 ENOUGH, RIVAL, LEAST, SHIFT = 0.9, 0.25, 5, 4
 SPEED = (8.0, 26.0)  # letters of text in a second of recording (the stock: 7,667 - 11,724 words an hour)
 PER_RUN = 40  # e-books asked in one chapter check
@@ -13,8 +13,16 @@ RE_PIECE = re.compile(r'(?i)\b\d+\s*(?:of|von|/)\s*\d+\b')
 RE_FILE = re.compile(r'(?i)\.(?:mp3|m4[ab]|x?html?|wav|flac|ogg)\b|^[\w-]*\d_[\w-]*$|^\S*_\S*_\S*$')
 RE_PAGE = re.compile(r'(?i)^\W*(?:copyright|cover|title ?page|titelseite|(?:table of )?contents?|inhalt\w*|impressum|toc|also by|about the author|(?:other )?books by|newsletter)\b')  # a page nobody reads aloud
 RE_PART = re.compile(r'(?i)^\W*(?:book|part|volume|vol|buch|teil|band)\b')  # 'Book One' is no chapter one
-RE_CUT = re.compile(r'(?:\.\.\.|…)\s*$')
+RE_CUT = re.compile(r'(?:\.{2,}|…)\s*$')  # Audible writes two dots now and then
+RE_SECTION = re.compile(r'(?i)^\W*(?:(?:book|part|volume|vol|buch|teil|band)\b|prolog|epilog|prelude|interlude|foreword|afterword|preface|introduction|postscript|vorwort|nachwort|einleitung|zwischenspiel)')
 flat = lambda t: re.sub(r'\s+', ' ', str(t or '')).strip()
+
+
+def stays(old, new):
+    """F3626: the name you have stays when the other one says nothing else: only its marks differ ('All present watched in wonder...' / '..', 'Blood over Bright Haven'), or it makes credits of a prologue or a part ('The Massacre of Mankind')."""
+    import chapter_audio as CA
+    old, new = flat(old), flat(new); bare = lambda t: re.sub(r'[\W_]+', '', t)
+    return bool(bare(old)) and bare(old) == bare(new) or bool(CA.RE_CREDITS.match(new)) and not CA.RE_CREDITS.match(old) and not re.fullmatch(r'(?i)\W*(?:opening|intro|outro|ending|end)\W*', old) and bool(RE_SECTION.match(old) or real(old))
 
 
 def real(t):
@@ -75,6 +83,17 @@ def by_number(marks, entries, tol, speed, least):
     return got if sum(abs(r / mid - 1) <= tol for r in rate) >= ENOUGH * len(rate) else None
 
 
+def says(old, new):
+    """The same words, however they are written, or one name within the other ('NUMBERS AND TERMS' / 'Numbers and Terms', 'The Long Ro...' / 'Chapter 4: The Long Road')."""
+    a, b = (' ' + re.sub(r'[\W_]+', ' ', flat(t)).strip().lower() for t in (old, new)); return len(a) > 1 < len(b) and (a in b or b in a or a.replace(' ', '') == b.replace(' ', ''))
+
+
+def fits(marks, entries, to, tol, least):
+    """F3634: {mark: has its own entry its own length?} at the speed of the whole list; a mark shorter than `least` may be as many seconds off as one of that length."""
+    rate = sorted(entries[j][1] / marks[i][1] for i, j in to.items() if marks[i][1] >= least and entries[j][1] > 0); mid = rate[len(rate) // 2] if rate else 1.0
+    return {i: abs(entries[j][1] - mid * marks[i][1]) <= tol * mid * max(marks[i][1], least) for i, j in to.items()}
+
+
 def take(chs, entries, tol, speed, least):
     """-> the list with the names of the entries, or None. An entry without a name of its own keeps the book's number when both say the same one."""
     import chapter_audio as CA
@@ -83,11 +102,12 @@ def take(chs, entries, tol, speed, least):
     if len(marks) < LEAST: return None
     s = match(marks, entries, tol, speed, least); to = {k: k + s for k in range(len(core)) if 0 <= k + s < len(entries)} if s is not None else by_number(marks, entries, tol, speed, least)
     if not to: return None
-    new, keep = {}, not ugly([c.get('title') for c in chs])
+    new, keep, fit = {}, not ugly([c.get('title') for c in chs]), fits(marks, entries, to, tol, least)
     for k, i in enumerate(core):
         t = flat(entries[to[k]][0]) if k in to else ''
         if RE_PAGE.match(t): return None  # the book's first mark holds something the contents do not know
-        if keep and real(chs[i].get('title')): continue  # 'Prelude' among the numbers: a name you have stays
+        if keep and real(chs[i].get('title')) or stays(chs[i].get('title'), t): continue  # 'Prelude' among the numbers: a name you have stays
+        if k in to and real(chs[i].get('title')) and not fit[k] and not says(chs[i].get('title'), t): continue  # F3634 'Bloodlands': the last mark is 'NUMBERS AND TERMS' (1222 s), Audible's last entry the afterword (3438 s)
         if t and (real(t) or CA.RE_CREDITS.match(t) or _number(t) != _number(chs[i].get('title'))) and not RE_FILE.search(t): new[i] = t
     out = [dict(c, title=new.get(i, c.get('title'))) for i, c in enumerate(chs)]
     return out if named([out[i]['title'] for i in core]) else None
@@ -118,10 +138,36 @@ def better(chs, audible, ebook):
     return best
 
 
-def allowed(A, key, item, chs, fresh=False):
+def back3626(j):
+    """Names this program took before F3626 (journal entry j) although stays() keeps the old ones -> the list with those back, else None."""
+    old, new = (j or {}).get('old'), (j or {}).get('new')
+    if (j or {}).get('source') != SOURCE or not isinstance(old, list) or not isinstance(new, list) or len(old) != len(new) or any(abs(float(a.get('start') or 0) - float(b.get('start') or 0)) > 0.5 for a, b in zip(old, new)): return None
+    out = [dict(b, title=a.get('title')) if flat(a.get('title')) != flat(b.get('title')) and stays(a.get('title'), b.get('title')) else b for a, b in zip(old, new)]
+    return out if any(a is not b for a, b in zip(out, new)) else None
+
+
+def restore3626(A, books, load=None):
+    """The names back3626 wants, in the books that still have the list we wrote; load: books not in this run are fetched. -> how many"""
+    A.journal_last('', ''); want = {k[0]: L for k, j in list(A._JOURNAL_LAST.items()) if isinstance(k, tuple) and len(k) == 2 and k[1] == 'chapters' and isinstance(j, dict) and (L := back3626(j))}; n = 0
+    if not want: return 0
+    todo = {f"{l}_{d['id']}": d for l, d in books}; away = [{'id': k.partition('_')[2]} for k in want if k not in todo]
+    if away and load: todo.update({f"{d.get('libraryId')}_{d['id']}": d for _, d, _ in load(A.abs_session, A.ABS_URL, away) if isinstance(d, dict)})
+    for key, L in want.items():
+        d = todo.get(key); m = (d or {}).get('media') or {}; chs = m.get('chapters') or []
+        if not d or not A.same_chapters(chs, A.journal_last(key, 'chapters')['new']) or not free(A, key, d, chs): continue
+        new = [dict(c, title=x['title']) for c, x in zip(chs, L)]; t = (m.get('metadata') or {}).get('title') or '?'
+        if A.abs_set_chapters(d['id'], key, t, new, chs, BACK): n += 1; m['chapters'] = new; logging.info(f"{t}: 🏷️ {sum(a['title'] != b.get('title') for a, b in zip(new, chs))} chapter names {'would come' if A.DRY_RUN else 'came'} back: the other ones said no more (F3626)")
+    return n
+
+
+def allowed(A, key, item, chs, fresh=False): return (fresh or key not in A.CH_WRITTEN1251) and poor(chs) and free(A, key, item, chs, True, False)   # F3628: bare numbers of yours get names too, no time moves
+
+
+def free(A, key, item, chs, fresh=False, yours=True):
+    """Nothing forbids other names: no lock, not yours, not written in this run."""
     import chapter_audio as CA, embed_new as EN, text_chapters as TC
-    return bool(A.MATCH_CHAPTERS) and (fresh or key not in A.CH_WRITTEN1251) and poor(chs) and not EN.chapters_locked(item) and 'chapters' not in (A.MANUAL_FIELDS.get(key) or {}) and not CA.duplicate_audio(item) and not EN.past_end(item) \
-        and not TC.hand_set(item, chs, A.journal_last(key, 'chapters'))
+    return bool(A.MATCH_CHAPTERS) and (fresh or key not in A.CH_WRITTEN1251) and not EN.chapters_locked(item) and not CA.duplicate_audio(item) and not EN.past_end(item) \
+        and not (yours and ('chapters' in (A.MANUAL_FIELDS.get(key) or {}) or TC.hand_set(item, chs, A.journal_last(key, 'chapters'))))
 
 
 def ebooks(A):
@@ -130,10 +176,10 @@ def ebooks(A):
     return {k: it for l in A.EBOOK_LIBRARY_IDS or [] for it in A.abs_session.get(f"{A.ABS_URL}/api/libraries/{l}/items").json()['results'] if not it.get('isMissing') and (k := E.folder_key739(it.get('path')))}
 
 
-def run(A, books, auds, verdicts, read=None, fresh=False):
+def run(A, books, auds, verdicts, read=None, fresh=False, load=None):
     """fresh: a new book in the book step, the item carries the chapters written a moment ago. End of a chapter check: books [(library, full item)], auds {ASIN: {'aud'}}, verdicts {key: entry}. Only books whose marks are proven ('proven' / 'computed')."""
     import ebook_content as EC, ebook_meta as E, embed_new as EN
-    st, shelf, done, left = A.rw_json(os.path.join(A.SCRIPT_DIR, 'cache', STATE), track=False) or {}, None, 0, PER_RUN; old = dict(st)
+    st, shelf, done, left = A.rw_json(os.path.join(A.SCRIPT_DIR, 'cache', STATE), track=False) or {}, None, 0 if fresh else restore3626(A, books, load), PER_RUN; old = dict(st)
     read = read or (lambda b: EC.read(EC.fetch(A, b['id'], int(((b.get('media') or {}).get('ebookFile') or {}).get('metadata', {}).get('size') or b.get('size') or 0))))
     for lib, d in books:
         key = f"{lib}_{d['id']}"; m = d.get('media') or {}; md = m.get('metadata') or {}; chs = m.get('chapters') or []

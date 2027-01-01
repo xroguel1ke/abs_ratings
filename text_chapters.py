@@ -8,7 +8,7 @@ from collections import Counter
 
 import embed_new as EN
 
-RULES = 1             # of judge(): refused files are looked at again under a new one
+RULES = 2             # of judge(): refused files are looked at again under a new one
 STATE = os.path.join('cache', 'text_chapters.json')
 MAX_BYTES, MAX_FILES = 2_000_000, 20_000
 # 'the first chapter begins at about 0': the publisher's announcement before it is part of the first chapter. Audible's 3,802 lists with 'Opening Credits':
@@ -74,17 +74,17 @@ def due(state, name, f, fp):
 
 
 def lists3624(item):
-    """F3624 (owner 2027-01-01): which books may get a list from text_chapters. TEXT_LISTS=empty (the default): only a book without chapters, or with a single one; on: every book; off: none.
+    """F3624 (owner 2027-01-01): which books may get a list from text_chapters. TEXT_LISTS=on (the default since F3625 keeps what the book has): every book; empty: only a book without chapters, or with a single one; off: none.
     What is held back here is NOT noted as refused: it is judged as soon as the switch allows it."""
     m = os.getenv('TEXT_LISTS', '').strip().lower()
     if m in ('off', '0', 'false', 'no'): return False
-    if m in ('on', '1', 'true', 'yes'): return True
+    if m in ('', 'on', '1', 'true', 'yes'): return True
     md = (item or {}).get('media') or {}; n = len(md['chapters']) if isinstance(md.get('chapters'), list) else md.get('numChapters')
     return isinstance(n, int) and n < 2
 
 
 def kept3624(data_dir, key, item, chs=None):
-    """F3624: the book has the list taken from the text of its e-book, for the file it still has, and its marks sit at the file's pauses: no later run lays Audible's list over it."""
+    """F3624: the book has the list taken from the text of its e-book, for the file it still has, and it is proven (at the file's pauses, or heard and as long as Audible's chapters): no later run lays Audible's list over it."""
     m = item.get('media') or {}; chs = m.get('chapters') or [] if chs is None else chs; emb = None
     if len(chs) < 2: return False
     for n, x in EN.load(os.path.join(data_dir, STATE)).items():
@@ -94,12 +94,22 @@ def kept3624(data_dir, key, item, chs=None):
             if not EN.embed_only_change(key, x.get('p'), EN.file_print(item), emb): continue
         import abs_ratings as A, chapter_audio as CA
         sil, why = CA.known3614(item, A.SILENCE_CACHE_DIR), re.match(r'(\d+) chapters \((\d+) of (\d+) starts at a pause', str(x.get('why') or ''))
+        if x.get('m') and x['m'] == mark3625(chs): return str(x.get('why') or '') or True
         if not (CA.on_pause_share(chs, sil) >= PAUSE_SHARE if sil else why and int(why[1]) == len(chs)): continue
         try:
             with open(os.path.join(folder(data_dir), n), encoding='utf-8') as f: rows = [float(c['start']) for c in json.load(f)['chapters']]
         except (OSError, ValueError, KeyError, TypeError): rows = []
         if A.text_list1150(key, chs) or len(rows) == len(chs) and all(abs(a - float(c.get('start') or 0)) <= 1 for a, c in zip(rows[1:], chs[1:])): return True
     return False
+
+
+def mark3625(chs): return f"{len(chs)}|{sum(float(c.get('start') or 0) for c in chs):.0f}"
+
+
+def spoken3625(v, n):
+    """The chain heard the announcements themselves: 'heard' at every mark of the JSON, true for at least 90 % of them. 'heard_share' alone is nobody's proof. -> how many, 0 = no proof"""
+    marks = [c if isinstance(c, dict) else {} for c in v['chapters']][1:]; k = sum(c.get('heard') is True for c in marks)
+    return k if n >= 4 and len(marks) == n and all(isinstance(c.get('heard'), bool) for c in marks) and k >= 0.9 * n else 0
 
 
 def pending(data_dir, items):
@@ -185,6 +195,9 @@ def heard(v, chs, sil, dur):
     return True, f'{both} of {n} starts at a chapter announcement, {k} of them the same few seconds after a pause (music)'
 
 
+HEARD3625 = "chapter announcements heard in the file, the chapters as long as Audible's"
+
+
 def chapter_list(v, dur, sil, aud=None):
     """(ABS chapter list, '') or (None, reason): the list of the file itself, whatever the book has."""
     import chapter_audio as CA
@@ -203,11 +216,20 @@ def chapter_list(v, dur, sil, aud=None):
     ns = numbers(titles)
     if (gap := next(((a, b) for a, b in zip(ns, ns[1:]) if b not in (a, a + 1, 1)), None)): return None, f'after chapter {gap[0]} comes chapter {gap[1]}: one is missing'
     if ns and (more := sorted(set(numbers([c[2] for c in (aud or [None])[0] or []])) - set(ns))): return None, f"Audible's list of this book has a chapter {more[0]}, this one has not"
+    if ns and (more := sorted((Counter(numbers([c[2] for c in (aud or [None])[0] or []])) - Counter(ns)).elements())): return None, f"Audible's list of this book has chapter {more[0]} once more (a second part): this one stops before it"  # F3625
     if dur / len(rows) > 3 * 3600: return None, 'only a few marks hours apart'
     ln = [b - a for a, b in zip(starts, [*starts[1:], dur])]; mid = sorted(ln[:-1])[(len(ln) - 1) // 2]
     if len(ln) > 3 and ln[-1] > 3600 and ln[-1] > dur / 4 and ln[-1] > 4 * mid: return None, f"the last chapter would last {ln[-1] / 3600:.1f} h ({ln[-1] / dur:.0%} of the book): the list stops before the end"  # 0 of 4,690 lists of Audible's
+    k, chs = spoken3625(v, len(rows) - 1), [{'id': i, 'start': 0.0 if i == 0 else round(s, 3), 'end': round(starts[i + 1] if i + 1 < len(starts) else dur, 3), 'title': t} for i, (s, t) in enumerate(rows)]
+    if k:
+        import text_merge as TM
+        if not (no := TM.proven(chs, aud, dur)): return chs, f'{k} of {len(chs) - 1} {HEARD3625}'
+    new, why = at_pauses(v, chs, dur, sil); return new, why if new or not k else f'{why}; heard, but {no}'
+
+
+def at_pauses(v, chs, dur, sil):
+    import chapter_audio as CA
     if len(sil or []) < max(4, dur / 1800): return None, f'the file has too few measurable pauses ({len(sil or [])}) to prove the marks'
-    chs = [{'id': i, 'start': 0.0 if i == 0 else round(s, 3), 'end': round(starts[i + 1] if i + 1 < len(starts) else dur, 3), 'title': t} for i, (s, t) in enumerate(rows)]
     share, n = CA.on_pause_share(chs, sil), len(chs) - 1; k = round(share * n)
     if share < PAUSE_SHARE:
         ok, why = heard(v, chs, sil, dur)
@@ -240,6 +262,18 @@ def hand_set(d, chs0, last):
     return not (len(per) == len(chs0) and all(abs(a - float(c.get('start') or 0)) <= 1 for a, c in zip(per, chs0)))
 
 
+def outdone3628(old, new, dur, sil, said=None):
+    """Owner 2027-01-01: chapters set by hand need not stay when they are plainly worse than what the program would set. True: new is proven (said: the share of the text's marks that were heard, with Audible's lengths as the second proof, or sit at a pause; else 80 % at the file's pauses, beyond chance),
+    old is not, 20 points lie between them, and no entry or good name of old is missing. A lock is asked for elsewhere."""
+    import chapter_audio as CA, chapter_verdict as V, text_merge as TM
+    if not new or not old or not sil: return False
+    at = [float(c.get('start') or 0) for c in new[1:]]; beside = sum(min(abs(float(c.get('start') or 0) - t) for t in at) <= 5 for c in old[1:]) / (len(old) - 1) if at and len(old) > 1 else 0   # the same places: nothing to win
+    share, was = CA.on_pause_share(new, sil), max(CA.on_pause_share(old, sil), beside)
+    if was >= V.ENOUGH or V.judge(old, dur, sil, False)[0] in ('proven', 'computed'): return False
+    if (said or 0) < V.ENOUGH and (share < V.ENOUGH or V.chance(new, dur, sil) > V.CHANCE): return False
+    return max(share, said or 0) - was >= 0.2 and not TM.lost_of(old, new) and TM.real_of(new, True) >= TM.real_of(old)
+
+
 def embedded_since(v, d, dur, size):
     """F1280: only our own embed has written the file since the chain looked at it (a corrected narrator goes into the tags): the same audio, the list still counts. Other rules: proven_editions.same_file."""
     import abs_ratings as A, proven_editions as PE
@@ -250,8 +284,11 @@ def embedded_since(v, d, dur, size):
 
 def judge(v, d, dur, chs0, sil, aud=None, last=lambda: None):
     """(new list, why) / (None, reason): is it this very file, is the list sound, and is it better than what the book has?"""
-    import abs_ratings as A, chapter_audio as CA, chapter_check as CC
-    chs0 = chs0 or []
+    import abs_ratings as A, chapter_audio as CA, chapter_check as CC, text_merge as TM
+    chs0 = chs0 or []; j = last() or {} if len(chs0) > 1 else {}
+    if hand_set(d, chs0, j):  # F3628: they stay unless they are plainly worse
+        got, why = judge(v, d, dur, chs0, sil, aud, lambda: {'source': 'chapter_check', 'new': chs0}); said = max(CA.on_pause_share(v['chapters'], sil or []), (spoken3625(v, len(v['chapters']) - 1) or 0) / max(1, len(v['chapters']) - 1) if HEARD3625 in why else 0) if got else 0
+        return (got, why + '; your own list fits the file plainly worse') if got and outdone3628(chs0, got, dur, sil, said) else (None, 'the chapters were set in ABS by hand: kept' + ('' if got else f' ({why})'))
     size = [((a or {}).get('metadata') or {}).get('size') for a in (d.get('media') or {}).get('audioFiles') or [] if not (a or {}).get('exclude')]
     try: vd, vb, size = float(v.get('duration') or 0), int(v.get('audio_bytes') or 0), sum(int(x) for x in size)
     except (TypeError, ValueError): return None, 'length or size of the audio file unknown'
@@ -259,9 +296,17 @@ def judge(v, d, dur, chs0, sil, aud=None, last=lambda: None):
     if abs(vd - dur) > SAME_S or vb != size and not embedded_since(v, d, vd, vb): return None, f'made for another audio file ({vd:.0f} s, {vb} bytes; the book has {dur:.0f} s, {size} bytes)'
     new, why = chapter_list(v, dur, sil, aud)
     if not new: return None, why
-    share = CA.on_pause_share(chs0, sil)
-    if len(chs0) > 1 and share >= 0.6:  # the own marks fit this file
-        if hand_set(d, chs0, last()): return None, 'the chapters were set in ABS by hand and fit the file: kept'
+    share, before = CA.on_pause_share(chs0, sil), j.get('old') or [] if j.get('source') == 'text_chapters' and A.same_chapters(j.get('new') or [], chs0, tol=1.0) else []
+    if len(before) < 2: before = []
+    if len(chs0) > 1 and share >= 0.6 and not before:  # the own marks fit this file
         numbered = all(CA.RE_GENERIC.match(c['title']) or CA.RE_WORD_NUMBER.match(c['title']) for c in new)
         if not A.chapters_poor(chs0, dur) or CC.own_named(chs0) and numbered: return None, f"the book's own {len(chs0)} named chapters sit at the file's pauses ({share:.0%}): kept"
-    return new, why
+    if no := TM.misplaced(v, before or chs0, aud, sil, dur, '(music)' in why): return None, f'{why}, but {no}'   # F3631
+    hd = {n['start'] for c, n in zip(v['chapters'], new) if c.get('heard') is True or c.get('heading') is True}
+    new = TM.clean(new, before or chs0, [{'title': r[2]} for r in (aud or [None])[0] or []]); new = [dict(c, id=i, end=new[i + 1]['start'] if i + 1 < len(new) else c['end']) for i, c in enumerate(new)]
+    if len(new) < 2: return None, 'fewer than two chapters'
+    if len(before or chs0) < 2: return new, why
+    if before and not TM.lost_of(before, chs0): return chs0, f'{why}; nothing was lost when the list was taken'
+    got, how = TM.merge(new, before or chs0, aud, sil, dur, hd)  # F3625: the text gives the times, the entries and names stay
+    if not got: return None, f'{why}, but not to be put together with the chapters of the book without a loss: {how}'
+    return got, f'{why}; entries and names: {how}'

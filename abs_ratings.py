@@ -5708,7 +5708,7 @@ def text_list1150(key, chs):
 
 def chapter_source1251(key):
     """Who made the chapters we wrote last. An entry that only cleaned names (F1251) does not hide it: its field 'of' ('' = the list before it was not ours)."""
-    j = journal_last(key, 'chapters') or {}; return str(j.get('of' if j.get('source') in (CH_NAMES1251, 'chapter_names3615') else 'source') or '')
+    j = journal_last(key, 'chapters') or {}; return str(j.get('of' if j.get('source') in (CH_NAMES1251, 'chapter_names3615', 'chapter_names3626') else 'source') or '')
 
 
 # --- F1251 / F1252: names of chapter marks without any information -------------------------------------------------------------------------------------
@@ -5905,7 +5905,7 @@ def abs_set_chapters(iid, key, title, new, old, source):
         if r.status_code != 200:
             logging.error(f"        ❌ Chapter update failed for '{title}' (HTTP {r.status_code}): {r.text[:150]}"); return False
     journal_change(iid, key, title, 'chapters', [{k: c.get(k) for k in ('start', 'end', 'title')} for c in old or []],
-                   [{k: c.get(k) for k in ('start', 'end', 'title')} for c in new], source, **({'extra': {'of': chapter_source1251(key) if same_chapters((journal_last(key, 'chapters') or {}).get('new'), old, tol=1.0) else ''}} if source in (CH_NAMES1251, 'chapter_names3615') else {}))
+                   [{k: c.get(k) for k in ('start', 'end', 'title')} for c in new], source, **({'extra': {'of': chapter_source1251(key) if same_chapters((journal_last(key, 'chapters') or {}).get('new'), old, tol=1.0) else ''}} if source in (CH_NAMES1251, 'chapter_names3615', 'chapter_names3626') else {}))
     CH_WRITTEN1251.add(key)
     return True
 

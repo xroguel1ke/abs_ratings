@@ -82,6 +82,12 @@ RE_FRONT_MATTER = re.compile(r"(?i)^(?:dedication|epigraphs?|foreword|preface|in
                              r"(?:book|volume) \S+ recap|character (?:profiles|introductions)|a note on\b.*)\W*$")  # no 'Part N' / 'Book N': real parts (review)
 
 
+def few_there3626(aud):
+    """F3626 ('The Guernsey Literary and Potato Peel Pie Society': Audible has 'Part One' and 'Part Two' for eight hours): Audible's own list has fewer than four marks, or marks hours apart. No other file would have better chapters by that list: no order to the chain."""
+    a = [c for c in (aud or [None])[0] or [] if len(c) > 1]
+    return bool(a) and (len(a) < 4 or sum(float(c[1] or 0) for c in a) / len(a) > 3 * 3600)
+
+
 def numbered_parts(chs):
     """Marks that differ only by their numbers: file parts of a merged download ('And Another Thing 1-9', 'And Another Thing 2-9' ...,
     2026-11-26), no chapter names. At least 3 marks; the shared text must not be empty."""

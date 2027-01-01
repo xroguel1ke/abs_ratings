@@ -110,9 +110,14 @@ def test_run(lib):
     go, d, eb = lib; assert go('open') == go('unprovable') == [] and go() == [(NAMES, T.SOURCE)] and go() == []    # asked once
     d['media']['chapters'] = marks(); eb['size'] = 6; assert go() == [(NAMES, T.SOURCE)]    # another e-book file
 def test_audible_first(lib): assert lib[0](aud=A_LIST(OWN), read=None) == [(OWN, T.SOURCE)]
-@pytest.mark.parametrize('f', [lambda d, eb: eb['media']['metadata'].update(language='German'), lambda d, eb: eb['media']['metadata'].update(title='Other'), lambda d, eb: d['media'].update(tags=['lock_chapters']), lambda d, eb: A.MANUAL_FIELDS.update({'l_i': {'chapters': 1}}),
+@pytest.mark.parametrize('f', [lambda d, eb: eb['media']['metadata'].update(language='German'), lambda d, eb: eb['media']['metadata'].update(title='Other'), lambda d, eb: d['media'].update(tags=['lock_chapters']),
                                lambda d, eb: d['media'].update(chapters=marks(names=OWN)), lambda d, eb: d['media'].update(chapters=marks([600] * 11))])
 def test_left_alone(lib, f): f(*lib[1:]); assert lib[0]() == []
+
+
+def test_bare_numbers_of_yours_get_names(lib):
+    """F3628, owner 2027-01-01 (before: left alone): nothing good is lost, no time moves."""
+    A.MANUAL_FIELDS.update({'l_i': {'chapters': 1}}); assert [s for _, s in lib[0]()] == ['chapter_names3615']
 
 
 def test_a_file_without_pauses_is_read_once_a_broken_one_three_times(tmp_path, monkeypatch):
@@ -169,7 +174,8 @@ def test_a_better_list_is_asked_for_once(tmp_path, monkeypatch):
     e = V.verdict(A, 'l_i', d, aud); assert e['v'] == 'unprovable' and e['fix'] and V.NEXT in e['why'] and 'w' not in e
     f = V.verdict(A, 'l_i', d, aud, before=e); assert f['fix'] == e['fix'] and V.NEXT not in f['why'] and V.verdict(A, 'l_i', d, aud, before=f)['fix'] == e['fix']
     d['media']['tags'] = ['lock_chapters']; assert 'fix' not in V.verdict(A, 'l_i', d, aud)
-    d['media']['tags'] = []; monkeypatch.setattr(__import__('text_chapters'), 'hand_set', lambda *a: True); assert 'fix' not in V.verdict(A, 'l_i', d, aud)
+    d['media']['tags'] = []; monkeypatch.setattr(__import__('text_chapters'), 'hand_set', lambda *a: True); assert V.verdict(A, 'l_i', d, aud)['fix']   # F3628: yours is plainly worse
+    monkeypatch.setattr(__import__('text_chapters'), 'outdone3628', lambda *a: False); assert 'fix' not in V.verdict(A, 'l_i', d, aud)
 
 
 # --- F3617: the first run of a new book
@@ -222,3 +228,56 @@ def test_what_counts_as_elsewhere(new):
     short = [(t - 0.7, t) if i % 2 else (t - 2, t) for i, t in enumerate(IRR[1:])] + PAUSES[15:]; assert V.judge(at(IRR), 12000.0, short)[0] in ('usable', 'proven') and V.beside(at(IRR), 12000.0, short) == (0, True)
     dense = [(x * 6.0, x * 6.0 + 0.7) for x in range(2000)]; assert V.beside(OFF, 12000.0, dense)[1] is False
 def test_hardly_any_pauses_has_its_own_reason(new): e, o, _ = new(at(IRR), AU, sil=[(1, 3)]); assert o['reason'].startswith(V.NOT_MEASURABLE) and e['v'] == 'unprovable'
+
+
+CUT = [f'{x} went away...' for x in NAMES]
+def test_what_says_no_more_does_not_come():
+    """F3626: 'Blood over Bright Haven', 'Prism Cloud', 'The Betrayed' (three dots became two), 'The Massacre of Mankind' (Audible calls its prologue 'Opening Credits')."""
+    assert T.better(marks(names=CUT), T.from_audible(marks(names=CUT), A_LIST([x[:-1] for x in CUT])), None) == (None, '') and T.grade([x[:-1] for x in CUT]) == 1
+    for own, theirs, out in (('Prologue', 'Opening Credits', 'Prologue'), ('Part 1', 'Opening Credits', 'Part 1'), ('Epilogue', 'End Credits', 'Epilogue'), ('Chapter 1', 'Opening Credits', 'Opening Credits'), ('Prologue', 'Prologue: The Boat', 'Prologue: The Boat')):
+        got = T.from_audible(marks(names=[own, *[f'Chapter {i}' for i in range(2, 11)]]), A_LIST([theirs, *NAMES[1:]])); assert titles(got) == [out, *NAMES[1:]]
+    assert not T.stays('THE LONG ROAD', 'The Long Road') and not T.stays('', '...') and T.stays('The Long Road', 'The Long Road...') and not T.stays('Opening', 'Opening Credits')
+
+
+@pytest.mark.parametrize('here', [True, False])
+def test_what_it_took_before_comes_back(lib, monkeypatch, here):
+    go, d, _ = lib; old = marks(names=['Prologue', 'Away it went...', *[f'Chapter {i}' for i in range(3, 11)]]); new = marks(names=['Opening Credits', 'Away it went..', *NAMES[2:]]); want = ['Prologue', 'Away it went...', *NAMES[2:]]; j = {'source': T.SOURCE, 'old': old, 'new': new}
+    d['media']['chapters'] = new; d['libraryId'] = 'l'; J = {('l_i', 'chapters'): j, ('l_x', 'title'): {'source': 'x'}, '_': True}; monkeypatch.setattr(A, '_JOURNAL_LAST', J); monkeypatch.setattr(A, 'journal_last', lambda k, f: J.get((k, f))); asked = []; w = []
+    monkeypatch.setattr(A, 'abs_set_chapters', lambda *a: w.append((titles(a[3]), times(a[3]) == times(new), a[5])) or True)
+    run = lambda: T.run(A, [('l', d)] if here else [], {}, {}, load=lambda s, u, its: asked.append([x['id'] for x in its]) or [(its[0], d, None)])
+    for block in (lambda: d['media'].update(tags=['lock_chapters']), lambda: A.MANUAL_FIELDS.update({'l_i': {'chapters': 1}}), lambda: A.CH_WRITTEN1251.add('l_i'), lambda: d['media'].update(chapters=marks(names=OWN))):
+        block(); assert run() == 0 and not w; d['media'].update(tags=[], chapters=new); A.MANUAL_FIELDS.clear(); A.CH_WRITTEN1251.clear()
+    asked.clear(); assert run() == 1 and w == [(want, True, T.BACK)] and asked == ([] if here else [['i']])
+    J[('l_i', 'chapters')] = {'source': T.BACK, 'old': new, 'new': marks(names=want)}; d['media']['chapters'] = marks(names=want); assert run() == 0 and len(w) == 1 and T.back3626({**j, 'source': 'chapter_check'}) is None and T.back3626({**j, 'old': old[1:]}) is None
+
+
+def test_no_order_where_audible_has_no_more(new):
+    """F3626: 'The Guernsey Literary and Potato Peel Pie Society' (two parts in eight hours)."""
+    two = [[[0.0, 6000.0, 'Part One'], [6000.0, 6000.0, 'Part Two']], 0, 0]; far = [[[n * 11000.0, 11000.0, f'Part {n}'] for n in range(6)], 0, 0]
+    assert CA.few_there3626(two) and CA.few_there3626(far) and not CA.few_there3626(AU) and not CA.few_there3626(None) and not CA.few_there3626([[], 0, 0])
+    e, o, _ = new(OFF, two); assert e['v'] == 'unprovable' and not o and 'w' not in e and e['why'].endswith('; Audible has only 2 chapters'); assert new(OFF, AU, size=7, t=1_800_000_000)[1]
+
+
+@pytest.mark.parametrize('few, why, drama, order', [(False, 'no safe alignment', False, True), (True, 'no safe alignment', False, False), (True, CA.PLAYED3618, True, False), (False, CA.PLAYED3618, True, False)])
+def test_the_chapter_check_orders_nothing_either(monkeypatch, caplog, few, why, drama, order):
+    import test_behaviour_r74 as R
+    had = [{'id': 0, 'start': 0.0, 'end': R.DUR, 'title': 'Saltmarsh'}]; monkeypatch.setattr(R.A, 'short_single698', lambda *a: False)
+    if few: monkeypatch.setattr(R, 'AUD', ([(0.0, R.DUR / 2, 'Part One'), (R.DUR / 2, R.DUR / 2, 'Part Two')], *R.AUD[1:]))
+    monkeypatch.setattr(CA, 'played3618', lambda d: drama); caplog.set_level('INFO'); R._run(monkeypatch, [R._book('g', had)], decide=(None, why))
+    assert ('handed to the audiobook chain' in caplog.text) is order and ('no download order (F3626)' in caplog.text) is not order
+
+
+def test_an_entry_gives_its_name_only_to_a_mark_of_its_own_length():
+    """F3634 'Bloodlands': nine of ten lengths fit, the last mark is 'NUMBERS AND TERMS' and Audible's last entry the afterword this file does not hold."""
+    w = ['Hitler and Stalin', 'The Soviet Famines', 'Class Terror', 'National Terror', 'Molotov-Ribbentrop Europe', 'The Economics of Apocalypse', 'Final Solution', 'Holocaust and Revenge', 'The Nazi Death Factories', 'Resistance and Incineration', 'Ethnic Cleansings', 'Stalinist Anti-Semitism', 'Humanity']
+    ls = [3000.0 + 700 * (i * 5 % 13) for i in range(13)] + [1222.0]
+    def book(names, ls=ls):
+        out, t = [], 0.0
+        for i, (n, l) in enumerate(zip(names, ls)): out.append({'id': i, 'start': t, 'end': t + l, 'title': n}); t += l
+        return out
+    aud = lambda last, l: ([[0.0, x, n] for x, n in zip([*ls[:-1], l], [*w, last])],)
+    AFTER = 'Afterword to The Second Paperback Edition'; old = [x.upper() for x in w]
+    got = [c['title'] for c in T.from_audible(book([*old, 'NUMBERS AND TERMS']), aud(AFTER, 3438.0))]; assert got == [*w, 'NUMBERS AND TERMS']
+    for last, a, l, want in (('NUMBERS AND TERMS', 'Numbers and Terms', 1900.0, 'Numbers and Terms'), ('Chapter 14', AFTER, 3438.0, AFTER), ('NUMBERS AND TERMS', AFTER, 1222.0, AFTER), ('NUMBERS AND T...', 'Chapter 14: Numbers and Terms', 1900.0, 'Chapter 14: Numbers and Terms')):
+        assert T.from_audible(book([*old, last]), aud(a, l))[-1]['title'] == want, (last, a)
+    assert not T.says('Ash', 'The Crash') and not T.says('', 'x') and T.says('The Long Ro...', 'Chapter 4: The Long Road') and T.says('BLOODLANDS', 'Blood Lands')

@@ -58,13 +58,13 @@ MARKS3391, YOURS3391 = {}, {}
 
 
 def theirs3391(key):
-    """F3391: the list is yours (written by hand, from a book page): no rule of ours moves it."""
+    """F3391: the list is yours (written by hand, from a book page): no rule of ours moves it while it fits about as well (F3628)."""
     return 'chapters' in (YOURS3391.get(key) or {}) or str(A.chapter_source1251(key)).startswith(('manual', 'review', 'book_page'))
 
 
 def marks3391(key, d, chs, dur, aud, changed):
     """F3391-F3394: the pauses decide which list fits this file. Without a list at Audible nobody else compares it: once per file."""
-    if 'lock_chapters' in tags_of(d) or CA.duplicate_audio(d) or theirs3391(key): return False
+    if 'lock_chapters' in tags_of(d) or CA.duplicate_audio(d): return False
     if not aud and (p_ := MARKS3391.get(key)): return not EN.same_audio(p_, d) and CM.due(d, chs, dur, aud, True)
     return CM.due(d, chs, dur, aud, changed or not aud)
 
@@ -389,13 +389,15 @@ def main():
         who_ = {f"{l_}_{d_['id']}": d_ for l_, d_ in books}
         for k_, n_ in TC.assign(tfiles, [(k_, d_.get('path'), ((d_.get('media') or {}).get('metadata') or {}).get('asin')) for k_, d_ in who_.items()]).items():
             if TC.lists3624(who_[k_]) and TC.due(tst, n_, tfiles[n_]['f'], CA.file_print(who_[k_])): tkeys[k_] = n_
-    def tdone(key, d, title, v, why):
+    def tdone(key, d, title, v, why, chs=None):
         """F1150: one line and the decision; the file is not looked at again until it or the audio changes."""
         n_ = tkeys.pop(key, None)
         if not n_: return
         st['text'] = st.get('text', 0) + (v == 'taken')
         logging.info(f"{title}: 📖 chapters from the text of the e-book ({n_}) {('would be taken' if A.DRY_RUN else 'taken') if v == 'taken' else 'refused'}: {why}")
-        tst[n_] = {'f': tfiles[n_]['f'], 'p': CA.file_print(d), 'v': v, 'why': str(why)[:300], 'ts': int(time.time()), 'key': key}
+        old_ = tst.get(n_) or {}
+        if v != 'taken' and old_.get('v') == 'taken' and EN.same_audio(old_.get('p'), d): tst[n_] = {**old_, 'f': tfiles[n_]['f']}; return  # F3625: the list taken before stays protected
+        tst[n_] = {'f': tfiles[n_]['f'], 'p': CA.file_print(d), 'v': v, 'why': str(why)[:300], 'ts': int(time.time()), 'key': key, **({'m': TC.mark3625(chs)} if v == 'taken' and chs else {})}
     logging.info(f"Audio reads: {'allowed now (AUDIO_READ_ANYTIME - this run only)' if CA.AUDIO_ANYTIME else ('files on the cache disk and cached pauses only (outside 02:00-04:00)' if CA.cache_only() else 'allowed (02:00-04:00 window)')}"
                  + (f"; {len(open_ch)} book(s) with an open chapter review entry get an alignment attempt (F631)" if open_ch else ''))
     for n_, (lib, d) in enumerate(books, 1):
@@ -464,7 +466,7 @@ def main():
                      f"lengths fit the sorted order {po[1]}/{po[2]}, the current one {po[0]}/{po[2]})", f"{title} [{len(chs0)} chapters]")
                 continue
             if key not in tkeys and not changed and not over_ and key not in replaced and TC.kept3624(A.SCRIPT_DIR, key, d, chs0):  # F3624
-                st['kept'] += 1; logging.info(f"{title}: ℹ️ its chapters are those from the text of the e-book, they sit at the file's pauses: kept"); A.refine_update712(drop=[key]); settled(key); chapters_present(key, len(chs0)); names(key, d, title, chs0); continue
+                st['kept'] += 1; logging.info(f"{title}: ℹ️ its chapters are those from the text of the e-book, proven on this file: kept"); A.refine_update712(drop=[key]); settled(key); chapters_present(key, len(chs0)); names(key, d, title, chs0); continue
             if not changed and key not in replaced and (b3136_ := finer_back3136(key, chs0)) and st.get('finer', 0) < FINER3136:  # F3136
                 w_ = A.abs_set_chapters(d['id'], key, title, b3136_, chs0, 'chapters_finer3136')
                 if w_: st['finer'] = st.get('finer', 0) + 1; logging.info(f"{title}: 📑 {'would get' if A.DRY_RUN else 'got'} the finer chapters back: {len(chs0)} -> {len(b3136_)}"); continue
@@ -525,8 +527,9 @@ def main():
             if key in tkeys:  # F3621: a list from the text of the e-book that is made for this file and judged sound goes before Audible's on the pauses
                 from_text(job, sil)
                 if (texts.get(key) or (None,))[0]: return job, sil, None, 'the chapters from the text of the e-book'
+                if key not in replaced and TC.kept3624(A.SCRIPT_DIR, key, d, chs0): return job, sil, None, 'its chapters are those from the text of the e-book, proven on this file: kept'  # F3625: the new list was refused, the one taken before stays
             if CA.played3618(d): return job, sil, None, CA.PLAYED3618  # F3618
-            if not theirs3391(key) and (r_ := CM.decide(d, chs0, dur, aud, sil, title, ((d.get('media') or {}).get('metadata') or {}).get('language')))[0]:  # F3391: before Audible's list
+            if (r_ := CM.decide(d, chs0, dur, aud, sil, title, ((d.get('media') or {}).get('metadata') or {}).get('language')))[0] and (not theirs3391(key) or TC.outdone3628(chs0, r_[0], dur, sil)):  # F3391: before Audible's list; F3628
                 ruled.add(key); return job, sil, A.chapter_names1251(key, r_[0]), r_[1]
             if aud is None:
                 new, why = past_list1140(d, chs0, dur, sil) if key in past else (None, 'no list of Audible to compare with')  # F1140
@@ -560,7 +563,7 @@ def main():
                         t_new = t_new if key in past or not A.same_chapters(t_new, chs0) else None  # the book has this very list: only its order goes
                         w_ = A.abs_set_chapters(d['id'], key, title, t_new, chs0, 'text_chapters') if t_new else True
                         if w_:
-                            st['written' if t_new else 'ok'] += 1; tdone(key, d, title, 'taken', f"{len(t_new or chs0)} chapters ({t_why}; before: {why0})")
+                            st['written' if t_new else 'ok'] += 1; tdone(key, d, title, 'taken', f"{len(t_new or chs0)} chapters ({t_why}; before: {why0})", t_new or chs0)
                             chapters_present(key, len(t_new or chs0)); settled(key); A.redownload_clear(key, {'chapters'}); complete(key, dur, aud); continue
                         if w_ is False: seen.pop(key, None); st['failed'] = st.get('failed', 0) + 1; continue  # ABS did not take it: next time again
                         t_why = 'you undid this list before'
@@ -658,6 +661,7 @@ def main():
                             # F698 (4, Guns 48 min / The Road Virus Heads North 63 min): a short single story - one chapter is fine
                             logging.info(f"{pre}: ℹ️ short story ({round(dur / 60)} min): one chapter is fine - no download order (F698)")
                             clear_ok(key, dur, aud); complete(key, dur, aud); continue
+                        elif why == CA.PLAYED3618 or CA.few_there3626(aud): logging.info(f"{pre}: ℹ️ {'an audio drama' if why == CA.PLAYED3618 else 'Audible has no more chapters'}: no download order (F3626)"); clear_ok(key, dur, aud); complete(key, dur, aud)
                         else: flag(key, d, 'chapters', f"{poor}; {why}", pre, full=True); st['redownload'] += 1  # F295: within 5 min of Audible's length
                     elif 'kept' in why or sh >= 0.6: fits(key, d, dur, aud, pre, chs0)  # F215
                     else: clear_ok(key, dur, aud); complete(key, dur, aud)  # F1340: no chapter fits: nothing says it is this recording ('1984')
@@ -728,7 +732,7 @@ def main():
         CV = __import__('chapter_verdict')
         try: CV.sweep(A, load_full_items)
         except Exception as e: logging.warning(f"Verdicts on the chapters not renewed ({type(e).__name__}: {e})")
-        try: n_ = __import__('chapter_titles').run(A, books, cache, CV.load(A)); logging.info(f"Better names for chapters: {n_} books") if n_ else None
+        try: n_ = __import__('chapter_titles').run(A, books, cache, CV.load(A), load=load_full_items); logging.info(f"Better names for chapters: {n_} books") if n_ else None
         except Exception as e: logging.warning(f"Chapter names not looked for ({type(e).__name__}: {e})")
     second3620()
     try: A.export_review()

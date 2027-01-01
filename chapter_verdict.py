@@ -93,7 +93,7 @@ def better_list(A, key, chs, dur, aud, sil):
 
 
 def hands_off(A, key, item, chs, j):
-    """The list is yours: nothing of ours puts another one in its place."""
+    """The list is yours: nothing of ours puts another one in its place, unless yours is plainly worse (F3628: text_chapters.outdone3628)."""
     return __import__('embed_new').chapters_locked(item) or 'chapters' in (A.MANUAL_FIELDS.get(key) or {}) or str(A.chapter_source1251(key)).startswith(('manual', 'review', 'book_page')) or __import__('text_chapters').hand_set(item, chs, j)
 
 
@@ -106,6 +106,7 @@ def judge(chs, dur, sil, aligned=False, laid=False, single=False, text=False, sa
     gap = dur - max(float(c.get('end') or 0) for c in chs)
     if gap < -300 or float(chs[-1].get('start') or 0) >= dur: return 'unprovable', 'the list runs past the end of the file', None, True
     if gap > max(300, 0.03 * dur): return 'unprovable', f'the list ends {gap / 60:.0f} min before the file', None, True
+    if isinstance(text, str): return 'proven', text, None, False  # F3625: heard, and as long as Audible's chapters; no pause is needed
     if text and sil is not None and len(sil) < max(4, dur / 1800): return 'computed', 'found with the text of the e-book', None, False
     if sil is None: return 'open', 'the file was never measured', None, False
     if len(sil) < max(4, dur / 1800): return 'unprovable', NOT_MEASURABLE + 'the file has hardly any pauses' + (', its list lies as Audible\'s' if aligned else ''), None, True
@@ -131,14 +132,16 @@ def verdict(A, key, item, aud=None, chs=None, before=None):
     if CA.duplicate_audio(item) and chs: return {'v': 'unprovable', 'why': 'Audiobookshelf lists a file twice', 'at': time.strftime('%Y-%m-%d'), 'n': len(chs), 'u': item.get('updatedAt')}  # never 'open': it would be asked for every night
     src = A.chapter_source1251(key) if A.same_chapters(j.get('new') or [], chs, tol=1.0) else ''
     TC = __import__('text_chapters'); text = src == 'text_chapters' or any(isinstance(x, dict) and x.get('key') == key and x.get('v') == 'taken' and EN.same_audio(x.get('p'), item) for x in EN.load(os.path.join(A.SCRIPT_DIR, TC.STATE)).values()) and len(chs) > 1  # (also when the book had this very list before)
+    if len(chs) > 1 and TC.HEARD3625 in str(got := TC.kept3624(A.SCRIPT_DIR, key, item, chs)): text = re.search(rf'\d+ of \d+ {re.escape(TC.HEARD3625)}', got)[0]
     v, why, share, w = judge(chs, dur, sil, al, src in LAID, len(a) == 1, text, len(a) == len(chs)); fix = None; drama = CA.played3618(item)
     if drama and v not in ('proven', 'computed', 'open'): v, why, w = 'unprovable', CA.PLAYED3618 + ': ' + why, False  # F3618: what is proven far beyond chance stays proven
     if sil and share is not None and share < ENOUGH and not text and not drama:  # F3616: a list that fits better goes before 'always the same distance'; asked for once per file and list
         mark = f"{EN.file_print(item)}|{len(chs)}|{sum(float(c.get('start') or 0) for c in chs):.0f}"
         if (before or {}).get('fix') == mark: fix = mark
-        elif not hands_off(A, key, item, chs, j) and better_list(A, key, chs, dur, aud, sil): fix, v, why, w = mark, 'unprovable', f"{share:.0%} of the chapter starts at a pause; Audible's list laid on the pauses fits{NEXT}", False
+        elif (nl := better_list(A, key, chs, dur, aud, sil)) and (not hands_off(A, key, item, chs, j) or not EN.chapters_locked(item) and __import__('text_chapters').outdone3628(chs, nl, dur, sil)): fix, v, why, w = mark, 'unprovable', f"{share:.0%} of the chapter starts at a pause; Audible's list laid on the pauses fits{NEXT}", False
     if v == 'open' and ((before or {}).get('miss') or 0) > 2: v, why, w = 'unprovable', NOT_MEASURABLE + 'the file could not be read three times', not drama
     if sil and v in GOOD and not drama and (gone := end_gone3619(a, chs, dur, sil)): v, why, w = 'unprovable', f"the end is missing: {gone} of Audible's chapters lie behind the end of the file", True
+    if w and CA.few_there3626(aud): w, why = False, f"{why}; Audible has only {len(a)} chapters"
     if w and hands_off(A, key, item, chs, j): w, why = False, why + '; the list is yours'
     return {'v': v, 'why': why, 'f': EN.file_print(item), 'at': time.strftime('%Y-%m-%d'), 'n': len(chs), **({'share': share} if share is not None else {}), **({'al': True} if al else {}), **({'num': True} if __import__('chapter_titles').poor(chs) else {}), **({'w': True} if w else {}), **({'few': few} if few else {}), **({'fix': fix} if fix else {}), **({'miss': before['miss']} if v == 'open' and (before or {}).get('miss') else {}), 'u': item.get('updatedAt')}
 

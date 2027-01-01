@@ -115,7 +115,8 @@ def test_own_chapters_stay():
     named = [dict(c, title=f'The {n}') for c, n in zip(numbers(), NAMES)]; assert 'named' in _judge(named, marks=named)[1] and _judge(named, marks=named)[0] is None
     assert 'by hand' in _judge(numbers())[1] and _judge(numbers(), marks=numbers())[0]                                      # numbers of the file are no work of yours
     assert _judge(numbers(), last={'new': numbers()})[0]                                                                    # nor our own last list
-    late = [dict(c, start=c['start'] + (900 if c['start'] else 0)) for c in named]; assert _judge(late)[0]                  # names that do not fit this file
+    late = [dict(c, start=c['start'] + (900 if c['start'] else 0)) for c in named]; assert 'by hand' in _judge(late)[1]     # its names would be lost (F3628)
+    late = [dict(c, title=f'{n} by Night') for c, n in zip(late, NAMES)]; assert [(c['title'], c['start']) for c in _judge(late, marks=late)[0]] == [(f'{c["title"]} by Night', c['start'] if i else 0) for i, c in enumerate(MARKS)]                   # the file's own names, the times of the text
 
 
 def test_dry_run_writes_nothing(run):
