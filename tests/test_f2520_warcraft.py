@@ -64,7 +64,7 @@ def test_a_rename_that_fails_half_way(shelf, monkeypatch):
 def test_the_name_is_there_already(shelf, monkeypatch):
     """Two objects of one library: the books go over to the one with the right name."""
     objs, calls = shelf; objs['s9'] = ('AU', 'Warcraft'); up = []; b = {'media': {'metadata': {'title': 'T1', 'series': [{'name': 'WarCraft~', 'sequence': '1'}]}}}
-    monkeypatch.setattr(E, 'full', lambda i: {'media': {'metadata': {'title': 'T1', 'series': [{'name': objs['s1'][1], 'sequence': '1'}]}}}); monkeypatch.setattr(A, 'abs_update', lambda i, k, t, u, *a: up.append((i, u)) or True)
+    monkeypatch.setattr(E, 'full', lambda i: {'media': {'metadata': {'title': 'T1', 'series': [{'name': objs['s1'][1], 'sequence': '1'}]}}}); monkeypatch.setattr(A, 'abs_update', lambda i, k, t, u, *a, written=None: up.append((i, u)) or written.update(u) or True)
     assert E.series_spelling788(ST('WarCraft'), {}) == 2 and up == [('1', {'series': [{'name': 'Warcraft', 'sequence': '1'}]})] and calls == [('s1', 'WarCraft' + E.TEMP788), ('s2', 'Warcraft')]
     objs.pop('s1'); calls.clear(); two = ST('Warcraft'); two.insert(0, ('AU', _it('0', 'WarCraft #4'))); assert E.series_spelling788(two, {}, dry=True) == 0   # one book each: the franchise decides, no tie
 

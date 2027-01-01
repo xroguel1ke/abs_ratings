@@ -2462,6 +2462,8 @@ def merge_case_variant_authors(ctx, fixes, records=None):
     locked_ = {a for r in (records or []) if r['tags'] & {'lock_authors', 'lock_all', 'lock_metadata'} for a in r['authors']}
     for v in [v for v in case_only if v in locked_]: fixes.pop(v, None)  # F289: a per-book fix of a case-only spelling flips back (ABS matches case-blind)
     case_only = {v: c for v, c in case_only.items() if v not in locked_}
+    for v in list(case_only):  # F3597: asked once for all its books; refused = as with a lock, no fix book by book either
+        if not __import__('decide358').rename(__import__('abs_ratings'), 'authors', [v], case_only[v], [f"{r['lib']}_{r['id']}" for r in records or [] if v in r['authors'] and r.get('lib') and r.get('id')], 'author_normalize'): case_only.pop(v); fixes.pop(v, None)
     if not case_only or ctx['dry_run'] or not ctx.get('session'): return set()  # test run: the per-book plan shows it as before
     done = set()
     for lib in ctx.get('library_ids') or []:
@@ -6595,6 +6597,14 @@ def folder_numbers_gone2150(ctx, records):
     return changed
 
 
+def older3599(ctx, records, r, name, num):
+    """F3599 (row_names): the folder has an older name of this row and counts like the library"""
+    al = (ctx.get('aliases') or {}).get(r['lib']) or {}; f = str(r.get('path') or '').replace('\\', '/').rstrip('/').split('/')[-2:-1]
+    if not f or series_key(al.get(f[0]) or '') != series_key(name): return False
+    rows = _rows3598(records, r['lib']); me = next(o for o in rows if o['id'] == r['id'])
+    return __import__('row_names').place3599(me, [o for o in rows if o is not me], name, series_key, al) == num and __import__('row_names').told('folder_place', r['title'], name, f'{name} #{num}', f"its folder '{f[0]}' is an older name of the row and counts like it")
+
+
 def fill_folder_numbers(ctx, records):
     """A book sits in series S without a number, and its folder is 'Author/S/N - Title' (the series folder IS the series): the folder
     number N becomes the series number - only in a series that is otherwise numbered (>= 75 %), only when N is unique in that folder (Elfhame/1 holds The Cruel Prince AND The Stolen Heir:
@@ -6623,7 +6633,7 @@ def fill_folder_numbers(ctx, records):
         for s in r['series']:
             tot, numbered = counts.get((r['lib'], series_key(s['name'])), [0, 0])
             # only a GAP in a numbered series (an umbrella like 'The Cosmere' is unnumbered on purpose; the folder order is the user's)
-            if not s.get('sequence') and series_key(s['name']) == series_key(parts[-2]) and num not in held.get((r['lib'], series_key(s['name'])), set()) \
+            if not s.get('sequence') and (series_key(s['name']) == series_key(parts[-2]) or older3599(ctx, records, r, s['name'], num)) and num not in held.get((r['lib'], series_key(s['name'])), set()) \
                     and not umbrella_series692(s['name']) \
                     and numbered >= 2 and numbered >= 0.75 * tot:
                 top = max((float(x) for x in held.get((r['lib'], series_key(s['name'])), ()) if re.fullmatch(r'\d+(\.\d+)?', str(x))), default=0)
@@ -6796,10 +6806,29 @@ def fill_folder_series(ctx, records):
             longer_ = [x['name'] for x in r['series'] if w_(x['name']).startswith(w_(name) + ' ')]
             if longer_ and not any(any(series_key(y['name']) == series_key(l_) for y in o['series']) for o in others for l_ in longer_): continue
             new = [dict(x) for x in r['series']] + [{'name': name, 'sequence': None}]
+            if (n98_ := two_names3598(ctx, records, r, name)) and __import__('row_names').told('two_names', r['title'], r['series'], n98_, 'one row under two names, the folder has the number, no other book here has the first name'): new = n98_  # F3598
             if (got_ := put_series1900(ctx, r, new, 'folder_series')) is not None:
                 changed += 1; r['series'] = got_
                 logging.info(f"   📚 SERIES{' (DRY_RUN)' if dry else ''}: '{r['title']}': + '{name}' (every other book of its folder has it)")
     return changed
+
+
+def _rows3598(records, lib): return [{'id': o['id'], 't': fold_accents(str(o.get('title') or '').split(':')[0]).lower().strip(), 'path': o.get('path'), 'ser': [(s['name'], s.get('sequence')) for s in o['series']]} for o in records if o['lib'] == lib]
+
+
+def two_names3598(ctx, records, r, name):
+    """F3598 (row_names): the folder's row in place of the file's name for it -> [{name, sequence}] or None"""
+    rows = _rows3598(records, r['lib']); me = next(o for o in rows if o['id'] == r['id']); mod = ctx.get('mod') or __import__('sys').modules.get('abs_ratings')
+    def listed():
+        """Hardcover's whole list for this book; a new book has none yet: one question, kept (359c4: without an answer nothing changes). Only for a book that fits otherwise."""
+        try:
+            E = __import__('ebook_meta'); h = mod.hc_facts(f"{r['lib']}_{r['id']}").get('id') if mod else None
+            if not str(h or '').isdigit() or E.answer_get855(E.key1161(int(h))) is None and (not mod.HARDCOVER_ENABLED or mod.HC_STATE.get('disabled')): return None
+            return [n for n, _ in (E.hc_lists1161([int(h)]).get(int(h)) or ('', []))[1]] or None
+        except Exception as e: logging.debug(f"two_names3598: {type(e).__name__}: {e}"); return None
+    got = __import__('row_names').two_names3598(me, [o for o in rows if o is not me], name, series_key, listed)
+    if got and __import__('ebook_meta').audio_has3598(r, me['ser'][0][0]): return None  # its audiobook has the first name: the twin step would bring it back
+    return [{'name': n, 'sequence': q} for n, q in got] if got else None
 
 
 def fill_from_subseries(ctx, records):

@@ -1309,7 +1309,7 @@ def test_f788_rename_and_merge(monkeypatch):
             i = url.rsplit('/', 1)[1]; objs[i] = (objs[i][0], json['name']); calls.append((i, json['name'])); return type('R', (), {'status_code': 200, 'json': lambda s_: {'name': json['name']}})()
     monkeypatch.setattr(A, 'abs_session', S()); monkeypatch.setattr(A, 'DRY_RUN', False); monkeypatch.setattr(A, 'journal_change', lambda *a, **k: calls.append(('J', a[4], a[5]))); monkeypatch.setattr(E, 'lib_series_names732', lambda l: None)
     monkeypatch.setattr(E, 'full', lambda i: {'media': {'metadata': {'title': 't' + i, 'series': [{'name': 'ERAGON' + E.TEMP788, 'sequence': '2'}, {'name': 'Other', 'sequence': '1'}]}}})
-    up = []; monkeypatch.setattr(A, 'abs_update', lambda iid, key, title, u, old, src, **k: up.append((iid, u['series'], old['series'][0]['name'])) or True)
+    up = []; monkeypatch.setattr(A, 'abs_update', lambda iid, key, title, u, old, src, **k: up.append((iid, u['series'], old['series'][0]['name'])) or k['written'].update(u) or True)
     stock = [('AU', it('1', 'Artemis Fowl #1')), ('EB', it('2', 'Artemis fowl #1')), ('EB', it('3', 'ERAGON #2, Other #1')), ('EB', it('4', 'Eragon #1')), ('EB', it('5', 'Eragon #3'))]
     assert E.series_spelling788(stock, {}, dry=True) == 2 and not calls
     assert E.series_spelling788(stock, {}) == 2

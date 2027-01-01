@@ -1536,6 +1536,12 @@ def audio_without3582(r, name):
     return not any(same_series859(name, n) for n, _ in A.split_series_name(am.get('seriesName') or '', lib_series_names732(tw[0])))
 
 
+def audio_has3598(r, name):
+    """F3598: the audiobook in the folder of this e-book has the series. It decides (F3582), so the e-book keeps it until the audiobook itself has lost it."""
+    if A is None or r['lib'] in A.LIBRARY_IDS or not (p_ := _PATH766.get(r['id'])) or not (tw := _AUDIO_BY750.get(('__folder__', folder_key739(p_)))): return False
+    return any(same_series859(name, n) for n, _ in A.split_series_name(((tw[1].get('media') or {}).get('metadata') or {}).get('seriesName') or '', lib_series_names732(tw[0])))
+
+
 def recorded1404(key, path=None):
     """F1404 ('Ascension', The Godling Chronicles 8: Open Library's 2024 of another book over the file's 2021 at the first run; the audiobook came out in June 2021): a book is not first published after somebody has
     recorded it. key: an e-book. -> the year in which Audible brought out the recording in its folder (the product proven for that audiobook) - or the audiobook's own year when that is later: then Audible's date is wrong
@@ -5534,6 +5540,40 @@ def heal_aliases901(names, dry=False):
     return out
 
 
+def untemp3597(stock):
+    """F3597: a name for the moment ('Warcraft (merge788)') that a stopped run left behind: the series gets its own name back, the spelling is looked at anew below. Its own name is there a second time -> the merge below goes on."""
+    for lid in dict.fromkeys(l for l, it in stock if TEMP788 in str(((it.get('media') or {}).get('metadata') or {}).get('seriesName') or '')):
+        try:
+            objs = ((A.abs_session.get(f"{A.ABS_URL}/api/libraries/{lid}", params={'include': 'filterdata'}, timeout=120).json() or {}).get('filterdata') or {}).get('series') or []; there = {str(o.get('name') or '').lower() for o in objs}
+            for o in objs:
+                n = str(o.get('name') or ''); was = n[:-len(TEMP788)]
+                if not n.endswith(TEMP788) or not was or was.lower() in there or not _rename788(lid, o, was, None): continue
+                logging.info(f"   📚 Series '{n}' (left by a stopped run) -> '{was}'")
+                for m in ((it.get('media') or {}).get('metadata') or {} for l, it in stock if l == lid):
+                    if m.get('seriesName'): m['seriesName'] = m['seriesName'].replace(n, was)
+        except Exception as e: logging.info(f"   📚 Left-over series names of {lid} not looked at ({type(e).__name__})")
+
+
+def move788(lid, o, keep, rows):
+    """The books of the series `o` go over to `keep`. o has its name for the moment already. A book that does not go over (held back, not taken by Audiobookshelf, an error): `o` gets its own name back at once. -> all went over"""
+    left = o['name'].endswith(TEMP788); was = o['name'][:-len(TEMP788)] if left else o['name']; ok = False
+    try:
+        done = True
+        for r in [r for r in rows if r[2] == lid and r[1] in (o['name'], was) and r[1] != keep['name']]:
+            em = full(r[3]['id'])['media']['metadata']; cur = em.get('series') or []
+            if not any(x.get('name') == was + TEMP788 for x in cur): continue
+            new = [{'name': keep['name'] if x.get('name') == was + TEMP788 else x.get('name'), 'sequence': x.get('sequence')} for x in cur]
+            by_ = {}  # review: a book in both spellings is linked once, with its number
+            for x in new:
+                if not (by_.get(x['name']) or {}).get('sequence'): by_[x['name']] = x
+            new = list(by_.values())
+            em['series'] = [dict(x, name=was) if x.get('name') == was + TEMP788 else x for x in cur]; w_ = {}
+            if not A.abs_update(r[3]['id'], f"{lid}_{r[3]['id']}", em.get('title'), {'series': new}, em, 'series_spelling788', written=w_) or 'series' not in w_: done = False
+        ok = done; return ok
+    finally:
+        if not ok and not left: _rename788(lid, dict(o, name=was + TEMP788), was, None)
+
+
 def series_spelling788(stock, st, dry=False):
     """F788 (user 2026-12-21: 'doppelte reihen mit leicht anderer schreibweise'): ABS compares series names without capitals and drops such a
     change silently - 'ERAGON' -> 'Eragon' was journaled every run and never happened. The series OBJECT is renamed instead; two objects of
@@ -5541,6 +5581,7 @@ def series_spelling788(stock, st, dry=False):
     stock: [(library id, listed item)] of all libraries -> number of changed series."""
     from collections import Counter
     g, n_ = {}, 0
+    if not dry and not A.DRY_RUN: untemp3597(stock)
     for lid, it in stock:
         m = (it.get('media') or {}).get('metadata') or {}; tags = __import__('abs_series').expand_locks({t.strip() for t in (it.get('media') or {}).get('tags') or [] if isinstance(t, str)})
         for sn, _ in A.split_series_name(m.get('seriesName'), lib_series_names732(lid)):
@@ -5596,24 +5637,16 @@ def series_spelling788(stock, st, dry=False):
             if not objs or all(o['name'] == best for o in objs): continue
             cnt = Counter(r[1] for r in rows if r[2] == lid)
             keep = sorted(objs, key=lambda o: (o['name'] != best, o['name'].endswith(TEMP788), -cnt[o['name']]))[0]
+            gone_ = {o['name'] for o in objs if o['name'] != best}  # F3597: one decision for the whole rename, before the first write; a half-done one is finished
+            if not any(n.endswith(TEMP788) for n in gone_) and not A.DC.rename(A, 'series', sorted(gone_), best, [f"{lid}_{r[3]['id']}" for r in rows if r[2] == lid and r[1] in gone_], 'series_spelling788'): continue
             logging.info(f"   📚 Series {sorted(o['name'] for o in objs)} -> '{best}'")
             if dry or A.DRY_RUN: n_ += 1; continue
             ok, hit_ = True, []; ren_ = lambda *a: _rename788(lid, *a) and (hit_.append(1) or True)
             for o in objs:
                 if o is keep: continue
                 if not o['name'].endswith(TEMP788) and not ren_(o, o['name'] + TEMP788, None): ok = False; continue
-                was = o['name'] if not o['name'].endswith(TEMP788) else o['name'][:-len(TEMP788)]
-                for r in [r for r in rows if r[2] == lid and r[1] in (o['name'], was) and r[1] != keep['name']]:
-                    em = full(r[3]['id'])['media']['metadata']; cur = em.get('series') or []
-                    if not any(x.get('name') == was + TEMP788 for x in cur): continue
-                    new = [{'name': keep['name'] if x.get('name') == was + TEMP788 else x.get('name'), 'sequence': x.get('sequence')} for x in cur]
-                    by_ = {}  # review: a book in both spellings is linked once, with its number
-                    for x in new:
-                        if not (by_.get(x['name']) or {}).get('sequence'): by_[x['name']] = x
-                    new = list(by_.values())
-                    em['series'] = [dict(x, name=was) if x.get('name') == was + TEMP788 else x for x in cur]
-                    ok = bool(A.abs_update(r[3]['id'], f"{lid}_{r[3]['id']}", em.get('title'), {'series': new}, em, 'series_spelling788')) and ok
-            if keep['name'] != best: ok = ren_(keep, best, keep['name']) and ok
+                ok = move788(lid, o, keep, rows) and ok
+            if keep['name'] != best: ok = ren_(keep, best, keep['name'].removesuffix(TEMP788) if keep['name'].removesuffix(TEMP788) != best else None) and ok
             anew_ += [(lid, r[3]['id']) for r in rows if r[2] == lid] if hit_ else []  # also after a rename that stopped halfway; F3571: none at all = nothing to write, in no run
             if ok and k in want_:
                 for old_ in sorted({r[0] for r in rows if r[2] == lid and r[0] != best}): aliases818(old_, best, [lid])  # another capital only too (F899): older aliases led to 'Heroes Of Olympus', the index named it
@@ -6108,7 +6141,7 @@ def left_alone915(key):
     """You decided this book's series last (web page, review list, by hand) and left it without a number."""
     src = str((A.journal_last(key, 'series') or {}).get('source') or '')
     if src == 'series_proofs1610' and (__import__('series_proofs').STATE.get(key) or {}).get('own'): return True  # review of F2410: the sub-series went behind the series you had set by hand; they are still yours
-    return src.removeprefix('applied:').startswith(('manual', 'review', 'series_page', 'book_page'))
+    return bool(A.RE_YOURS981.match(src))
 
 
 def twin_number1093(lib, path, title, authors, language, name, number):
@@ -6726,6 +6759,7 @@ def sub_series1161(ebooks, audio, dry, st, only=None):
         m = (it.get('media') or {}).get('metadata') or {}; k = f"{l_}_{it['id']}"; by[k] = it
         books.append((k, str(m.get('title') or ''), author_list732(m.get('authorName')), A.split_series_name(m.get('seriesName') or '', lib_series_names732(l_)), lang_of(m.get('language'))))
     alone2219(by, books, only, dry, st)
+    books = __import__('row_names').first3601(books, set(gaps1161(books)), series_key732, surname, only)
     gaps = gaps1161(books); st['gaps1161'] = len(gaps); next_ = {}  # next_: F3396
     if only is None:
         for g, (q, ks_, names_, las_) in behind3396(books).items(): next_[g] = (q, ks_, g not in gaps); e_ = gaps.setdefault(g, (set(), names_, set())); e_[0].add(q); e_[2].update(las_)
@@ -8876,8 +8910,12 @@ def number_pass880(books, dry, st, only=None):
             if {'lock_all', 'lock_series', 'lock_metadata'} & tags or 'series' in (A.MANUAL_FIELDS.get(k) or {}): continue
             cur = [{'name': x['name'], 'sequence': x.get('sequence')} for x in em.get('series') or [] if x.get('name')]; hit = [x for x in cur if series_key732(x['name']) == series_key732(n)]
             if not hit: continue
+            if q is None and k in count_ and num(hit[0]['sequence']):  # F3599: the number belongs to another volume; the book's own folder may know its place
+                l_ = k.split('_', 1)[0]; r99_ = [{'id': x[0], 't': core_title(x[1]), 'path': by[x[0]].get('relPath') or by[x[0]].get('path'), 'ser': x[4]} for x in rows if x[0].split('_', 1)[0] == l_ and not by[x[0]].get('isMissing')]; me_ = next((x for x in r99_ if x['id'] == k), None)
+                p99_ = me_ and __import__('row_names').place3599(me_, [x for x in r99_ if x is not me_], n, series_key732, A.SERIES_ALIASES.get(l_) or {})
+                if p99_ and p99_ != num(hit[0]['sequence']) and __import__('row_names').told('folder_place', em.get('title'), f"{n} #{hit[0]['sequence']}", f'{n} #{p99_}', 'the number is another volume, the folder counts like the row'): q = p99_; why += f'; its folder says #{q}'
             old = (kept.get(k) or {}).get('bad') if num(hit[0]['sequence']) == num(q) else hit[0]['sequence']
-            if old is not None: new[k] = {'n': hit[0]['name'], 'q': q, 'bad': old, **({'f': 1500} if count_.get(k) == (n, q, why) else {})}
+            if old is not None: new[k] = {'n': hit[0]['name'], 'q': q, 'bad': old, **({'f': 1500} if count_.get(k) == (n, q, why) or 'its folder says' in why else {})}
             if num(hit[0]['sequence']) == num(q): continue
             want = [{**x, 'sequence': q} if x is hit[0] else x for x in cur]
             if A.listing_value('series', want) in A._UNDONE_VAL.get((k, 'series'), ()): new.pop(k, None); continue

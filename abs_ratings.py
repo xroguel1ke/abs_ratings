@@ -787,6 +787,7 @@ RE_BLOCK_HEAD = re.compile(r'^(Audible|Goodreads|Hardcover|GraphicAudio) \(')  #
 import rating_block as RB  # F1620: where the block stands
 import audio_year as AY  # F1990: first publication and release of the recording
 import one_write as OW  # F3593: one place writes title, subtitle, authors and series
+import decide358 as DC  # F3597: the one decision about them
 import text_ends as TE  # F2450 - F2452: rights, credits and lists behind the text of a description
 BLOCK_RULE = RB.RULE
 BLOCK_END = RB.END
@@ -4250,7 +4251,7 @@ def spell_map790():
     return _SPELL790['m']
 
 
-RE_YOURS981 = re.compile(r'(?:applied:)?(?:manual|book|review|series_page)')  # journal sources of your own choice ('applied:book-...' = a click on the book page; 'applied:<date>' = a test run)
+RE_YOURS981 = re.compile(r'(?:applied:)?(?:manual|review|series_page|book_page)|applied:(?:book|series)-')  # journal sources of your own choice ('applied:book-...' / 'applied:series-...' = a click on the book or series page; 'applied:<date>' = a test run)
 
 
 def hc_sums2648(key):
@@ -4733,6 +4734,11 @@ def abs_update(iid, key, title, updates, old_meta, source, tags=None, old_tags=N
     if source == SP.SOURCE and 'subtitle' in updates and 'series' not in updates and not __import__('series_places').stands2649(old_meta):  # F2410: the label in the subtitle goes only together with the series that takes its place, or (F2649) when that stands there already
         updates = {k_: v_ for k_, v_ in updates.items() if k_ != 'subtitle'}
         if not updates and tags is None: return False
+    if source != 'series_spelling788' and (u3597_ := DC.decide(sys.modules[__name__], key, title, updates, old_meta, source)) is not updates:  # F3597: the one decision, right before the write (a book of a renamed series: decided for all of them)
+        updates = u3597_
+        if not updates and tags is None:
+            if written is not None: written['_undone'] = True
+            return False  # nothing was written: no caller goes on with the refused value, whether it gives `written` or not (review of 359b2)
     # F922: held back = nothing of it is written (never half: a title without its subtitle); brake.reopen brings the book back
     if brake922(key, title, {**{f_: ((old_meta or {}).get(f_), v_) for f_, v_ in (updates or {}).items()}, **({'tags': (old_tags, tags)} if tags is not None else {})}, source): return False
     if not DRY_RUN:
@@ -5643,6 +5649,9 @@ def link_authors1375(iid, new, have=1):
     return len(new)
 
 
+def _nm3597(updates): return [x.get('name') for x in (updates or {}).get('authors') or []]
+
+
 def abs_author_order(iid, key, title, cur, new, source, firm=False):
     """Writes the author ORDER new (same names as cur): the co-authors are unlinked and linked again, so they come after the main author.
     The main author himself is never unlinked. ABS deletes an author only when he has no books AND no ASIN, description or photo - such an
@@ -5651,6 +5660,7 @@ def abs_author_order(iid, key, title, cur, new, source, firm=False):
     if left_out3018(key, source, title) or cur == new and not firm or (sorted(cur) != sorted(new) and abs_link_order(cur, new) == new): return False  # F400: also a rename / addition up front
     if str(source).startswith('author_order') and MF.order_kept1101(sys.modules[__name__], key, title, cur): return False  # F1101: Audible's first name would come back in the next run
     if listing_value('authors', new) in _UNDONE_VAL.get((key, 'authors'), ()) or brake922(key, title, {'authors': (cur, new)}, source): return False
+    if cur != new and _nm3597(DC.decide(sys.modules[__name__], key, title, {'authors': [{'name': n} for n in new]}, {'authors': [{'name': n} for n in cur]}, source, 'order')) != list(new): return False  # F3597: this function writes an order, nothing else
     if not DRY_RUN:
         OW.begin(iid)  # F3593: the co-authors are off the book for a moment
         relink_note1375(key or iid, iid, title, cur, new)
@@ -16790,8 +16800,8 @@ def text_ours2622(key):
 def user_series901(key):
     """F901 review: the series names YOU gave a book last (web page, review list, by hand) - the names of your entry that were not there before; none when the tool
     wrote the field after you."""
-    e = journal_last(key, 'series'); src = str((e or {}).get('source') or ''); src = src[8:] if src.startswith('applied:') else src
-    if not src.startswith(('manual', 'review', 'series_page', 'book_page')): return set()
+    e = journal_last(key, 'series')
+    if not RE_YOURS981.match(str((e or {}).get('source') or '')): return set()
     n_ = lambda v: {str(x.get('name') or '').strip() for x in v or [] if isinstance(x, dict)} - {''}
     return n_(e.get('new')) - n_(e.get('old'))
 
@@ -22482,6 +22492,7 @@ def closing_task1105():
     except Exception as e: kinds = None; logging.warning(f"   📕 Kinds of the audiobooks not read ({type(e).__name__}) - an e-book keeps its own")
     def update(iid, key, *a, **kw):
         scan_gate()
+        if not isinstance(kw.get('written'), dict): kw['written'] = {}  # as lib_update
         try: return abs_update(iid, key, *a, **kw)
         except requests.exceptions.RequestException as e: logging.warning(f"        ⚠️ ABS write for '{a[0] if a else key}' failed ({type(e).__name__}) - skipped, the next run tries again"); return False
     try: ebook_series_task754(update, kinds)
@@ -22951,7 +22962,7 @@ def main():
                'goodreads': {'status': 'blocked' if GR_STATE['blocked'] else ('ok' if GOODREADS_ENABLED else 'disabled')}}
         rw_json(os.path.join(SCRIPT_DIR, 'source_health.json'), sh_)
     PU.at('Closing')
-    OW.close(sys.modules[__name__])  # F3593: the last writes of the run, before it is judged and its log is closed
+    DC.close(); OW.close(sys.modules[__name__])  # F3593: the last writes of the run, before it is judged and its log is closed
     NB.finish(sys_.modules[__name__], NB.processed(sys_.modules[__name__], history, failed), not series_due_ or series_done_)  # F900: after the last step that writes metadata
     write_env_file(log_file, start_time)
     log_run_summary(start_time, series_result)
@@ -22961,4 +22972,4 @@ def main():
 
 if __name__ == "__main__":
     try: main()
-    finally: OW.close(sys.modules[__name__])  # F3593: whatever way the run ends
+    finally: DC.close(); OW.close(sys.modules[__name__])  # F3593: whatever way the run ends

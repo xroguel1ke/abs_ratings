@@ -32,7 +32,7 @@ def test_the_range_comes_back():
 def test_what_was_written_is_not_called_refused(monkeypatch):
     it = {'id': 'i', 'path': '/x/K/Row/02 - Vol', 'media': {'metadata': {'title': 'Vol', 'seriesName': 'Row #1-2', 'authorName': 'K K', 'language': 'English'}}}
     full = {'media': {'metadata': {'title': 'Vol', 'authors': [{'name': 'K K'}], 'series': [{'name': 'Row', 'sequence': '1-2'}]}, 'tags': []}}; got, kept = [], []
-    def write(i, k, t, up, em, s): got.append(up); F.past(A, {'key': k, 'field': 'series', 'old': [{'name': 'Row', 'sequence': '1-2'}], 'new': up['series'], 'source': s}); return True
+    def write(i, k, t, up, em, s, **kw): got.append(up); F.past(A, {'key': k, 'field': 'series', 'old': [{'name': 'Row', 'sequence': '1-2'}], 'new': up['series'], 'source': s}); return True
     monkeypatch.setattr(A, 'abs_update', write); monkeypatch.setattr(A, 'DRY_RUN', False); monkeypatch.setattr(A, 'journal_last', lambda *a: {}); monkeypatch.setattr(A, 'rw_json', lambda p, *a, **k: kept.append(a[0]) if a else {}); monkeypatch.setattr(E, 'full', lambda i: full)
     monkeypatch.setattr(F, 'look', lambda b, c=(): ([('F2675', 'series', [('Row', '1-2')], [('Row', '2')], 'why')], [])); monkeypatch.setattr(F, 'FIRST', {}); monkeypatch.setattr(F, 'NO', {}); monkeypatch.setattr(__import__('main_fields'), 'held_', lambda *a: False)
     st = {}; F.run(A, E, [('l', it)], False, st); assert got == [{'series': [{'name': 'Row', 'sequence': '2'}]}] and st == {'final_check': 1} and 'refused' not in str(kept)

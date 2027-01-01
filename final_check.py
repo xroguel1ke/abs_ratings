@@ -88,6 +88,8 @@ class Book:
         self.genres, self.nf, self.ebook, self.known, self.refused = [], False, False, lambda n: '', lambda line: False
         self.brand, self.writers, self.writes, self.places = lambda n: False, lambda n: 0, lambda n, a: False, lambda n, t: set()
         self.fuller, self.fronts = lambda: [], lambda h: 0  # F3536: fuller() -> titles 'Front: <our title>' of its other edition here; fronts(front) -> other titles here that Audible and Hardcover both write with this front
+        self.others = lambda n: False  # others(series) -> a book with another title stands in it here (F3611)
+        self.heard = lambda n: False  # heard(series) -> the audiobook in the folder of this e-book has it (F3582: it decides)
         self.cast, self.draws, self.writer = lambda n: [], lambda n: None, lambda n: None
         self.__dict__.update(kw)
 
@@ -508,6 +510,21 @@ def series_twice(b):
     return None
 
 
+def one_row3611(b):
+    """F3611 (row_names; switch DECIDE_ONE_ROW, only told: volume by volume it took the name of a real sub-series away, 'The First Law Trilogy' beside 'First Law World'; an e-book keeps what its audiobook has; 'Shaman': the file and Audible 'The Cole Trilogy (Gordon)' #2, Hardcover and 'The Physician' here 'Cole Family Trilogy' #2; the e-book got the second name from its audiobook): one row under two names with one number. The name no other
+    title here has goes, the one the other volumes have stays or, when a source names it with this number for this author, takes its place. Only when one name has all the proper words of the other: 'Word and Void' #1 and 'Shannara' #1 are two rows."""
+    core = lambda n: {w for w in words(re.sub(r'\([^)]*\)', ' ', n)) if w not in SMALL and w not in KIND}
+    one = lambda a, c: bool(core(a)) and bool(core(c)) and (core(a) <= core(c) or core(c) <= core(a))
+    for i, (n, q) in enumerate(b.ser):
+        if not number(q) or b.line(n) or b.others(n) or b.heard(n): continue
+        here = [o for o, z in b.ser if key(o) != key(n) and number(z) == number(q) and b.others(o) and one(n, o)]; rest = [x for j, x in enumerate(b.ser) if j != i]
+        said = [] if here else list(dict.fromkeys(b.known(o) or o for x in b.out for o, z in x['ser'] if key(o) != key(n) and number(z) == number(q) and b.others(o) and one(n, o) and any(b.writes(o, a) for a in b.au) and not any(key(o) == key(y) for y, _ in b.ser)))
+        if not here and len(said) != 1: continue
+        new = rest if here else [*b.ser[:i], (said[0], q), *b.ser[i + 1:]]; why = f"'{(here or said)[0]}' is the name the other volumes here have"
+        return ('series', new, why) if __import__('row_names').told('one_row', b.t, b.ser, new, why) else None
+    return None
+
+
 def lone3336(b, o):
     """F3336 ('Four Past Midnight' #1-4, four novellas: Hardcover's short entry and the folder say '1'): a source counts a set by its FIRST place, so the first number of a range speaks against the range only from a source that would write a range, too: Audible's product, Hardcover's full record.
     The folder, the file and Hardcover's short entry ('sp', a number alone; kept when the full answer is not there) cannot tell. o: {who: number}"""
@@ -571,6 +588,11 @@ def subtitle_edition(b):
 def subtitle_kind(b):
     """F2673 ('Historischer Roman', 'Roman, Abenteuer'): the line only names the kind of book."""
     return ('subtitle', '', 'only a kind of book') if words(b.sub) and all(x in KINDS2673 for x in fold(b.sub).split()) and not any(same(x['sub'], b.sub) for x in b.out) and not b.alike() else None
+
+
+def subtitle_genre_series(b):
+    """F3610 (row_names; switch DECIDE_GENRE_SERIES): 'A LitRPG/GameLit Series' says only what kind of book it is."""
+    R = __import__('row_names'); return ('subtitle', '', "only the kind of book and 'Series'") if R.genre_series3610(b.sub) and R.told('genre_series', b.t, repr(b.sub), "''", "only the kind of book and 'Series'") else None
 
 
 def author_is_series(b):
@@ -1130,6 +1152,7 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2678', 'series', 'does the kind of edition stand in the name of a series?', series_name),
     ('F2717', 'series', 'has an abbreviation lost its last dot?', series_dot),
     ('F2674', 'series', 'does one series stand there twice?', series_twice),
+    ('F3611', 'series', 'does one row stand there under a name no other volume here has?', one_row3611),
     ('F2675', 'series', "is the row's number nobody's, and two agree on another?", number_against_all),
     ('F2676', 'series', 'does the title name the volume the row lacks?', number_in_title),
     ('F2700', 'series', 'do the works in its title stand here at other places?', set_places),
@@ -1142,6 +1165,7 @@ QUESTIONS = (  # rule, field asked, question, function. The order counts: a late
     ('F2718', 'subtitle', 'is it more than the name of the franchise?', subtitle_world),
     ('F2677', 'subtitle', 'is the kind of recording left in it?', subtitle_edition),
     ('F2673', 'subtitle', 'does it say more than the kind of book?', subtitle_kind),
+    ('F3610', 'subtitle', 'does it say more than the kind of series?', subtitle_genre_series),
     ('F3312', 'subtitle', 'does it only repeat words of the title?', subtitle_repeats),
     ('F3317', 'subtitle', "is the title only the author's name?", title_person),
     ('F3318', 'subtitle', 'does a letter stand there twice?', subtitle_doubled),
@@ -1244,7 +1268,8 @@ def shelf(A, E, books):
     for l_, it in books:
         m = (it.get('media') or {}).get('metadata') or {}; k = f"{l_}_{it['id']}"
         for n, q in A.split_series_name(m.get('seriesName') or '', E.lib_series_names732(l_)) if m.get('seriesName') else ():
-            at.setdefault(key(n), []).append((k, number(q))); at.setdefault(('name', key(n)), collections.Counter())[n] += 1; au_ = [words(a) for a in E.author_list732(m.get('authorName'))]
+            if l_ in A.LIBRARY_IDS and (e_ := E.folder_key739(it.get('path'))): at.setdefault(('heard', e_), set()).add(key(n))
+            at.setdefault(('titles', key(n)), set()).add(bare(m.get('title'))); at.setdefault(key(n), []).append((k, number(q))); at.setdefault(('name', key(n)), collections.Counter())[n] += 1; au_ = [words(a) for a in E.author_list732(m.get('authorName'))]
             for a in au_: at.setdefault(('by', key(n)), []).append((k, a))
             at.setdefault(('lead', key(n)), set()).update(au_[:1])  # F2718
             if number(q) not in ('', '1') and (RE_VOL.search(str(m.get('title') or '')) or re.search(rf"\s(?:#?0*{re.escape(number(q))}|{_ROM2802.get(number(q), '(?!)')})$", str(m.get('title') or ''))): at.setdefault(('label', key(n)), []).append(k); at.setdefault(('labels', key(n)), []).append(str(m.get('title') or ''))
@@ -1324,6 +1349,8 @@ def book(A, E, Q, k, it, at, who):
                 alike=lambda: any(z != k for z in at.get(('alike', me, words(m.get('subtitle'))), ())),
                 genres=[str(g) for g in m.get('genres') or []], nf=A.library_nonfiction1103(l_), ebook=l_ not in A.LIBRARY_IDS, known=lambda n: next((x for x, _ in at.get(('name', key(n)), collections.Counter()).most_common(1)), ''), refused=lambda line: bool(A.sub_dropped672(k, line)),
                 brand=lambda n: bool(A.franchise_head677(n) or brand2850(n)) and words(n) != words('sherlock holmes'), writers=lambda n: len({a for z, a in at.get(('by', key(n)), ()) if z != k}), writes=lambda n, x: any(z != k and a == words(x) for z, a in at.get(('by', key(n)), ())),
+                heard=lambda n: l_ not in A.LIBRARY_IDS and key(n) in at.get(('heard', E.folder_key739(it.get('path'))), ()),
+                others=lambda n: bool(at.get(('titles', key(n)), set()) - {bare(m.get('title'))}),
                 places=lambda n, x: {q for z, q in at.get(('at', key(n), bare(x)), ()) if z != k},
                 cast=lambda n: list({z: {a for y, a in at.get(('by', key(n)), ()) if y == z} for z, _ in at.get(('by', key(n)), ()) if z != k}.values()), draws=lambda n: drawer(A, E, k, n, at), writer=lambda n: writer_known(A, n),
                 pair=p_.pop() if len(p_) == 1 else '', taken_off=lambda t: A.listing_value('title', t) in NO.get((k, 'title'), ()),
@@ -1360,7 +1387,8 @@ def run(A, E, books, dry, st, only=None, faulty=()):
             if up.get('subtitle') == '' and (tag := A.file_tag_subtitle(f_)) and fold(tag) == fold(cur['subtitle']) and A.listing_value('subtitle', cur['subtitle']) in NO.get((k, 'subtitle'), ()) and not A.embed_clears_subtitle(k, f_, em.get('asin')):
                 if len(up) == 1: continue  # as F973: the file has it as tag, a scan put it back - cleared once, not in every run
                 up.pop('subtitle')
-            if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), up, em, SOURCE):
+            w_ = {}
+            if dry and not A.DRY_RUN or A.abs_update(it['id'], k, em.get('title'), up, em, SOURCE, written=w_) or w_.get('_undone'):  # (refused by a rule: settled as well, below)
                 kept = [f for f in up if not dry and not A.DRY_RUN and A.listing_value(f, [{'name': n, 'sequence': q} for n, q in first[f]] if f == 'series' else first[f]) not in NO.get((k, f), ())]  # settled by a rule with proof (guard867, SP.guard): nothing was written
                 if kept: new[k] = {'t': b.t, 'doubt': [*(new.get(k) or {}).get('doubt', []), *([r, f, f'{o!r} -> {v!r} refused, the value is settled'] for r, f, o, v, _ in done if f in kept)]}
                 if len(kept) == len(up): continue
