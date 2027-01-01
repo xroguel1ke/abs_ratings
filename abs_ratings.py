@@ -18,6 +18,7 @@ import missing_series as MS
 import settle as RL
 import year_source as YS  # F690: first-publication year (Wikidata / Open Library), optional sources
 import year_origin as YO  # F851: the original's year of translated light novels (Wikipedia's volume lists)
+import more_books as MB3603  # F3603
 import pulse as PU  # F2621: a line in the log at least every 30 seconds
 import hand_covers as HC2620  # F2620: covers you set in Audiobookshelf itself
 import new_books as NB  # F900: self-check of new books (first result kept, later corrections counted)
@@ -276,6 +277,19 @@ def fits_field2074(field, value):
     return not rx_ or bool(re.search(rx_, re.sub(r'(?<=\d)[ \u2010-\u2015-](?=[\dXx])', '', s_) if field == 'isbn' else s_))
 
 
+def merged3595(base, mine, disk):
+    """Two processes and one file {key: {field: value}}: what the file held when we read it, what we hold, what it holds now -> what it shall hold (ManualFields.merged, aliases_now3596)."""
+    gone, out = object(), {}
+    def pick(b, m, d): return m if m != b and d == b else d
+    for k in dict.fromkeys([*disk, *mine]):
+        b, m, d = (x.get(k, gone) for x in (base, mine, disk))
+        if all(x is gone or isinstance(x, dict) for x in (b, m, d)):
+            fs = {f: v for f in dict.fromkeys([*({} if d is gone else d), *({} if m is gone else m)]) if (v := pick(*(({} if x is gone else x).get(f, gone) for x in (b, m, d)))) is not gone}
+            if fs or d == {}: out[k] = fs
+        elif (v := pick(b, m, d)) is not gone: out[k] = v
+    return out
+
+
 class ManualFields(dict):
     """manual_fields.json: {key: {field: {'value', 'ts', 'title'}}}. F2074: a value that does not fit its field protects nothing - left out wherever the file is read."""
     def update(self, d=(), **kw):
@@ -291,15 +305,7 @@ class ManualFields(dict):
 
     def merged(self, disk):
         """F3595: field by field: what this run has changed itself is taken, everything else is as the file says now - what somebody set there since we read it stays, what was removed there does not come back. Both changed the same field: the file's."""
-        gone, base, out = object(), getattr(self, 'base', {}), {}
-        def pick(b, m, d): return m if m != b and d == b else d
-        for k in dict.fromkeys([*disk, *self]):
-            b, m, d = (x.get(k, gone) for x in (base, self, disk))
-            if all(x is gone or isinstance(x, dict) for x in (b, m, d)):
-                fs = {f: v for f in dict.fromkeys([*({} if d is gone else d), *({} if m is gone else m)]) if (v := pick(*(({} if x is gone else x).get(f, gone) for x in (b, m, d)))) is not gone}
-                if fs or d == {}: out[k] = fs
-            elif (v := pick(b, m, d)) is not gone: out[k] = v
-        return out
+        return merged3595(getattr(self, 'base', {}), self, disk)
 
     def save(self):
         """Writes the file; what was left out goes to manual_fields_dropped2074.json first, for good. That copy fails: the file stays as it is.
@@ -2514,6 +2520,23 @@ GR_CACHE = {}  # Filled in main()  # Set once Goodreads blocks us; GR is then sk
 reports = {"audible": {}, "goodreads": {}, "isbn": {}}
 AUTHOR_NOTES = []  # Author spelling differences between ABS and Audible (report only)
 SERIES_ALIASES, SERIES_INDEX = {}, {}  # Loaded in main()
+ALIASES_READ3596 = {}  # series_aliases.json as it was when we last read or wrote it
+
+
+def aliases_now3596(wrote=False):
+    """F3596: SERIES_ALIASES brought up to the file before a step changes it: an alias taken off or led elsewhere on the web page during the run came back with our copy of the start. An emptied file ({}) counts, a missing or
+    unreadable one says nothing. wrote: we have just read or written it - taken as the file's state only if it holds just that (a refused write, a change of yours in between: the older state stays the base)."""
+    with IO_LOCK:
+        try:
+            with open(SERIES_ALIASES_FILE, encoding='utf-8') as f: disk = json.load(f)
+        except (OSError, ValueError): disk = None
+        if not isinstance(disk, dict):
+            if not wrote: rw_json(SERIES_ALIASES_FILE, track=False)  # says so and keeps a copy
+            return
+        if wrote and disk != json.loads(json.dumps(SERIES_ALIASES)): return
+        if not wrote:
+            new = merged3595(ALIASES_READ3596 or {k: v for k, v in disk.items() if SERIES_ALIASES.get(k) == v}, SERIES_ALIASES, disk); SERIES_ALIASES.clear(); SERIES_ALIASES.update(new)
+        ALIASES_READ3596.clear(); ALIASES_READ3596.update(json.loads(json.dumps(disk)))
 CARRY1398 = {}  # F1398: key -> how many OTHER volumes carry the words in front of its colon, as own_titles852 has just counted them in the listing
 TYPO1403 = {}  # F1403: name_key of an author's misspelled name -> {'b': the right one, 't': the book it was proven on, 'w': by what} (author_typo1403.json, ebook_meta.typo_pass1403)
 CO_AUTHORS889 = {}  # F889: {library_item: {'a': the co-authors added, 't': the title then}}
@@ -5015,20 +5038,23 @@ def image_ext(data):
 
 def abs_set_cover(iid, key, title, url, source, replace=False, fallback=False):
     """Set a cover from URL. replace=True: ABS already has a cover -> it is backed up first (cover_backup/<item>_<run>.img) and the
-    journal's 'old' holds the backup path, so undo uploads it again. Without a backup nothing is replaced. Undo of a new cover removes it."""
+    journal's 'old' holds the backup path, so undo uploads it again. Without a backup nothing is replaced, except when ABS itself says 404 for the old picture (F3602). Undo of a new cover removes it."""
     if left_out3018(key, source, title) or replace and brake922(key, title, {'cover': ('(cover)', url)}, source): return False
     old = None
     if not DRY_RUN:
         if replace:
             try:
                 rb = abs_session.get(f"{ABS_URL}/api/items/{iid}/cover", params={'raw': 1}, timeout=60)
-                if rb.status_code != 200 or not rb.content: raise OSError(f"HTTP {rb.status_code}")
-                if HC2620.refuses(sys.modules[__name__], iid, title, getattr(rb, 'headers', None), source): return False
-                os.makedirs(os.path.join(SCRIPT_DIR, 'cover_backup'), exist_ok=True)
-                ext = image_ext(rb.content)  # ABS accepts only png, jpg, jpeg, webp file names on upload (undo)
-                old = os.path.join(SCRIPT_DIR, 'cover_backup', f"{iid}_{RUN_ID}.{ext}")
-                if not os.path.exists(old):  # F399: never overwrite this run's backup (a retry after a timeout ABS still finished)
-                    with open(old, 'wb') as f: f.write(rb.content)
+                if __import__('ebook_meta').gone1174(rb):  # F3602 ('Robot Dreams'): ABS names a picture, but the file is gone: nothing to keep, 'old' stays None (undo takes the new one off). Any other error stops here
+                    logging.info(f"        🖼️ '{title}': the old cover's file does not exist any more - nothing to back up")
+                else:
+                    if rb.status_code != 200 or not rb.content: raise OSError(f"HTTP {rb.status_code}")
+                    if HC2620.refuses(sys.modules[__name__], iid, title, getattr(rb, 'headers', None), source): return False
+                    os.makedirs(os.path.join(SCRIPT_DIR, 'cover_backup'), exist_ok=True)
+                    ext = image_ext(rb.content)  # ABS accepts only png, jpg, jpeg, webp file names on upload (undo)
+                    old = os.path.join(SCRIPT_DIR, 'cover_backup', f"{iid}_{RUN_ID}.{ext}")
+                    if not os.path.exists(old):  # F399: never overwrite this run's backup (a retry after a timeout ABS still finished)
+                        with open(old, 'wb') as f: f.write(rb.content)
             except Exception as e:
                 logging.warning(f"        ⚠️ Old cover of '{title}' could not be backed up ({e}): cover NOT replaced")
                 return False
@@ -14634,8 +14660,13 @@ def item_tags(item):
     return {t.strip() for t in raw if isinstance(t, str)}
 
 
-def run_libraries(history, failed, recheck):
-    """Collect the due books of ALL libraries into one pool, shuffle it and process BATCH_SIZE random books."""
+def save_books3603():
+    """F3603: between two waves of a quick run, what is otherwise written at the end of the book part: a run stopped in a later wave keeps it for the books that are finished (history and NEW_PENDING are written per book)."""
+    rw_json(RESULTS_FILE, RESULTS); rw_json(COVER_STATE_FILE, COVER_STATE); rw_json(COVER_RETRY_FILE, COVER_RETRY); rw_json(LAST_WRITTEN_FILE, LAST_WRITTEN); MANUAL_FIELDS.save(); rw_json(FILLED_NARR_FILE, sorted(FILLED_NARR))
+
+
+def run_libraries(history, failed, recheck, wave=None, lists=None):
+    """Collect the due books of ALL libraries into one pool, shuffle it and process BATCH_SIZE random books. wave, lists (F3603, more_books.py): books of ONLY_ITEMS that came while the run worked and the listings just loaded - only these are processed."""
     if ONLY_ITEMS:  # single-book mode (web UI fix / single book): exactly these books, due or not
         batch, listed = [], {}
         bad_ = [k for k in ONLY_ITEMS if k.partition('_')[0] not in LIBRARY_IDS] if LIBRARY_IDS else []
@@ -14644,10 +14675,11 @@ def run_libraries(history, failed, recheck):
         # F302 (parallel review round 6): ONLY_ITEMS stays as it is - emptied, main() took the run for a FULL run (library tasks with writes)
         if bad_ and not [k for k in ONLY_ITEMS if k not in bad_]: return
         only_ = [k for k in ONLY_ITEMS if not (LIBRARY_IDS and k.partition('_')[0] not in LIBRARY_IDS)]
+        if wave is not None: MB3603.fresh(sys.modules[__name__])
         for lib_id in {k.partition('_')[0] for k in only_}:  # duplicate-ASIN guard needs the whole library, also in single-book mode
             try:
                 load_series_names(lib_id)
-                its_ = abs_session.get(f"{ABS_URL}/api/libraries/{lib_id}/items").json()['results']; NB.note(lib_id, its_); BR.note(lib_id, its_)  # F900 / F922
+                its_ = (lists or {}).get(lib_id) or abs_session.get(f"{ABS_URL}/api/libraries/{lib_id}/items").json()['results']; NB.note(lib_id, its_); BR.note(lib_id, its_)  # F900 / F922
                 for it in its_:
                     listed[f"{lib_id}_{it['id']}"] = it  # author for the parallel lanes
                     note_listing_item(lib_id, it)
@@ -14656,9 +14688,11 @@ def run_libraries(history, failed, recheck):
                 # import) was processed anyway. Stopped; the web UI / quick mode starts it again
                 logging.error(f"Could not load the library {lib_id} (ASIN owners for the duplicate guard): {e} - books NOT processed, next run")
                 LISTING_FAILED.add(lib_id); return
-        for k in only_:
+        for k in only_ if wave is None else wave:
             lib, _, iid = k.partition('_')
             batch.append(dict(listed.get(k) or {'id': iid, 'media': {}}, _lib=lib))
+        if wave is not None:
+            logging.info(f"Single-book mode: {', '.join(wave)}"); return process_queue(batch, history, failed, recheck)
         for lib_id in {k.partition('_')[0] for k in only_}:  # F698: the review list is re-checked in every run (listing at hand)
             try: review_revalidate698(lib_id, [it for k_, it in listed.items() if k_.startswith(lib_id + '_')])
             except Exception as e: logging.warning(f"Review list re-check failed ({type(e).__name__}: {e}) - entries stay as they are")
@@ -17006,6 +17040,18 @@ def prefetch_series_relationships(pairs, cache):
             if bad_ >= 3: break  # no answers: the series loop asks and judges as before
 
 
+def series_books3604():
+    """The series of the library as they are now (SERIES_BOOKS), when it was emptied or never loaded."""
+    if not SERIES_BOOKS:  # series-only scan: the per-book part did not load the listing
+        for lib in LIBRARY_IDS:
+            try:
+                load_series_names(lib)
+                r_l = abs_session.get(f"{ABS_URL}/api/libraries/{lib}/items")
+                if r_l.status_code == 404:  # F342: a library deleted in ABS (still in LIBRARY_IDS) is no failed listing (F232) - no error every run
+                    logging.warning(f"Missing volumes: library {lib} does not exist in ABS - left out"); continue
+                for it in r_l.json()['results']: note_listing_item(lib, it)
+            except Exception as e: logging.warning(f"Missing volumes: library {lib} not loaded ({e})"); LISTING_FAILED.add(lib)
+
 def missing_in_series_task():
     """User request 2026-11-09: missing volumes of the library's series (only real gaps, see missing_series.py) -> reports/missing_in_series.json."""
     from abs_series import series_key as _k, series_variant as _v
@@ -17017,15 +17063,7 @@ def missing_in_series_task():
     first_report = not prev.get('series')
     try: new_since = (datetime.strptime(prev.get('generated', '')[:10], '%Y-%m-%d') - timedelta(days=14)).strftime('%Y-%m-%d')
     except ValueError: new_since = None
-    if not SERIES_BOOKS:  # series-only scan: the per-book part did not load the listing
-        for lib in LIBRARY_IDS:
-            try:
-                load_series_names(lib)
-                r_l = abs_session.get(f"{ABS_URL}/api/libraries/{lib}/items")
-                if r_l.status_code == 404:  # F342: a library deleted in ABS (still in LIBRARY_IDS) is no failed listing (F232) - no error every run
-                    logging.warning(f"Missing volumes: library {lib} does not exist in ABS - left out"); continue
-                for it in r_l.json()['results']: note_listing_item(lib, it)
-            except Exception as e: logging.warning(f"Missing volumes: library {lib} not loaded ({e})"); LISTING_FAILED.add(lib)
+    series_books3604()
     if LISTING_FAILED:
         # F151: a report built without a library drops its gaps - and the calendar sync deletes their future release events
         logging.error(f"📚 Missing volumes not checked: library {', '.join(sorted(LISTING_FAILED))} could not be loaded in this run (report kept)"); return
@@ -22380,7 +22418,7 @@ def ebook_series_task754(update, kinds):
         'session': abs_session, 'abs_url': ABS_URL, 'library_ids': EBOOK_LIBRARY_IDS, 'ebooks': True, 'dry_run': DRY_RUN,
         'abs_update': update, 'written': True, 'report_dir': REPORT_DIR, 'folder_gone': folder_gone2150, 'merge': SERIES_MERGE, 'report': False,
         'lock_after_merge': SERIES_LOCK_AFTER_MERGE, 'author_normalize': AUTHOR_NORMALIZE,
-        'user_series': user_series_names901(), 'aliases': SERIES_ALIASES, 'aliases_file': SERIES_ALIASES_FILE, 'index_file': os.path.join(SCRIPT_DIR, 'ebook_series_index.json'),
+        'user_series': user_series_names901(), 'aliases': SERIES_ALIASES, 'aliases_file': SERIES_ALIASES_FILE, 'aliases_wrote': lambda: aliases_now3596(wrote=True), 'index_file': os.path.join(SCRIPT_DIR, 'ebook_series_index.json'),
         'decisions_file': os.path.join(SCRIPT_DIR, 'ebook_merge_decisions.json'), 'merges_file': os.path.join(SCRIPT_DIR, 'ebook_merges.json'),
         'review_file': os.path.join(SCRIPT_DIR, 'ebook_merge_review.json'), 'shared_desc_file': os.path.join(SCRIPT_DIR, 'ebook_shared_descriptions.json'),
         'summary_index': {}, 'author_links': {n: sorted(a) for n, a in AUTHOR_LINKS.items()},
@@ -22527,7 +22565,7 @@ def main():
     HC_CACHE.update(rw_json(HC_CACHE_FILE)); HC_WRONG849.update(rw_json(HC_WRONG849_FILE))
     YS.load(SCRIPT_DIR)  # F690: cached first-publication answers (year_cache.json)
     YO.load(SCRIPT_DIR)  # F851: the originals' years (origin_years.json)
-    SERIES_ALIASES.update(rw_json(SERIES_ALIASES_FILE))
+    SERIES_ALIASES.update(rw_json(SERIES_ALIASES_FILE)); aliases_now3596(wrote=True)
     CO_AUTHORS889.update(rw_json(os.path.join(SCRIPT_DIR, 'co_authors889.json'), track=False) or {}); TYPO1403.update(rw_json(os.path.join(SCRIPT_DIR, 'author_typo1403.json'), track=False) or {})
     NUMBER880.update(rw_json(os.path.join(SCRIPT_DIR, 'number880.json'), track=False) or {})
     CLEAN_TITLE879.update(rw_json(os.path.join(SCRIPT_DIR, 'clean_title879.json'), track=False) or {})
@@ -22678,7 +22716,8 @@ def main():
             recheck.update({k: datetime.now(timezone.utc).isoformat(timespec='seconds') for k in again_}); rw_json(RECHECK_FILE, recheck); BR.taken(sys_.modules[__name__], again_)  # F922: held back before
         if not ONLY_ITEMS and 'audible' not in SOURCE_DOWN: recheck.update({k: datetime.now(timezone.utc).isoformat(timespec='seconds') for k in PE.due(sys_.modules[__name__], history)})  # F1250
         PU.at('Audiobooks')
-        run_libraries(history, failed, recheck)
+        since3603_ = time.monotonic(); run_libraries(history, failed, recheck)
+        MB3603.collect(sys.modules[__name__], history, failed, recheck, since3603_)  # F3603: the books that came meanwhile
         if net_guard.GAVE_UP: logging.error(f"🌐 Run stopped early - network outage: {', '.join(f'{h} ({w})' for h, (w, _t) in net_guard.GAVE_UP.items())}. Untouched books are done next run, no strikes.")
         try: group_confirm()
         except (RateLimitException, requests.RequestException) as e_:  # F507 (round 54): never lose the end-of-run saves over this check
@@ -22743,7 +22782,7 @@ def main():
                 'session': abs_session, 'abs_url': ABS_URL, 'library_ids': LIBRARY_IDS, 'dry_run': DRY_RUN,
                 'abs_update': lib_update, 'written': True, 'report_dir': REPORT_DIR, 'folder_gone': folder_gone2150, 'merge': SERIES_MERGE, 'report': LIBRARY_REPORT,
                 'lock_after_merge': SERIES_LOCK_AFTER_MERGE, 'author_normalize': AUTHOR_NORMALIZE,
-                'user_series': user_series_names901(), 'aliases': SERIES_ALIASES, 'aliases_file': SERIES_ALIASES_FILE, 'index_file': SERIES_INDEX_FILE,
+                'user_series': user_series_names901(), 'aliases': SERIES_ALIASES, 'aliases_file': SERIES_ALIASES_FILE, 'aliases_wrote': lambda: aliases_now3596(wrote=True), 'index_file': SERIES_INDEX_FILE,
                 'decisions_file': os.path.join(SCRIPT_DIR, 'merge_decisions.json'), 'merges_file': os.path.join(SCRIPT_DIR, 'merges.json'),
                 'review_file': os.path.join(SCRIPT_DIR, 'merge_review.json'), 'shared_desc_file': SHARED_DESC_FILE, 'summary_index': SUMMARY_INDEX,
                 'author_links': {n: sorted(a) for n, a in AUTHOR_LINKS.items()},
@@ -22833,7 +22872,8 @@ def main():
         # calendar sync after it) lost the other library's series
         if series_result or ONLY_ITEMS: SERIES_BOOKS.clear()
         PU.at('Missing volumes')
-        try: missing_in_series_task()
+        # F3604 (owner 2027-01-01): a quick run leaves the report to the next full run - it sets no value of a book; what the steps after it read (the series as they are now) is loaded all the same
+        try: missing_in_series_task() if not QUICK_RUN else (FAILED3414.clear(), series_books3604())
         except Exception as e: logging.exception(f"Missing-volumes report failed: {e}"); TASK_FAILED.add('missing-volumes report failed')
     if EBOOK_LIBRARY_IDS and (not ONLY_ITEMS or FOLLOW_UP_TASKS) and not SERIES_ONLY:  # F729: the e-book libraries (new / changed / due books)
         try:

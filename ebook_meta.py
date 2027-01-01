@@ -5464,13 +5464,12 @@ def order_clash818(rows):
 def aliases818(old, new, lids):
     """Audible's name leads to the new one from now on (else the next sync writes it back); earlier aliases and hidden gaps follow."""
     with A.IO_LOCK:
-        for lid, m_ in (A.rw_json(A.SERIES_ALIASES_FILE, track=False) or {}).items():  # another process may have added some
-            for k, v in (m_ or {}).items(): A.SERIES_ALIASES.setdefault(lid, {}).setdefault(k, v)
+        A.aliases_now3596()  # another process may have added, changed or removed some
         for lid in lids:
             al = A.SERIES_ALIASES.setdefault(lid, {})
             for k in [k for k, v in al.items() if v == old]: al[k] = new
             al.pop(new, None); al[old] = new
-        A.rw_json(A.SERIES_ALIASES_FILE, A.SERIES_ALIASES)
+        A.rw_json(A.SERIES_ALIASES_FILE, A.SERIES_ALIASES); A.aliases_now3596(wrote=True)
     # review: the series index (rebuilt by the next series task only) still named the old series - Audible's 'Animus' became 'Animus Series' again
     import abs_series as S
     f_ = A.rw_json(A.SERIES_INDEX_FILE, track=False) or {}
@@ -5508,13 +5507,13 @@ def heal_aliases901(names, dry=False):
     for lid, k, v, t in out: logging.info(f"   📚 Series alias '{k}' -> '{v}': " + (f"now '{t}'" if t else 'turned round, the library uses the first one'))
     if out and not dry and not A.DRY_RUN:
         with A.IO_LOCK:
-            for lid, m_ in (A.rw_json(A.SERIES_ALIASES_FILE, track=False) or {}).items():  # another process may have added some
-                for k, v in (m_ or {}).items(): A.SERIES_ALIASES.setdefault(lid, {}).setdefault(k, v)
+            A.aliases_now3596()  # another process may have added, changed or removed some
             for lid, k, v, t in out:
-                al = A.SERIES_ALIASES[lid]
+                al = A.SERIES_ALIASES.setdefault(lid, {})
+                if al.get(k) != v: continue  # yours meanwhile
                 if t: al[k] = t
                 else: al.pop(k, None); al[v] = k
-            A.rw_json(A.SERIES_ALIASES_FILE, A.SERIES_ALIASES)
+            A.rw_json(A.SERIES_ALIASES_FILE, A.SERIES_ALIASES); A.aliases_now3596(wrote=True)
     return out
 
 

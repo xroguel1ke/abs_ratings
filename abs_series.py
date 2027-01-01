@@ -8092,6 +8092,7 @@ def run(ctx):
                     if (dec_now.get(merge_id('series', lib_, mem_, tgt_)) or {}).get('action') == 'undone' or \
                             (cur_al is not None and mem_ not in (cur_al.get(lib_) or {}) and mem_ not in (ctx.get('aliases_added') or set())):
                         m_.pop(mem_, None)
+                    elif (t_ := ((cur_al or {}).get(lib_) or {}).get(mem_)) and t_ != tgt_ and mem_ not in (ctx.get('aliases_added') or set()): m_[mem_] = t_  # F3596: led elsewhere meanwhile
             # F818 review: aliases another process (the e-book pass renames series) added since this run started were dropped by writing the start copy
             for lib_, m_ in (cur_al or {}).items():
                 tgts_ = set((ctx['aliases'].get(lib_) or {}).values())
@@ -8099,6 +8100,7 @@ def run(ctx):
                     if mem_ not in tgts_ and (dec_now.get(merge_id('series', lib_, mem_, tgt_)) or {}).get('action') != 'undone': ctx['aliases'].setdefault(lib_, {}).setdefault(mem_, tgt_)
             try:
                 _write_atomic(ctx['aliases_file'], json.dumps(ctx['aliases'], indent=2, ensure_ascii=False))
+                if ctx.get('aliases_wrote'): ctx['aliases_wrote']()  # F3596: an alias taken off after this write stays off, too
             except OSError as e: logging.error(f"   Could not write series aliases: {e}")
     if not ctx['dry_run']: write_series_index(ctx, records, merges if ctx['merge'] else [])  # F359: a test run's planned renames are no index
     fixes, author_review = {}, []

@@ -12,6 +12,7 @@ CONTAINER_CALLS = {'ManualFields', 'HcCache3281', 'dict', 'set', 'list', 'defaul
 
 # State of 2026-11-17, taken over as it was (run-wide caches, owner maps, file state, report lists, constants); per-book values are _TLDict.
 KNOWN = {
+    'ALIASES_READ3596',  # F3596: series_aliases.json as last read or written (IO_LOCK), beside SERIES_ALIASES
     'FAILED3414',  # F3414: run-wide (shop, list) without an answer, emptied at the start of the missing volumes task
     '_SAID3018',  # F3018: the ignored books the log has named in this run (a set of keys, only added to)
     'PAGE_YEARS2072', 'YEAR_IMPRINT1107', 'YEAR_PAIR877', 'SERIES_TEXT1210', 'CO_AUTHORS889', 'TYPO1403', 'CARRY1398', 'NUMBER880', 'CLEAN_TITLE879', 'SAME_TITLE867', 'SIDE_CREDIT868',  # F867 / F868: what the passes after a run settled (loaded in main, written by the e-book task only)

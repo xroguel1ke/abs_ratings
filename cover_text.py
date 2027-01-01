@@ -1323,6 +1323,8 @@ def look(rows, listed, state=None, audio=False, dry=False, only=(), skip=lambda 
     # review of F1690: a changed list or rule looks at every cover again; the 200 or so that lie in the book folders (hard disks) only between 02:00 and 06:00. New books and new pictures at once
     disk = lambda i: not str((i.get('media') or {}).get('coverPath') or '').startswith('/metadata/') and (o := (s['i'].get(i['id']) or [''])[0]).split('|')[:2] == sig(i).split('|')[:2]
     if seconds is None and not only and not 2 <= time.localtime().tm_hour < 6: todo = [x for x in todo if not disk(x[1])]
+    # F3605 (owner 2027-01-01): a quick run looks at new books and new pictures; a stock cover that waits only because a rule or the list has changed is judged by the full run (at night up to SECONDS_NIGHT)
+    if seconds is None and not only and getattr(A, 'QUICK_RUN', False): todo = [x for x in todo if (o := (s['i'].get(x[1]['id']) or [''])[0]).endswith(UNREAD) or o.split('|')[:2] != sig(x[1]).split('|')[:2]]
     writes = None; long = seconds is None and not only and not getattr(A, 'ONLY_ITEMS', None)   # the quick mode's run for new books does the e-book task, too (FOLLOW_UP_TASKS): the next import waits for it
     for lid, it in sorted(todo, key=first):
         if (d_ := time.monotonic() - t0) > limit and not (long and d_ <= SECONDS_NIGHT and night1301(asked)): break

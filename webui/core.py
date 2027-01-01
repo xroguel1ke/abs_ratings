@@ -18,6 +18,7 @@ RUNS_FILE = os.path.join(CONFIG_DIR, 'webui_runs.json')
 if APP_DIR not in sys.path: sys.path.insert(0, APP_DIR)
 import embed_new as EN  # noqa: E402  (dependency-free helper of abs_ratings.py: the same embed checks in quick mode)
 import new_books as NB  # noqa: E402  (F900: the self-check of new books, only read here)
+import more_books as MB  # noqa: E402  (F3603: what is new, which books a running quick run has taken)
 import rating_block as RB  # noqa: E402  (F1620: pure text)
 import audio_year as AY  # noqa: E402  (F1990: only read here)
 
@@ -830,6 +831,7 @@ class RunManager:
         # 2026-11-24: a run started from ANOTHER process (docker exec, the CLI) is invisible to self.proc - a quick run of the
         # scheduler then ran at the same time as it (same result files). Any live script process counts.
         # F224: also while the waiter still closes a finished run (its pending job leaves the file there) - never started twice
+        MB.taken(CONFIG_DIR, self.current)  # F3603
         return (self.proc is not None and self.proc.poll() is None) or self.current is not None or bool(other_script_pids(self.proc.pid if self.proc else None))
 
     def _reconcile(self, runs):
@@ -949,7 +951,7 @@ class RunManager:
 
     def _wait(self, run, out, s, after=()):
         rc = self.proc.wait()
-        out.close()
+        out.close(); MB.taken(CONFIG_DIR, run)  # F3603
         # last_run.env is written by abs_ratings.py only: an apply / undo run, or a scan that died before writing it, must not show
         # (and be marked 'error' by) the summary of an EARLIER scan
         envp = os.path.join(CONFIG_DIR, 'last_run.env')
@@ -1353,7 +1355,7 @@ def quick_poll(s):
         try:
             for it in abs_get(s, f'/api/libraries/{lib}/items', timeout=60).json().get('results') or []:
                 k = f"{lib}_{it['id']}"
-                if k not in hist and k not in failed and 'lock_all' not in ((it.get('media') or {}).get('tags') or []):
+                if MB.unchecked(k, it, hist, failed):  # F3603: a running quick run asks the same
                     if not (s.get('DRY_RUN') and k in _quick['dry_new']): new.append(k)  # F317: a test run writes no history - once per book  # F219: lock_all never recorded - quick mode started a run every N minutes
                 elif (r_ := retry.get(k)) and (r_.get('replace') or not (it.get('media') or {}).get('coverPath')) and _cover_retry_due(k, r_): cover_due.append(k)  # F516
                 if emb_on and (k in hist or k in failed) and k not in emb_done:
