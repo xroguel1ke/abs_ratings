@@ -841,6 +841,13 @@ def loose_chapters(abs_chs, dur, aud, sil, max_diff=LOOSE_SECONDS):
 
 
 def decide(abs_chs, dur, aud, sil):
+    """decide_named() + F3649: every numbered chapter of Audible's list is in it (a mark that holds "Part Two" and chapter 17 had the name of the part only)."""
+    new, why = decide_named(abs_chs, dur, aud, sil)
+    if not new: return new, why
+    new, put = __import__('missing_chapters').whole(new, aud, dur, sil); return new, why + (f"; put in: {', '.join(put[:4])}" if put else '')
+
+
+def decide_named(abs_chs, dur, aud, sil):
     """decide_lists() + the file's chapter NAMES (night run 2026-12-01, F121: 'He Who Fights With Monsters 9' / 'The Hobbit' - Audible's
     list had only 'Chapter 1..N', the file's named chapters ('Chapter I - An Unexpected Party') were replaced and the names lost).
     Audible's numbered list on the pauses takes the file's names when both have the same count and the offsets between them change

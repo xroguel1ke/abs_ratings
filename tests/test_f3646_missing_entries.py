@@ -106,3 +106,18 @@ def test_the_second_run_changes_nothing():
     assert got[1]['title'] == 'Part One: The Storm - Chapter One: The Gull aaa' and len(got) == len(text) + 1 and sum('Chapter One' in c['title'] for c in got) == 1 and got[2]['title'] == 'Chapter Two: The Gull bbb'
     for last in (None, {'source': 'text_chapters', 'new': got, 'old': book}):
         x = go(text, got, sorted(SIL), last=last)[0]; assert x is None or [(c['start'], c['title']) for c in x] == [(c['start'], c['title']) for c in got]
+
+
+# --- F3648 (pkg359q)
+@pytest.mark.parametrize('front, at_start', [([], True), ([(1094.0, 'Part One')], True), ([(20.0, 'Foreword')], False), ([(400.0, 'Prologue: The Storm')], False)])
+def test_nobody_has_18_minutes_of_credits(front, at_start):
+    """'The Rogue': the chain has chapter 1 at the start of the file, the book behind 18 min of "Opening Credits". A foreword or a prologue of its own fills such a time: then the book is followed as before."""
+    late = lambda s: s if s > STARTS[1] else 1100.0; rows = [(0, NAME(1)), *ROWS[2:]]; book = L(sorted([(0, 'Opening Credits'), *front, (1100.0, NAME(1)), *BOOK[2:]]), D); ks = TF.TMK(book); i = next(q for q, c in enumerate(book) if c['title'] == NAME(1))
+    assert TF.credits3648(book, i, ks) is at_start
+    if at_start:
+        v, put = TF.fill(T(rows), book, D, sorted(SIL)); got = [(c['start'], c.get('both') or c['title']) for c in v['chapters']]
+        assert got[0] == (0.0, f'Part One - {NAME(1)}' if front else NAME(1)) and got[1][0] == STARTS[2] and not any('Opening' in t for _, t in got)
+
+
+def test_a_short_opening_is_followed():
+    book = L([(0, 'Opening Credits'), (90.0, NAME(1)), *BOOK[2:]], D); assert not TF.credits3648(book, 1, TF.TMK(book))

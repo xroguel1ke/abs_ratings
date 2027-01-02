@@ -50,6 +50,9 @@ def place(s, at, sil, dur):
 
 RB = re.compile(r'(?i)\W*(?:part|book|teil|buch)\s+\w+\W*')
 RS = re.compile(r'(?i)\W*(?:part|book|teil|buch)\s+(?:the\s+)?(?:\w+)\b')
+def TMK(chs): import text_merge as TM; return TM.kinds(chs)
+
+
 THANKS = re.compile(r'(?i)\W*(?:acknowledge?ments?|danksagung|about the authors?|über den autor|über die autorin)\b')
 CH = re.compile(r'(?i)\W*(?:chapter|kapitel)\b')
 flat = lambda t: re.sub(r'[\W_]+', '', str(t)).lower()
@@ -82,6 +85,15 @@ def lost(own, new, left=()):
     return next((c['title'] for c, k in zip(own, TM.kinds(own)) if k[0] not in ('open', 'end') and c['title'] not in left and not any(says(x['title'], c['title']) for x in new)), '')
 
 
+LONG = 300   # s of "Opening Credits" nobody has
+
+
+def credits3648(own, i, ks):
+    """F3648 ('The Rogue', 18 min): the book's list has nothing but an opening of several minutes before own[i], its first chapter (a part right before it counts as the chapter). A foreword, a prologue, a dedication with a name of its own: no."""
+    k = next((q for q in range(i) if ks[q][0] != 'open'), i)
+    return own[i]['start'] > LONG and k > 0 and own[k]['start'] > LONG and all(RS.match(str(c['title'])) and own[i]['start'] - c['start'] <= 60 for c in own[k:i])
+
+
 def fill(v, own, dur, sil):
     """-> (the chain's list v with the missing entries of the book, their names), or (None, why not)."""
     import text_chapters as TC, text_merge as TM, track_lists as TL
@@ -92,9 +104,12 @@ def fill(v, own, dur, sil):
     ps = [p for q, p in enumerate(ps) if fits(q) and p != (far, 0)]; new = [dict(c) for c in text]; put, left, loc, ks = [], [], {}, TM.kinds(own)
     if len(ps) < max(4, 0.6 * min(len(own), len(text))): return None, f'only {len(ps)} entries of the book are found again in the text'
     again = any(same(own[0], x) for x in text[1:4])   # its name stands at the next mark ('Revan': opening, then the prologue)
-    if far is not None: new[0]['title'] = own[0]['title']   # the chain puts its first entry at 0 when it has not heard it: no proven place, the book says what stands there ('The Rogue', 'The Goldfinch')
+    first = far is not None and credits3648(own, far, ks)
+    if first: new[0]['title'] = titled(text[0]['title'], own[far]['title']); loc[far] = 0.0   # both say chapter 1, and only the length of an opening speaks for the book: it begins where the chain has it
+    elif far is not None: new[0]['title'] = own[0]['title']   # the chain puts its first entry at 0 when it has not heard it: no proven place, the book says what stands there ('The Rogue', 'The Goldfinch')
+    if first: pass
     elif zero and not again and ps[0][0] != 0 and ks[0][0] not in ('open', 'end', 'mark'): new[0].update({'title': own[0]['title']} if TM.kinds(text[:2])[0][0] == 'open' else {} if says(text[0]['title'], own[0]['title']) else {'both': f"{own[0]['title']} - {text[0]['title']}"})   # 'Epigraph' at 0
-    if zero and not again and ps[0][0] != 0: loc[0] = 0.0
+    if zero and not again and not first and ps[0][0] != 0: loc[0] = 0.0
     at = [(0.0, 0.0)] * (own[ps[0][0]]['start'] > 0) + [(own[i]['start'], text[j]['start'] - own[i]['start']) for i, j in ps]; got = dict(ps); taken = ({0} if zero else set()) | set(got.values())
     for i, j in ps: loc[i] = text[j]['start']; new[j]['title'] = titled(text[j]['title'], own[i]['title'])
     lone = [x for j, x in enumerate(text) if j not in taken]; short = lambda x: x.get('both') or x['title']
@@ -116,7 +131,7 @@ def fill(v, own, dur, sil):
             x = next((x for _, x in free if end - d - 12 <= x['start'] < end - 1), None)
             if x is not None: x['title'] = titled(x['title'], c['title']) if name(x['title']) == '' else x['title']; both(x, c, True); loc[i] = x['start']; continue   # 'II.' -> 'Part II'
             near = [(e - b, e) for b, e in sil or [] if e - b >= 1.2 and abs(e - (end - d)) <= 5 and e < end - 1]; t = round(max(near)[1] if near else end - d, 3)
-            if d <= 5 or end - t <= 5: both(next(x for x in new if x['start'] == end), c, True); loc[i] = end; continue
+            if d <= 5 or end - t <= 5 or end < 1: both(next(x for x in new if x['start'] == end), c, True); loc[i] = end; continue
             if t <= 0 or any(t - 1 <= x['start'] < end for x in new): return None, f"no place for '{c['title']}' before '{own[nx]['title']}'"
             new.append({'start': t, 'title': c['title'], 'heard': False}); put.append(c['title']); loc[i] = t; continue
         if not no and nx is not None and own[nx]['start'] - s <= 15: both(next(x for x in new if x['start'] == loc[nx]), c, True); loc[i] = loc[nx]; continue

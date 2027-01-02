@@ -5709,7 +5709,7 @@ def text_list1150(key, chs):
 
 def chapter_source1251(key):
     """Who made the chapters we wrote last. An entry that only cleaned names (F1251) does not hide it: its field 'of' ('' = the list before it was not ours)."""
-    j = journal_last(key, 'chapters') or {}; return str(j.get('of' if j.get('source') in (CH_NAMES1251, 'chapter_names3615', 'chapter_names3626') else 'source') or '')
+    j = journal_last(key, 'chapters') or {}; return str(j.get('of' if j.get('source') in (CH_NAMES1251, 'chapter_names3615', 'chapter_names3626', 'missing_chapters3649') else 'source') or '')
 
 
 # --- F1251 / F1252: names of chapter marks without any information -------------------------------------------------------------------------------------
@@ -5906,7 +5906,7 @@ def abs_set_chapters(iid, key, title, new, old, source):
         if r.status_code != 200:
             logging.error(f"        ❌ Chapter update failed for '{title}' (HTTP {r.status_code}): {r.text[:150]}"); return False
     was_, is_ = ([{k: c.get(k) for k in ('start', 'end', 'title')} for c in L or []] for L in (old, new))
-    of_ = {'of': chapter_source1251(key) if same_chapters((journal_last(key, 'chapters') or {}).get('new'), old, tol=1.0) else ''} if source in (CH_NAMES1251, 'chapter_names3615', 'chapter_names3626') else None
+    of_ = {'of': chapter_source1251(key) if same_chapters((journal_last(key, 'chapters') or {}).get('new'), old, tol=1.0) else ''} if source in (CH_NAMES1251, 'chapter_names3615', 'chapter_names3626', 'missing_chapters3649') else None
     line_ = journal_change(iid, key, title, 'chapters', was_, is_, source, **({'extra': of_} if of_ else {}))
     if key and line_ and not DRY_RUN:  # F3635 ('Opal'): journal_last reads the journal once per run - a later step of this run (the verdict) has to see these chapters
         with IO_LOCK:
@@ -6065,6 +6065,10 @@ def export_review():
         hold_ = {k for k, v in (rw_json(short_file1340(), track=False) or {}).items() if isinstance(v, dict) and v.get('hold')}  # F1360: open again, its length is read a second time first
         dec_ = rw_json(os.path.join(SCRIPT_DIR, 'review_decisions.json'), track=False) or {}  # (a discarded entry stays 'open' in the file until the next check of its book)
         no1360 = lambda x: x.get('kind') in ('incomplete', 'too_long', 'wrong_file') and (dec_.get(f"{x['kind']}|{x['key']}|{x.get('candidate')}") or {}).get('action') == 'reject' or x.get('kind') == 'incomplete' and (x['key'] in hold_ or bool(x.get('second1360')))
+        ver_ = rw_json(__import__('chapter_verdict').path(sys.modules[__name__]), track=False); ver_ = ver_ if isinstance(ver_, dict) else {}
+        # F3648 ('Foxglove Summer', 'The Cestus Deception'): chapter_verdict alone orders a file because of chapters (redownload.json). A book it has judged and that has no order there: its
+        # open chapters entry is no order either - it was taken back, is answered or waits. What the user decides (fix 'user', no ASIN, a replaced file, marks past the end) and every other kind stays
+        q = [x for x in q if not (x['key'] not in rd and x.get('kind') == 'chapters' and isinstance(ver_.get(x['key']), dict) and download_kind698(x, res.get(x['key']) or {}) == 'chapters')]
         dlk_, user_ = {}, set()  # F698: per book the repair kind of its first download-able entry / a 'fix: user' you set on an entry
         for x in q:
             k = x['key']; e_ = {'kind': x.get('kind'), 'reason': x.get('reason'), 'candidate': x.get('candidate')}

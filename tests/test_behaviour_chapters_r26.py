@@ -60,7 +60,7 @@ def test_long_intro_keeps_its_name():
     own = _own([0.0] + [c[0] for c in chs[2:]], dur)
     new, why = CA.decide(own, dur, (chs, None, None), sil)
     assert new and 'names only' in why, why
-    assert new[0]['title'] == 'Introduction' and new[1]['title'] == 'Chapter 2: The Fire'
+    assert [c['title'] for c in new[:3]] == ['Introduction', 'Chapter 1: The Road', 'Chapter 2: The Fire'] and abs(new[1]['start'] - 300) < 5   # F3649: and the chapter behind it gets a mark
 
 
 def test_inner_short_header_unchanged():

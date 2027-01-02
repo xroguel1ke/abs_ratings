@@ -8,7 +8,7 @@ from collections import Counter
 
 import embed_new as EN
 
-RULES = 5             # of judge(): refused files are looked at again under a new one
+RULES = 7             # of judge(): refused files are looked at again under a new one
 STATE = os.path.join('cache', 'text_chapters.json')
 MAX_BYTES, MAX_FILES = 2_000_000, 20_000
 # 'the first chapter begins at about 0': the publisher's announcement before it is part of the first chapter. Audible's 3,802 lists with 'Opening Credits':
@@ -479,6 +479,13 @@ def spelled(new, old):
 
 
 def _joined(v, d, dur, chs0, sil, aud, j):
+    """_joined3645() + F3649: with the numbered chapters Audible has and the text and the book have not ('Sandry's Book': chapter 14)."""
+    got, why = _joined3645(v, d, dur, chs0, sil, aud, j)
+    if not got: return got, why
+    got, put = __import__('missing_chapters').whole(got, aud, dur, sil); return got, why + (f"; from Audible's list: {', '.join(put[:4])}" if put else '')
+
+
+def _joined3645(v, d, dur, chs0, sil, aud, j):
     """The list as the merge makes it; F3645: refused, and the book's own marks are not proven: once more with the entries it lacks."""
     import chapter_verdict as V, text_fill as TF, text_merge as TM, track_lists as TL
     got, why = _joined3625(v, d, dur, chs0, sil, aud, j)
