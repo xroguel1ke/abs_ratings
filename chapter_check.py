@@ -342,7 +342,7 @@ def main():
     def flag(key, d, kind, reason, pre, **kw):
         if kind == 'chapters' and CV_.stock3640() and CV_.ORDER3640 not in reason:  # F3640: one place decides whether another file can help
             e_ = CV_.verdict(A, key, d, (cache.get(str(((d.get('media') or {}).get('metadata') or {}).get('asin') or '')) or {}).get('aud'), before=CV_.load(A).get(key))
-            if not CV_.wanted3640(e_): A.redownload_clear(key, {'chapters'}, verdict=True); logging.info(f"{pre}: ℹ️ {reason}, but no other file is wanted: {e_['v']}, {e_['why']}"); return
+            if not CV_.wanted3640(e_): CV_.void_order(A, key); logging.info(f"{pre}: ℹ️ {reason}, but no other file is wanted: {e_['v']}, {e_['why']}"); return
         ordered.add(key)
         logging.info(f"{pre}: 🔁 {'would be handed' if A.DRY_RUN else 'handed'} to the audiobook chain for a redownload ({kind}: {reason})")
         A.redownload_flag(key, d, kind, reason, **kw)

@@ -196,6 +196,7 @@ def as_long3640(aud, dur):
 
 
 SIDES3643 = 'numbered pieces of one length, no chapters'
+GONE3645 = 'ordered before, and the order is gone'
 BLIND3642 = 'Audible has no length of it: no other file could be told to be better'
 
 
@@ -259,7 +260,7 @@ def reason3640(k, e, got):
     why = str(e.get('why'))
     if k in got: return f"ordered ({got[k].get('kind')})"
     for t, x in (('a list from the text is awaited', e.get('txt')), ('never measured', e.get('v') == 'open'), ('a better list is written next', NEXT in why), ('locked by you', 'the list is yours' in why), ("as long as Audible's edition", why.startswith(SAME3640)), ("not measurable, but seconds from Audible's edition", NEAR3640 in why), ('Audible has hardly any chapters', 'Audible has only' in why), ('audio drama, its chapters are usable', CA_PLAYED in why and not e.get('w')),
-                 ('a file listed twice', 'lists a file twice' in why), ('Audible has no length of it', BLIND3642 in why), ('the chain looks for the text', e.get('ask')), ('numbered pieces, and no text that says more: another file of the edition would be cut the same way', SIDES3643 in why), ('tracks, and the list from the text was refused: no other file would have other tracks', TL.WHY in why), ('unsure', e.get('v') == 'unsure'), ('ordered before, and the order is gone', e.get('ord'))):
+                 ('a file listed twice', 'lists a file twice' in why), ('Audible has no length of it', BLIND3642 in why), ('the chain looks for the text', e.get('ask')), ('numbered pieces, and no text that says more: another file of the edition would be cut the same way', SIDES3643 in why), ('tracks, and the list from the text was refused: no other file would have other tracks', TL.WHY in why), ('unsure', e.get('v') == 'unsure'), (GONE3645, e.get('ord'))):
         if x: return t
     return None
 
@@ -274,10 +275,18 @@ def settle3640(A, d, here):
     return out
 
 
+def day3647(ts):
+    """The day of a journal line as the verdicts count days: the journal writes world time, 'at' is the day here. Written between midnight and one (summer: two) o'clock it was a day too early, and the new chapters were not seen."""
+    from datetime import datetime, timezone
+    try: d = datetime.fromisoformat(str(ts).replace('Z', '+00:00'))
+    except ValueError: return str(ts)[:10]
+    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).astimezone().strftime('%Y-%m-%d')
+
+
 def moved3637(A, k, e, n=None):
     """F3637 (run 191841: 138 books got chapters, 4 were judged): Audiobookshelf leaves updatedAt as it is when only chapters are written. Our journal says whether the book got others after its verdict ('j': the time of the line the verdict knew), the listing how many there are."""
     if isinstance(n, int) and isinstance(e.get('n'), int) and n != e['n']: return True
-    t = str((A.journal_last(k, 'chapters') or {}).get('ts') or ''); return t != e['j'] if 'j' in e else bool(t) and t[:10] >= str(e.get('at') or '')
+    t = str((A.journal_last(k, 'chapters') or {}).get('ts') or ''); return t != e['j'] if 'j' in e else bool(t) and day3647(t) >= str(e.get('at') or '')
 
 
 def order(A, key, item, e, before=None):
@@ -302,6 +311,16 @@ def order(A, key, item, e, before=None):
         if cur and cur.get('by') != BY: new and logging.info(f"        📏 The chapters cannot be proven ({e['why']}): the chain has an order for this book already ({cur.get('kind')})")
         else: A.redownload_flag(key, item, 'chapters', e['why'] if e['why'].startswith(NOT_MEASURABLE) else f"the chapters cannot be proven on this file: {e['why']}", by=BY, share=e.get('share'), chapters=e.get('n'), list=lies); logging.info(f"        🔁 {'Would be handed' if A.DRY_RUN else 'Handed'} to the audiobook chain: the chapters cannot be proven on this file ({e['why']})")
     return e
+
+
+def void_order(A, key):
+    """F3645: an order because of chapters is taken back from outside this module: its mark in the verdict goes, too, else the book is never ordered again when it needs a file later. An order the chain has answered itself is gone without this: the mark stays, no second order for the same file."""
+    if A.DRY_RUN: return False
+    with A.IO_LOCK:
+        if ((A.rw_json(A.REDOWNLOAD_FILE, track=False) or {}).get(key) or {}).get('kind') != 'chapters': return False
+        A.redownload_clear(key, {'chapters'}, verdict=True); d = load(A)
+        if (d.get(key) or {}).get('ord'): d[key] = {x: y for x, y in d[key].items() if x != 'ord'}; A.rw_json(path(A), d)
+    return True
 
 
 def store(A, new, here=None):
@@ -378,7 +397,8 @@ def sweep(A, load_full, full=True):
     left = {}
     for k, e in d.items():
         if e.get('v') not in GOOD: left.setdefault(reason3640(k, e, got) or '', []).append(k.partition('_')[2])
-    lost = left.pop('', [])
+    lost = left.pop('', []); name = lambda i: next((str(((x.get('media') or {}).get('metadata') or {}).get('title') or i) for k, x in all_.items() if k.partition('_')[2] == i), i)
+    if was := left.get(GONE3645): logging.info(f"📏 {len(was)} books were ordered for the file they have and the order is gone, no second one is given: {', '.join(sorted(map(name, was))[:60])}")   # F3645
     if left: logging.info('📏 Not proven: ' + ', '.join(f"{len(x)} {t}" for t, x in sorted(left.items(), key=lambda q: -len(q[1]))))
     if lost and stock3640() and not A.DRY_RUN: logging.warning(f"📏 {len(lost)} books with chapters that are not proven have neither an order nor a reason: {', '.join(sorted(lost)[:20])}")
     if not A.DRY_RUN: A.rw_json(os.path.join(A.SCRIPT_DIR, 'cache', WISHES), wish)

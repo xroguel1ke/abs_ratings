@@ -8,7 +8,7 @@ from collections import Counter
 
 import embed_new as EN
 
-RULES = 4             # of judge(): refused files are looked at again under a new one
+RULES = 5             # of judge(): refused files are looked at again under a new one
 STATE = os.path.join('cache', 'text_chapters.json')
 MAX_BYTES, MAX_FILES = 2_000_000, 20_000
 # 'the first chapter begins at about 0': the publisher's announcement before it is part of the first chapter. Audible's 3,802 lists with 'Opening Credits':
@@ -453,7 +453,14 @@ def displaced(old, new):
     import text_merge as TM
     at = [c['start'] for c in new]; far = lambda c: min(abs(float(c['start']) - t) for t in at) > 40
     if gone(old, new): return False
-    return TM.real_of(new) >= TM.real_of(old) or not any(far(c) for c, k in zip(old, TM.kinds(old)) if k[0] not in ('open', 'end'))
+    off = [c for c, k in zip(old, TM.kinds(old)) if k[0] not in ('open', 'end') and far(c)]
+    return TM.real_of(new) >= TM.real_of(old) or not off or len(off) <= 0.02 * len(old) and counted(old, new)
+
+
+def counted(old, new):
+    """F3645 'Career of Evil': the book only counts its marks, the opening and the thanks, too (66); the text has every chapter from 1 to 62."""
+    import track_lists as TL
+    ns, no = numbers([c['title'] for c in new]), numbers([c['title'] for c in old]); return no == list(range(1, len(no) + 1)) and not TL.own_names([c for c in old if not numbers([c['title']])]) and len(no) >= 0.9 * len(old) and len(ns) >= 10 and ns == list(range(1, len(ns) + 1))
 
 
 def plain(t): return re.sub(r'[\W_]+', '', re.sub(r'(?i)^\W*(?:chapter|kapitel)\s+[\w-]+\s*[:.–—-]?\s*(?=\w)', '', str(t or ''))).lower()
@@ -472,6 +479,25 @@ def spelled(new, old):
 
 
 def _joined(v, d, dur, chs0, sil, aud, j):
+    """The list as the merge makes it; F3645: refused, and the book's own marks are not proven: once more with the entries it lacks."""
+    import chapter_verdict as V, text_fill as TF, text_merge as TM, track_lists as TL
+    got, why = _joined3625(v, d, dur, chs0, sil, aud, j)
+    if got or not sil or len(chs0) < 2: return got, why
+    own = j.get('old') or [] if j.get('source') == 'text_chapters' and len(j.get('old') or []) > 1 and __import__('abs_ratings').same_chapters(j.get('new') or [], chs0, tol=1.0) else chs0
+    try:
+        if V.own_good(own, dur, sil, aud): return got, why
+        v2, put = (v, []) if counted(own, v['chapters']) else TF.fill(v, own, dur, sil)
+    except (KeyError, TypeError, ValueError): return got, why
+    if not v2: return got, f'{why}; {put}'
+    new, w2 = chapter_list(v2, dur, sil, aud)
+    if not new or (no := TM.misplaced(v, [], aud, sil, dur, '(music)' in w2) or TM.misplaced(v2, [], aud, sil, dur, '(music)' in w2)): return got, f'{why}; with {len(put)} entries of the book: {w2 if not new else no}'
+    bare, new = new, [dict(c, title=s.get('both') or s['title']) for c, s in zip(new, v2['chapters'])] if len(new) == len(v2['chapters']) else new
+    if not (displaced(own, new) or displaced(own, bare)) or gone([c for c in TL.as_list(aud) if c['start'] < dur], new): return got, f"{why}; with {len(put)} entries of the book '{gone(own, new) or gone([c for c in TL.as_list(aud) if c['start'] < dur], new) or 'chapters'}' would still be lost"
+    if (no := TF.lost([c for c in own if 0 <= float(c['start']) < dur], new, v2.get('left') or [])): return got, f"{why}; with {len(put)} entries of the book the name '{no}' would be lost"
+    return spelled(new, own), w2 + (f"; {len(put)} entries of the book put in: {', '.join(put[:6])}" if put else '; those of the book are not proven and stand elsewhere')
+
+
+def _joined3625(v, d, dur, chs0, sil, aud, j):
     """The times of the text with the entries and names of the book (F3625)."""
     import abs_ratings as A, chapter_audio as CA, chapter_check as CC, chapter_verdict as V, text_merge as TM
     new, why = chapter_list(v, dur, sil, aud)
